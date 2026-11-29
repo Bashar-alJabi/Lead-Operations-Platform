@@ -116,6 +116,16 @@ test('Bank Transfer manual approval enforces native scope/session/exact money, d
   assert.equal((await api('GET',`/api/leads/${lead}/payment-methods`,undefined,'agent')).json().items[0].preparationAvailable,true);
   const input=f.requestInput();const races=await Promise.all(Array.from({ length:4 },()=>api('POST',`/api/leads/${lead}/bank-transfers`,input,'agent')));
   assert.deepEqual(races.map((r)=>r.statusCode).sort(),[200,200,200,201]);const r=races[0]!.json();assert.ok(r.reference.startsWith('BT-'));assert.equal(r.payment_id,null);assert.equal(r.enrollment_id,null);
+  const dashboard=async(mode:'TEST'|'LIVE',who='agent')=>{
+    const snapshot=await api('GET','/api/dashboard?paymentMode='+mode,undefined,who);
+    assert.equal(snapshot.statusCode,200,snapshot.body);
+    assert.equal(snapshot.body.includes(r.reference),false);
+    const {pendingPayment,confirmedPayments,enrollments}=snapshot.json().counts;
+    return {pendingPayment,confirmedPayments,enrollments};
+  };
+  assert.deepEqual(await dashboard('TEST'),{pendingPayment:'1',confirmedPayments:'0',enrollments:'0'});
+  assert.deepEqual(await dashboard('LIVE'),{pendingPayment:'0',confirmedPayments:'0',enrollments:'0'});
+  assert.equal((await dashboard('TEST','other')).pendingPayment,'0');
   const destination=(await db`INSERT INTO campaign(organization_id,branch_id,name,status)
     VALUES(${f.org},${f.otherBranch},'Bank transfer destination','ACTIVE') RETURNING id`)[0]!.id;
   const leadRoot=`/api/leads/${lead}`, version=(await api('GET',leadRoot)).json().lead.version;
@@ -135,6 +145,7 @@ test('Bank Transfer manual approval enforces native scope/session/exact money, d
   assert.equal(Number((await db`SELECT count(*) FROM payment_record`)[0]!.count),0);assert.equal(Number((await db`SELECT count(*) FROM enrollment`)[0]!.count),0);
   const approvals=await Promise.all(Array.from({ length:4 },()=>api('POST',path,proof)));assert.ok(approvals.every((x)=>x.statusCode===200),approvals.map((x)=>x.body).join('\n'));
   const paid=approvals[0]!.json();assert.equal(paid.payment_state,'CONFIRMED');assert.equal(paid.confirmation_source,'AUTHORIZED_MANUAL');assert.ok(paid.payment_id);assert.ok(paid.enrollment_id);
+  assert.deepEqual(await dashboard('TEST'),{pendingPayment:'0',confirmedPayments:'1',enrollments:'1'});
   assert.equal(Number((await db`SELECT count(*) FROM bank_transfer_confirmation`)[0]!.count),1);assert.equal(Number((await db`SELECT count(*) FROM enrollment`)[0]!.count),1);
   assert.equal((await db`SELECT lifecycle FROM lead WHERE id=${lead}`)[0]!.lifecycle,'OPEN');
   const other=await f.request(lead2);assert.equal((await api('POST',`/api/leads/${lead2}/bank-transfers/${other.id}/confirm`,{ ...proof,reference:other.reference })).statusCode,409);

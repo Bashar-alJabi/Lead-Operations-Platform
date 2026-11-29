@@ -36,6 +36,7 @@ import {AutomationWorkspace} from './AutomationWorkspace.js';
 import {GoogleSetup} from './GoogleSetup.js';
 import { NotificationCenter, integrationPages } from './NotificationCenter.js';
 import {IntegrationCatalog,type IntegrationWorkspace} from './IntegrationCatalog.js';
+import {Dashboard} from './Dashboard.js';
 
 type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
 type User = { id: string; organizationId: string; branchId: string | null; role: Role; name: string; email: string };
@@ -62,7 +63,7 @@ type ManagedUser = { id: string; branch_id: string | null; role: Role; name: str
 type EmailConnection = { configured: boolean; id?: string; name?: string; status?: string; hasCredential?: boolean; settings?: { host: string; port: number; secure: boolean; username: string; fromAddress: string } };
 type DeliveryJob = { id: string; kind: string; status: string; attempts: number; max_attempts: number; last_error_code: string | null; email: string; name: string; created_at: string };
 type Locale = 'ar' | 'fr' | 'en';
-type Page = 'leads' | 'contacts' | 'contactReviews' | 'fields' | 'campaigns' | 'branches' | 'users' | 'profile' | 'integrationCatalog' | 'emailSetup' | 'identityEmail' | 'followups' | 'messagingSetup' | 'metaSources' | 'genericSources' | 'paymentSetup' | 'aiSetup' | 'googleSetup' | 'notifications' | 'automations' | 'analytics' | 'operationsAssistant' | 'audit';
+type Page = 'dashboard' | 'leads' | 'contacts' | 'contactReviews' | 'fields' | 'campaigns' | 'branches' | 'users' | 'profile' | 'integrationCatalog' | 'emailSetup' | 'identityEmail' | 'followups' | 'messagingSetup' | 'metaSources' | 'genericSources' | 'paymentSetup' | 'aiSetup' | 'googleSetup' | 'notifications' | 'automations' | 'analytics' | 'operationsAssistant' | 'audit';
 const catalogPages:Record<IntegrationWorkspace,Page>={...integrationPages,GENERIC_SOURCE:'genericSources',IDENTITY_EMAIL:'identityEmail',BANK_TRANSFER:'paymentSetup'};
 type AuthMode = 'login' | 'forgot' | 'reset' | 'invite';
 const linkParameters = new URLSearchParams(window.location.hash.slice(1));
@@ -112,9 +113,9 @@ const contactLabels = {
   en: { contacts: 'Contacts', contactReviews: 'Match reviews', reviewSaved: 'Saved for review; no lead was created until a contact is selected.' },
 } as const;
 const fieldLabels = { ar: { fields: 'الحقول الديناميكية' }, fr: { fields: 'Champs dynamiques' }, en: { fields: 'Dynamic fields' } } as const;
-const workflowLabels = { ar: { followups: 'المتابعات',integrationCatalog:'التكاملات', messagingSetup: 'إعداد الرسائل',metaSources:'مصادر Meta',genericSources:'مصادر Webhook',paymentSetup:'إعداد الدفع',aiSetup:'إعداد AI',googleSetup:'اتصالات Google Sheets',analytics:'التحليلات',operationsAssistant:'مساعد العمليات',automations:'الأتمتة',notifications:'الإشعارات',audit:'سجل التدقيق' },
-  fr: { followups: 'Suivis',integrationCatalog:'Intégrations', messagingSetup: 'Messagerie',metaSources:'Sources Meta',genericSources:'Sources webhook',paymentSetup:'Configuration du paiement',aiSetup:'Configuration IA',googleSetup:'Connexions Google Sheets',analytics:'Analyses',operationsAssistant:'Assistant opérationnel',automations:'Automatisations',notifications:'Notifications',audit:'Journal d’audit' },
-  en: { followups: 'Follow-ups',integrationCatalog:'Integrations', messagingSetup: 'Messaging setup',metaSources:'Meta sources',genericSources:'Webhook sources',paymentSetup:'Payment setup',aiSetup:'AI setup',googleSetup:'Google Sheets connections',notifications:'Notifications',analytics:'Analytics',operationsAssistant:'Operations Assistant',automations:'Automations',audit:'Audit log' } } as const;
+const workflowLabels = { ar: { dashboard:'لوحة العمل',followups: 'المتابعات',integrationCatalog:'التكاملات', messagingSetup: 'إعداد الرسائل',metaSources:'مصادر Meta',genericSources:'مصادر Webhook',paymentSetup:'إعداد الدفع',aiSetup:'إعداد AI',googleSetup:'اتصالات Google Sheets',analytics:'التحليلات',operationsAssistant:'مساعد العمليات',automations:'الأتمتة',notifications:'الإشعارات',audit:'سجل التدقيق' },
+  fr: { dashboard:'Tableau de bord',followups: 'Suivis',integrationCatalog:'Intégrations', messagingSetup: 'Messagerie',metaSources:'Sources Meta',genericSources:'Sources webhook',paymentSetup:'Configuration du paiement',aiSetup:'Configuration IA',googleSetup:'Connexions Google Sheets',analytics:'Analyses',operationsAssistant:'Assistant opérationnel',automations:'Automatisations',notifications:'Notifications',audit:'Journal d’audit' },
+  en: { dashboard:'Dashboard',followups: 'Follow-ups',integrationCatalog:'Integrations', messagingSetup: 'Messaging setup',metaSources:'Meta sources',genericSources:'Webhook sources',paymentSetup:'Payment setup',aiSetup:'AI setup',googleSetup:'Google Sheets connections',notifications:'Notifications',analytics:'Analytics',operationsAssistant:'Operations Assistant',automations:'Automations',audit:'Audit log' } } as const;
 type LabelKey = keyof typeof labels.en | keyof typeof profileLabels.en | keyof typeof managementLabels.en |
   keyof typeof identityLabels.en | keyof typeof deliveryLabels.en | keyof typeof contactLabels.en |
   keyof typeof fieldLabels.en | keyof typeof workflowLabels.en;
@@ -379,8 +380,8 @@ function App() {
     }
   };
   return <div className="app-shell"><aside className="sidebar"><div className="brand">{t.app}</div><div className="user-block"><strong>{user.name}</strong><span>{user.role.replace('_', ' ')}</span></div>
-    <nav>{(['leads','contacts','contactReviews','followups','campaigns','fields','branches','users','integrationCatalog','emailSetup','identityEmail','messagingSetup','metaSources','genericSources','paymentSetup','aiSetup','googleSetup','analytics','operationsAssistant','automations','notifications','audit','profile'] as Page[]).filter((item) =>
-      item === 'emailSetup' || item === 'identityEmail' || item === 'contactReviews' || item === 'messagingSetup' || item === 'metaSources' || item === 'paymentSetup' || item === 'aiSetup' || item === 'googleSetup' || item === 'automations' ? canManage : canManage || item === 'leads' || item === 'contacts' || item === 'profile' || item === 'followups' || item === 'notifications' || item === 'analytics' || item==='operationsAssistant').map((item) =>
+    <nav>{(['dashboard','leads','contacts','contactReviews','followups','campaigns','fields','branches','users','integrationCatalog','emailSetup','identityEmail','messagingSetup','metaSources','genericSources','paymentSetup','aiSetup','googleSetup','analytics','operationsAssistant','automations','notifications','audit','profile'] as Page[]).filter((item) =>
+      item === 'emailSetup' || item === 'identityEmail' || item === 'contactReviews' || item === 'messagingSetup' || item === 'metaSources' || item === 'paymentSetup' || item === 'aiSetup' || item === 'googleSetup' || item === 'automations' ? canManage : canManage || item === 'dashboard' || item === 'leads' || item === 'contacts' || item === 'profile' || item === 'followups' || item === 'notifications' || item === 'analytics' || item==='operationsAssistant').map((item) =>
       <button key={item} aria-label={t[item]} className={page === item ? 'selected' : ''} onClick={() => { setPage(item); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setShowForm(false); setForm({}); setNotice(''); }}>{t[item]}{item==='notifications'&&hasUnreadNotifications&&<span role="status" aria-label={locale==='ar'?'إشعارات غير مقروءة':locale==='fr'?'Notifications non lues':'Unread notifications'} style={{marginInlineStart:'.5rem'}}>●</span>}</button>)}</nav>
     <div className="sidebar-bottom">{language}<button onClick={() => { void api('/api/auth/logout', { method: 'POST' }).then(endSession).catch(failure => setError(String(failure))); }}>{t.logout}</button></div>
   </aside><main className="content"><header><div><small>Lead Operations</small><h1>{selectedLead ? t.details : t[page]}</h1></div><button className="secondary" onClick={() => void (page === 'identityEmail' ? refreshDeliveryJobs() : page === 'contacts' || page === 'contactReviews' || page === 'fields' ? setWorkspaceRefresh((value) => value + 1) : refresh())} disabled={busy}>{t.retry}</button></header>
@@ -400,7 +401,10 @@ function App() {
     {page==='users' && canManage && staffDestination && <section className="panel"><h2>{staffDestination.name}</h2>
       <button className="link" onClick={()=>setStaffDestination(null)}>{t.back}</button>
       <StaffMessagingDestination key={user.id+':'+staffDestination.id} staffId={staffDestination.id} locale={locale} api={api}/></section>}
-    {page==='integrationCatalog'&&canManage ? <IntegrationCatalog key={currentDetailScope} locale={locale} api={api}
+    {page==='dashboard' ? <Dashboard key={currentDetailScope} locale={locale} role={user.role} api={api}
+      onNavigate={destination=>{setPage(destination);setCatalogTarget(null);}}
+      onOpenLead={id=>{setSelectedLead(id);setPage('leads');}}/>
+      : page==='integrationCatalog'&&canManage ? <IntegrationCatalog key={currentDetailScope} locale={locale} api={api}
       branches={branches} organizationAccess={isAdmin} onOpen={(workspace,id)=>{
         const destination=catalogPages[workspace];
         setCatalogTarget(id?{workspace,id}:null);
