@@ -21,6 +21,14 @@ test('Operations Assistant answers scoped counts from Analytics and opens the ma
   const created=await page.request.post('/api/leads',{headers,data:{branchId:branch,campaignId:campaign,
     contact:{name,email:randomUUID()+'@browser.test'}}});
   expect(created.ok(),await created.text()).toBeTruthy();
+  const {id}=await created.json();
+  const roster=await (await page.request.get('/api/users?limit=100')).json();
+  const agent=roster.items.find((user:{email:string})=>user.email==='agent@browser.test');
+  const {lead}=await (await page.request.get('/api/leads/'+id)).json();
+  const assigned=await page.request.post(`/api/leads/${id}/assignment`,{headers,data:{version:lead.version,agentId:agent.id,reason:'Operations fixture'}});
+  expect(assigned.ok(),await assigned.text()).toBeTruthy();
+  const task=await page.request.post(`/api/leads/${id}/followups`,{headers,data:{dueAt:'2020-01-01T00:00:00.000Z',ownerUserId:agent.id}});
+  expect(task.ok(),await task.text()).toBeTruthy();
   await page.getByRole('button',{name:'Operations Assistant',exact:true}).click();
   const panel=page.locator('[data-operations-facts]');
   await panel.getByRole('combobox',{name:'Supported questions',exact:true}).selectOption('LEADS_TODAY');
@@ -30,9 +38,15 @@ test('Operations Assistant answers scoped counts from Analytics and opens the ma
   await expect(panel).toContainText('Source · Platform analytics');
   await expect(panel.getByRole('button',{name,exact:true})).toBeVisible();
   await expect(panel.locator('svg')).toHaveCount(0);
+  await panel.getByRole('textbox',{name:'Operational question',exact:true}).fill('Show me the agents with late follow-ups');
+  await panel.getByRole('button',{name:'Show answer',exact:true}).click();
+  const owners=panel.locator('[data-operations-overdue-agents]');
+  await expect(owners.locator(`[data-overdue-agent="${agent.id}"]`)).toContainText(agent.name);
+  await expect(panel.getByRole('button',{name,exact:true})).toBeVisible();
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('ar');
   await page.setViewportSize({width:390,height:844});
   await expect(panel.getByRole('heading',{name:/الفرص المطابقة/})).toBeVisible();
+  await expect(owners).toContainText('متابعات متأخرة حسب الوكيل');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await panel.getByRole('button',{name,exact:true}).click();
   await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
@@ -40,6 +54,6 @@ test('Operations Assistant answers scoped counts from Analytics and opens the ma
   await page.getByRole('button',{name:'Operations Assistant',exact:true}).click();
   await panel.getByRole('textbox',{name:'Operational question',exact:true}).fill('Read private contacts from every other branch');
   await panel.getByRole('button',{name:'Show answer',exact:true}).click();
-  await expect(panel.getByRole('alert')).toHaveText('Choose or type one of the supported operational questions.');
+  await expect(panel.getByRole('alert')).toHaveText('Ask about a supported topic or choose an example.');
   await expect(panel.getByRole('heading',{name:/Matching leads/})).toHaveCount(0);
 });

@@ -4,31 +4,35 @@ type Locale = 'ar'|'en'|'fr';
 type Api = <T>(path: string, options?: RequestInit)=>Promise<T>;
 type Campaign = { id:string;name:string };
 type Question = { key:string } & Record<Locale,string>;
-type Filters = { question:string;branchId?:string;campaignId?:string;from?:string;to?:string;cursor?:string };
+type Filters = { question:string;branchId?:string;campaignId?:string;from?:string;to?:string;cursor?:string;afterOwner?:string };
 type Lead = { id:string;campaign_name:string;branch_name:string;contact_name:string|null;created_at:string };
 type Performance = { aiContacted:string;humanContacted:string;customerResponded:string;converted:string;conversionConfigured:string;
   aiAttempts:string;humanAttempts:string };
-type Answer = { count:string;timezone:string;asOf:string;from:string|null;to:string|null;performance:Performance|null;items:Lead[];nextCursor:string|null };
+type Answer = { key:string;count:string;timezone:string;asOf:string;from:string|null;to:string|null;performance:Performance|null;items:Lead[];nextCursor:string|null;
+  owners:{id:string;name:string;overdueTasks:string}[];nextOwner:string|null };
 
 const labels = {
   ar: { title:'مساعد العمليات', question:'السؤال التشغيلي', examples:'أسئلة مدعومة', branch:'الفرع', campaign:'الحملة', all:'النطاق المتاح',
     from:'من', to:'إلى', ask:'اعرض النتيجة', source:'المصدر · تحليلات المنصة', matching:'الفرص المطابقة', period:'فترة إنشاء الفرص',
     allDates:'كل التواريخ', at:'حسب البيانات حتى', lead:'الفرصة', more:'المزيد من الفرص', moreCampaigns:'المزيد من الحملات',
-    unsupported:'اختر أحد الأسئلة التشغيلية المدعومة أو اكتبه كما هو.', chooseCampaign:'اختر الحملة المراد تلخيصها.',
+    unsupported:'جرّب سؤالًا عن أحد المواضيع المدعومة، أو اختر مثالًا.', chooseCampaign:'اختر الحملة المراد تلخيصها.',
+    owners:'متابعات متأخرة حسب الوكيل', moreOwners:'المزيد من الوكلاء', noOwners:'لا متابعات متأخرة لوكلاء في هذا النطاق.',
     dateConflict:'يعتمد سؤال اليوم على الفترة الحالية للفرع. امسح التواريخ المحددة.', performance:'أداء الحملة',
     aiContacted:'فرص تواصل معها AI', humanContacted:'فرص تواصل معها موظف', customerResponded:'فرص ردّ أصحابها',
     converted:'تحويلات', conversionConfigured:'فرص ينطبق عليها تعريف التحويل', aiAttempts:'محاولات AI', humanAttempts:'محاولات الموظفين' },
   en: { title:'Operations Assistant', question:'Operational question', examples:'Supported questions', branch:'Branch', campaign:'Campaign',all:'Available scope',
     from:'From', to:'To', ask:'Show answer', source:'Source · Platform analytics', matching:'Matching leads', period:'Lead creation period',
     allDates:'All dates', at:'Data as of', lead:'Lead', more:'More leads', moreCampaigns:'More campaigns',
-    unsupported:'Choose or type one of the supported operational questions.', chooseCampaign:'Choose the campaign to summarize.',
+    unsupported:'Ask about a supported topic or choose an example.', chooseCampaign:'Choose the campaign to summarize.',
+    owners:'Overdue follow-ups by agent', moreOwners:'More agents', noOwners:'No agent follow-ups are overdue in this scope.',
     dateConflict:'Today uses the current branch date. Clear the selected dates.', performance:'Campaign performance',
     aiContacted:'Leads contacted by AI', humanContacted:'Leads contacted by staff', customerResponded:'Leads that replied',
     converted:'Conversions', conversionConfigured:'Leads with a conversion definition', aiAttempts:'AI attempts', humanAttempts:'Staff attempts' },
   fr: { title:'Assistant opérationnel', question:'Question opérationnelle', examples:'Questions disponibles', branch:'Agence', campaign:'Campagne',all:'Périmètre disponible',
     from:'Du', to:'Au', ask:'Afficher la réponse', source:'Source · Analyses de la plateforme', matching:'Prospects correspondants', period:'Période de création des prospects',
     allDates:'Toutes les dates', at:'Données au', lead:'Prospect', more:'Plus de prospects', moreCampaigns:'Plus de campagnes',
-    unsupported:'Choisissez ou saisissez une question opérationnelle disponible.', chooseCampaign:'Sélectionnez la campagne à résumer.',
+    unsupported:'Posez une question sur un sujet pris en charge ou choisissez un exemple.', chooseCampaign:'Sélectionnez la campagne à résumer.',
+    owners:'Suivis en retard par agent', moreOwners:'Plus d’agents', noOwners:'Aucun suivi d’agent en retard dans ce périmètre.',
     dateConflict:'La question du jour utilise la date de l’agence. Effacez les dates sélectionnées.', performance:'Performance de la campagne',
     aiContacted:'Prospects contactés par l’IA', humanContacted:'Prospects contactés par le personnel', customerResponded:'Prospects ayant répondu',
     converted:'Conversions', conversionConfigured:'Prospects avec une définition de conversion', aiAttempts:'Tentatives de l’IA', humanAttempts:'Tentatives du personnel' },
@@ -66,9 +70,9 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   },[api,branchId]);
 
   function clearAnswer(){setAnswer(null);setError('');}
-  async function ask(cursor?:string) {
+  async function ask(cursor?:string,afterOwner?:string) {
     setBusy(true);setError('');
-    const filters:Filters={question,branchId:branchId||undefined,campaignId:campaignId||undefined,cursor};
+    const filters:Filters={question,branchId:branchId||undefined,campaignId:campaignId||undefined,cursor,afterOwner};
     try {
       if (from) filters.from=new Date(from).toISOString();
       if (to) filters.to=new Date(to).toISOString();
@@ -112,11 +116,19 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
     {answer&&<div aria-live="polite">
       <h3>{t.matching} · {number(answer.count)}</h3>
       <p>{t.source}</p>
+      <p>{questions.find(item=>item.key===answer.key)?.[locale]}</p>
       <p>{t.period} · {answer.from||answer.to?`${answer.from?fmt(answer.from):'—'} → ${answer.to?fmt(answer.to):'—'}`:t.allDates} ({answer.timezone})</p>
       <small>{t.at} · {fmt(answer.asOf)}</small>
       {answer.performance&&<><h4>{t.performance}</h4><div className="facts">
         {Object.entries(answer.performance).map(([key,value])=><div key={key}><small>{t[key as keyof Performance]}</small><strong>{number(value)}</strong></div>)}
       </div></>}
+      {answer.key==='OVERDUE_BY_AGENT'&&<section data-operations-overdue-agents>
+        <h4>{t.owners}</h4>
+        {answer.owners.length ? <ul className="timeline">{answer.owners.map(owner=><li key={owner.id} data-overdue-agent={owner.id}>
+          <span>{owner.name}</span><strong>{number(owner.overdueTasks)}</strong>
+        </li>)}</ul> : <p>{t.noOwners}</p>}
+        {answer.nextOwner&&<button className="secondary" disabled={busy} onClick={()=>void ask(undefined,answer.nextOwner!)}>{t.moreOwners}</button>}
+      </section>}
       <ul className="timeline">{answer.items.map(lead=><li key={lead.id}>
         <span><button className="link" onClick={()=>onOpenLead(lead.id)}>{lead.contact_name||t.lead}</button>
           <small>{lead.branch_name} · {lead.campaign_name}</small></span><time>{fmt(lead.created_at)}</time></li>)}</ul>
