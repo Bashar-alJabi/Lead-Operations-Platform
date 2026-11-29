@@ -8,10 +8,10 @@ export async function approvedConversationReadContext(tx:postgres.TransactionSql
   if(!initial)throw new HttpError(404,'CONVERSATION_NOT_FOUND');
   const b=(await tx`SELECT * FROM branch WHERE id=${initial.branch_id} FOR SHARE`)[0]!;
   const c=(await tx`SELECT c.* FROM campaign c JOIN lead l ON l.campaign_id=c.id JOIN conversation cv ON cv.lead_id=l.id WHERE cv.id=${conversationId} FOR SHARE OF c`)[0]!;
-  const lead=(await tx`SELECT l.id,l.organization_id,l.branch_id,l.campaign_id,l.assigned_agent_id FROM lead l JOIN conversation cv ON cv.lead_id=l.id WHERE cv.id=${conversationId}
+  const lead=(await tx`SELECT l.id,l.organization_id,l.branch_id,l.campaign_id,l.assigned_agent_id,l.lifecycle FROM lead l JOIN conversation cv ON cv.lead_id=l.id WHERE cv.id=${conversationId}
     AND l.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR l.branch_id=${actor.branchId}) AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) FOR SHARE OF l`)[0];
   if(!lead)throw new HttpError(404,'CONVERSATION_NOT_FOUND');
-  const cv=(await tx`SELECT id,controller_type,state FROM conversation WHERE id=${conversationId} AND lead_id=${lead.id} FOR SHARE`)[0]!;
+  const cv=(await tx`SELECT id,controller_type,controller_user_id,state FROM conversation WHERE id=${conversationId} AND lead_id=${lead.id} FOR SHARE`)[0]!;
   const user=(await tx`SELECT 1 FROM user_account u JOIN user_session s ON s.user_id=u.id WHERE u.id=${actor.id} AND s.id=${sessionId} AND u.active AND u.organization_id=${actor.organizationId}
     AND u.role=${actor.role} AND u.branch_id IS NOT DISTINCT FROM ${actor.branchId}::uuid AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() FOR SHARE OF u,s`)[0];
   if(!user)throw new HttpError(403,'AI_COPILOT_ACCESS_REVOKED');

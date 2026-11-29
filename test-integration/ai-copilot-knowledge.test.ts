@@ -5,6 +5,7 @@ import { createDatabase } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import { sha256 } from '../src/security.js';
 import { emptyKnowledge } from '../src/ai/knowledge.js';
+import { emptyQualification } from '../src/ai/qualification.js';
 import { processOneKnowledgeAsset } from '../src/ai/knowledge-asset-worker.js';
 import type { MediaStorage } from '../src/media/storage.js';
 const url=process.env.TEST_DATABASE_URL;if(!url || new URL(url).pathname!=='/lead_operations_test')throw new Error('Isolated TEST_DATABASE_URL required');
@@ -21,6 +22,37 @@ test('Approved Human Campaign Knowledge excludes drafts and foreign scopes, perm
   const sender=(await db`INSERT INTO messaging_sender(organization_id,connection_id,display_name,external_sender_id,health,operator_enabled,capabilities) VALUES (${org},${mc},'Synthetic','15551234567','HEALTHY',true,'{"text":true}') RETURNING id`)[0]!.id,cv=(await db`INSERT INTO conversation(lead_id,connection_id,sender_id,channel,participant_ref,controller_type,controller_user_id,state) VALUES (${lead},${mc},${sender},'WHATSAPP','+15557654321','HUMAN',${users.agent!.id},'HUMAN_ACTIVE') RETURNING id`)[0]!.id;
   const root='/api/conversations/'+cv+'/ai-campaign-knowledge',kr='/api/ai/campaigns/'+a+'/knowledge',kb='/api/ai/campaigns/'+b+'/knowledge';
   const api=(method:'GET'|'POST'|'PUT',path:string,payload?:object,actor='manager')=>app.inject({ method,url:path,payload,headers:{ origin:process.env.APP_ORIGIN!,cookie:users[actor]!.cookie } });
+  const drafts=`/api/conversations/${cv}/copilot-drafts`;
+  const next={kind:'NEXT_QUESTION',language:'en'};
+  const missing=await api('POST',drafts,next,'agent');assert.equal(missing.statusCode,200,missing.body);assert.equal(missing.json().text,null);
+  for(const who of ['second','other','foreign'])assert.equal((await api('POST',drafts,next,who)).statusCode,404);
+  assert.equal((await api('POST',drafts,next)).statusCode,409);
+  const hiddenField=await api('POST','/api/fields',{scope:'BRANCH',branchId:branch,key:'private_copilot_question',
+    label:'Private question field',fieldType:'TEXT',valueMode:'MANUAL',options:[],validation:{}});
+  assert.equal(hiddenField.statusCode,201,hiddenField.body);
+  const hiddenId=hiddenField.json().id;
+  const bind=await api('PUT',`/api/campaigns/${a}/fields/${hiddenId}`,{active:true,position:0,requiredStage:'NONE',
+    visibleToAgent:false,editableByAgent:false,visibleToManager:true,editableByManager:true,showInTable:true,
+    showInDetails:true,filterable:true,usableByAutomation:false,usableByAi:true});
+  assert.equal(bind.statusCode,200,bind.body);
+  const hidden={id:randomUUID(),prompt:'Internal qualification prompt',fieldId:hiddenId,required:true};
+  const question={id:randomUUID(),prompt:'Which time works for you? <img literal>',fieldId:null,required:true};
+  const remaining={id:randomUUID(),prompt:'Preferred day?',fieldId:null,required:false};
+  const config=await api('PUT',`/api/ai/campaigns/${a}/qualification`,{version:0,
+    definition:{...emptyQualification(),enabled:true,questions:[hidden,question,remaining]},reason:'Scoped Copilot draft fixture'});
+  assert.equal(config.statusCode,200,config.body);
+  const suggested=await api('POST',drafts,next,'agent');assert.equal(suggested.statusCode,200,suggested.body);
+  assert.equal(suggested.headers['cache-control'],'private, no-store');
+  assert.deepEqual(suggested.json(),{kind:'NEXT_QUESTION',text:question.prompt,questionId:question.id,qualificationVersion:1});
+  assert.equal(suggested.body.includes(hidden.prompt),false);
+  const followUp=await api('POST',drafts,{kind:'FOLLOW_UP',language:'fr'},'agent');assert.equal(followUp.statusCode,200,followUp.body);
+  assert.ok(followUp.json().text.startsWith('Bonjour'));assert.ok(followUp.json().text.endsWith(question.prompt));
+  const answer=await api('PUT',`/api/leads/${lead}/qualification/answers/${question.id}`,{
+    requestId:randomUUID(),definitionVersion:1,answerVersion:0,fieldValueVersion:null,value:'Afternoon',
+  },'agent');assert.equal(answer.statusCode,200,answer.body);
+  assert.equal((await api('POST',drafts,next,'agent')).json().questionId,remaining.id);
+  const draftAudits=await db`SELECT detail FROM audit_log WHERE action='AI_COPILOT_DRAFT_PREPARED' AND target_id=${cv}`;
+  assert.equal(draftAudits.length,4);assert.equal(JSON.stringify(draftAudits).includes(question.prompt),false);
   assert.equal((await api('GET',root,undefined,'agent')).statusCode,409);
   const upload=async(scope=kr,text='Approved file <img literal>')=>{ const r=await app.inject({ method:'POST',url:scope+'/assets?'+new URLSearchParams({ key:randomUUID(),label:'Approved <img literal>',mime:'text/plain' }),payload:Buffer.from(text),headers:{ 'content-type':'application/octet-stream',origin:process.env.APP_ORIGIN!,cookie:users.manager!.cookie } });assert.equal(r.statusCode,201,r.body);return r.json().id as string; };
   const id=await upload(),privateId=await upload(kb,'PRIVATE_CAMPAIGN_B_FILE'),queuedId=await upload();
@@ -46,6 +78,7 @@ test('Approved Human Campaign Knowledge excludes drafts and foreign scopes, perm
   await db`CREATE FUNCTION knowledge_read_test_audit_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='AI_COPILOT_PUBLISHED_KNOWLEDGE_READ' THEN RAISE EXCEPTION 'SYNTHETIC_AUDIT_FAILURE';END IF;RETURN NEW;END $$`;await db`CREATE TRIGGER knowledge_read_test_audit_failure BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION knowledge_read_test_audit_failure()`;
   try { const denied=await api('GET',root,undefined,'agent');assert.equal(denied.statusCode,500);assert.equal(denied.body.includes(content.sections.prices),false); }finally { await db`DROP TRIGGER knowledge_read_test_audit_failure ON audit_log`;await db`DROP FUNCTION knowledge_read_test_audit_failure()`; }
   await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${users.agent!.session}`;assert.equal((await api('GET',root,undefined,'agent')).statusCode,401);
+  assert.equal((await api('POST',drafts,next,'agent')).statusCode,401);
   await db`UPDATE branch SET active=false WHERE id=${branch}`;assert.equal((await api('GET',root)).statusCode,409);await db`UPDATE branch SET active=true WHERE id=${branch}`;await db`UPDATE conversation SET controller_type='NONE',controller_user_id=NULL,state='CLOSED' WHERE id=${cv}`;assert.equal((await api('GET',root)).statusCode,409);
   assert.equal(providerCalls,0);for(const table of ['ai_campaign_simulation','conversation_message','payment_record','enrollment'])assert.equal((await db`SELECT count(*)::integer AS n FROM ${db(table)}`)[0]!.n,0);
 });

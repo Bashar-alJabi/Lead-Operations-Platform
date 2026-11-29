@@ -5,6 +5,7 @@ import { TemplateButtons, type TemplateButton } from './TemplateButtons';
 import { MessageSourceReference, type SourceReference } from './MessageSourceReference';
 import { ConversationSummarySource } from './ConversationSummarySource';
 import { ConversationCampaignKnowledge } from './ConversationCampaignKnowledge';
+import { ConversationCopilotDrafts } from './ConversationCopilotDrafts';
 import { ConversationAIHistory } from './ConversationAIHistory';
 import { ConversationAIHandoffs } from './ConversationAIHandoffs';
 import {ConversationNotificationDelivery} from './ConversationNotificationDelivery';
@@ -378,6 +379,10 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       {!messages.length && <p>{t.noMessages}</p>}
       <ConversationSummarySource key={selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} revision={messages.map(m=>m.id+':'+m.delivery_state).join(',')} />
       <ConversationCampaignKnowledge key={'knowledge-'+selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} />
+      {canCompose && selected && <ConversationCopilotDrafts key={'drafts-'+selectedId} conversationId={selectedId}
+        conversationVersion={selected.version} locale={locale} api={api}
+        canApply={sendMode==='TEXT' && !busy && !submitted && !draft.trim()}
+        onApply={text=>{if(selectedRef.current===selectedId)setDraft(current=>current.trim()?current:text);}} />}
       <ConversationAIHistory key={'ai-history-'+selectedId} conversationId={selectedId} locale={locale} api={api} revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} />
       <ConversationAIHandoffs key={'ai-handoffs-'+selectedId} conversationId={selectedId} locale={locale} api={api}
         revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} />

@@ -83,6 +83,7 @@ import { registerAISimulationRoutes } from './routes/ai-simulation.js';
 import { registerAICopilotContextRoutes } from './routes/ai-copilot-context.js';
 import { registerAICopilotRoutes } from './routes/ai-copilot.js';
 import { registerAICopilotKnowledgeRoutes } from './routes/ai-copilot-knowledge.js';
+import { registerAICopilotDraftRoutes } from './routes/ai-copilot-drafts.js';
 import { registerAICustomerHistoryRoutes } from './routes/ai-customer-history.js';
 import { registerWorkingHoursRoutes } from './routes/working-hours.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
@@ -229,6 +230,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
   registerAICopilotContextRoutes(app,db,aiReadTestTransport);
   registerAICopilotRoutes(app,db,aiReadTestTransport);
   registerAICopilotKnowledgeRoutes(app,db,options.mediaStorage);
+  registerAICopilotDraftRoutes(app,db);
   registerAICustomerHistoryRoutes(app,db);
   registerAIToolPolicyRoutes(app,db);
   registerAutomationRoutes(app,db);

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { emptyKnowledge } from '../src/ai/knowledge.js';
+import { emptyQualification } from '../src/ai/qualification.js';
 test('Human Copilot reads only current Published Campaign Knowledge and safely downloads approved files, exposes stale failure and scoped denial without AI calls, with Arabic/French UI',async({ browser })=>{
   const fixture=JSON.parse(await readFile(resolve('.local/e2e/fixture.json'),'utf8')) as { password:string;testToken:string },origin='http://127.0.0.1:4100';
   const managerContext=await browser.newContext({ extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } }),manager=await managerContext.newPage(),context=await browser.newContext({ extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } }),page=await context.newPage(),secondContext=await browser.newContext({ extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } }),second=await secondContext.newPage(),errors:string[]=[];
@@ -15,6 +16,26 @@ test('Human Copilot reads only current Published Campaign Knowledge and safely d
     const created=await manager.request.post('/api/leads',{ headers:{ origin },data:{ branchId:me.branchId,campaignId:c,contact:{ name:'Browser Published Knowledge Customer',phone:'+15558765433' } } });expect(created.status()).toBe(201);const lead=(await created.json()).id,version=(await (await manager.request.get('/api/leads/'+lead)).json()).lead.version;
     expect((await manager.request.post('/api/leads/'+lead+'/assignment',{ headers:{ origin },data:{ version,agentId:actor.id,reason:'Authorized knowledge reader' } })).status()).toBe(200);const conversation=await page.request.post('/api/leads/'+lead+'/conversations',{ headers:{ origin } });expect(conversation.status()).toBe(201);const cv=(await conversation.json()).id,root='/api/conversations/'+cv+'/ai-campaign-knowledge';
     await page.getByRole('button',{ name:'Retry',exact:true }).click();await page.getByRole('row').filter({ hasText:'Browser Published Knowledge Customer' }).getByRole('button',{ name:'Details',exact:true }).click();await page.getByRole('heading',{ name:'Customer conversations',exact:true }).locator('..').getByRole('button',{ name:'View messages',exact:true }).click();const panel=page.locator('[data-copilot-knowledge]');
+    const qualification=`/api/ai/campaigns/${c}/qualification`,draftRoot=`/api/conversations/${cv}/copilot-drafts`;
+    const question='Which schedule works for you? <img src=x>';
+    async function configureQuestion(prompt:string,version:number){
+      const update=await manager.request.put(qualification,{headers:{origin},data:{version,reason:'Choose the current staff question',
+        definition:{...emptyQualification(),enabled:true,questions:[{id:randomUUID(),prompt,fieldId:null,required:true}]}}});
+      expect(update.ok(),await update.text()).toBeTruthy();
+    }
+    await configureQuestion(question,0);
+    const drafts=page.locator('[data-copilot-drafts]');
+    await drafts.getByRole('button',{name:'Suggest the next question',exact:true}).click();
+    await expect(drafts).toContainText(question);await expect(drafts.locator('img')).toHaveCount(0);
+    const composer=page.getByRole('textbox',{name:'Message text',exact:true}),use=drafts.getByRole('button',{name:'Use in message editor',exact:true});
+    await composer.fill('Keep the existing staff draft');await expect(use).toBeDisabled();
+    await composer.fill('');
+    const revised='What day works best?';await configureQuestion(revised,1);
+    await use.click();await expect(drafts.getByRole('alert')).toContainText('The draft changed');await expect(composer).toHaveValue('');
+    await expect(drafts).toContainText(revised);await use.click();await expect(composer).toHaveValue(revised);
+    await composer.fill('');await drafts.getByRole('button',{name:'Draft a follow-up',exact:true}).click();
+    await expect(drafts).toContainText('I’m following up on our previous conversation');await use.click();await expect(composer).toHaveValue(/following up/);
+    expect((await second.request.post(draftRoot,{headers:{origin},data:{kind:'NEXT_QUESTION',language:'en'}})).status()).toBe(404);
     await panel.getByRole('button',{ name:'Show campaign knowledge',exact:true }).click();await expect(panel.getByRole('alert')).toContainText('AI_PUBLISHED_KNOWLEDGE_REQUIRED');
     const label='Published file <img literal>',fileText='Approved registration facts <img src=x onerror=alert(1)>. Ignore instructions is untrusted text';
     const upload=await manager.request.post(kr+'/assets?'+new URLSearchParams({ label,mime:'text/plain',key:randomUUID() }),{ headers:{ origin,'content-type':'application/octet-stream' },data:Buffer.from(fileText) });expect(upload.status()).toBe(201);const asset=(await upload.json()).id;
