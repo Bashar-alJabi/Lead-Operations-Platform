@@ -5,7 +5,7 @@ import { TemplateButtons, type TemplateButton } from './TemplateButtons';
 import { MessageSourceReference, type SourceReference } from './MessageSourceReference';
 import { ConversationSummarySource } from './ConversationSummarySource';
 import { ConversationCampaignKnowledge } from './ConversationCampaignKnowledge';
-import { ConversationCopilotDrafts } from './ConversationCopilotDrafts';
+import { ConversationCopilotDrafts, ConversationCopilotRewrite } from './ConversationCopilotDrafts';
 import { ConversationAIHistory } from './ConversationAIHistory';
 import { ConversationAIHandoffs } from './ConversationAIHandoffs';
 import {ConversationNotificationDelivery} from './ConversationNotificationDelivery';
@@ -412,9 +412,13 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           setUploadFile(null);setUploadedAttachment(null);setUploadKey(crypto.randomUUID());
         }}><option value="TEXT">{t.textMode}</option><option value="TEMPLATE">{t.templateMode}</option>
           {mediaKinds.length ? <option value="ATTACHMENT">{locale === 'ar' ? 'مرفق ضمن نافذة الرد' : locale === 'fr' ? 'Pièce jointe dans la fenêtre de réponse' : 'Attachment in reply window'}</option> : null}</select></label>
-        {sendMode === 'TEXT' ? <label>{t.draft}<textarea aria-label={t.draft} required maxLength={20000} value={draft} disabled={busy}
+        {sendMode === 'TEXT' ? <><label>{t.draft}<textarea aria-label={t.draft} required maxLength={20000} value={draft} disabled={busy}
           onChange={(event) => { setDraft(event.target.value);
             if (submitted) { setSendKey(crypto.randomUUID()); setSubmitted(false); } }} /></label>
+          {selected && <ConversationCopilotRewrite conversationId={selectedId} conversationVersion={selected.version} draft={draft} locale={locale}
+            api={api} disabled={busy||submitted} onApply={(original,text)=>{
+              if(selectedRef.current===selectedId)setDraft(current=>current===original?text:current);
+            }}/>}</>
           : sendMode === 'TEMPLATE' ? <label>{t.template}<select aria-label={t.template} required value={templateId} disabled={busy} onChange={(event) => {
             setTemplateId(event.target.value);
             const chosen=templates.find((item)=>item.id===event.target.value);

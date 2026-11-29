@@ -88,3 +88,51 @@ export function ConversationCopilotDrafts({ conversationId, conversationVersion,
     </div> : <p>{draft.kind === 'SUGGEST_REPLY' ? t.noMatch : t.empty}</p>)}
   </section>;
 }
+
+const rewriteLabels={
+  en:{generate:'Rewrite draft',use:'Use rewritten draft',changed:'The message changed since this rewrite was requested.',failed:'Rewrite unavailable. Your draft is still in the editor.'},
+  ar:{generate:'أعد صياغة المسودة',use:'استخدم الصياغة الجديدة',changed:'تغيّرت الرسالة منذ طلب إعادة الصياغة.',failed:'تعذّرت إعادة الصياغة. المسودة ما زالت في المحرّر.'},
+  fr:{generate:'Reformuler le brouillon',use:'Utiliser le brouillon reformulé',changed:'Le message a changé depuis la demande.',failed:'Reformulation indisponible. Votre brouillon reste dans l’éditeur.'},
+} as const;
+
+export function ConversationCopilotRewrite({conversationId,conversationVersion,draft,locale,api,disabled,onApply}:{
+  conversationId:string;conversationVersion:number;draft:string;locale:Locale;api:Api;disabled:boolean;
+  onApply:(original:string,rewritten:string)=>void;
+}) {
+  const t=rewriteLabels[locale];
+  const [result,setResult]=useState<{original:string;text:string}|null>(null);
+  const [busy,setBusy]=useState(false),[failed,setFailed]=useState(false);
+  const pending=useRef<AbortController|null>(null);
+  useEffect(()=>{
+    setResult(null);setFailed(false);setBusy(false);
+    return ()=>pending.current?.abort();
+  },[conversationId,conversationVersion]);
+
+  async function rewrite() {
+    const request=new AbortController();pending.current=request;
+    setBusy(true);setFailed(false);setResult(null);
+    try {
+      const result=await api<{text:string}>(`/api/conversations/${conversationId}/copilot-rewrite`,{
+        method:'POST',body:JSON.stringify({draft}),signal:request.signal,
+      });
+      if (!request.signal.aborted) setResult({original:draft,text:result.text});
+    } catch {
+      if (!request.signal.aborted) setFailed(true);
+    } finally {
+      if (!request.signal.aborted) setBusy(false);
+    }
+  }
+
+  return <div data-copilot-rewrite>
+    <button type="button" className="secondary" disabled={disabled||busy||!draft.trim()||draft.length>2000} onClick={()=>void rewrite()}>{t.generate}</button>
+    {busy && <p role="status">{labels[locale].loading}</p>}
+    {failed && <p role="alert">{t.failed}</p>}
+    {result && <div data-copilot-rewrite-result>
+      <p dir="auto" style={{whiteSpace:'pre-wrap'}}>{result.text}</p>
+      {result.original!==draft && <p role="status">{t.changed}</p>}
+      <button type="button" className="secondary" disabled={disabled||result.original!==draft} onClick={()=>{
+        onApply(result.original,result.text);setResult(null);
+      }}>{t.use}</button>
+    </div>}
+  </div>;
+}

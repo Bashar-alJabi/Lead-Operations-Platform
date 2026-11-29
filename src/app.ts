@@ -82,6 +82,7 @@ import { registerAISharedUseRoutes } from './routes/ai-shared-use.js';
 import { registerAISimulationRoutes } from './routes/ai-simulation.js';
 import { registerAICopilotContextRoutes } from './routes/ai-copilot-context.js';
 import { registerAICopilotRoutes } from './routes/ai-copilot.js';
+import { registerAICopilotRewriteRoutes } from './routes/ai-copilot-rewrite.js';
 import { registerAICopilotKnowledgeRoutes } from './routes/ai-copilot-knowledge.js';
 import { registerAICopilotDraftRoutes } from './routes/ai-copilot-drafts.js';
 import { registerAICustomerHistoryRoutes } from './routes/ai-customer-history.js';
@@ -229,6 +230,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
   registerAISimulationRoutes(app,db,aiReadTestTransport);
   registerAICopilotContextRoutes(app,db,aiReadTestTransport);
   registerAICopilotRoutes(app,db,aiReadTestTransport);
+  registerAICopilotRewriteRoutes(app,db,aiReadTestTransport?options.aiReadTestAdapters:undefined);
   registerAICopilotKnowledgeRoutes(app,db,options.mediaStorage);
   registerAICopilotDraftRoutes(app,db);
   registerAICustomerHistoryRoutes(app,db);

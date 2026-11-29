@@ -37,6 +37,15 @@ test('Human Copilot runs durable synthetic summary HTTP, separates attributed pa
     await expect(result).toContainText('Trusted confirmed payments: 0');await expect(result).not.toContainText('Provider failure');
     const explanation=(await (await page.request.get(root)).json()).items[0];expect(explanation.task).toBe('EXPLAIN');
     expect((await second.request.get(root+'/'+explanation.id)).status()).toBe(404);
+    const draftInput=conversations.getByRole('textbox',{name:'Message text',exact:true});
+    const draft='Please view https://example.test/guide and reply by day 25';await draftInput.fill(draft);
+    await conversations.getByRole('button',{name:'Rewrite draft',exact:true}).click();
+    const rewritten=conversations.locator('[data-copilot-rewrite-result]');
+    const suggestion='Please review https://example.test/guide and reply by day 25.';
+    await expect(rewritten).toContainText(suggestion);await expect(draftInput).toHaveValue(draft);
+    await draftInput.fill('I made a different edit');await expect(rewritten.getByRole('button',{name:'Use rewritten draft'})).toBeDisabled();
+    await draftInput.fill(draft);await rewritten.getByRole('button',{name:'Use rewritten draft'}).click();
+    await expect(draftInput).toHaveValue(suggestion);await expect(rewritten).toHaveCount(0);
     const finalMessages=await (await page.request.get('/api/conversations/'+cv+'/messages')).json();
     expect(finalMessages.items).toHaveLength(5);expect(finalMessages.items.every((m:{direction:string})=>m.direction==='INBOUND')).toBe(true);
     await page.getByRole('combobox',{ name:'Language' }).selectOption('fr');await expect(panel).toContainText('Résumé Human Copilot');

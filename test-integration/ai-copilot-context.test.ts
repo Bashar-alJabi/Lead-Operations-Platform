@@ -137,6 +137,37 @@ test('Human Copilot trusted read/summary enforces current scopes and native prov
   await processOneAICopilotSummary(db,{adapters:aiInferenceAdapters});assert.equal(calls,beforeExplain+1);
   assert.equal((await db`SELECT state FROM ai_campaign_simulation WHERE id=${pendingExplain.id}`)[0]!.state,'BLOCKED');
   await db`UPDATE user_session SET expires_at=clock_timestamp()+interval '1 hour' WHERE id=${users.agent!.session}`;
+
+  const rewritePath='/api/conversations/'+cv+'/copilot-rewrite';
+  const originalDraft='Please view https://example.test/guide and reply by day 25';
+  const rewriteBody={draft:originalDraft};
+  assert.equal((await api('POST',rewritePath,rewriteBody,'agent')).json().error,'AI_LIVE_DATA_TRANSFER_DISABLED');
+  assert.equal((await runApi('POST',rewritePath,rewriteBody,'manager')).statusCode,409);
+  assert.equal((await runApi('POST',rewritePath,rewriteBody,'other')).statusCode,404);
+  assert.equal((await runApi('POST',rewritePath,{draft:'card number: 4242 4242 4242 4242'})).statusCode,422);
+  let expireDuringRewrite=false,invalidRewrite=false;
+  globalThis.fetch=async(target,init)=>{
+    calls++;assert.equal(String(target),'https://api.openai.com/v1/responses');
+    const raw=JSON.parse(init!.body as string),input=JSON.parse(raw.input[1].content);
+    assert.equal(raw.text.format.name,'copilot_rewrite');assert.equal(raw.store,false);assert.deepEqual(raw.tools,[]);
+    assert.deepEqual(input,{draft:'Please view [[VALUE_1]] and reply by day [[VALUE_2]]'});
+    if(expireDuringRewrite)await db`UPDATE user_session SET expires_at=clock_timestamp()-interval '1 second' WHERE id=${users.agent!.session}`;
+    const text=invalidRewrite?'Please view [[VALUE_1]] and reply by day 99.':'Please review [[VALUE_1]] and reply by day [[VALUE_2]].';
+    return new Response(JSON.stringify({status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[
+      {type:'output_text',text:JSON.stringify({text})}]}]}));
+  };
+  const rewritten=await runApi('POST',rewritePath,rewriteBody);
+  assert.equal(rewritten.statusCode,200,rewritten.body);
+  assert.equal(rewritten.json().text,'Please review https://example.test/guide and reply by day 25.');
+  const rewriteAudit=await db`SELECT action,detail FROM audit_log WHERE detail->>'operationId'=${rewritten.json().operationId} ORDER BY id`;
+  assert.deepEqual(rewriteAudit.map(row=>row.action),['AI_COPILOT_REWRITE_REQUESTED','AI_COPILOT_REWRITE_COMPLETED']);
+  assert.equal(JSON.stringify(rewriteAudit).includes('example.test'),false);
+  invalidRewrite=true;
+  assert.equal((await runApi('POST',rewritePath,rewriteBody)).json().error,'AI_RESPONSE_INVALID');
+  invalidRewrite=false;expireDuringRewrite=true;
+  const revokedRewrite=await runApi('POST',rewritePath,rewriteBody);
+  assert.equal(revokedRewrite.statusCode,403);assert.equal(revokedRewrite.body.includes('Please review'),false);
+  await db`UPDATE user_session SET expires_at=clock_timestamp()+interval '1 hour' WHERE id=${users.agent!.session}`;
   await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${users.second!.session}`;assert.equal((await api('GET',root,undefined,'second')).statusCode,401);
   await db`UPDATE conversation SET controller_type='NONE',controller_user_id=NULL,state='CLOSED' WHERE id=${cv}`;assert.equal((await api('GET',root)).statusCode,409);
   assert.equal((await runApi('GET',jobs+'/'+first.id,undefined,'manager')).statusCode,200,'Authorized historical reads do not reactivate inference after closure');

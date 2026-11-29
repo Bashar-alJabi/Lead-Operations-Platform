@@ -27,6 +27,6 @@ export async function trustedCopilotSnapshot(tx:postgres.TransactionSql,actor:Pr
   const summaryContext=(await tx`SELECT ai_copilot_summary_context(${conversationId}) AS context`)[0]!.context;
   const context={ kind:'COPILOT_SUMMARY',invoker:{ id:actor.id,role:actor.role,branchId:actor.branchId },campaignContext,summaryContext,
     ...(explain ? {copilotTask:'EXPLAIN' as const} : {}) };
-  return { context,hash:effectiveConfigHash(context),lead,c,b };
+  return { context,hash:effectiveConfigHash(context),lead,c,b,cv };
 }
 export type CopilotContext=Awaited<ReturnType<typeof trustedCopilotSnapshot>>['context'];
