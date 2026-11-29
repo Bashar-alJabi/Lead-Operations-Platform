@@ -8,6 +8,34 @@ import { effectiveConfigHash } from './operational-config.js';
 import type { FieldOption, FieldValidation } from '../fields.js';
 
 type HumanQualificationLead = { id: string; campaign_id: string; branch_id: string; lifecycle: string };
+
+type FormAnswer = { field_id: string; value: postgres.JSONValue; created_at: Date; is_current: boolean };
+
+async function readFormAnswers(tx: postgres.TransactionSql, leadId: string, visibleFieldIds: string[]) {
+  if (!visibleFieldIds.length) return new Map<string, FormAnswer>();
+  // The routed intake receipt fixes the original scope and mapping. The Field history already holds the typed answer.
+  const rows = await tx<FormAnswer[]>`SELECT DISTINCT ON (h.field_id) h.field_id,h.new_value AS value,h.created_at,
+    COALESCE(fv.source='SOURCE' AND (fv.source_submission_id,fv.source_binding_id,fv.source_mapping_version,fv.value)
+      =(h.source_submission_id,h.source_binding_id,h.source_mapping_version,h.new_value),false) AS is_current
+    FROM lead l JOIN lead_intake_receipt r ON r.lead_id=l.id AND r.origin_kind='SOURCE'
+    JOIN source_submission ss ON ss.id=r.submission_id AND ss.lead_id=l.id AND ss.source_kind='META' AND ss.state='PROCESSED'
+      AND (ss.organization_id,ss.branch_id,ss.campaign_id)=(l.organization_id,l.branch_id,l.campaign_id)
+    JOIN source_processing p ON p.submission_id=ss.id AND p.state='PROCESSED' AND p.connection_id=ss.connection_id
+    JOIN source_resource sr ON sr.id=p.resource_id AND sr.connection_id=p.connection_id AND sr.resource_kind='FORM'
+    JOIN source_mapping_revision m ON (m.binding_id,m.version)=(p.binding_id,p.mapping_version) AND m.status='PUBLISHED'
+    JOIN field_value_history h ON h.lead_id=l.id AND h.source='SOURCE' AND h.actor_user_id IS NOT DISTINCT FROM p.actor_user_id
+      AND (h.source_submission_id,h.source_binding_id,h.source_mapping_version)=(ss.id,m.binding_id,m.version)
+      AND h.old_value IS NULL AND h.created_at<=r.created_at
+    LEFT JOIN lead_field_value fv ON (fv.lead_id,fv.field_id)=(h.lead_id,h.field_id)
+    WHERE l.id=${leadId} AND h.field_id IN ${tx(visibleFieldIds)}
+      AND r.context->'source'->>'processingVersion'=p.version::text
+      AND r.context->'source'->>'bindingId'=p.binding_id::text AND r.context->'source'->>'mappingVersion'=p.mapping_version::text
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(m.entries) entry
+        WHERE entry->>'kind'='LEAD_FIELD' AND entry->>'fieldId'=h.field_id::text)
+    ORDER BY h.field_id,h.id`;
+  return new Map(rows.map(row => [row.field_id, row]));
+}
+
 export async function readHumanQualificationState(tx: postgres.TransactionSql, actor: Principal, lead: { id: string; campaign_id: string }, branchActive: boolean) {
   const config = (await tx`SELECT version,definition FROM ai_qualification_config WHERE campaign_id=${lead.campaign_id} FOR SHARE`)[0];
   const definition = (config?.definition ?? emptyQualification()) as QualificationDefinition, version = (config?.version ?? 0) as number;
@@ -19,13 +47,15 @@ export async function readHumanQualificationState(tx: postgres.TransactionSql, a
     WHERE cf.campaign_id=${lead.campaign_id} AND fd.id IN ${tx(ids)} AND fd.organization_id=${actor.organizationId}
       AND (fd.branch_id IS NULL OR fd.branch_id=c.branch_id) AND (fd.campaign_id IS NULL OR fd.campaign_id=c.id) FOR SHARE OF fd,cf` : [];
   const byId = new Map(fields.map(f => [f.id as string, f]));
-  const values = ids.length ? await tx`SELECT field_id,value,version,source FROM lead_field_value WHERE lead_id=${lead.id} AND field_id IN ${tx(ids)}` : [];
+  const visible = (f: postgres.Row | undefined) => !!f && (actor.role === 'SUPER_ADMIN' ||
+    (actor.role === 'AGENT' ? f.visible_to_agent : f.visible_to_manager) && (f.show_in_details || f.show_in_table));
+  const visibleIds = ids.filter(id => visible(byId.get(id)));
+  const values = visibleIds.length ? await tx`SELECT field_id,value,version,source FROM lead_field_value WHERE lead_id=${lead.id} AND field_id IN ${tx(visibleIds)}` : [];
+  const formAnswers = await readFormAnswers(tx, lead.id, visibleIds);
   const byValue = new Map(values.map(v => [v.field_id as string, v]));
   const questionIds = definition.questions.map(q => q.id);
   const captured = questionIds.length ? await tx`SELECT question_id,qualification_version,question_snapshot,version,value,source FROM lead_qualification_answer WHERE lead_id=${lead.id} AND question_id IN ${tx(questionIds)}` : [];
   const byAnswer = new Map(captured.map(a => [a.question_id as string, a]));
-  const visible = (f: postgres.Row | undefined) => !!f && (actor.role === 'SUPER_ADMIN' ||
-    (actor.role === 'AGENT' ? f.visible_to_agent : f.visible_to_manager) && (f.show_in_details || f.show_in_table));
   const usable = (f: postgres.Row | undefined) => !!f && f.definition_active && f.binding_active && f.usable_by_ai && f.value_mode === 'MANUAL';
   const answers: Record<string, postgres.JSONValue> = {}, blockers = new Set<string>();
   if (!branchActive) blockers.add('BRANCH_DISABLED');
@@ -41,7 +71,9 @@ export async function readHumanQualificationState(tx: postgres.TransactionSql, a
     catch { valid = false; }
     if (!valid) blockers.add('QUALIFICATION_FIELD_UNAVAILABLE');
     answers[q.id] = valid ? value : null;
-    return [{ ...q, value, source: q.fieldId ? fv?.source === 'MANUAL' ? 'HUMAN' : fv?.source ?? null : sameQuestion ? capture!.source : null,
+    const source = q.fieldId ? formAnswers.get(q.fieldId)?.is_current ? 'FORM' : fv?.source === 'MANUAL' ? 'HUMAN' : fv?.source ?? null
+      : sameQuestion ? capture!.source : null;
+    return [{ ...q, value, source,
       collectedDefinitionVersion: sameQuestion ? capture!.qualification_version : null,
       answerVersion: capture?.version ?? 0, fieldValueVersion: q.fieldId ? fv?.version ?? 0 : null,
       editable: definition.enabled && branchActive && available && (!f || actor.role === 'SUPER_ADMIN' || (actor.role === 'AGENT' ? f.editable_by_agent : f.editable_by_manager)),
@@ -55,7 +87,7 @@ export async function readHumanQualificationState(tx: postgres.TransactionSql, a
     catch { blockers.add('QUALIFICATION_FIELD_UNAVAILABLE'); }
   }
   const { previewOnly: _, ...result } = evaluateQualification(definition, answers);
-  return { version, enabled: definition.enabled, questions, result: blockers.size ? null : result, blockers: [...blockers], definition, byId };
+  return { version, enabled: definition.enabled, questions, result: blockers.size ? null : result, blockers: [...blockers], definition, byId, formAnswers };
 }
 
 export function humanQualificationDTO(s: Awaited<ReturnType<typeof readHumanQualificationState>>) {

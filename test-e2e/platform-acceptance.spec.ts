@@ -20,7 +20,7 @@ async function receiveWebhook(path:string,payload:string,signatureHeader:string,
  }finally{await sender.dispose();}
 }
 
-async function configureMeta(page:Page,campaignId:string,branchId:string,agentId:string){
+async function configureMeta(page:Page,campaignId:string,branchId:string,agentId:string,formFieldId:string){
  const campaignPath=`/api/campaigns/${campaignId}`;
  const current=await verified(await page.request.get(campaignPath));
  await verified(await page.request.patch(campaignPath,{headers,data:{version:current.campaign.version,name:campaignName,
@@ -50,6 +50,7 @@ async function configureMeta(page:Page,campaignId:string,branchId:string,agentId
  await verified(await page.request.put(mappingPath,{headers,data:{version:0,bindingVersion:mapping.bindingVersion,connectionVersion:mapping.connectionVersion,
   resourceVersion:mapping.resourceVersion,status:'PUBLISHED',reason:'Approve mapping for trusted Meta contacts',entries:[
    {sourceKey:'full_name',kind:'CONTACT_NAME',transform:'TEXT',optionMap:[]},{sourceKey:'phone',kind:'CONTACT_PHONE',transform:'TEXT',optionMap:[]},
+   {sourceKey:'interest',kind:'LEAD_FIELD',fieldId:formFieldId,transform:'NUMBER',optionMap:[]},
   ]}}));
  const now=Math.floor(Date.now()/1000);
  const payload=JSON.stringify({object:'page',entry:[{id:'100001',time:now,changes:[{field:'leadgen',value:{page_id:'100001',form_id:'200001',leadgen_id:'380247',created_time:now}}]}]});
@@ -62,15 +63,21 @@ async function configureMeta(page:Page,campaignId:string,branchId:string,agentId
 async function configureQualification(page:Page,campaignId:string,branchId:string){
  const field=await verified(await page.request.post('/api/fields',{headers,data:{scope:'CAMPAIGN',branchId,campaignId,
   key:'journey_confirmed_interest',label:'Confirmed enrollment interest',fieldType:'BOOLEAN',valueMode:'MANUAL',options:[],validation:{}}}),201);
- await verified(await page.request.put(`/api/campaigns/${campaignId}/fields/${field.id}`,{headers,data:{
-  active:true,position:0,requiredStage:'NONE',visibleToAgent:true,editableByAgent:true,visibleToManager:true,editableByManager:true,
-  showInTable:false,showInDetails:true,filterable:false,usableByAutomation:false,usableByAi:true}}));
+ const formField=await verified(await page.request.post('/api/fields',{headers,data:{scope:'CAMPAIGN',branchId,campaignId,
+  key:'journey_form_level',label:'Lead form level',fieldType:'NUMBER',valueMode:'MANUAL',options:[],validation:{}}}),201);
+ const formQuestionId=randomUUID();
+ for (const [position, id] of [field.id,formField.id].entries()) {
+  await verified(await page.request.put(`/api/campaigns/${campaignId}/fields/${id}`,{headers,data:{
+   active:true,position,requiredStage:'NONE',visibleToAgent:true,editableByAgent:true,visibleToManager:true,editableByManager:true,
+   showInTable:false,showInDetails:true,filterable:false,usableByAutomation:false,usableByAi:true}}));
+ }
  await verified(await page.request.put(`/api/ai/campaigns/${campaignId}/qualification`,{headers,data:{version:0,
-  definition:{enabled:true,questions:[{id:randomUUID(),prompt:'Would you like to enroll?',fieldId:field.id,required:true}],
-   completion:{mode:'ALL_REQUIRED',match:'ALL',conditions:[]},handoff:{onCompletion:true,match:'ALL',conditions:[]}},reason:'Qualify one answer before staff handoff'}}));
+  definition:{enabled:true,questions:[{id:randomUUID(),prompt:'Would you like to enroll?',fieldId:field.id,required:true},
+   {id:formQuestionId,prompt:'What level did you select?',fieldId:formField.id,required:true}],
+   completion:{mode:'ALL_REQUIRED',match:'ALL',conditions:[]},handoff:{onCompletion:true,match:'ALL',conditions:[]}},reason:'Qualify from the form and a conversation answer before staff handoff'}}));
  await verified(await page.request.put(`/api/ai/campaigns/${campaignId}/tool-policy`,{headers,data:{version:1,
   definition:{allowedTools:['sendConversationMessage','updateQualificationField','requestHumanHandoff']},reason:'Approve the three tools for this journey'}}));
- return field.id as string;
+ return {qualifiedFieldId:field.id as string,formFieldId:formField.id as string,formQuestionId};
 }
 
 async function configureCheckout(page:Page,campaignId:string,branchId:string){
@@ -103,17 +110,18 @@ test('One signed Meta lead proceeds through AI qualification, human handoff, ver
   await login(agent,'agent@browser.test',password);
   await control({sourceFailure:false,sourceSubscriptionFailure:false,sourceRetrievalFailure:false,paymentFailure:false,paymentReceiptAuthFailure:false});
   const owner=await verified(await agent.request.get('/api/auth/me'));
-  const setup:{qualifiedFieldId?:string;replay?:()=>Promise<void>}={};
+  const setup:{qualification?:Awaited<ReturnType<typeof configureQualification>>;replay?:()=>Promise<void>}={};
   const fixture=await configureInitialContact(page,{campaignName,templateName:'browser_critical_meta',phone:'+15556668047',customerName:leadName,followupEnabled:false,
    messagingConnectionName:'Browser Acceptance Messaging Connection',
    prepareCampaign:async(campaignId,branchId)=>{
-    setup.qualifiedFieldId=await configureQualification(page,campaignId,branchId);
-    setup.replay=await configureMeta(page,campaignId,branchId,owner.id);
+    setup.qualification=await configureQualification(page,campaignId,branchId);
+    setup.replay=await configureMeta(page,campaignId,branchId,owner.id,setup.qualification.formFieldId);
    }});
   const readSubmissions=async()=>(await verified(await page.request.get('/api/sources/submissions',{params:{campaignId:fixture.cid}}))).items;
   const processSource=async()=>{for(const step of ['retrieveSource','evaluateSource','intakeSource'])await control({[step]:true});};
   await expect.poll(async()=>{await processSource();return (await readSubmissions()).filter((item:{lead_id:string|null})=>item.lead_id).length;}).toBe(1);
-  if(!setup.replay||!setup.qualifiedFieldId)throw new Error('Expected the authenticated Meta and Qualification fixtures');
+  if(!setup.replay||!setup.qualification)throw new Error('Expected the authenticated Meta and Qualification fixtures');
+  const {qualifiedFieldId,formQuestionId}=setup.qualification;
   await setup.replay();
   await processSource();
   const submissions=await readSubmissions();
@@ -123,6 +131,10 @@ test('One signed Meta lead proceeds through AI qualification, human handoff, ver
   const previousContact=(await verified(await page.request.get(`/api/leads/${fixture.old}`))).lead.contact_id;
   expect(previousContact).toBeTruthy();
   expect((await verified(await agent.request.get(root))).lead.contact_id).toBe(previousContact);
+  const collected=await verified(await agent.request.get(`${root}/qualification`));
+  expect(collected.questions.find((q:{id:string})=>q.id===formQuestionId)).toMatchObject({value:7,source:'FORM'});
+  expect(collected.result).toMatchObject({complete:false});
+  expect(collected.result.missingQuestionIds).toHaveLength(1);
   const readOrigin=async()=>(await verified(await agent.request.get(`${root}/intake-origin`))).origin;
   const intake=await readOrigin();expect(intake.originKind).toBe('SOURCE');expect(intake.routing.ownerId).toBe(owner.id);
   expect(intake.initialAI.state).toBe('ADMITTED');
@@ -137,7 +149,7 @@ test('One signed Meta lead proceeds through AI qualification, human handoff, ver
   await run('ai-customer-proposal',{conversationId,process:true});
   await expect.poll(async()=>{
    await run('ai-qualification-action');const fields=await verified(await agent.request.get(`${root}/fields`));
-   return fields.items.find((item:{id:string})=>item.id===setup.qualifiedFieldId)?.value;
+   return fields.items.find((item:{id:string})=>item.id===qualifiedFieldId)?.value;
   }).toBe(true);
   const readConversation=async()=>(await verified(await agent.request.get(`${root}/conversations`))).items.find((item:{id:string})=>item.id===conversationId);
   await expect.poll(async()=>{await run('ai-human-handoff');return (await readConversation()).state;}).toBe('WAITING_FOR_HUMAN');
@@ -148,6 +160,15 @@ test('One signed Meta lead proceeds through AI qualification, human handoff, ver
   await agent.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(leadId);
   await agent.getByRole('button',{name:'Apply filters',exact:true}).click();
   await agent.locator(`[data-lead-row="${leadId}"]`).getByRole('button',{name:'Details',exact:true}).click();
+  const qualification=agent.locator('[data-lead-qualification]');
+  await expect(qualification.locator('[data-qualification-result]')).toContainText('Qualification complete');
+  const formQuestion=qualification.locator(`[data-qualification-question="${formQuestionId}"]`);
+  await expect(formQuestion).toContainText('Submitted form');
+  await expect(formQuestion.getByLabel('What level did you select?',{exact:true})).toHaveValue('7');
+  await formQuestion.getByRole('button',{name:'Collected answer history',exact:true}).click();
+  const formHistory=qualification.locator('[data-qualification-history] li');
+  await expect(formHistory).toContainText('Submitted form');
+  await expect(formHistory).toContainText(/^7/);
   const thread=agent.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
   await thread.getByRole('button',{name:'View messages',exact:true}).click();
   const humanReply='Staff confirms the next step for your enrollment.';

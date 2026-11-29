@@ -7,17 +7,18 @@ type Question = { id: string; prompt: string; required: boolean; value: unknown;
 type State = { definitionVersion: number; enabled: boolean; questions: Question[]; blockers: string[];
   result: { complete: boolean; missingQuestionIds: string[]; handoff: boolean } | null };
 type History = { version: number; value: unknown; source: string; definitionVersion: number; createdAt: string };
+type FormAnswer = { value: unknown; createdAt: string };
 const labels = {
   en: { yes: 'Yes', no: 'No', title: 'Lead qualification', reload: 'Reload collected answers', save: 'Save collected answer', history: 'Collected answer history', more: 'More collected history',
-    disabled: 'Qualification is disabled for this campaign.', required: 'Required', source: 'Source', complete: 'Qualification complete', incomplete: 'Qualification incomplete',
+    disabled: 'Qualification is disabled for this campaign.', required: 'Required', source: 'Source', form: 'Submitted form', complete: 'Qualification complete', incomplete: 'Qualification incomplete',
     handoff: 'Campaign handoff criteria met', pending: 'Required answers missing', restricted: 'Result unavailable with the current field permissions or configuration.', version: 'Definition version',
     info: 'Completion follows current campaign rules. Saving an answer does not send a message or transfer conversation control.' },
   ar: { yes: 'نعم', no: 'لا', title: 'تأهيل Lead', reload: 'تحديث الإجابات المحفوظة', save: 'حفظ الإجابة المجمعة', history: 'تاريخ الإجابة المجمعة', more: 'المزيد من تاريخ الإجابات',
-    disabled: 'التأهيل معطل لهذه الحملة.', required: 'مطلوب', source: 'المصدر', complete: 'التأهيل مكتمل', incomplete: 'التأهيل غير مكتمل',
+    disabled: 'التأهيل معطل لهذه الحملة.', required: 'مطلوب', source: 'المصدر', form: 'النموذج المرسل', complete: 'التأهيل مكتمل', incomplete: 'التأهيل غير مكتمل',
     handoff: 'تحققت شروط التحويل إلى موظف في الحملة', pending: 'إجابات مطلوبة ناقصة', restricted: 'النتيجة غير متاحة حسب صلاحيات الحقول أو الإعدادات الحالية.', version: 'نسخة التعريف',
     info: 'تُحسب النتيجة وفق قواعد الحملة الحالية. حفظ الإجابة لا يرسل رسالة ولا ينقل التحكم بالمحادثة.' },
   fr: { yes: 'Oui', no: 'Non', title: 'Qualification du Lead', reload: 'Actualiser les réponses collectées', save: 'Enregistrer la réponse collectée', history: 'Historique de réponse collectée', more: 'Plus de réponses historiques',
-    disabled: 'La qualification est désactivée pour cette campagne.', required: 'Obligatoire', source: 'Source', complete: 'Qualification terminée', incomplete: 'Qualification incomplète',
+    disabled: 'La qualification est désactivée pour cette campagne.', required: 'Obligatoire', source: 'Source', form: 'Formulaire soumis', complete: 'Qualification terminée', incomplete: 'Qualification incomplète',
     handoff: 'Critères de transfert humain remplis', pending: 'Réponses obligatoires manquantes', restricted: 'Résultat indisponible avec les droits ou la configuration actuels.', version: 'Version de définition',
     info: 'Le résultat suit les règles actuelles de la campagne. Enregistrer une réponse n’envoie aucun message et ne transfère pas le contrôle.' },
 } as const;
@@ -26,7 +27,7 @@ const format = (value: unknown) => value == null ? '—' : typeof value === 'obj
 export function LeadQualification({ leadId, locale, api, onChanged }: { leadId: string; locale: 'ar' | 'en' | 'fr'; api: Api; onChanged: () => void }) {
   const t = labels[locale], [state, setState] = useState<State | null>(null), [drafts, setDrafts] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const [history, setHistory] = useState<{ id: string; prompt: string; items: History[]; next: number | null } | null>(null);
+  const [history, setHistory] = useState<{ id: string; prompt: string; items: History[]; form: FormAnswer | null; next: number | null } | null>(null);
   const requests = useRef(new Map<string, { serialized: string; requestId: string }>());
   async function reload() {
     try {
@@ -49,8 +50,8 @@ export function LeadQualification({ leadId, locale, api, onChanged }: { leadId: 
   async function showHistory(q: { id: string; prompt: string }, before?: number) {
     setBusy(true); setError('');
     try {
-      const data = await api<{ items: History[]; nextVersion: number | null }>(`/api/leads/${leadId}/qualification/answers/${q.id}/history${before ? '?before=' + before : ''}`);
-      setHistory({ ...q, items: before && history?.id === q.id ? [...history.items, ...data.items] : data.items, next: data.nextVersion });
+      const data = await api<{ items: History[]; nextVersion: number | null; formAnswer: FormAnswer | null }>(`/api/leads/${leadId}/qualification/answers/${q.id}/history${before ? '?before=' + before : ''}`);
+      setHistory({ ...q, items: before && history?.id === q.id ? [...history.items, ...data.items] : data.items, form: data.formAnswer, next: data.nextVersion });
     } catch (failure) { setHistory(null); setError(String(failure)); } finally { setBusy(false); }
   }
   return <section className="lead-fields" data-lead-qualification><h3>{t.title}</h3>
@@ -63,13 +64,15 @@ export function LeadQualification({ leadId, locale, api, onChanged }: { leadId: 
         <label>{q.prompt}{q.required && <small>{t.required}</small>}{q.editable ? q.field
           ? <FieldInput field={q.field} value={drafts[q.id]} ariaLabel={q.prompt} booleanLabels={t} onChange={value => setDrafts(d => ({ ...d, [q.id]: value }))} />
           : <textarea aria-label={q.prompt} maxLength={4000} value={drafts[q.id] == null ? '' : String(drafts[q.id])} onChange={e => setDrafts(d => ({ ...d, [q.id]: e.target.value || null }))} />
-          : <strong>{format(q.value)}</strong>}</label><small>{t.source}: {q.source ?? '—'}</small>
+          : <strong>{format(q.value)}</strong>}</label><small>{t.source}: {q.source === 'FORM' ? t.form : q.source ?? '—'}</small>
         <div className="actions">{q.editable && <button disabled={busy} onClick={() => void save(q)}>{t.save}</button>}
           <button className="link" disabled={busy} onClick={() => void showHistory(q)}>{t.history}</button></div>
       </div>)}
     </></>}
     {history && <div className="panel" data-qualification-history><h4>{t.history}: {history.prompt}</h4><ul className="timeline">{history.items.map(h => <li key={h.version}>
       <span>{format(h.value)}<small>{t.source}: {h.source} · {t.version}: {h.definitionVersion} · #{h.version}</small></span><time dir="auto">{new Date(h.createdAt).toLocaleString(locale)}</time>
-    </li>)}</ul>{history.next && <button disabled={busy} onClick={() => void showHistory(history, history.next!)}>{t.more}</button>}</div>}
+    </li>)}{history.form && <li>
+      <span>{format(history.form.value)}<small>{t.source}: {t.form}</small></span><time dir="auto">{new Date(history.form.createdAt).toLocaleString(locale)}</time>
+    </li>}</ul>{history.next && <button disabled={busy} onClick={() => void showHistory(history, history.next!)}>{t.more}</button>}</div>}
   </section>;
 }

@@ -49,7 +49,10 @@ export function registerLeadQualificationRoutes(app: FastifyInstance, db: Databa
   }, async request => {
     const actor = await principalFromRequest(request, db);
     return db.begin(async tx => {
-      const { lead } = await access(tx, actor, request.params.id, request), limit = request.query.limit ?? 20;
+      const { lead, branchActive } = await access(tx, actor, request.params.id, request), limit = request.query.limit ?? 20;
+      const state = await readHumanQualificationState(tx, actor, lead, branchActive);
+      const fieldId = state.questions.find(q => q.id === request.params.questionId)?.fieldId;
+      const form = fieldId ? state.formAnswers.get(fieldId) : undefined;
       // Both the captured mapping and the current mapping must be visible. Changed/removed definitions retain authorized history.
       const rows = await tx`SELECT h.version,h.snapshot,h.created_at FROM lead_qualification_answer_history h
         LEFT JOIN ai_qualification_config cfg ON cfg.campaign_id=${lead.campaign_id}
@@ -64,7 +67,8 @@ export function registerLeadQualificationRoutes(app: FastifyInstance, db: Databa
         ORDER BY h.version DESC LIMIT ${limit + 1}`;
       return { items: rows.slice(0, limit).map(h => ({ version: h.version, value: h.snapshot.value, source: h.snapshot.source,
         definitionVersion: h.snapshot.qualification_version, question: h.snapshot.question_snapshot, actorId: h.snapshot.actor_id, createdAt: h.created_at })),
-        nextVersion: rows.length > limit ? rows[limit - 1]!.version : null };
+        nextVersion: rows.length > limit ? rows[limit - 1]!.version : null,
+        formAnswer: form ? { value: form.value, createdAt: form.created_at, source: 'FORM' } : null };
     });
   });
 }

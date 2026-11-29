@@ -34,8 +34,15 @@ test('Source intake atomically creates scoped Leads, matches optional Contacts, 
   for (const [key,type,mode,required] of [['score','NUMBER','SOURCE','LEAD_CREATION'],['flag','BOOLEAN','SOURCE','NONE'],['label','TEXT','MANUAL','NONE']] as const) {
     const id=(await db`INSERT INTO field_definition (organization_id,branch_id,campaign_id,key,label,field_type,value_mode)
       VALUES (${org},${branch},${campaign},${key},${key},${type},${mode}) RETURNING id`)[0]!.id;
-    await db`INSERT INTO campaign_field (campaign_id,field_id,required_stage,editable_by_manager) VALUES (${campaign},${id},${required},${mode==='MANUAL'})`;fields[key]=id;
+    await db`INSERT INTO campaign_field (campaign_id,field_id,required_stage,editable_by_manager,usable_by_ai)
+      VALUES (${campaign},${id},${required},${mode==='MANUAL'},${mode==='MANUAL'})`;fields[key]=id;
   }
+  const questionId=randomUUID();
+  const qualification=await api('PUT',`/api/ai/campaigns/${campaign}/qualification`,{
+    version:0,reason:'Qualify from approved form mapping',definition:{enabled:true,
+      questions:[{id:questionId,prompt:'What did the customer select?',fieldId:fields.label,required:true}],
+      completion:{mode:'ALL_REQUIRED',match:'ALL',conditions:[]},handoff:{onCompletion:false,match:'ALL',conditions:[]}}});
+  assert.equal(qualification.statusCode,200,qualification.body);
   const questions=['name','phone','email','score','flag','label'].map((key)=>({ key,externalId:null,label:key,type:'CUSTOM',options:[] }));
   const entries=[...['name','phone','email'].map((key)=>({ sourceKey:key,kind:'CONTACT_'+key.toUpperCase(),transform:'TEXT',optionMap:[] })),
     ...Object.entries(fields).map(([key,id])=>({ sourceKey:key,kind:'LEAD_FIELD',fieldId:id,transform:key==='score' ? 'NUMBER' : key==='flag' ? 'BOOLEAN' : 'TEXT',optionMap:[] }))];
@@ -90,9 +97,23 @@ test('Source intake atomically creates scoped Leads, matches optional Contacts, 
   const owner=assigned===users.agent!.id ? 'agent' : 'second';const nonowner=owner==='agent' ? 'second' : 'agent';
   assert.equal((await api('GET','/api/leads/'+empty.lead_id,undefined,owner)).statusCode,200);assert.equal((await api('GET','/api/leads/'+empty.lead_id,undefined,nonowner)).statusCode,404);
   assert.equal((await api('PUT',`/api/leads/${empty.lead_id}/fields/${fields.score}`,{ value:9,version:1 },owner)).statusCode,403);
+  const resultPath=`/api/leads/${empty.lead_id}/qualification`,historyPath=`${resultPath}/answers/${questionId}/history`;
+  const collected=await api('GET',resultPath,undefined,owner);assert.equal(collected.statusCode,200,collected.body);
+  assert.equal(collected.json().questions[0].source,'FORM');assert.equal(collected.json().questions[0].value,'original label');
+  assert.equal(collected.json().result.complete,true);
+  const formHistory=await api('GET',historyPath,undefined,owner);assert.equal(formHistory.statusCode,200,formHistory.body);
+  assert.deepEqual(formHistory.json().formAnswer,{source:'FORM',value:'original label',createdAt:formHistory.json().formAnswer.createdAt});
+  assert.deepEqual(formHistory.json().items,[]);
+  for(const denied of [nonowner,'other','foreign'])assert.equal((await api('GET',historyPath,undefined,denied)).statusCode,404);
+  // A generic SOURCE marker alone must not prove the current value came from the approved Form.
+  await db`UPDATE lead_field_value SET value=${db.json('different value')} WHERE lead_id=${empty.lead_id} AND field_id=${fields.label!}`;
+  assert.equal((await api('GET',resultPath)).json().questions[0].source,'SOURCE');
   const edited=await api('PUT',`/api/leads/${empty.lead_id}/fields/${fields.label}`,{ value:'operational correction',version:1 });assert.equal(edited.statusCode,200,edited.body);
   const label=(await db`SELECT * FROM lead_field_value WHERE lead_id=${empty.lead_id} AND field_id=${fields.label!}`)[0]!;
   assert.equal(label.source,'MANUAL');assert.equal(label.source_submission_id,null);assert.equal((await db`SELECT source_submission_id FROM field_value_history WHERE lead_id=${empty.lead_id} AND field_id=${fields.label!} ORDER BY id LIMIT 1`)[0]!.source_submission_id,inactive.id);
+  assert.equal((await api('GET',resultPath)).json().questions[0].source,'HUMAN');
+  assert.deepEqual((await api('GET',historyPath)).json().formAnswer,formHistory.json().formAnswer);
+  assert.equal((await db`SELECT count(*)::integer AS n FROM lead_qualification_answer WHERE lead_id=${empty.lead_id}`)[0]!.n,0);
   assert.equal((await api('POST',`/api/sources/submissions/${inactive.id}/reprocess`,{ version:empty.version,reason:'duplicate' })).statusCode,409);
   await assert.rejects(db`UPDATE source_submission SET lead_id=NULL WHERE id=${inactive.id}`,/SOURCE_INTAKE_LINK_IMMUTABLE/);
   await assert.rejects(db`UPDATE source_processing SET state='PENDING',version=version+1 WHERE submission_id=${inactive.id}`,/SOURCE_INTAKE_RESULT_IMMUTABLE/);
@@ -198,4 +219,13 @@ test('Source intake atomically creates scoped Leads, matches optional Contacts, 
   assert.equal((await api('GET',`/api/sources/submissions?connectionId=${first.conn}`,undefined,'agent')).statusCode,403);
   const safe=(await api('GET',`/api/sources/submissions?connectionId=${second.conn}`)).body;assert.ok(!safe.includes('15550003333'));assert.ok(!safe.includes('raw_payload'));
   assert.ok(c); // The second candidate remains an independent person; no automatic merge or overwrite.
+  // Revoking source setup cannot erase a historical answer. Changing the Field ACL still restricts it.
+  const changedField=await api('PUT',`/api/campaigns/${campaign}/fields/${fields.label}`,{
+    version:1,active:true,position:0,requiredStage:'NONE',visibleToAgent:false,editableByAgent:false,visibleToManager:true,editableByManager:true,
+    showInTable:false,showInDetails:true,filterable:false,usableByAutomation:false,usableByAi:true});
+  assert.equal(changedField.statusCode,200,changedField.body);
+  const restrictedResult=await api('GET',resultPath,undefined,owner);
+  assert.deepEqual(restrictedResult.json().questions,[]);assert.equal(restrictedResult.json().result,null);
+  assert.equal((await api('GET',historyPath,undefined,owner)).json().formAnswer,null);
+  assert.deepEqual((await api('GET',historyPath)).json().formAnswer,formHistory.json().formAnswer);
 });
