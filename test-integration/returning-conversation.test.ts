@@ -188,4 +188,53 @@ test('Signed returning messages honor campaign policy, attribution and closure h
   assert.equal((await db`SELECT count(*)::int AS n FROM conversation_handoff WHERE conversation_id=${target.cv} AND from_controller='AI'
     AND to_controller='NONE' AND reason='RETURNING_LEAD_REOPENED'`)[0]!.n,1);
   assert.equal((await db`SELECT count(*)::int AS n FROM ai_customer_proposal`)[0]!.n,0);
+
+  const firstPhone='+15550002223';
+  const firstContact=(await db`INSERT INTO contact(organization_id,name,phone,phone_normalized)
+    VALUES(${org},'Waiting for a first thread',${firstPhone},${firstPhone}) RETURNING id`)[0]!.id;
+  async function closeUnthreadedLead() {
+    const id=(await db`INSERT INTO lead(organization_id,branch_id,campaign_id,contact_id,source_kind,assigned_agent_id)
+      VALUES(${org},${branch},${campaign},${firstContact},'MANUAL',${users.agent!.id}) RETURNING id`)[0]!.id;
+    const response=await scoped('POST',`/api/leads/${id}/lifecycle`,'manager',{lifecycle:'CLOSED'});
+    assert.equal(response.statusCode,200,response.body);
+    return id as string;
+  }
+  const firstLead=await closeUnthreadedLead();
+  const firstMessage=(secondsAgo=0)=>({...textMessage(undefined,secondsAgo),from:firstPhone.slice(1)});
+  const staleFirst=await received(firstMessage(60));
+  await processOneInboundEvent(db);
+  assert.equal((await read(staleFirst)).failure_code,'RETURNING_INBOUND_STALE');
+  const unsignedFirst=firstMessage();
+  const unsignedFirstId=(await db`INSERT INTO integration_event(connection_id,provider_event_id,event_kind,sender_id,participant_ref,payload)
+    VALUES(${connection},${unsignedFirst.id},'INBOUND_MESSAGE',${sender},${firstPhone},${db.json({senderExternalId:'15550001111',message:unsignedFirst})}) RETURNING id`)[0]!.id;
+  await processOneInboundEvent(db);
+  assert.equal((await read(unsignedFirstId)).failure_code,'RETURNING_INBOUND_AUTHENTICATION_REQUIRED');
+  await assert.rejects(db`INSERT INTO messaging_returning_first_thread(event_id,lead_id) VALUES(${unsignedFirstId},${firstLead})`,
+    /RETURNING_FIRST_THREAD_TRUSTED_CONTEXT_REQUIRED/);
+
+  const secondLead=await closeUnthreadedLead();
+  const competingLeadEvent=await received(firstMessage());
+  await processOneInboundEvent(db);
+  assert.equal((await read(competingLeadEvent)).failure_code,'MULTIPLE_RETURNING_LEADS');
+  assert.equal((await db`SELECT count(*)::integer AS n FROM conversation WHERE lead_id IN (${firstLead},${secondLead})`)[0]!.n,0);
+  // Resolve the fixture's competing identity before a second independently authenticated event.
+  const otherContact=(await db`INSERT INTO contact(organization_id,name,phone,phone_normalized)
+    VALUES(${org},'Independent customer','+15550002224','+15550002224') RETURNING id`)[0]!.id;
+  await db`UPDATE lead SET contact_id=${otherContact} WHERE id=${secondLead}`;
+  const firstInbound=firstMessage(),firstInboundEvent=await received(firstInbound);
+  await assert.rejects(db`INSERT INTO messaging_returning_first_thread(event_id,lead_id) VALUES(${firstInboundEvent},${firstLead})`,
+    /RETURNING_FIRST_THREAD_EFFECT_REQUIRED/);
+  assert.equal((await db`SELECT count(*)::integer AS n FROM conversation WHERE lead_id=${firstLead}`)[0]!.n,0);
+  assert.deepEqual((await Promise.all([processOneInboundEvent(db),processOneInboundEvent(db)])).sort(),[false,true]);
+  const firstAttached=await read(firstInboundEvent);
+  assert.equal(firstAttached.state,'PROCESSED');assert.equal(firstAttached.lead_id,firstLead);
+  assert.equal((await webhook(firstInbound)).json().created,0);
+  assert.equal((await db`SELECT lifecycle FROM lead WHERE id=${firstLead}`)[0]!.lifecycle,'OPEN');
+  const firstThread=await snapshot(firstAttached.conversation_id);
+  assert.equal(firstThread.state,'WAITING_FOR_HUMAN');assert.equal(firstThread.controller_type,'NONE');assert.equal(firstThread.sender_id,sender);
+  assert.equal((await db`SELECT count(*)::integer AS n FROM conversation_message WHERE conversation_id=${firstAttached.conversation_id} AND direction='INBOUND'`)[0]!.n,1);
+  assert.equal((await db`SELECT count(*)::integer AS n FROM messaging_returning_first_thread WHERE lead_id=${firstLead}`)[0]!.n,1);
+  assert.equal((await scoped('GET',`/api/conversations/${firstAttached.conversation_id}/messages`,'other')).statusCode,404);
+  assert.equal((await db`SELECT count(*)::integer AS n FROM audit_log WHERE target_id=${firstLead} AND detail->>'source'='RETURNING_INBOUND'`)[0]!.n,1);
+  await assert.rejects(db`DELETE FROM messaging_returning_first_thread WHERE event_id=${firstInboundEvent}`,/RETURNING_FIRST_THREAD_IMMUTABLE/);
 });

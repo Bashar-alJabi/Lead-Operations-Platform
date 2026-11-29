@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { campaignRow } from './campaign-table.js';
 
 import { createCampaign,headers,login,showConversation } from './returning-conversation-fixture.js';
+import { emptyAIBehaviorPolicy } from '../src/ai/behavior-policy.js';
 
 test('Only the current controller closes a conversation and keeps its history visible', async ({page,browser}) => {
   const {password,testToken}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8'));
@@ -151,5 +152,47 @@ test('An approved returning policy reopens the existing closed Lead and preserve
   await expect(thread).toHaveCount(1);
   await expect(thread).toContainText('WAITING_FOR_HUMAN');
   await expect(panel.getByText(customerText,{exact:true})).toBeVisible();
+  await expect(panel.getByRole('button',{name:'Queue message',exact:true})).toHaveCount(0);
+});
+
+test('A signed returning message reopens a uniquely matched Lead and creates its first conversation for staff',async({page,request})=>{
+  const {password,testToken}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8'));
+  await page.setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+  await login(page,'manager@browser.test',password);
+  const campaign=await createCampaign(page,'Browser First Conversation Return');
+  const policy=await page.request.put(`/api/ai/campaigns/${campaign.campaignId}/behavior-policy`,{headers,data:{
+    version:0,reason:'Reopen a uniquely matched closed lead',definition:{...emptyAIBehaviorPolicy(),
+      returningContact:{closedConversation:'REVIEW',closedLead:'REOPEN_EXISTING'}}}});
+  expect(policy.status(),await policy.text()).toBe(200);
+  const phone='+15558895481';
+  const created=await page.request.post('/api/leads',{headers,data:{...campaign,contact:{name:'Customer without a previous conversation',phone}}});
+  expect(created.status(),await created.text()).toBe(201);
+  const {id:leadId}=await created.json();
+  const conversations=async()=>(await (await page.request.get(`/api/leads/${leadId}/conversations`)).json()).items;
+  expect(await conversations()).toHaveLength(0);
+  const closed=await page.request.post(`/api/leads/${leadId}/lifecycle`,{headers,data:{lifecycle:'CLOSED'}});
+  expect(closed.status(),await closed.text()).toBe(200);
+  const {items:connections}=await (await page.request.get('/api/messaging/connections',{params:{limit:100}})).json();
+  const connection=connections.find((item:{name:string})=>item.name==='Browser Intake Messaging Connection');
+  expect(connection).toBeTruthy();
+  const message='I would like to talk to the team again.';
+  const payload=JSON.stringify({object:'whatsapp_business_account',entry:[{id:'5621275203',changes:[{field:'messages',value:{
+    messaging_product:'whatsapp',metadata:{phone_number_id:'15550001834'},messages:[{id:'wamid.first-return.'+randomUUID(),
+      from:phone.slice(1),timestamp:String(Math.floor(Date.now()/1000)),type:'text',text:{body:message}}]
+  }}]}]});
+  const signature=createHmac('sha256','test-intake-returning-e2e-secret').update(payload).digest('hex');
+  const webhook=()=>request.post(`/api/webhooks/messaging/meta/${connection.id}`,{data:payload,
+    headers:{'content-type':'application/json','x-hub-signature-256':'sha256='+signature}});
+  const inbound=await webhook();expect(inbound.status(),await inbound.text()).toBe(200);expect((await inbound.json()).created).toBe(1);
+  const duplicate=await webhook();expect(duplicate.status()).toBe(200);expect((await duplicate.json()).created).toBe(0);
+  const processed=await request.post('/__test__/operational-alerts',{headers:{authorization:'Bearer '+testToken}});
+  expect(processed.status(),await processed.text()).toBe(200);
+  expect(await conversations()).toMatchObject([{state:'WAITING_FOR_HUMAN',controller_type:'NONE'}]);
+
+  const {panel,thread}=await showConversation(page,leadId);
+  await expect(page.locator('.facts')).toContainText('OPEN');
+  await expect(page.getByRole('heading',{name:'Activity',exact:true}).locator('..')).toContainText('Lead reopened by an incoming message');
+  await expect(thread).toHaveCount(1);
+  await expect(panel.getByText(message,{exact:true})).toBeVisible();
   await expect(panel.getByRole('button',{name:'Queue message',exact:true})).toHaveCount(0);
 });
