@@ -1,6 +1,8 @@
 import { expect,test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { emptyAIOperationalConfig } from '../src/ai/operational-config.js';
+import { createCampaign,headers,login } from './returning-conversation-fixture.js';
 
 test('Operations Assistant answers scoped counts from Analytics and opens the matching lead in the browser',async({page})=>{
   const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
@@ -56,4 +58,52 @@ test('Operations Assistant answers scoped counts from Analytics and opens the ma
   await panel.getByRole('button',{name:'Show answer',exact:true}).click();
   await expect(panel.getByRole('alert')).toHaveText('Ask about a supported topic or choose an example.');
   await expect(panel.getByRole('heading',{name:/Matching leads/})).toHaveCount(0);
+});
+
+test('Operations Assistant separates conversation themes from campaign performance and opens an authorized lead',async({page})=>{
+  const {password,testToken}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;testToken:string};
+  await page.setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+  await login(page,'manager@browser.test',password);
+  const {campaignId,branchId}=await createCampaign(page,'Browser Operations Themes');
+  const connection=await page.request.post('/api/ai/connections',{headers,data:{branchId,name:'Browser Topics',provider:'OPENAI',
+    credential:'BrowserSyntheticAI_OperationsTopics',reason:'Test analysis with a dedicated synthetic connection'}});
+  expect(connection.status(),await connection.text()).toBe(201);
+  const connectionId=(await connection.json()).id;
+  expect((await page.request.post(`/api/ai/connections/${connectionId}/test`,{headers,data:{version:1}})).status()).toBe(200);
+  const profile=await page.request.post('/api/ai/profiles',{headers,data:{connectionId,name:'Browser Topics Analysis',task:'ANALYSIS',
+    modelId:'Browser-synthetic-model-a',maxOutputTokens:1024,active:true,reason:'Analyze campaign questions and objections'}});
+  expect(profile.status(),await profile.text()).toBe(201);
+  const config=emptyAIOperationalConfig();config.profiles.ANALYSIS=(await profile.json()).id;
+  const applied=await page.request.put(`/api/ai/campaigns/${campaignId}/configuration`,{headers,data:{version:0,definition:config,reason:'Enable mock topic analysis'}});
+  expect(applied.status(),await applied.text()).toBe(200);
+  const contactName='Browser topics customer';
+  const created=await page.request.post('/api/leads',{headers,data:{campaignId,branchId,contact:{name:contactName,phone:'+15558895483'}}});
+  expect(created.status(),await created.text()).toBe(201);
+  const {id:leadId}=await created.json();
+  const conversation=await page.request.post(`/api/leads/${leadId}/conversations`,{headers});
+  expect(conversation.status(),await conversation.text()).toBe(201);
+  const {id:conversationId}=await conversation.json();
+  for (const body of ['What is the tuition for the class?', 'The tuition is too high for me.', 'secret: private-operations-example']) {
+    const message=await page.request.post('/__test__/ai-copilot-inbound',{headers:{...headers,authorization:`Bearer ${testToken}`},data:{conversationId,body}});
+    expect(message.status(),await message.text()).toBe(200);
+  }
+  await page.getByRole('button',{name:'Operations Assistant',exact:true}).click();
+  const panel=page.locator('[data-operations-facts]');
+  await panel.getByRole('combobox',{name:'Campaign',exact:true}).selectOption(campaignId);
+  await panel.getByRole('combobox',{name:'Supported questions',exact:true}).selectOption('CAMPAIGN_PERFORMANCE');
+  await panel.getByRole('button',{name:'Show answer',exact:true}).click();
+  await expect(panel).toContainText('Source · Platform analytics');
+  await expect(panel).toContainText('staff contacted 0 and AI contacted 0');
+  await panel.getByRole('textbox',{name:'Operational question',exact:true}).fill('What do customers ask about most?');
+  await panel.getByRole('button',{name:'Show answer',exact:true}).click();
+  const analysis=panel.locator('[data-operations-topics]');
+  await expect(analysis).toContainText('Analysis of conversation topics');
+  await expect(analysis).toContainText('Analyzed 2 of 3 excerpts');
+  await expect(analysis).toContainText('Pricing questions');await expect(analysis).toContainText('Price objections');
+  await expect(analysis).not.toContainText('private-operations-example');
+  await expect(panel.getByText('Source · Platform analytics')).toHaveCount(0);
+  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('ar');
+  await expect(analysis).toContainText('تحليل موضوعات المحادثات');
+  await analysis.getByRole('button',{name:contactName,exact:true}).first().click();
+  await expect(page.getByRole('heading',{name:contactName,exact:true})).toBeVisible();
 });

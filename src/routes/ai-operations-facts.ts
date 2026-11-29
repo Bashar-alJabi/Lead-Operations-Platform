@@ -1,6 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
-import { findOperationsQuestion, operationsQuestions } from '../ai/operations-questions.js';
+import { findOperationsQuestion, isOperationsTopicQuestion, operationsQuestions } from '../ai/operations-questions.js';
+import { operationsTopicQuestion } from '../ai/operations-topics.js';
+import { analyzeOperationsTopics } from './ai-operations-topics.js';
+import type { AIInferenceRegistry } from '../ai/inference-provider.js';
 import { analyticsCtes, analyticsMetricPredicate } from '../analytics.js';
 import { operationalFilterProperties, prepareLeadFilter, type LeadFilter } from '../lead-query.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
@@ -8,11 +11,11 @@ import { HttpError, lockCurrentSession, principalFromRequest, requireBranch } fr
 
 type Input = Pick<LeadFilter,'branchId'|'campaignId'|'from'|'to'> & { question: string; cursor?: string; afterOwner?: string };
 
-export function registerAIOperationsFactsRoutes(app: FastifyInstance, db: Database) {
+export function registerAIOperationsFactsRoutes(app: FastifyInstance, db: Database, adapters?: AIInferenceRegistry) {
   app.get('/api/ai/operations/questions', async (request,reply) => {
     await principalFromRequest(request,db);
     reply.header('Cache-Control','no-store');
-    return { items: operationsQuestions.map(({key,ar,en,fr})=>({key,ar,en,fr})) };
+    return { items: [...operationsQuestions.map(({key,ar,en,fr})=>({key,ar,en,fr})),operationsTopicQuestion] };
   });
 
   app.post<{ Body: Input }>('/api/ai/operations/facts',{ schema: { body: { type: 'object', additionalProperties: false,
@@ -24,6 +27,11 @@ export function registerAIOperationsFactsRoutes(app: FastifyInstance, db: Databa
       afterOwner: { type: 'string', format: 'uuid' },
     } } } }, async (request,reply) => {
     const actor = await principalFromRequest(request,db), input = request.body;
+    reply.header('Cache-Control','no-store');
+    if (isOperationsTopicQuestion(input.question)) {
+      if (input.cursor || input.afterOwner) throw new HttpError(400,'OPERATIONS_TOPIC_CURSOR_NOT_APPLICABLE');
+      return analyzeOperationsTopics(db,actor,request,input,adapters);
+    }
     const question = findOperationsQuestion(input.question);
     if (!question) throw new HttpError(422,'OPERATIONS_QUESTION_UNSUPPORTED');
     if (question.key==='CAMPAIGN_PERFORMANCE' && !input.campaignId) throw new HttpError(400,'OPERATIONS_CAMPAIGN_REQUIRED');
@@ -32,7 +40,6 @@ export function registerAIOperationsFactsRoutes(app: FastifyInstance, db: Databa
     if (input.afterOwner && !byOwner) throw new HttpError(400,'OPERATIONS_OWNER_CURSOR_NOT_APPLICABLE');
     const cursor = decodeCursor(input.cursor), limit = 20;
     if (input.branchId) requireBranch(actor,input.branchId);
-    reply.header('Cache-Control','no-store');
 
     return db.begin(async tx => {
       await tx`SET LOCAL statement_timeout='8s'`;

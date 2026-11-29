@@ -8,8 +8,23 @@ type Filters = { question:string;branchId?:string;campaignId?:string;from?:strin
 type Lead = { id:string;campaign_name:string;branch_name:string;contact_name:string|null;created_at:string };
 type Performance = { aiContacted:string;humanContacted:string;customerResponded:string;converted:string;conversionConfigured:string;
   aiAttempts:string;humanAttempts:string };
-type Answer = { key:string;count:string;timezone:string;asOf:string;from:string|null;to:string|null;performance:Performance|null;items:Lead[];nextCursor:string|null;
+type Answer = { source:'PLATFORM_ANALYTICS';key:string;count:string;timezone:string;asOf:string;from:string|null;to:string|null;performance:Performance|null;items:Lead[];nextCursor:string|null;
   owners:{id:string;name:string;overdueTasks:string}[];nextOwner:string|null };
+type TopicAnswer = {source:'CONVERSATION_ANALYSIS';analyzed:number;inspected:number;limited:boolean;
+  topics:{topic:keyof typeof topicLabels.en;count:number;leads:{id:string;name:string|null}[]}[]};
+const topicLabels={
+  en:{PRICING_QUESTION:'Pricing questions',SCHEDULE_QUESTION:'Schedule questions',ENROLLMENT_QUESTION:'Enrollment questions',INFORMATION_QUESTION:'Information requests',PRICE_OBJECTION:'Price objections',SCHEDULE_OBJECTION:'Scheduling objections',OTHER_CONCERN:'Other concerns',OTHER:'Other'},
+  ar:{PRICING_QUESTION:'أسئلة الأسعار',SCHEDULE_QUESTION:'أسئلة المواعيد',ENROLLMENT_QUESTION:'أسئلة التسجيل',INFORMATION_QUESTION:'طلبات المعلومات',PRICE_OBJECTION:'اعتراضات السعر',SCHEDULE_OBJECTION:'اعتراضات المواعيد',OTHER_CONCERN:'مخاوف أخرى',OTHER:'أخرى'},
+  fr:{PRICING_QUESTION:'Questions sur les prix',SCHEDULE_QUESTION:'Questions sur les dates',ENROLLMENT_QUESTION:'Questions sur l’inscription',INFORMATION_QUESTION:'Demandes d’information',PRICE_OBJECTION:'Objections sur le prix',SCHEDULE_OBJECTION:'Objections sur les dates',OTHER_CONCERN:'Autres préoccupations',OTHER:'Autre'},
+} as const;
+const topicCopy={
+  en:{heading:'Analysis of conversation topics',sample:(a:string,b:string)=>`Analyzed ${a} of ${b} excerpts in the sample.`,limited:'Limited to the latest 40 matching inbound messages.',empty:'No questions or objections identified in this sample.',disabled:'Conversation analysis is unavailable while live AI transfer is disabled.',profile:'The campaign needs an active Analysis profile.',
+    performance:(total:string,staff:string,ai:string,replied:string)=>`In this cohort of ${total} ${total==='1'?'lead':'leads'}, staff contacted ${staff} and AI contacted ${ai}. Customer replies came from ${replied}.`},
+  ar:{heading:'تحليل موضوعات المحادثات',sample:(a:string,b:string)=>`حُلّلت ${a} من ${b} مقتطفات في العينة.`,limited:'العينة محدودة بأحدث 40 رسالة واردة مطابقة.',empty:'لم يُحدّد التحليل أسئلة أو اعتراضات في هذه العينة.',disabled:'تحليل المحادثات غير متاح ما دام النقل الحي لبيانات AI معطّلًا.',profile:'تحتاج الحملة إلى ملف Analysis نشط.',
+    performance:(total:string,staff:string,ai:string,replied:string)=>`من أصل ${total} فرصة في هذه الفترة، تواصل الموظفون مع ${staff} وتواصل AI مع ${ai}. رد أصحاب ${replied} فرص.`},
+  fr:{heading:'Analyse des sujets de conversation',sample:(a:string,b:string)=>`${a} extraits analysés sur ${b} dans l’échantillon.`,limited:'Limité aux 40 derniers messages entrants correspondants.',empty:'Aucune question ni objection relevée dans cet échantillon.',disabled:'L’analyse est indisponible tant que le transfert IA réel est désactivé.',profile:'La campagne nécessite un profil Analysis actif.',
+    performance:(total:string,staff:string,ai:string,replied:string)=>`Sur ${total} prospects, le personnel en a contacté ${staff} et l’IA ${ai}. ${replied} prospects ont répondu.`},
+} as const;
 
 const labels = {
   ar: { title:'مساعد العمليات', question:'السؤال التشغيلي', examples:'أسئلة مدعومة', branch:'الفرع', campaign:'الحملة', all:'النطاق المتاح',
@@ -41,7 +56,7 @@ const labels = {
 export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   locale:Locale;api:Api;branches:Array<{id:string;name:string}>;onOpenLead:(id:string)=>void;
 }) {
-  const t=labels[locale];
+  const t=labels[locale],analysis=topicCopy[locale];
   const [questions,setQuestions]=useState<Question[]>([]);
   const [campaigns,setCampaigns]=useState<Campaign[]>([]);
   const [campaignCursor,setCampaignCursor]=useState<string|null>(null);
@@ -51,6 +66,7 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   const [from,setFrom]=useState('');
   const [to,setTo]=useState('');
   const [answer,setAnswer]=useState<Answer|null>(null);
+  const [topicAnswer,setTopicAnswer]=useState<TopicAnswer|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
 
@@ -69,16 +85,17 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
     return ()=>controller.abort();
   },[api,branchId]);
 
-  function clearAnswer(){setAnswer(null);setError('');}
+  function clearAnswer(){setAnswer(null);setTopicAnswer(null);setError('');}
   async function ask(cursor?:string,afterOwner?:string) {
     setBusy(true);setError('');
     const filters:Filters={question,branchId:branchId||undefined,campaignId:campaignId||undefined,cursor,afterOwner};
     try {
       if (from) filters.from=new Date(from).toISOString();
       if (to) filters.to=new Date(to).toISOString();
-      const result=await api<Answer>('/api/ai/operations/facts',{method:'POST',body:JSON.stringify(filters)});
-      setAnswer(result);
-    } catch (failure) {setAnswer(null);setError((failure as Error).message);}
+      const result=await api<Answer|TopicAnswer>('/api/ai/operations/facts',{method:'POST',body:JSON.stringify(filters)});
+      setAnswer(result.source==='PLATFORM_ANALYTICS'?result:null);
+      setTopicAnswer(result.source==='CONVERSATION_ANALYSIS'?result:null);
+    } catch (failure) {setAnswer(null);setTopicAnswer(null);setError((failure as Error).message);}
     finally {setBusy(false);}
   }
   async function moreCampaigns(cursor:string){
@@ -92,7 +109,8 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   const fmt=(instant:string)=>answer?new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short',timeZone:answer.timezone})
     .format(new Date(instant)):instant;
   const number=(value:string)=>new Intl.NumberFormat(locale).format(BigInt(value));
-  const localizedError:Record<string,string>={ OPERATIONS_QUESTION_UNSUPPORTED:t.unsupported,
+  const localizedError:Record<string,string>={ OPERATIONS_QUESTION_UNSUPPORTED:t.unsupported,AI_LIVE_DATA_TRANSFER_DISABLED:analysis.disabled,
+    AI_ANALYSIS_PROFILE_REQUIRED:analysis.profile,
     OPERATIONS_CAMPAIGN_REQUIRED:t.chooseCampaign,OPERATIONS_DATE_CONFLICT:t.dateConflict };
   return <section className="panel" data-operations-facts><h2>{t.title}</h2>
     {error&&<p className="error" role="alert">{localizedError[error]??error}</p>}
@@ -113,13 +131,23 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
       <button disabled={busy||question.trim().length<3}>{t.ask}</button>
     </form>
     {campaignCursor&&<button className="secondary" disabled={busy} onClick={()=>void moreCampaigns(campaignCursor)}>{t.moreCampaigns}</button>}
+    {topicAnswer&&<section data-operations-topics aria-live="polite">
+      <h3>{analysis.heading}</h3><p>{analysis.sample(number(String(topicAnswer.analyzed)),number(String(topicAnswer.inspected)))}</p>
+      {topicAnswer.limited&&<p>{analysis.limited}</p>}
+      {topicAnswer.topics.length===0&&<p>{analysis.empty}</p>}
+      <ul className="timeline">{topicAnswer.topics.map(topic=><li key={topic.topic}>
+        <span><strong>{topicLabels[locale][topic.topic]} · {number(String(topic.count))}</strong>
+          {topic.leads.map(lead=><button type="button" className="link" key={lead.id} onClick={()=>onOpenLead(lead.id)}>{lead.name||t.lead}</button>)}</span>
+      </li>)}</ul>
+    </section>}
     {answer&&<div aria-live="polite">
       <h3>{t.matching} · {number(answer.count)}</h3>
       <p>{t.source}</p>
       <p>{questions.find(item=>item.key===answer.key)?.[locale]}</p>
       <p>{t.period} · {answer.from||answer.to?`${answer.from?fmt(answer.from):'—'} → ${answer.to?fmt(answer.to):'—'}`:t.allDates} ({answer.timezone})</p>
       <small>{t.at} · {fmt(answer.asOf)}</small>
-      {answer.performance&&<><h4>{t.performance}</h4><div className="facts">
+      {answer.performance&&<><h4>{t.performance}</h4><p>{analysis.performance(number(answer.count),number(answer.performance.humanContacted),
+        number(answer.performance.aiContacted),number(answer.performance.customerResponded))}</p><div className="facts">
         {Object.entries(answer.performance).map(([key,value])=><div key={key}><small>{t[key as keyof Performance]}</small><strong>{number(value)}</strong></div>)}
       </div></>}
       {answer.key==='OVERDUE_BY_AGENT'&&<section data-operations-overdue-agents>

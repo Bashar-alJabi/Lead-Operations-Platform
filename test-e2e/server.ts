@@ -126,6 +126,14 @@ globalThis.fetch=async(target,init)=> { if(String(target)===testPayPalCertUrl)re
     if(!new Headers(init.headers).get('authorization')?.startsWith('Bearer BrowserSyntheticAI_'))return new Response('private synthetic failure',{ status:401 });
     const body=JSON.parse(init.body as string),data=JSON.parse(body.input[1].content);
     if(body.store!==false || body.tools.length || body.text.format.type!=='json_schema' || !body.text.format.strict)throw new Error('UNEXPECTED_AI_INFERENCE_BOUNDARY');
+    if(body.text.format.name==='operations_topics') {
+      const refs=data.references as {id:string;text:string}[];
+      if(Object.keys(data).length!==1||JSON.stringify(data).includes('private-operations-example'))throw new Error('UNEXPECTED_AI_OPERATIONS_CONTEXT');
+      const labels=refs.map(ref=>({id:ref.id,topic:ref.text.includes('What is the tuition')?'PRICING_QUESTION':
+        ref.text.includes('tuition is too high')?'PRICE_OBJECTION':'OTHER'}));
+      return new Response(JSON.stringify({status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[
+        {type:'output_text',text:JSON.stringify({labels})}]}]}));
+    }
     if(body.text.format.name==='copilot_rewrite') {
       if(data.draft!=='Please view [[VALUE_1]] and reply by day [[VALUE_2]]' || Object.keys(data).length!==1)throw new Error('UNEXPECTED_AI_REWRITE_CONTEXT');
       return new Response(JSON.stringify({status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[

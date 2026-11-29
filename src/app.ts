@@ -238,7 +238,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
   registerAutomationRoutes(app,db);
   registerAnalyticsRoutes(app,db);
   registerDashboardRoutes(app,db);
-  registerAIOperationsFactsRoutes(app,db);
+  registerAIOperationsFactsRoutes(app,db,aiReadTestTransport?options.aiReadTestAdapters:undefined);
   registerBulkFieldRoutes(app,db);
   registerBulkFollowUpRoutes(app,db);
   registerLeadExportRoutes(app,db);

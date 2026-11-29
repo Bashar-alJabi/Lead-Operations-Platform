@@ -1,4 +1,5 @@
 import type { AnalyticsMetric } from '../analytics.js';
+import { operationsTopicQuestion } from './operations-topics.js';
 
 export const operationsQuestions = [
   { key: 'LEADS_TODAY', metric: 'ALL', today: true,
@@ -21,6 +22,12 @@ export const operationsQuestions = [
 
 const normalize = (question: string) => question.normalize('NFKD').toLowerCase().replace(/[\p{M}\u0640]/gu,'')
   .replace(/\p{P}/gu,' ').replace(/\s+/g,' ').trim();
+
+const topicQuestions=new Set([operationsTopicQuestion.en,operationsTopicQuestion.ar,operationsTopicQuestion.fr,
+  'What do customers ask about most?', 'ما الذي يسأل عنه العملاء أكثر؟', 'Quelles sont les questions les plus fréquentes ?'].map(normalize));
+export function isOperationsTopicQuestion(question:string) {
+  return topicQuestions.has(normalize(question));
+}
 
 const questionsByText = new Map(operationsQuestions.flatMap(question =>
   [question.ar,question.fr,question.en].map(text => [normalize(text),question] as const)));
