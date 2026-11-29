@@ -250,4 +250,40 @@ test('signed source references resolve proven campaign context without guessing,
   const repeated=await receive(referral(),previousMessage,returningPhone);
   await processOneInboundEvent(db);
   assert.equal((await eventRow(repeated.id)).failure_code,'NEW_LEAD_ALREADY_HAS_SUCCESSOR');
+
+  const firstPhone='15550002333';
+  const firstContact=(await db`INSERT INTO contact(organization_id,name,phone,phone_normalized)
+    VALUES(${org},'Returning customer without a thread',${'+'+firstPhone},${'+'+firstPhone}) RETURNING id`)[0]!.id;
+  const firstLead=(await db`INSERT INTO lead(organization_id,branch_id,campaign_id,contact_id,source_kind)
+    VALUES(${org},${branch},${camps[0]!},${firstContact},'MANUAL') RETURNING id`)[0]!.id;
+  const firstClosed=await api('POST',`/api/leads/${firstLead}/lifecycle`,{lifecycle:'CLOSED'});
+  assert.equal(firstClosed.statusCode,200,firstClosed.body);
+  const noCampaign=await receive(undefined,undefined,firstPhone);
+  await processOneInboundEvent(db);
+  assert.equal((await eventRow(noCampaign.id)).failure_code,'NEW_LEAD_TRUSTED_CONTEXT_REQUIRED');
+  await db`UPDATE campaign_field SET active=true,version=version+1 WHERE campaign_id=${camps[0]!} AND field_id=${requiredField}`;
+  const missing=await receive(referral(),undefined,firstPhone);
+  await processOneInboundEvent(db);
+  assert.equal((await eventRow(missing.id)).failure_code,'NEW_LEAD_REQUIRED_DATA_MISSING');
+  await db`UPDATE campaign_field SET active=false,version=version+1 WHERE campaign_id=${camps[0]!} AND field_id=${requiredField}`;
+  const firstIntake=await receive(referral(),undefined,firstPhone);
+  await assert.rejects(db`INSERT INTO messaging_returning_lead_intake(event_id,prior_lead_id) VALUES(${firstIntake.id},${firstLead})`,
+    /RETURNING_LEAD_INTAKE_EFFECT_REQUIRED/);
+  assert.equal((await db`SELECT count(*)::int n FROM lead WHERE contact_id=${firstContact}`)[0]!.n,1);
+  assert.deepEqual((await Promise.all([processOneInboundEvent(db),processOneInboundEvent(db)])).sort(),[false,true]);
+  const firstCreated=await eventRow(firstIntake.id);
+  assert.equal(firstCreated.state,'PROCESSED');assert.notEqual(firstCreated.lead_id,firstLead);
+  assert.equal((await webhook(firstIntake.message)).json().created,0);
+  assert.deepEqual((await db`SELECT prior_lead_id,prior_conversation_id,lead_id FROM messaging_returning_lead_intake WHERE event_id=${firstIntake.id}`)[0],
+    {prior_lead_id:firstLead,prior_conversation_id:null,lead_id:firstCreated.lead_id});
+  assert.equal((await db`SELECT lifecycle FROM lead WHERE id=${firstLead}`)[0]!.lifecycle,'CLOSED');
+  assert.equal((await db`SELECT count(*)::int n FROM conversation WHERE lead_id=${firstLead}`)[0]!.n,0);
+  assert.deepEqual((await db`SELECT state,controller_type,sender_id FROM conversation WHERE id=${firstCreated.conversation_id}`)[0],
+    {state:'WAITING_FOR_HUMAN',controller_type:'NONE',sender_id:sender});
+  assert.equal((await api('GET',`/api/leads/${firstCreated.lead_id}/intake-origin`)).json().origin.originKind,'RETURNING_INBOUND');
+  assert.equal((await api('GET',`/api/leads/${firstCreated.lead_id}/intake-origin`,undefined,'other')).statusCode,404);
+  const another=await receive(referral(),undefined,firstPhone);
+  await processOneInboundEvent(db);
+  assert.equal((await eventRow(another.id)).lead_id,firstCreated.lead_id);
+  assert.equal((await db`SELECT count(*)::int n FROM lead WHERE contact_id=${firstContact}`)[0]!.n,2);
 });

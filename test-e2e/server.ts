@@ -684,11 +684,20 @@ app.post<{ Body:{ conversationId:string;enable?:boolean;process?:boolean;messagi
   if(request.body.messaging)await db`UPDATE campaign SET messaging_config='{"enabled":true}' WHERE id=${target.campaign_id}`;
   return { processed:request.body.process ? await processOneAICustomerProposal(db,{ adapters:aiInferenceAdapters,retryDelaySeconds:0 }) : false };
 });
-app.post<{ Body:{ conversationId:string;body:string;aiControl?:boolean;returningAd?:boolean } }>('/__test__/ai-customer-inbound',{ schema:{ body:{ type:'object',additionalProperties:false,required:['conversationId','body'],properties:{ conversationId:{ type:'string',format:'uuid' },body:{ type:'string',minLength:1,maxLength:2000 },aiControl:{ type:'boolean' },returningAd:{type:'boolean'} } } } },async(request)=>{
+app.post<{ Body:{ conversationId?:string;leadId?:string;body:string;aiControl?:boolean;returningAd?:boolean } }>('/__test__/ai-customer-inbound',{ schema:{ body:{ type:'object',additionalProperties:false,required:['body'],
+  oneOf:[{required:['conversationId']},{required:['leadId']}],properties:{ conversationId:{ type:'string',format:'uuid' },leadId:{type:'string',format:'uuid'},
+  body:{ type:'string',minLength:1,maxLength:2000 },aiControl:{ type:'boolean' },returningAd:{type:'boolean'} } } } },async(request)=>{
   if(typeof request.headers.authorization!=='string' || !safeTokenEqual(request.headers.authorization,'Bearer '+testToken))throw new HttpError(403,'TEST_CONTROL_DENIED');
-  const row=(await db`SELECT cv.id,cv.connection_id,cv.participant_ref,s.external_sender_id,ic.config,l.branch_id,l.campaign_id,l.lifecycle
+  const row=request.body.leadId ? (await db`SELECT NULL::uuid AS id,ic.id AS connection_id,ct.phone_normalized AS participant_ref,
+    s.external_sender_id,ic.config,l.branch_id,l.campaign_id,l.lifecycle
+    FROM lead l JOIN contact ct ON ct.id=l.contact_id JOIN campaign ca ON ca.id=l.campaign_id
+    JOIN messaging_sender s ON s.id=ca.sender_override_id JOIN integration_connection ic ON ic.id=s.connection_id
+    WHERE l.id=${request.body.leadId} AND l.organization_id=${org} AND l.lifecycle='CLOSED' AND ct.phone_normalized IS NOT NULL
+      AND ic.id=${intakeMessagingConnection} AND ${Boolean(request.body.returningAd)} AND ${!request.body.aiControl}
+      AND NOT EXISTS(SELECT 1 FROM conversation cv WHERE cv.lead_id=l.id)`)[0]
+    : (await db`SELECT cv.id,cv.connection_id,cv.participant_ref,s.external_sender_id,ic.config,l.branch_id,l.campaign_id,l.lifecycle
     FROM conversation cv JOIN lead l ON l.id=cv.lead_id JOIN messaging_sender s ON s.id=cv.sender_id JOIN integration_connection ic ON ic.id=cv.connection_id
-    WHERE cv.id=${request.body.conversationId} AND l.organization_id=${org}
+    WHERE cv.id=${request.body.conversationId??null} AND l.organization_id=${org}
       AND (cv.connection_id=${connection} OR (cv.connection_id IN (${intakeMessagingConnection},${acceptanceMessagingConnection}) AND ${!request.body.aiControl}))`)[0];
   if(!row)throw new HttpError(404,'SYNTHETIC_CONVERSATION_NOT_FOUND');
   // Isolated synthetic fixture only. Production activation remains blocked until the runtime/tools exist.
@@ -697,7 +706,7 @@ app.post<{ Body:{ conversationId:string;body:string;aiControl?:boolean;returning
   if(request.body.returningAd){
     if(row.connection_id!==intakeMessagingConnection||row.lifecycle!=='CLOSED'||request.body.aiControl)
       throw new HttpError(409,'SYNTHETIC_CLOSED_INTAKE_REQUIRED');
-    const adId='59418207015';
+    const adId=request.body.leadId?'59418207017':'59418207015';
     // Isolated historical campaign evidence for the returning-contact browser journey.
     await db.begin(async tx=>{
       const [historical]=await tx`INSERT INTO lead(organization_id,branch_id,campaign_id,source_kind,lifecycle)

@@ -218,18 +218,27 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
       if(closed[0]){conversationId=closed[0].id;leadId=closed[0].lead_id;}
       else if (leads.length === 1) leadId=leads[0]!.id;
       else {
-        const candidates = await tx`SELECT lead_id,lifecycle FROM returning_unthreaded_candidates(${event.id})`;
+        const candidates = await tx`SELECT candidate.lead_id,candidate.lifecycle,p.definition->'returningContact'->>'closedLead' AS action
+          FROM returning_unthreaded_candidates(${event.id}) candidate JOIN lead l ON l.id=candidate.lead_id
+          LEFT JOIN ai_behavior_policy p ON (p.scope,p.resource_id,p.branch_id)=('CAMPAIGN',l.campaign_id,l.branch_id)`;
         if (candidates.length > 1) return attention(tx,event.id,'MULTIPLE_RETURNING_LEADS');
         const candidate = candidates[0];
         if (!candidate) return attention(tx,event.id,'NO_UNIQUE_LEAD');
         if (candidate.lifecycle === 'ARCHIVED') return attention(tx,event.id,'ARCHIVED_LEAD_REQUIRES_REVIEW');
         if (candidate.lifecycle !== 'CLOSED') return attention(tx,event.id,'NO_UNIQUE_LEAD');
-        const [check] = await tx`SELECT returning_first_thread_reason(${event.id},${candidate.lead_id}) AS reason`;
-        if (check!.reason) return attention(tx,event.id,check!.reason);
-        const [thread] = await tx`INSERT INTO messaging_returning_first_thread(event_id,lead_id)
-          VALUES(${event.id},${candidate.lead_id}) RETURNING conversation_id`;
-        leadId=candidate.lead_id;
-        conversationId=thread!.conversation_id;
+        if (candidate.action==='CREATE_NEW') {
+          const intake=await intakeReturningLead(tx,event.id,{leadId:candidate.lead_id});
+          if ('block' in intake) return attention(tx,event.id,intake.block);
+          leadId=intake.leadId;
+          conversationId=intake.conversationId;
+        } else {
+          const [check] = await tx`SELECT returning_first_thread_reason(${event.id},${candidate.lead_id}) AS reason`;
+          if (check!.reason) return attention(tx,event.id,check!.reason);
+          const [thread] = await tx`INSERT INTO messaging_returning_first_thread(event_id,lead_id)
+            VALUES(${event.id},${candidate.lead_id}) RETURNING conversation_id`;
+          leadId=candidate.lead_id;
+          conversationId=thread!.conversation_id;
+        }
       }
     }
   }
@@ -269,7 +278,7 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
         WHERE scope='CAMPAIGN' AND resource_id=${cv.campaign_id} AND branch_id=${cv.branch_id}`;
       if(policy?.action==='CREATE_NEW'){
         if(!sourceEvidence||quickReply)return attention(tx,event.id,'NEW_LEAD_TRUSTED_CONTEXT_REQUIRED');
-        const intake=await intakeReturningLead(tx,event.id,cv.id);
+        const intake=await intakeReturningLead(tx,event.id,{conversationId:cv.id});
         if('block' in intake)return attention(tx,event.id,intake.block);
         leadId=intake.leadId;conversationId=intake.conversationId;
       } else {
