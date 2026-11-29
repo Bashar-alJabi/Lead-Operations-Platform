@@ -54,7 +54,7 @@ test('Human Copilot trusted read/summary enforces current scopes and native prov
   assert.equal(calls,0);assert.equal((await db`SELECT state,error_code FROM ai_campaign_simulation WHERE id=${inserted}`)[0]!.error_code,'AI_LIVE_DATA_TRANSFER_DISABLED');
   const syntheticApp=await buildApp(db,{ logger:false,globalRateLimitMax:10000,aiReadTestAdapters:aiInferenceAdapters });t.after(()=>syntheticApp.close());
   const runApi=(method:'GET'|'POST',path:string,payload?:object,actor='agent')=>syntheticApp.inject({ method,url:path,payload,headers:{ origin:process.env.APP_ORIGIN!,cookie:users[actor]!.cookie } });
-  const jobs='/api/conversations/'+cv+'/ai-summaries',enqueue=async()=>{ const body={ requestId:randomUUID() },r=await runApi('POST',jobs,body);assert.equal(r.statusCode,202,r.body);return { id:r.json().id,body }; };
+  const jobs='/api/conversations/'+cv+'/ai-summaries',enqueue=async(task?:'EXPLAIN')=>{ const body={ requestId:randomUUID(),...(task?{task}:{}) },r=await runApi('POST',jobs,body);assert.equal(r.statusCode,202,r.body);return { id:r.json().id,body }; };
   globalThis.fetch=async(target,init)=>{ calls++;assert.equal(String(target),'https://api.openai.com/v1/responses');const raw=JSON.parse(init!.body as string),data=JSON.parse(raw.input[1].content);inputs.push(data);
     assert.equal(raw.text.format.name,'copilot_summary');assert.equal(raw.store,false);assert.deepEqual(raw.tools,[]);
     for(const hidden of [secret,profile,cid,users.agent!.principal.id,users.agent!.session,lead,cv,'4242 4242 4242 4242','secret: hidden-example'])assert.equal(JSON.stringify(data).includes(hidden),false);
@@ -105,6 +105,38 @@ test('Human Copilot trusted read/summary enforces current scopes and native prov
   await db`UPDATE lead SET assigned_agent_id=${users.agent!.principal.id} WHERE id=${lead}`;const sessionPending=await enqueue();await db`UPDATE user_session SET expires_at=clock_timestamp()-interval '1 second' WHERE id=${users.agent!.session}`;await processOneAICopilotSummary(db,{ adapters:aiInferenceAdapters });assert.equal((await db`SELECT state FROM ai_campaign_simulation WHERE id=${sessionPending.id}`)[0]!.state,'BLOCKED');assert.equal(calls,callsBeforeOwner);await db`UPDATE user_session SET expires_at=clock_timestamp()+interval '1 hour' WHERE id=${users.agent!.session}`;
   const profilePending=await enqueue();await db`UPDATE ai_model_profile SET active=false,version=version+1 WHERE id=${profile}`;await processOneAICopilotSummary(db,{ adapters:aiInferenceAdapters });assert.equal((await runApi('GET',jobs+'/'+profilePending.id)).json().state,'BLOCKED');assert.equal(calls,callsBeforeOwner);await db`UPDATE ai_model_profile SET active=true,version=version+1 WHERE id=${profile}`;
   const humanPending=await enqueue();await db`UPDATE conversation SET controller_type='NONE',controller_user_id=NULL,state='CLOSED' WHERE id=${cv}`;await processOneAICopilotSummary(db,{ adapters:aiInferenceAdapters });assert.equal((await runApi('GET',jobs+'/'+humanPending.id)).json().state,'BLOCKED');assert.equal((await runApi('POST',jobs,{ requestId:randomUUID() })).statusCode,409);assert.equal(calls,callsBeforeOwner);await db`UPDATE conversation SET controller_type='HUMAN',controller_user_id=${users.agent!.principal.id},state='HUMAN_ACTIVE' WHERE id=${cv}`;
+  const priceQuestion='Could you explain the tuition cost?';
+  await db`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,body,delivery_state,provider_message_id) VALUES
+    (${cv},${mc},${sender},'INBOUND','CUSTOMER',${priceQuestion},'RECEIVED','synthetic-intent-question'),
+    (${cv},${mc},${sender},'INBOUND','CUSTOMER','secret: hidden-explanation-token','RECEIVED','synthetic-intent-private')`;
+  assert.equal((await api('POST',jobs,{requestId:randomUUID(),task:'EXPLAIN'},'agent')).json().error,'AI_LIVE_DATA_TRANSFER_DISABLED');
+  assert.equal((await runApi('POST',jobs,{requestId:randomUUID(),task:'EXPLAIN'},'other')).statusCode,404);
+  const explain=await enqueue('EXPLAIN');
+  assert.equal((await runApi('POST',jobs,explain.body)).json().duplicate,true);
+  assert.equal((await runApi('POST',jobs,{requestId:explain.body.requestId})).statusCode,409);
+  globalThis.fetch=async(target,init)=>{
+    calls++;assert.equal(String(target),'https://api.openai.com/v1/responses');
+    const raw=JSON.parse(init!.body as string),input=JSON.parse(raw.input[1].content);
+    assert.equal(raw.text.format.name,'copilot_explanation');assert.equal(raw.store,false);assert.deepEqual(raw.tools,[]);
+    assert.deepEqual(Object.keys(input).sort(),['language','purpose','references']);
+    assert.equal(JSON.stringify(input).includes('hidden-explanation-token'),false);
+    assert.equal(JSON.stringify(input).includes(users.agent!.principal.id),false);
+    const evidence=input.references.find((ref:{text:string})=>ref.text.endsWith(priceQuestion));assert.ok(evidence);
+    return new Response(JSON.stringify({status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[
+      {type:'output_text',text:JSON.stringify({intent:'PRICING_QUESTION',referenceIds:[evidence.id]})}]}]}));
+  };
+  const beforeExplain=calls;
+  assert.equal(await processOneAICopilotSummary(db,{adapters:aiInferenceAdapters}),true);assert.equal(calls,beforeExplain+1);
+  const explanation=(await runApi('GET',jobs+'/'+explain.id)).json();
+  assert.equal(explanation.state,'COMPLETED');assert.equal(explanation.task,'EXPLAIN');assert.deepEqual(explanation.analysis,{intent:'PRICING_QUESTION'});
+  assert.equal(explanation.facts.confirmedPaymentCount,0);assert.equal(explanation.sendAllowed,false);assert.equal(explanation.mutationsAllowed,false);
+  assert.deepEqual(explanation.result.references.map((ref:{text:string})=>ref.text),['INBOUND / CUSTOMER / RECEIVED: '+priceQuestion]);
+  assert.equal((await db`SELECT count(*)::integer AS n FROM audit_log WHERE target_id=${explain.id} AND action='AI_COPILOT_EXPLANATION_COMPLETED'`)[0]!.n,1);
+  const pendingExplain=await enqueue('EXPLAIN');
+  await db`UPDATE user_session SET expires_at=clock_timestamp()-interval '1 second' WHERE id=${users.agent!.session}`;
+  await processOneAICopilotSummary(db,{adapters:aiInferenceAdapters});assert.equal(calls,beforeExplain+1);
+  assert.equal((await db`SELECT state FROM ai_campaign_simulation WHERE id=${pendingExplain.id}`)[0]!.state,'BLOCKED');
+  await db`UPDATE user_session SET expires_at=clock_timestamp()+interval '1 hour' WHERE id=${users.agent!.session}`;
   await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${users.second!.session}`;assert.equal((await api('GET',root,undefined,'second')).statusCode,401);
   await db`UPDATE conversation SET controller_type='NONE',controller_user_id=NULL,state='CLOSED' WHERE id=${cv}`;assert.equal((await api('GET',root)).statusCode,409);
   assert.equal((await runApi('GET',jobs+'/'+first.id,undefined,'manager')).statusCode,200,'Authorized historical reads do not reactivate inference after closure');

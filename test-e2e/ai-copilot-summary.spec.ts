@@ -30,6 +30,18 @@ test('Human Copilot runs durable synthetic summary HTTP, separates attributed pa
     await inbound('A new conversation question');await panel.getByRole('button',{ name:'Refresh summary and sources',exact:true }).click();await expect(result).toContainText('This summary is stale.');await panel.getByRole('button',{ name:'Generate conversation summary',exact:true }).click();await expect(result).toContainText('Status: QUEUED');await work();await expect(result).toContainText('A new conversation question');await expect(result).not.toContainText('This summary is stale.');
     await panel.getByRole('button',{ name:'View summary '+first.id,exact:true }).click();await expect(result).toContainText('This summary is stale.');await expect(result).not.toContainText('A new conversation question');
     await inbound('Provider failure');await panel.getByRole('button',{ name:'Refresh summary and sources',exact:true }).click();await panel.getByRole('button',{ name:'Generate conversation summary',exact:true }).click();await expect(result).toContainText('Status: QUEUED');await work();await expect(result).toContainText('Status: FAILED');await expect(result).toContainText('AI_AUTH_FAILED');expect(await panel.innerText()).not.toContain('private synthetic provider failure');
-    await page.getByRole('combobox',{ name:'Language' }).selectOption('fr');await expect(panel).toContainText('Résumé Human Copilot');await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');await page.setViewportSize({ width:390,height:844 });await source.screenshot({ path:'.local/e2e/ai-copilot-summary-ar.png' });expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);expect(errors).toEqual([]);
+    const tuitionQuestion='What tuition should I budget for?';await inbound(tuitionQuestion);
+    await panel.getByRole('button',{name:'Explain conversation',exact:true}).click();await expect(result).toContainText('Status: QUEUED');await work();
+    await expect(result.locator('[data-copilot-intent]')).toContainText('Analysis of apparent customer intent');
+    await expect(result.locator('[data-copilot-intent]')).toContainText('Asking about pricing');await expect(result).toContainText(tuitionQuestion);
+    await expect(result).toContainText('Trusted confirmed payments: 0');await expect(result).not.toContainText('Provider failure');
+    const explanation=(await (await page.request.get(root)).json()).items[0];expect(explanation.task).toBe('EXPLAIN');
+    expect((await second.request.get(root+'/'+explanation.id)).status()).toBe(404);
+    const finalMessages=await (await page.request.get('/api/conversations/'+cv+'/messages')).json();
+    expect(finalMessages.items).toHaveLength(5);expect(finalMessages.items.every((m:{direction:string})=>m.direction==='INBOUND')).toBe(true);
+    await page.getByRole('combobox',{ name:'Language' }).selectOption('fr');await expect(panel).toContainText('Résumé Human Copilot');
+    await expect(result.locator('[data-copilot-intent]')).toContainText('Question sur les prix');
+    await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');await expect(result.locator('[data-copilot-intent]')).toContainText('يستفسر عن الأسعار');
+    await page.setViewportSize({ width:390,height:844 });await source.screenshot({ path:'.local/e2e/ai-copilot-summary-ar.png' });expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);expect(errors).toEqual([]);
   }finally { await context.close();await agentContext.close();await secondContext.close(); }
 });

@@ -17,7 +17,7 @@ export async function approvedConversationReadContext(tx:postgres.TransactionSql
   if(!user)throw new HttpError(403,'AI_COPILOT_ACCESS_REVOKED');
   return { b,c,lead,cv };
 }
-export async function trustedCopilotSnapshot(tx:postgres.TransactionSql,actor:Principal,conversationId:string,sessionId:string) {
+export async function trustedCopilotSnapshot(tx:postgres.TransactionSql,actor:Principal,conversationId:string,sessionId:string,explain=false) {
   const { b,c,lead,cv }=await approvedConversationReadContext(tx,actor,conversationId,sessionId);
   if(!b.active)throw new HttpError(409,'BRANCH_DISABLED');
   if(cv.controller_type!=='HUMAN' || cv.state!=='HUMAN_ACTIVE')throw new HttpError(409,'AI_COPILOT_HUMAN_CONTROL_REQUIRED');
@@ -25,7 +25,8 @@ export async function trustedCopilotSnapshot(tx:postgres.TransactionSql,actor:Pr
   // Selecting a current active SUMMARIZATION profile explicitly enables this internal read-only action.
   if(!profile?.available)throw new HttpError(409,'AI_SUMMARIZATION_PROFILE_REQUIRED');
   const summaryContext=(await tx`SELECT ai_copilot_summary_context(${conversationId}) AS context`)[0]!.context;
-  const context={ kind:'COPILOT_SUMMARY',invoker:{ id:actor.id,role:actor.role,branchId:actor.branchId },campaignContext,summaryContext };
+  const context={ kind:'COPILOT_SUMMARY',invoker:{ id:actor.id,role:actor.role,branchId:actor.branchId },campaignContext,summaryContext,
+    ...(explain ? {copilotTask:'EXPLAIN' as const} : {}) };
   return { context,hash:effectiveConfigHash(context),lead,c,b };
 }
 export type CopilotContext=Awaited<ReturnType<typeof trustedCopilotSnapshot>>['context'];
