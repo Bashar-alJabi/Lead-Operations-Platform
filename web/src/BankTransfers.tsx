@@ -38,7 +38,8 @@ type AccountHistory={ version:number;created_at:string;snapshot:{ mode:string;be
 type Attempt={ number:number;outcome:string;error_code:string|null;finished_at:string };
 type Method={ id:string;name:string;version:number;currencies:string[];provider:string;preparationAvailable:boolean };
 type Transfer={ id:string;reference:string;method_name:string;amount:string;currency:string;mode:string;beneficiary:string;account_identifier:string;bank_name:string;instructions:string;
-  payment_id:string|null;payment_state:string|null;enrollment_id:string|null;confirmation_source:string|null;transaction_id:string|null;reason:string|null;settled_at:string|null;confirmed_at:string|null };
+  payment_id:string|null;payment_state:string|null;enrollment_id:string|null;confirmation_source:string|null;transaction_id:string|null;reason:string|null;settled_at:string|null;confirmed_at:string|null;
+  archived?:boolean;origin_branch?:string|null };
 
 export function BankTransferSetup({ locale,api,branches,initialId }:Props&{ branches:{ id:string;name:string }[];initialId?:string }) {
   const t=labels(locale);const [items,setItems]=useState<Account[]>([]),[cursor,setCursor]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -110,9 +111,10 @@ export function LeadBankTransfers({ leadId,role,locale,api }:Props&{ leadId:stri
     </form>{methodCursor && <button disabled={busy} onClick={()=>void run(()=>loadMethods(methodCursor))}>{t('more')}</button>}
     <button disabled={busy} onClick={()=>void run(()=>load())}>{t('refresh')}</button>{copied && <p role="status">{t('copied')}</p>}
     <ul>{items.map((r)=><li key={r.id} data-bank-transfer={r.id}><strong>{r.method_name} · {r.amount} {r.currency} · {r.mode}</strong>
+      {r.archived && <p>{locale==='ar' ? 'سجل الفرع الأصلي' : locale==='fr' ? 'Historique de l’agence d’origine' : 'Original branch history'} · {r.origin_branch}</p>}
       <p>{t('reference')}: <code>{r.reference}</code></p><p>{r.beneficiary} · {r.account_identifier} · {r.bank_name}</p><p>{r.instructions}</p>
       {r.payment_id ? <><p>Payment: {r.payment_state} · {r.confirmed_at}</p><p>Enrollment: {r.enrollment_id}</p><p>{t(r.confirmation_source==='AUTHORIZED_MANUAL' ? 'manual' : 'feed')} · {r.transaction_id} · {r.settled_at}</p><p>{r.reason}</p></> : <p>{t('pending')}</p>}
-      <button disabled={busy} onClick={()=>void run(async()=>{ await navigator.clipboard.writeText(`${r.beneficiary}\n${r.bank_name}\n${r.account_identifier}\n${r.amount} ${r.currency}\n${r.reference}\n${r.instructions}`);setCopied(true); })}>{t('copy')}</button>
+      {!r.archived && <button disabled={busy} onClick={()=>void run(async()=>{ await navigator.clipboard.writeText(`${r.beneficiary}\n${r.bank_name}\n${r.account_identifier}\n${r.amount} ${r.currency}\n${r.reference}\n${r.instructions}`);setCopied(true); })}>{t('copy')}</button>}
       {role!=='AGENT' && !r.payment_id && <button disabled={busy} onClick={()=>{ setSelected(r);setTransaction('');setSettled('');setReason('');setVerified(false); }}>{t('manual')}</button>}
     </li>)}</ul>{cursor && <button disabled={busy} onClick={()=>void run(()=>load(cursor))}>{t('more')}</button>}
     {selected && <form data-bank-approval onSubmit={(e)=>{ e.preventDefault();void run(async()=>{ await api(`/api/leads/${leadId}/bank-transfers/${selected.id}/confirm`,post({ transactionId:transaction,accountIdentifier:selected.account_identifier,reference:selected.reference,amount:selected.amount,currency:selected.currency,settledAt:new Date(settled).toISOString(),reason,bankVerified:verified }));setSelected(null);await load(); }); }}>

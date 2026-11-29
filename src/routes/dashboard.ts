@@ -47,7 +47,7 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
           ) > COALESCE((SELECT max(m.sent_at) FROM conversation_message m WHERE m.conversation_id=cv.id
             AND m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.sent_at IS NOT NULL), '-infinity'::timestamptz)
           ELSE false END AS needs_reply
-        FROM open_leads l JOIN conversation cv ON cv.lead_id=l.id
+        FROM open_leads l JOIN operational_conversation cv ON cv.lead_id=l.id
         WHERE cv.state<>'CLOSED'
       ), pending AS MATERIALIZED (
         SELECT l.id FROM open_leads l CROSS JOIN day WHERE EXISTS (

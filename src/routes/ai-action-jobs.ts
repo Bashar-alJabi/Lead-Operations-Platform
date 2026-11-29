@@ -7,7 +7,7 @@ import { approvedConversationReadContext } from '../ai/copilot-context.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
 
 async function access(tx: postgres.TransactionSql, actor: Principal, id: string, request: FastifyRequest) {
-  const initial = (await tx`SELECT l.branch_id FROM conversation cv JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${id}
+  const initial = (await tx`SELECT l.branch_id FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${id}
     AND l.organization_id=${actor.organizationId} AND (${actor.role === 'SUPER_ADMIN'} OR l.branch_id=${actor.branchId})
     AND (${actor.role !== 'AGENT'} OR l.assigned_agent_id=${actor.id})`)[0];
   if (!initial) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
@@ -67,7 +67,7 @@ export function registerAIActionJobRoutes(app: FastifyInstance, db: Database) {
     const actor = await principalFromRequest(request, db); requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     const reason = request.body.reason.trim(); if (reason.length < 3) throw new HttpError(400, 'AI_ACTION_RECOVERY_REASON_REQUIRED');
     return db.begin(async tx => {
-      const q = (await tx`SELECT q.* FROM ai_local_action_queue q JOIN lead l ON l.id=q.lead_id JOIN conversation cv ON cv.id=q.conversation_id AND cv.lead_id=l.id
+      const q = (await tx`SELECT q.* FROM ai_local_action_queue q JOIN lead l ON l.id=q.lead_id JOIN operational_conversation cv ON cv.id=q.conversation_id AND cv.lead_id=l.id
         WHERE q.id=${request.params.jobId} AND q.conversation_id=${request.params.id} AND l.organization_id=${actor.organizationId}
           AND (${actor.role === 'SUPER_ADMIN'} OR l.branch_id=${actor.branchId}) AND (q.organization_id,q.branch_id,q.campaign_id)=(l.organization_id,l.branch_id,l.campaign_id)
         FOR UPDATE OF q`)[0];

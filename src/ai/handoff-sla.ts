@@ -17,7 +17,7 @@ export async function processOneHandoffSLATimer(db:Database):Promise<boolean>{
 // New receipts are admitted atomically by the native trigger; unique action IDs make restart/concurrency safe.
 export async function admitLegacyHandoffSLATimers(db:Database,cursor:string|null,limit=25){
  if(!Number.isInteger(limit)||limit<1||limit>50)throw new Error('Invalid SLA admission batch');
- const sources=await db`SELECT cv.ai_handoff_action_id AS action_id FROM conversation cv JOIN ai_handoff_reception_event re ON re.action_id=cv.ai_handoff_action_id
+ const sources=await db`SELECT cv.ai_handoff_action_id AS action_id FROM operational_conversation cv JOIN ai_handoff_reception_event re ON re.action_id=cv.ai_handoff_action_id
   JOIN ai_customer_handoff_action a ON a.id=re.action_id AND a.state='APPLIED'
   WHERE cv.state='WAITING_FOR_HUMAN' AND cv.controller_type='NONE' AND (${cursor}::uuid IS NULL OR cv.ai_handoff_action_id>${cursor}::uuid)
    AND NOT EXISTS(SELECT 1 FROM ai_handoff_sla_timer t WHERE t.action_id=re.action_id) AND ai_handoff_reception(a.id,statement_timestamp()) IS NOT NULL

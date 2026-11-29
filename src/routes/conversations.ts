@@ -25,13 +25,13 @@ function recheckableAttention(reason: string | null): boolean {
 }
 
 async function lockConversationLead(tx:postgres.TransactionSql,actor:Principal,conversationId:string){
-  const [branch]=await tx`SELECT b.id,b.active FROM branch b JOIN lead l ON l.branch_id=b.id JOIN conversation cv ON cv.lead_id=l.id
+  const [branch]=await tx`SELECT b.id,b.active FROM branch b JOIN lead l ON l.branch_id=b.id JOIN operational_conversation cv ON cv.lead_id=l.id
     WHERE cv.id=${conversationId} AND l.organization_id=${actor.organizationId}
       AND (${actor.role==='SUPER_ADMIN'} OR l.branch_id=${actor.branchId})
       AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) FOR SHARE OF b`;
   if(!branch) throw new HttpError(404,'CONVERSATION_NOT_FOUND');
   if(!branch.active) throw new HttpError(409,'BRANCH_DISABLED');
-  const [lead]=await tx`SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.lifecycle FROM conversation cv
+  const [lead]=await tx`SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.lifecycle FROM operational_conversation cv
     JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${conversationId} AND l.organization_id=${actor.organizationId}
       AND (${actor.role==='SUPER_ADMIN'} OR l.branch_id=${actor.branchId})
       AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) FOR UPDATE OF l`;
@@ -58,10 +58,10 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
       if (!lead.phone_normalized || !/^\+[1-9]\d{7,14}$/.test(lead.phone_normalized))
         throw new HttpError(409, 'CONTACT_PHONE_REQUIRED');
       const prior = await tx`SELECT id, sender_id, connection_id, participant_ref, state, needs_attention_reason
-        FROM conversation WHERE lead_id = ${lead.id} AND channel = 'WHATSAPP' AND state <> 'CLOSED'
+        FROM operational_conversation WHERE lead_id = ${lead.id} AND channel = 'WHATSAPP' AND state <> 'CLOSED'
         ORDER BY started_at DESC, id DESC LIMIT 2`;
       if (prior.length > 1) {
-        await tx`UPDATE conversation SET needs_attention_reason = 'AMBIGUOUS_ACTIVE_CONVERSATIONS'
+        await tx`UPDATE operational_conversation SET needs_attention_reason = 'AMBIGUOUS_ACTIVE_CONVERSATIONS'
           WHERE lead_id = ${lead.id} AND channel = 'WHATSAPP' AND state <> 'CLOSED'`;
         return { blocked: 'AMBIGUOUS_ACTIVE_CONVERSATIONS' } as const;
       }
@@ -70,22 +70,22 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
         return { id: current.id, senderId: current.sender_id, connectionId: current.connection_id,
           state: current.state, existing: true } as const;
       if (current && current.participant_ref !== lead.phone_normalized) {
-        await tx`UPDATE conversation SET needs_attention_reason = 'PARTICIPANT_CHANGED' WHERE id = ${current.id}`;
+        await tx`UPDATE operational_conversation SET needs_attention_reason = 'PARTICIPANT_CHANGED' WHERE id = ${current.id}`;
         return { blocked: 'PARTICIPANT_CHANGED' } as const;
       }
       const selection = await resolveConfiguredSender(tx, { organizationId: actor.organizationId,
         branchId: lead.branch_id, campaignId: lead.campaign_id, pinnedSenderId: current?.sender_id });
       if (!selection.sender) {
-        if (current) await tx`UPDATE conversation SET needs_attention_reason = ${selection.reason} WHERE id = ${current.id}`;
+        if (current) await tx`UPDATE operational_conversation SET needs_attention_reason = ${selection.reason} WHERE id = ${current.id}`;
         return { blocked: selection.reason } as const;
       }
       if (current && current.connection_id !== selection.sender.connectionId) {
-        await tx`UPDATE conversation SET needs_attention_reason = 'CONNECTION_SENDER_MISMATCH' WHERE id = ${current.id}`;
+        await tx`UPDATE operational_conversation SET needs_attention_reason = 'CONNECTION_SENDER_MISMATCH' WHERE id = ${current.id}`;
         return { blocked: 'CONNECTION_SENDER_MISMATCH' } as const;
       }
       if (current) {
         if (recheckableAttention(current.needs_attention_reason))
-          await tx`UPDATE conversation SET needs_attention_reason = NULL WHERE id = ${current.id}`;
+          await tx`UPDATE operational_conversation SET needs_attention_reason = NULL WHERE id = ${current.id}`;
         return { id: current.id, senderId: current.sender_id, connectionId: current.connection_id,
           state: current.state, existing: true } as const;
       }
@@ -116,12 +116,16 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
           s.capabilities AS sender_capabilities, ic.provider AS sender_provider, c.connection_id,
           c.channel, c.participant_ref, c.controller_type, c.controller_user_id, c.version,
           u.name AS controller_name, c.state, c.needs_attention_reason, c.started_at, c.last_message_at,
-          COALESCE(ca.ai_config->>'enabled'='true' AND ca.messaging_config->>'enabled'='true',false) AS ai_control_enabled
+          c.archived_transfer_version IS NOT NULL AS archived,origin.name AS origin_branch,prior.name AS origin_campaign,
+          c.archived_transfer_version IS NULL AND COALESCE(ca.ai_config->>'enabled'='true' AND ca.messaging_config->>'enabled'='true',false) AS ai_control_enabled
         FROM conversation c JOIN lead l ON l.id = c.lead_id
+        LEFT JOIN lead_branch_transfer t ON (t.lead_id,t.source_version)=(c.lead_id,c.archived_transfer_version)
+        LEFT JOIN branch origin ON origin.id=t.source_branch_id LEFT JOIN campaign prior ON prior.id=t.source_campaign_id
         JOIN campaign ca ON (ca.id,ca.branch_id,ca.organization_id)=(l.campaign_id,l.branch_id,l.organization_id)
         JOIN messaging_sender s ON s.id = c.sender_id JOIN integration_connection ic ON ic.id = c.connection_id
         LEFT JOIN user_account u ON u.id = c.controller_user_id
         WHERE c.lead_id = ${request.params.id} AND l.organization_id = ${actor.organizationId}
+          AND (${actor.role === 'SUPER_ADMIN'} OR c.archived_transfer_version IS NULL)
           AND (${actor.role === 'SUPER_ADMIN'} OR
             (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId}) OR
             (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id}))
@@ -142,12 +146,16 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
         s.capabilities AS sender_capabilities, ic.provider AS sender_provider,
         c.connection_id, c.channel, c.participant_ref, c.controller_type, c.controller_user_id, c.version,
         u.name AS controller_name, c.state, c.needs_attention_reason,
-        COALESCE(ca.ai_config->>'enabled'='true' AND ca.messaging_config->>'enabled'='true',false) AS ai_control_enabled,
+        c.archived_transfer_version IS NOT NULL AS archived,origin.name AS origin_branch,prior.name AS origin_campaign,
+        c.archived_transfer_version IS NULL AND COALESCE(ca.ai_config->>'enabled'='true' AND ca.messaging_config->>'enabled'='true',false) AS ai_control_enabled,
         c.started_at, c.last_message_at FROM conversation c JOIN lead l ON l.id = c.lead_id
+        LEFT JOIN lead_branch_transfer t ON (t.lead_id,t.source_version)=(c.lead_id,c.archived_transfer_version)
+        LEFT JOIN branch origin ON origin.id=t.source_branch_id LEFT JOIN campaign prior ON prior.id=t.source_campaign_id
         JOIN campaign ca ON (ca.id,ca.branch_id,ca.organization_id)=(l.campaign_id,l.branch_id,l.organization_id)
         JOIN messaging_sender s ON s.id = c.sender_id JOIN integration_connection ic ON ic.id = c.connection_id
         LEFT JOIN user_account u ON u.id = c.controller_user_id
-      WHERE c.id = ${request.params.id} AND l.organization_id = ${actor.organizationId}
+        WHERE c.id = ${request.params.id} AND l.organization_id = ${actor.organizationId}
+          AND (${actor.role === 'SUPER_ADMIN'} OR c.archived_transfer_version IS NULL)
         AND (${actor.role === 'SUPER_ADMIN'} OR
           (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId}) OR
           (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id}))`)[0];
@@ -165,13 +173,16 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
       requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
       const authorized = await db`SELECT 1 FROM conversation cv JOIN lead l ON l.id = cv.lead_id
         WHERE cv.id = ${request.params.id} AND l.organization_id = ${actor.organizationId}
-          AND (${actor.role === 'SUPER_ADMIN'} OR l.branch_id = ${actor.branchId})`;
+          AND (${actor.role === 'SUPER_ADMIN'} OR (l.branch_id = ${actor.branchId} AND cv.archived_transfer_version IS NULL))`;
       if (!authorized.length) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
       const limit = request.query.limit ?? 30;
       const rows = await db`SELECT r.id, r.previous_reason, r.review_note,
           r.reviewed_by, u.name AS reviewer_name, r.created_at
         FROM conversation_attention_review r JOIN user_account u ON u.id = r.reviewed_by
+        JOIN conversation c ON c.id=r.conversation_id JOIN lead l ON l.id=c.lead_id
         WHERE r.conversation_id = ${request.params.id}
+          AND l.organization_id=${actor.organizationId}
+          AND (${actor.role==='SUPER_ADMIN'} OR (l.branch_id=${actor.branchId} AND c.archived_transfer_version IS NULL))
           AND (${request.query.before ?? null}::bigint IS NULL OR r.id < ${request.query.before ?? null}::bigint)
         ORDER BY r.id DESC LIMIT ${limit + 1}`;
       const items = rows.slice(0, limit);
@@ -193,14 +204,14 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
       requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
       if (request.body.reviewNote.trim().length < 10) throw new HttpError(400, 'REVIEW_NOTE_REQUIRED');
       return db.begin(async (tx) => {
-        const lead = (await tx`SELECT l.id, l.branch_id FROM conversation cv
+        const lead = (await tx`SELECT l.id, l.branch_id FROM operational_conversation cv
           JOIN lead l ON l.id = cv.lead_id WHERE cv.id = ${request.params.id}
             AND l.organization_id = ${actor.organizationId}
             AND (${actor.role === 'SUPER_ADMIN'} OR l.branch_id = ${actor.branchId})
           FOR UPDATE OF l`)[0];
         if (!lead) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
         if (!await currentPaymentSession(tx,actor,request)) throw new HttpError(403,'CONVERSATION_ACCESS_REVOKED');
-        const current = (await tx`SELECT version, state, needs_attention_reason FROM conversation
+        const current = (await tx`SELECT version, state, needs_attention_reason FROM operational_conversation
           WHERE id = ${request.params.id} FOR UPDATE`)[0]!;
         if (current.version !== request.body.version) throw new HttpError(409, 'CONVERSATION_VERSION_CONFLICT');
         if (current.state === 'CLOSED') throw new HttpError(409, 'CONVERSATION_CLOSED');
@@ -210,7 +221,7 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
           (conversation_id, previous_reason, review_note, reviewed_by)
           VALUES (${request.params.id}, ${request.body.expectedReason},
             ${request.body.reviewNote.trim()}, ${actor.id}) RETURNING id`)[0]!;
-        const changed = (await tx`UPDATE conversation SET needs_attention_reason = NULL,
+        const changed = (await tx`UPDATE operational_conversation SET needs_attention_reason = NULL,
           version = version + 1 WHERE id = ${request.params.id} RETURNING version`)[0]!;
         await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action,
           target_type, target_id, detail) VALUES (${actor.organizationId}, ${lead.branch_id},
@@ -232,7 +243,7 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
       return db.begin(async (tx) => {
         const lead=await lockConversationLead(tx,actor,request.params.id);
         const cv = (await tx`SELECT id, state, version, controller_type, controller_user_id,
-            needs_attention_reason FROM conversation WHERE id = ${request.params.id} FOR UPDATE`)[0]!;
+            needs_attention_reason FROM operational_conversation WHERE id = ${request.params.id} FOR UPDATE`)[0]!;
         if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'CONVERSATION_ACCESS_REVOKED');
         if (cv.state === 'CLOSED') throw new HttpError(409, 'CONVERSATION_CLOSED');
         if (cv.version !== request.body.version) throw new HttpError(409, 'CONVERSATION_VERSION_CONFLICT');
@@ -240,7 +251,7 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
           && cv.state === 'HUMAN_ACTIVE') return { state: cv.state, version: cv.version, existing: true };
         const attention = ['NO_HUMAN_CONTROLLER','AI_PROCESSING_NOT_READY','AI_CUSTOMER_CONTEXT_TOO_LARGE','AI_QUEUE_BACKPRESSURE','AI_HUMAN_HANDOFF_REQUESTED','AI_CUSTOMER_SEND_BLOCKED'].includes(cv.needs_attention_reason)
           ? null : cv.needs_attention_reason;
-        const changed = (await tx`UPDATE conversation SET controller_type = 'HUMAN',
+        const changed = (await tx`UPDATE operational_conversation SET controller_type = 'HUMAN',
           controller_user_id = ${actor.id}, state = 'HUMAN_ACTIVE',
           needs_attention_reason = ${attention}, version = version + 1
           WHERE id = ${cv.id} RETURNING version`)[0]!;
@@ -266,13 +277,13 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
     if(reason.length<3||/[\x00-\x1f\x7f]/.test(reason))throw new HttpError(400,'CONVERSATION_CLOSE_REASON_REQUIRED');
     return db.begin(async tx=>{
       const lead=await lockConversationLead(tx,actor,request.params.id);
-      const [conversation]=await tx`SELECT id,version,state,controller_type,controller_user_id FROM conversation
+      const [conversation]=await tx`SELECT id,version,state,controller_type,controller_user_id FROM operational_conversation
         WHERE id=${request.params.id} AND lead_id=${lead.id} FOR UPDATE`;
       if(!conversation||!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'CONVERSATION_ACCESS_REVOKED');
       if(conversation.version!==request.body.version)throw new HttpError(409,'CONVERSATION_VERSION_CONFLICT');
       if(conversation.state!=='HUMAN_ACTIVE'||conversation.controller_type!=='HUMAN'||conversation.controller_user_id!==actor.id)
         throw new HttpError(403,'CONVERSATION_CLOSE_CONTROLLER_REQUIRED');
-      const [closed]=await tx`UPDATE conversation SET state='CLOSED',controller_type='NONE',controller_user_id=NULL,
+      const [closed]=await tx`UPDATE operational_conversation SET state='CLOSED',controller_type='NONE',controller_user_id=NULL,
         closed_at=clock_timestamp(),version=version+1 WHERE id=${conversation.id} RETURNING version,closed_at::text AS closed_at`;
       await tx`INSERT INTO conversation_handoff(conversation_id,from_controller,from_user_id,to_controller,reason,requested_by,created_at)
         VALUES(${conversation.id},'HUMAN',${actor.id},'NONE',${reason},${actor.id},${closed!.closed_at}::text::timestamptz)`;
@@ -297,7 +308,7 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
       const [campaign]=await tx`SELECT id,status,ai_config,messaging_config FROM campaign
         WHERE (id,branch_id,organization_id)=(${lead.campaign_id},${lead.branch_id},${actor.organizationId}) FOR SHARE`;
       const [cv]=await tx`SELECT id,version,state,controller_type,controller_user_id,channel,participant_ref,sender_id,connection_id,needs_attention_reason
-        FROM conversation WHERE id=${request.params.id} AND lead_id=${lead.id} FOR UPDATE`;
+        FROM operational_conversation WHERE id=${request.params.id} AND lead_id=${lead.id} FOR UPDATE`;
       if(!cv||!await currentPaymentSession(tx,actor,request)) throw new HttpError(403,'CONVERSATION_ACCESS_REVOKED');
       if(cv.version!==request.body.version) throw new HttpError(409,'CONVERSATION_VERSION_CONFLICT');
       if(lead.lifecycle!=='OPEN'||cv.state!=='HUMAN_ACTIVE'||cv.controller_type!=='HUMAN') throw new HttpError(409,'AI_RETURN_REQUIRES_HUMAN_CONTROL');
@@ -327,7 +338,7 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
         WHERE p.id=${setup.profile_id} FOR SHARE OF p,ic`;
       const [profile]=await tx`SELECT ai_operational_profile_usable(${lead.branch_id},${setup.profile_id},'CONVERSATION') AS usable`;
       if(!profile?.usable) throw new HttpError(409,'AI_RETURN_CONFIGURATION_NOT_READY');
-      const [updated]=await tx`UPDATE conversation SET controller_type='AI',controller_user_id=NULL,state='AI_ACTIVE',version=version+1
+      const [updated]=await tx`UPDATE operational_conversation SET controller_type='AI',controller_user_id=NULL,state='AI_ACTIVE',version=version+1
         WHERE id=${cv.id} RETURNING version`;
       await tx`INSERT INTO conversation_handoff(conversation_id,from_controller,from_user_id,to_controller,reason,requested_by,created_at)
         VALUES(${cv.id},'HUMAN',${cv.controller_user_id},'AI',${reason},${actor.id},clock_timestamp())`;

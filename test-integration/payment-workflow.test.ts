@@ -54,7 +54,7 @@ test('Durable payment issuance and trusted confirmation preserve authorization, 
   const method=(await api('POST','/api/payments/methods',{ name:'Tuition <img src=x>',branchId:branch,connectionId:connection,currencies:['USD'],active:true,
     agents:{ mode:'ALL',ids:[] },campaigns:{ mode:'ALL',ids:[] },reason:'Approved financial method' })).json().id;
   const requests='/api/leads/'+lead+'/payment-link-requests';
-  const request=async(actor='agent')=> { const response=await api('POST',requests,{ requestId:randomUUID(),methodId:method,methodVersion:1,amount:'12.5',currency:'USD' },actor);
+  const request=async(actor='agent',subject=lead)=> { const response=await api('POST','/api/leads/'+subject+'/payment-link-requests',{ requestId:randomUUID(),methodId:method,methodVersion:1,amount:'12.5',currency:'USD' },actor);
     assert.equal(response.statusCode,201,response.body);return response.json().id as string; };
   const snapshots=new Map<string,CheckoutSnapshot>();const inputs:CheckoutIntent[]=[];let reads=0;let createHook:((i:CheckoutIntent)=>Promise<void>)|null=null;
   let createError:PaymentCheckoutError|null=null;let retrievalError:PaymentCheckoutError|null=null;let retention=86400000;let expectedRetrievalKey=key;
@@ -120,6 +120,53 @@ test('Durable payment issuance and trusted confirmation preserve authorization, 
     await send(id,ack.session_id,'checkout.session.expired');await drain();assert.equal((await db`SELECT state FROM payment_record WHERE intent_id=${id}`)[0]!.state,'CONFIRMED');assert.equal(await countEnrollment(),1);
     assert.equal((await db`SELECT lifecycle FROM lead WHERE id=${lead}`)[0]!.lifecycle,'OPEN');
     for(const mutation of [db`DELETE FROM enrollment`,db`UPDATE payment_confirmation SET minor='9999'`,db`UPDATE payment_record SET state='PENDING',confirmed_at=NULL,payment_ref=NULL WHERE intent_id=${id}`,db`DELETE FROM payment_checkout_ack WHERE intent_id=${id}`])await assert.rejects(mutation);
+  });
+  await t.test('Transfer requires final trusted provider evidence and keeps archived checkout out of the original and destination manager views',async()=> {
+    const [destination]=await db`INSERT INTO campaign(organization_id,branch_id,name,status)
+      VALUES(${org},${otherBranch},'Final checkout destination','ACTIVE') RETURNING id`;
+    async function subject() {
+      const [row]=await db`INSERT INTO lead(organization_id,branch_id,campaign_id,assigned_agent_id,source_kind)
+       VALUES(${org},${branch},${campaign},${users.agent!.id},'MANUAL') RETURNING id,version`;
+      return row!;
+    }
+    const unknownLead=await subject();
+    const unknown=await request('agent',unknownLead.id);
+    retention=21000;
+    createError=new PaymentCheckoutError('PAYMENT_PROVIDER_UNAVAILABLE','UNKNOWN');
+    try { await processOnePaymentDispatch(db,adapters); }
+    finally { retention=86400000;createError=null; }
+    assert.equal((await dispatchState(unknown)).state,'NEEDS_ATTENTION');
+    const move=(id:string,version:number)=>api('POST','/api/leads/'+id+'/branch-transfers',{
+      version,branchId:otherBranch,campaignId:destination!.id,agentId:null,reason:'Move after independent financial resolution',
+    },'admin');
+    assert.equal((await move(unknownLead.id,unknownLead.version)).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
+    const expiredLead=await subject();
+    const intent=await request('agent',expiredLead.id);
+    await processOnePaymentDispatch(db,adapters);
+    const snapshot=snapshots.get(intent)!;
+    assert.ok(snapshot.url);
+    assert.equal((await move(expiredLead.id,expiredLead.version)).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
+    await send(intent,snapshot.sessionId,'checkout.session.expired');
+    await drain();
+    assert.equal((await move(expiredLead.id,expiredLead.version)).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
+    snapshot.status='EXPIRED';snapshot.url=null;
+    const event='evt_'+randomUUID().replaceAll('-','');
+    await send(intent,snapshot.sessionId,'checkout.session.expired',event);
+    await drain();
+    const transferred=await move(expiredLead.id,expiredLead.version);
+    assert.equal(transferred.statusCode,200,transferred.body);
+    const root='/api/leads/'+expiredLead.id+'/payment-link-requests';
+    const admin=(await api('GET',root+'/'+intent,undefined,'admin')).json();
+    assert.equal(admin.paymentState,'EXPIRED');
+    assert.equal(admin.archived,true);
+    assert.equal(admin.originBranch,'A');
+    assert.equal(admin.customerUrl,null);
+    assert.equal(admin.enrollmentId,null);
+    assert.equal((await api('GET',root+'/'+intent+'/attempts',undefined,'other')).statusCode,404);
+    assert.deepEqual((await api('GET',root,undefined,'other')).json().items,[]);
+    const eventPath=cr+'/webhook-events';
+    assert.equal((await api('GET',eventPath)).body.includes(event),false);
+    assert.ok((await api('GET',eventPath,undefined,'admin')).body.includes(event));
   });
   await t.test('trusted callback before ACK confirms with historical credentials even after requester disable and Connection rotation',async()=> {
     const id=await request();let arrived!:()=>void;let release!:()=>void;const started=new Promise<void>((r)=>{ arrived=r; });const gate=new Promise<void>((r)=>{ release=r; });

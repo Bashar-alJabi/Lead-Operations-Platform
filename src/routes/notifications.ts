@@ -13,7 +13,7 @@ async function eventAccess(tx:postgres.TransactionSql,actor:Principal,id:string,
  await tx`SELECT id FROM branch WHERE id=${initial.branch_id} FOR SHARE`;
  await tx`SELECT id FROM lead WHERE id=${initial.lead_id} FOR SHARE`;
  await tx`SELECT id FROM campaign WHERE id=${initial.campaign_id} FOR SHARE`;
- await tx`SELECT id FROM conversation WHERE id=${initial.conversation_id} FOR SHARE`;
+ await tx`SELECT id FROM operational_conversation WHERE id=${initial.conversation_id} FOR SHARE`;
  if(initial.follow_up_id)await tx`SELECT id FROM follow_up WHERE id=${initial.follow_up_id} FOR SHARE`;
  const session=await currentPaymentSession(tx,actor,request);if(!session)throw new HttpError(403,'NOTIFICATION_ACCESS_REVOKED');
  if(!(await tx`SELECT notification_access(${id},${actor.id}) AS ok`)[0]!.ok)throw new HttpError(404,'NOTIFICATION_NOT_FOUND');
@@ -51,7 +51,7 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     await tx`SELECT id FROM branch WHERE id IN ${tx([...new Set(candidates.map(r=>r.branch_id))])} ORDER BY id FOR SHARE`;
     await tx`SELECT id FROM lead WHERE id IN ${tx([...new Set(candidates.map(r=>r.lead_id))])} ORDER BY id FOR SHARE`;
     await tx`SELECT id FROM campaign WHERE id IN ${tx([...new Set(candidates.map(r=>r.campaign_id))])} ORDER BY id FOR SHARE`;
-    if(candidates.some(r=>r.conversation_id))await tx`SELECT id FROM conversation WHERE id IN ${tx([...new Set(candidates.map(r=>r.conversation_id).filter(Boolean))])} ORDER BY id FOR SHARE`;
+    if(candidates.some(r=>r.conversation_id))await tx`SELECT id FROM operational_conversation WHERE id IN ${tx([...new Set(candidates.map(r=>r.conversation_id).filter(Boolean))])} ORDER BY id FOR SHARE`;
     if(candidates.some(r=>r.follow_up_id))await tx`SELECT id FROM follow_up WHERE id IN ${tx([...new Set(candidates.map(r=>r.follow_up_id).filter(Boolean))])} ORDER BY id FOR SHARE`;
    }
    if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'NOTIFICATION_ACCESS_REVOKED');
@@ -73,7 +73,7 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     LEFT JOIN campaign c ON c.id=e.campaign_id AND c.branch_id=e.branch_id AND c.organization_id=e.organization_id
     LEFT JOIN operational_notification_source ops ON ops.id=e.operational_source_id
     LEFT JOIN integration_connection ic ON ic.id=ops.connection_id
-    LEFT JOIN conversation cv ON cv.id=e.conversation_id AND cv.lead_id=l.id
+    LEFT JOIN operational_conversation cv ON cv.id=e.conversation_id AND cv.lead_id=l.id
     LEFT JOIN conversation_attention_transition attention ON attention.id=e.conversation_attention_id AND attention.conversation_id=cv.id
     LEFT JOIN lead_attention_transition la ON la.id=e.lead_attention_id AND la.lead_id=l.id
     LEFT JOIN automation_human_review review ON review.execution_id=la.automation_review_id

@@ -8,7 +8,7 @@ export async function processOneAIFollowupSchedule(db: Database): Promise<boolea
     if (!candidate) return false;
     // Inbound and human takeover lock the Lead and Conversation before changing the schedule.
     await tx`SELECT id FROM lead WHERE id=${candidate.lead_id} FOR UPDATE`;
-    await tx`SELECT id FROM conversation WHERE id=${candidate.conversation_id} FOR UPDATE`;
+    await tx`SELECT id FROM operational_conversation WHERE id=${candidate.conversation_id} FOR UPDATE`;
     const updated = await tx`UPDATE ai_followup_schedule SET state='READY'
       WHERE id=${candidate.id} AND state='WAITING' AND due_at<=clock_timestamp() RETURNING id`;
     return updated.length>0;

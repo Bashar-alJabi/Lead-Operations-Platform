@@ -9,7 +9,7 @@ async function loadOutboundScope(tx: postgres.TransactionSql, conversationId: st
       l.contact_id, l.assigned_agent_id, l.lifecycle, ct.phone_normalized,
       b.active AS branch_active, b.timezone, b.messaging_window,
       ca.status AS campaign_status, ca.messaging_config, ca.messaging_policy
-    FROM conversation cv JOIN lead l ON l.id = cv.lead_id
+    FROM operational_conversation cv JOIN lead l ON l.id = cv.lead_id
     LEFT JOIN contact ct ON ct.id = l.contact_id JOIN branch b ON b.id = l.branch_id
     JOIN campaign ca ON ca.id = l.campaign_id
     WHERE cv.id = ${conversationId} AND l.organization_id = ${actor?.organizationId ?? approved?.organizationId ?? null}
@@ -22,7 +22,8 @@ async function loadOutboundScope(tx: postgres.TransactionSql, conversationId: st
   await tx`SELECT id FROM contact WHERE id = ${scope.contact_id} FOR SHARE`;
   const conversation = (await tx`SELECT id, lead_id, connection_id, sender_id, channel,
       participant_ref, controller_type, controller_user_id, state, needs_attention_reason, closed_at
-    FROM conversation WHERE id = ${conversationId} FOR UPDATE`)[0]!;
+    FROM operational_conversation WHERE id = ${conversationId} FOR UPDATE`)[0];
+  if (!conversation) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
   return { scope, conversation };
 }
 
@@ -86,23 +87,23 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
   if (conversation.state === 'CLOSED') return { allowed: false as const, reason: 'CONVERSATION_CLOSED' };
   if (excludeMessageId && conversation.closed_at) {
     const [delivery] = await tx`SELECT m.created_at <= cv.closed_at AS predates_closure
-      FROM conversation_message m JOIN conversation cv ON cv.id = m.conversation_id
+      FROM conversation_message m JOIN operational_conversation cv ON cv.id = m.conversation_id
       WHERE m.id = ${excludeMessageId} AND cv.id = ${conversation.id}`;
     if (delivery?.predates_closure) return { allowed: false as const, reason: 'CONVERSATION_CLOSED' };
   }
   if (conversation.needs_attention_reason) return { allowed: false as const, reason: conversation.needs_attention_reason as string };
   if (!scope.phone_normalized || scope.phone_normalized !== conversation.participant_ref) {
-    await tx`UPDATE conversation SET needs_attention_reason = 'PARTICIPANT_CHANGED' WHERE id = ${conversation.id}`;
+    await tx`UPDATE operational_conversation SET needs_attention_reason = 'PARTICIPANT_CHANGED' WHERE id = ${conversation.id}`;
     return { allowed: false as const, reason: 'PARTICIPANT_CHANGED' };
   }
   const resolved = await resolveConfiguredSender(tx, { organizationId: scope.organization_id,
     branchId: scope.branch_id, campaignId: scope.campaign_id, pinnedSenderId: conversation.sender_id });
   if (!resolved.sender) {
-    await tx`UPDATE conversation SET needs_attention_reason = ${resolved.reason} WHERE id = ${conversation.id}`;
+    await tx`UPDATE operational_conversation SET needs_attention_reason = ${resolved.reason} WHERE id = ${conversation.id}`;
     return { allowed: false as const, reason: resolved.reason };
   }
   if (resolved.sender.connectionId !== conversation.connection_id) {
-    await tx`UPDATE conversation SET needs_attention_reason = 'CONNECTION_SENDER_MISMATCH' WHERE id = ${conversation.id}`;
+    await tx`UPDATE operational_conversation SET needs_attention_reason = 'CONNECTION_SENDER_MISMATCH' WHERE id = ${conversation.id}`;
     return { allowed: false as const, reason: 'CONNECTION_SENDER_MISMATCH' };
   }
   const consent = (await tx`SELECT status, do_not_contact FROM messaging_consent
@@ -126,7 +127,7 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
   const sendingWindow = policy.sendingWindow ?? (scope.messaging_window?.start ? scope.messaging_window : null);
   const proactive = author !== 'HUMAN';
   const attempt = proactive ? (await tx`SELECT count(*)::integer AS attempts, max(m.created_at) AS last_sent_at
-    FROM conversation_message m JOIN conversation c ON c.id = m.conversation_id
+    FROM conversation_message m JOIN operational_conversation c ON c.id = m.conversation_id
     WHERE c.lead_id = ${scope.lead_id} AND m.direction = 'OUTBOUND'
       AND m.author_type IN ('AI','AUTOMATION','FOLLOW_UP')
       AND (${excludeMessageId ?? null}::uuid IS NULL OR m.id <> ${excludeMessageId ?? null}::uuid)`)[0] : null;

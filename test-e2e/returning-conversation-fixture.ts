@@ -12,8 +12,8 @@ export async function login(tab:Page,email:string,password:string) {
   await expect(tab.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
 }
 
-export async function createCampaign(manager:Page,name:string) {
-  const {branchId}=await (await manager.request.get('/api/auth/me')).json();
+export async function createCampaign(manager:Page,name:string,scope?:string) {
+  const branchId=scope ?? (await (await manager.request.get('/api/auth/me')).json()).branchId;
   const draft=await manager.request.post('/api/campaigns',{headers,data:{branchId,name,routingMethod:'MANUAL'}});
   expect(draft.status(),await draft.text()).toBe(201);
   const {id:campaignId}=await draft.json();

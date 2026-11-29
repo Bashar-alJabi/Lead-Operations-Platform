@@ -182,6 +182,63 @@ test('Bank Transfer manual approval enforces native scope/session/exact money, d
   assert.equal((await api('GET',`/api/leads/${lead}/bank-transfers`,undefined,'agent')).statusCode,404);
   assert.equal((await api('GET',`/api/leads/${lead}/bank-transfers`,undefined,'second')).json().items[0].confirmation_source,'AUTHORIZED_MANUAL');
 });
+test('Branch transfer waits for trusted bank reconciliation and protects the original Payment and Enrollment on repeat transfers',async t=>{
+  const f=await fixture(t);
+  const {db,api,lead,lead2,org,branch,otherBranch,users}=f;
+  const root='/api/leads/'+lead;
+  const original=(await api('GET',root)).json().lead;
+  assert.equal((await api('POST','/api/campaigns/'+original.campaign_id+'/activate')).statusCode,200);
+  const [destination]=await db`INSERT INTO campaign(organization_id,branch_id,name,status)
+    VALUES(${org},${otherBranch},'Reconciled destination','ACTIVE') RETURNING id`;
+  const payment=await f.request();
+  const confirm=root+'/bank-transfers/'+payment.id+'/confirm';
+  const proof=f.approval(payment);
+  const move={version:original.version,branchId:otherBranch,campaignId:destination!.id,agentId:null,reason:'Move after trusted settlement'};
+  assert.equal((await api('POST',root+'/branch-transfers',move,'admin')).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
+  const [confirmation,firstMove]=await Promise.all([
+    api('POST',confirm,proof),
+    api('POST',root+'/branch-transfers',move,'admin'),
+  ]);
+  assert.equal(confirmation.statusCode,200,confirmation.body);
+  if(firstMove.statusCode!==200)assert.equal(firstMove.json().error,'LEAD_TRANSFER_PAYMENT_REVIEW',firstMove.body);
+  const moved=firstMove.statusCode===200 ? firstMove : await api('POST',root+'/branch-transfers',move,'admin');
+  assert.equal(moved.statusCode,200,moved.body);
+  const paid=confirmation.json();
+  const [history]=await db`SELECT source_branch_id,source_campaign_id,payment_id FROM transferred_financial_history
+    WHERE bank_request_id=${payment.id}`;
+  assert.deepEqual(history,{source_branch_id:branch,source_campaign_id:original.campaign_id,payment_id:paid.payment_id});
+  const [record]=(await api('GET',root+'/bank-transfers',undefined,'admin')).json().items;
+  assert.equal(record.archived,true);
+  assert.equal(record.origin_branch,'A');
+  assert.equal(record.payment_id,paid.payment_id);
+  assert.equal(record.enrollment_id,paid.enrollment_id);
+  assert.deepEqual((await api('GET',root+'/bank-transfers',undefined,'other')).json().items,[]);
+  assert.equal((await api('GET',root+'/bank-transfers',undefined,'manager')).statusCode,404);
+  assert.equal((await api('GET',root+'/bank-transfers',undefined,'foreign')).statusCode,404);
+  assert.equal((await api('POST',confirm,proof,'admin')).statusCode,404);
+  const back=await api('POST',root+'/branch-transfers',{...move,version:moved.json().version,branchId:branch,
+    campaignId:original.campaign_id,agentId:users.agent!.id},'admin');
+  assert.equal(back.statusCode,200,back.body);
+  for(const actor of ['manager','agent']) {
+    assert.deepEqual((await api('GET',root+'/bank-transfers',undefined,actor)).json().items,[]);
+    assert.equal((await api('GET',root+'/activity',undefined,actor)).body.includes(proof.transactionId),false);
+  }
+  assert.deepEqual((await api('GET','/api/audit-events?targetId='+payment.id,undefined,'manager')).json().items,[]);
+  assert.ok((await api('GET','/api/audit-events?targetId='+payment.id,undefined,'admin')).json().items.length);
+  assert.equal((await db`SELECT count(*)::int AS total FROM enrollment WHERE payment_id=${paid.payment_id}`)[0]!.total,1);
+  await assert.rejects(db`DELETE FROM lead_transfer_payment_history WHERE payment_id=${paid.payment_id}`,/IMMUTABLE/);
+
+  const freshRoot='/api/leads/'+lead2;
+  const fresh=(await api('GET',freshRoot)).json().lead;
+  const [issued,transferred]=await Promise.all([
+    api('POST',freshRoot+'/bank-transfers',f.requestInput(),'admin'),
+    api('POST',freshRoot+'/branch-transfers',{...move,version:fresh.version},'admin'),
+  ]);
+  assert.notEqual(issued.statusCode===201,transferred.statusCode===200,issued.body+' '+transferred.body);
+  assert.equal((await db`SELECT count(*)::int AS total FROM bank_transfer_request WHERE lead_id=${lead2}`)[0]!.total,issued.statusCode===201 ? 1 : 0);
+  if(issued.statusCode===201)assert.equal(transferred.json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
+  else assert.equal(issued.json().error,'BANK_METHOD_NOT_AVAILABLE');
+});
 test('Bank signed feed uses durable independent reconciliation, exact original evidence, retries/leases, source rotation and no duplicate Payment/Enrollment',async(t)=> {
   const f=await fixture(t);const { db,app,api,accountId,accountInput,lead }=f;const r=await f.request();
   const secret='SyntheticBankFeedOnly'.repeat(3);const sourcePath=`/api/payments/bank-accounts/${accountId}/sources`;

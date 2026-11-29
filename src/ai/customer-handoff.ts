@@ -15,7 +15,7 @@ export async function requestAIHumanHandoff(tx: postgres.TransactionSql, proposa
   const action = (await tx`INSERT INTO ai_customer_handoff_action(proposal_id,lead_id,campaign_id,conversation_id,state,error_code,context)
     VALUES(${proposalId},${p.lead_id},${p.campaign_id},${p.conversation_id},${context ? 'APPLIED' : 'BLOCKED'},${context ? null : 'AI_HANDOFF_CONTEXT_CHANGED'},${tx.json(p.action_context)}) RETURNING *`)[0]!;
   if (context) {
-    await tx`UPDATE conversation SET state='WAITING_FOR_HUMAN',controller_type='NONE',controller_user_id=NULL,
+    await tx`UPDATE operational_conversation SET state='WAITING_FOR_HUMAN',controller_type='NONE',controller_user_id=NULL,
       needs_attention_reason='AI_HUMAN_HANDOFF_REQUESTED',version=version+1,ai_handoff_action_id=${action.id} WHERE id=${p.conversation_id}`;
     await tx`INSERT INTO conversation_handoff(conversation_id,from_controller,to_controller,reason,ai_action_id)
       VALUES(${p.conversation_id},'AI','NONE',${action.handoff_reason},${action.id})`;

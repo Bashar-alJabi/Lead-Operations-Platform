@@ -22,7 +22,7 @@ export function analyticsCtes(tx:postgres.TransactionSql,actor:Principal,q:LeadF
    ca.name AS campaign_name,ca.version AS campaign_version,ca.conversion_config->>'type' AS configured_conversion,b.name AS branch_name,b.active AS branch_active
   FROM lead l LEFT JOIN contact c ON c.id=l.contact_id JOIN campaign ca ON ca.id=l.campaign_id JOIN branch b ON b.id=l.branch_id
   WHERE ${leadPredicate(tx,actor,q,field)}
- ), cvs AS MATERIALIZED (SELECT cv.id,cv.lead_id,cv.state,cv.controller_type,cv.needs_attention_reason FROM conversation cv JOIN selected s ON s.id=cv.lead_id),
+ ), cvs AS MATERIALIZED (SELECT cv.id,cv.lead_id,cv.state,cv.controller_type,cv.needs_attention_reason FROM operational_conversation cv JOIN selected s ON s.id=cv.lead_id),
  messages AS MATERIALIZED (SELECT cv.lead_id,m.id,m.direction,m.author_type,m.author_user_id,m.sent_at,m.received_at,m.delivery_state FROM cvs cv JOIN conversation_message m ON m.conversation_id=cv.id),
  first_contact AS (
   SELECT lead_id,min(sent_at) FILTER(WHERE direction='OUTBOUND') AS first_platform,min(sent_at) FILTER(WHERE direction='OUTBOUND' AND author_type='AI') AS first_ai,

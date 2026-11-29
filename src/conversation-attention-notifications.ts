@@ -11,7 +11,7 @@ export async function processOneConversationAttentionNotification(db:Database):P
    await tx`SELECT id FROM branch WHERE id=${s.branch_id} FOR SHARE`;
    await tx`SELECT id FROM lead WHERE id=${s.lead_id} FOR SHARE`;
    await tx`SELECT id FROM campaign WHERE id=${s.campaign_id} FOR SHARE`;
-   await tx`SELECT id FROM conversation WHERE id=${s.conversation_id} FOR SHARE`;
+   await tx`SELECT id FROM operational_conversation WHERE id=${s.conversation_id} FOR SHARE`;
    const q=(await tx`SELECT source_id FROM conversation_attention_queue WHERE source_id=${s.id} AND state='QUEUED' AND next_run_at<=statement_timestamp() FOR UPDATE SKIP LOCKED`)[0];
    if(!q)return false;
    try{await tx.savepoint(async step=>{await step`UPDATE conversation_attention_queue SET version=version+1,operation='PUBLISH' WHERE source_id=${s.id}`;});}

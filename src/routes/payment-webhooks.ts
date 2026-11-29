@@ -178,7 +178,9 @@ export function registerPaymentWebhookRoutes(app:FastifyInstance,db:Database,ada
       // Setup telemetry has no raw event, customer, amount, provider metadata or financial status claim.
       const rows=await tx`SELECT e.id,e.webhook_id,e.mode,e.external_event_id,e.event_type,e.provider_created_at,e.received_at,j.state,j.attempts,j.attempt_limit,j.error_code
         FROM payment_webhook_event e JOIN payment_receipt_job j ON j.event_id=e.id
-        WHERE e.connection_id=${c.id} AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        WHERE e.connection_id=${c.id}
+        AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_checkout_resource(e.connection_id,e.mode,e.object_id,e.id))
+        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY e.received_at DESC,e.id DESC LIMIT ${limit+1}`;const items=rows.slice(0,limit);const last=items.at(-1);
       return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.received_at.toISOString(),id:last.id }) : null }; });
   });
@@ -188,7 +190,9 @@ export function registerPaymentWebhookRoutes(app:FastifyInstance,db:Database,ada
   },async(request)=> {
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> {
       const c=await managed(tx,actor,request,request.params.id);
-      if(!(await tx`SELECT id FROM payment_webhook_event WHERE id=${request.params.eventId} AND connection_id=${c.id}`).length)throw new HttpError(404,'PAYMENT_EVENT_NOT_FOUND');
+      if(!(await tx`SELECT id FROM payment_webhook_event e WHERE id=${request.params.eventId} AND connection_id=${c.id}
+        AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_checkout_resource(e.connection_id,e.mode,e.object_id,e.id))`).length)
+        throw new HttpError(404,'PAYMENT_EVENT_NOT_FOUND');
       const limit=request.query.limit ?? 20;const rows=await tx`SELECT number,state,error_code,started_at,finished_at,credential_repair_id IS NOT NULL AS repaired_credentials
         FROM payment_receipt_attempt WHERE event_id=${request.params.eventId} AND (${request.query.before ?? null}::integer IS NULL OR number<${request.query.before ?? null}) ORDER BY number DESC LIMIT ${limit+1}`;
       const items=rows.slice(0,limit);return { items,nextNumber:rows.length>limit ? items.at(-1)!.number : null };
@@ -203,7 +207,8 @@ export function registerPaymentWebhookRoutes(app:FastifyInstance,db:Database,ada
     const actor=await principalFromRequest(request,db);const why=checkReason(request.body.reason);return db.begin(async(tx)=> {
       const c=await managed(tx,actor,request,request.params.id);
       const j=(await tx`SELECT j.* FROM payment_receipt_job j JOIN payment_webhook_event e ON e.id=j.event_id
-        WHERE j.event_id=${request.params.eventId} AND e.connection_id=${c.id} FOR UPDATE OF j`)[0];
+        WHERE j.event_id=${request.params.eventId} AND e.connection_id=${c.id}
+        AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_checkout_resource(e.connection_id,e.mode,e.object_id,e.id)) FOR UPDATE OF j`)[0];
       if(!j)throw new HttpError(404,'PAYMENT_EVENT_NOT_FOUND');
       if(j.state!=='NEEDS_ATTENTION' || j.attempts!==request.body.attempts || (j.attempts>=j.attempt_limit && !request.body.useCurrentCredentials))throw new HttpError(409,'PAYMENT_RECOVERY_NOT_ALLOWED');
       if(!await currentPaymentActor(tx,actor,request))throw new HttpError(403,'PAYMENT_ACCESS_REVOKED');

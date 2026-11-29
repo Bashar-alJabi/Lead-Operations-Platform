@@ -73,7 +73,7 @@ export async function enqueueOutboundMessage(db: Database, input: OutboundReques
       VALUES ('messaging', 'SEND_MESSAGE', ${tx.json({ messageId: message.id })}, ${message.id})
       RETURNING id`)[0]!;
     await tx`INSERT INTO outbound_delivery_job (message_id, job_id) VALUES (${message.id}, ${job.id})`;
-    await tx`UPDATE conversation SET last_message_at = now() WHERE id = ${conversation.id}`;
+    await tx`UPDATE operational_conversation SET last_message_at = now() WHERE id = ${conversation.id}`;
     await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action,
         target_type, target_id, detail) VALUES (${input.actor.organizationId}, ${scope.branch_id},
         ${input.actor.id}, 'OUTBOUND_MESSAGE_QUEUED', 'MESSAGE', ${message.id},

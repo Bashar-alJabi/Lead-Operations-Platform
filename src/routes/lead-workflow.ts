@@ -74,7 +74,8 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
         CASE WHEN m.delivery_state IN ('SENT','DELIVERED','READ') THEN NULL ELSE COALESCE(s.stop_reason,a.blocked_reason,m.last_error_code,j.last_error_code) END AS reason,
         CASE WHEN m.delivery_state='QUEUED' AND j.run_after>clock_timestamp() THEN j.run_after END AS "nextCheckAt",
         s.anchored_at AS "anchoredAt",s.due_at AS "dueAt",s.changed_at AS "changedAt",s.anchored_at::text AS cursor_at
-        FROM ai_followup_schedule s LEFT JOIN ai_followup_send_action a ON a.schedule_id=s.id
+        FROM ai_followup_schedule s JOIN operational_conversation c ON c.id=s.conversation_id
+          LEFT JOIN ai_followup_send_action a ON a.schedule_id=s.id
           LEFT JOIN conversation_message m ON m.id=a.message_id
           LEFT JOIN outbound_delivery_job ob ON ob.message_id=m.id LEFT JOIN background_job j ON j.id=ob.job_id
           LEFT JOIN ai_followup_final_action f ON f.schedule_id=s.id
@@ -237,6 +238,9 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
         )::uuid AND r.lead_id=a.lead_id AND r.organization_id=${actor.organizationId}
           AND r.branch_id=${lead.branch_id} AND r.campaign_id=${lead.campaign_id} AND r.resolved_at IS NOT NULL
         WHERE a.lead_id=${lead.id} AND (${request.query.before ?? null}::bigint IS NULL OR a.id<${request.query.before ?? null})
+          AND (${boundary}::bigint IS NULL OR a.id>=${boundary}::bigint OR a.event_type NOT IN
+            ('PAYMENT_LINK_REQUESTED','BANK_TRANSFER_REQUESTED','PAYMENT_STATE_CHANGED','ENROLLMENT_CONFIRMED','CONVERSATION_CLOSED','AI_CONTROL_RESUMED'))
+          AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_activity_protected(a.detail))
         ORDER BY a.id DESC LIMIT ${limit + 1}`;
       return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1]!.id : null };
     });

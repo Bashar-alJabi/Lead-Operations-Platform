@@ -16,12 +16,12 @@ export async function reopenReturningConversation(tx: postgres.TransactionSql, c
           THEN to_timestamp((e.payload->'message'->>'timestamp')::double precision)>=date_trunc('second',cv.closed_at)
             AND to_timestamp((e.payload->'message'->>'timestamp')::double precision)<=e.received_at+interval '2 minutes'
           ELSE false END,false) AS fresh,
-      EXISTS(SELECT 1 FROM conversation other WHERE other.lead_id=l.id AND other.channel=cv.channel AND other.state<>'CLOSED') AS competing,
-      EXISTS(SELECT 1 FROM conversation other WHERE other.lead_id=l.id AND other.channel=cv.channel AND other.state<>'CLOSED'
+      EXISTS(SELECT 1 FROM operational_conversation other WHERE other.lead_id=l.id AND other.channel=cv.channel AND other.state<>'CLOSED') AS competing,
+      EXISTS(SELECT 1 FROM operational_conversation other WHERE other.lead_id=l.id AND other.channel=cv.channel AND other.state<>'CLOSED'
         AND (other.connection_id,other.sender_id,other.participant_ref) IS DISTINCT FROM (cv.connection_id,cv.sender_id,cv.participant_ref)) AS different_pin,
       EXISTS(SELECT 1 FROM conversation_message m WHERE m.connection_id=e.connection_id
         AND m.provider_message_id=e.payload->'message'->>'id') AS duplicate
-    FROM conversation cv JOIN lead l ON l.id=cv.lead_id JOIN contact ct ON ct.id=l.contact_id AND ct.organization_id=l.organization_id
+    FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id JOIN contact ct ON ct.id=l.contact_id AND ct.organization_id=l.organization_id
     JOIN branch b ON (b.id,b.organization_id)=(l.branch_id,l.organization_id)
     JOIN campaign ca ON (ca.id,ca.branch_id,ca.organization_id)=(l.campaign_id,l.branch_id,l.organization_id)
     JOIN integration_event e ON (e.connection_id,e.sender_id,e.participant_ref)=(cv.connection_id,cv.sender_id,cv.participant_ref)
@@ -45,7 +45,7 @@ export async function reopenReturningConversation(tx: postgres.TransactionSql, c
   if(!selected.sender||selected.sender.connectionId!==connectionId)return 'RETURNING_PINNED_SENDER_NOT_AVAILABLE';
 
   // Preserve the closure timestamp for outbound dispatch and retain any outstanding delivery review.
-  const [changed]=await tx`UPDATE conversation SET state='WAITING_FOR_HUMAN',version=version+1,
+  const [changed]=await tx`UPDATE operational_conversation SET state='WAITING_FOR_HUMAN',version=version+1,
     needs_attention_reason=COALESCE(needs_attention_reason,'NO_HUMAN_CONTROLLER')
     WHERE id=${conversationId} RETURNING version`;
   const detail=tx.json({eventId,conversationId,policyVersion:policy.version,version:changed!.version});

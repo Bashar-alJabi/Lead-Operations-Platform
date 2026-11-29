@@ -164,7 +164,11 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
       const boundary = await leadActivityBoundary(tx, lead.id, actor.role==='SUPER_ADMIN');
       const activities = await tx`SELECT id,CASE WHEN id>=COALESCE(${boundary}::bigint,0) THEN actor_user_id END AS actor_user_id,
         event_type,CASE WHEN id>=COALESCE(${boundary}::bigint,0) OR event_type='NOTE_ADDED' THEN detail ELSE '{}'::jsonb END AS detail,
-        created_at FROM lead_activity WHERE lead_id=${lead.id} ORDER BY id DESC LIMIT 100`;
+        created_at FROM lead_activity WHERE lead_id=${lead.id}
+          AND (${boundary}::bigint IS NULL OR id>=${boundary}::bigint OR event_type NOT IN
+            ('PAYMENT_LINK_REQUESTED','BANK_TRANSFER_REQUESTED','PAYMENT_STATE_CHANGED','ENROLLMENT_CONFIRMED','CONVERSATION_CLOSED','AI_CONTROL_RESUMED'))
+          AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_activity_protected(detail))
+        ORDER BY id DESC LIMIT 100`;
       return { lead, activities };
     });
   });

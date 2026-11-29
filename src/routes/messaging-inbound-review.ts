@@ -32,7 +32,9 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
       const limit = request.query.limit ?? 30;
       const rows = await db`SELECT e.id, e.sender_id, e.failure_code, e.received_at,
           right(e.participant_ref, 4) AS participant_last4
-        FROM integration_event e WHERE e.connection_id = ${connection.id}
+          FROM integration_event e WHERE e.connection_id = ${connection.id}
+          AND (${actor.role==='SUPER_ADMIN'} OR (e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'
+            AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))
           AND e.event_kind = 'INBOUND_MESSAGE' AND e.state = 'NEEDS_ATTENTION'
           AND (${request.query.before ?? null}::uuid IS NULL OR (e.received_at, e.id) <
             (SELECT received_at, id FROM integration_event WHERE id = ${request.query.before ?? null}::uuid
@@ -50,8 +52,10 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
       return db.begin(async (tx) => {
         const event = (await tx`SELECT id, connection_id, sender_id, participant_ref, payload,
             state, failure_code, review_note, lead_id, conversation_id, received_at
-          FROM integration_event WHERE id = ${request.params.eventId}
-            AND connection_id = ${connection.id} AND event_kind = 'INBOUND_MESSAGE'`)[0];
+          FROM integration_event e WHERE id = ${request.params.eventId}
+            AND connection_id = ${connection.id} AND event_kind = 'INBOUND_MESSAGE'
+            AND (${actor.role==='SUPER_ADMIN'} OR (e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'
+              AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))`)[0];
         if (!event) throw new HttpError(404, 'INBOUND_EVENT_NOT_FOUND');
         const message = event.payload?.message;
         let sourceReference: SourceReference|null=null;let sourceReferenceInvalid=false;
@@ -93,8 +97,10 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
       if (Boolean(request.body.leadId) === Boolean(request.body.conversationId))
         throw new HttpError(400, 'INBOUND_TARGET_REQUIRED');
       const result = await db.begin(async (tx) => {
-        const event = (await tx`SELECT id FROM integration_event WHERE id = ${request.params.eventId}
-          AND connection_id = ${request.params.id} AND event_kind = 'INBOUND_MESSAGE'`)[0];
+        const event = (await tx`SELECT id FROM integration_event e WHERE id = ${request.params.eventId}
+          AND connection_id = ${request.params.id} AND event_kind = 'INBOUND_MESSAGE'
+          AND (${actor.role==='SUPER_ADMIN'} OR (e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'
+            AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))`)[0];
         if (!event) throw new HttpError(404, 'INBOUND_EVENT_NOT_FOUND');
         return processInboundEvent(tx, event.id, { actor,
           leadId: request.body.leadId, conversationId: request.body.conversationId });
@@ -112,14 +118,18 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
       const connection = await managedConnection(db, actor, request.params.id);
       if (!request.body.reason.trim()) throw new HttpError(400, 'REVIEW_REASON_REQUIRED');
       return db.begin(async (tx) => {
-        const event = (await tx`SELECT id, state, review_note FROM integration_event
+        const event = (await tx`SELECT id, state, review_note FROM integration_event e
           WHERE id = ${request.params.eventId} AND connection_id = ${connection.id}
-            AND event_kind = 'INBOUND_MESSAGE' FOR UPDATE`)[0];
+            AND event_kind = 'INBOUND_MESSAGE'
+            AND (${actor.role==='SUPER_ADMIN'} OR (e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'
+              AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))
+          FOR UPDATE`)[0];
         if (!event) throw new HttpError(404, 'INBOUND_EVENT_NOT_FOUND');
         if (event.state === 'IGNORED' && event.review_note === request.body.reason.trim())
           return { state: 'IGNORED', existing: true };
         if (event.state !== 'NEEDS_ATTENTION') throw new HttpError(409, 'INBOUND_ALREADY_RESOLVED');
-        await tx`UPDATE integration_event SET state = 'IGNORED', failure_code = 'MANUALLY_IGNORED',
+        await tx`UPDATE integration_event SET state = 'IGNORED',
+          failure_code = CASE WHEN failure_code='TRANSFERRED_CONVERSATION' THEN failure_code ELSE 'MANUALLY_IGNORED' END,
           review_note = ${request.body.reason.trim()}, resolved_by = ${actor.id}, resolved_at = now()
           WHERE id = ${event.id}`;
         await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action,

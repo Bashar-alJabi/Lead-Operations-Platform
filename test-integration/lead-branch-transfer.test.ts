@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { buildApp } from '../src/app.js';
 import { createDatabase } from '../src/db.js';
 import { sha256 } from '../src/security.js';
+import { processInboundEvent } from '../src/messaging/inbound-events.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || new URL(url).pathname !== '/lead_operations_test') throw Error('Isolated TEST_DATABASE_URL required');
@@ -120,12 +121,59 @@ test('A Super Admin transfers a lead once with current branch access, private fi
   const pinned = (await api('GET', pinnedRoot)).json().lead;
   const [connection] = await db`INSERT INTO integration_connection(organization_id,branch_id,kind,provider,name,status)
    VALUES(${org!.id},${source!.id},'MESSAGING','META_WHATSAPP_CLOUD','Synthetic transfer fixture','CONNECTED') RETURNING id`;
-  const [sender] = await db`INSERT INTO messaging_sender(organization_id,connection_id,external_sender_id,display_name)
-   VALUES(${org!.id},${connection!.id},'15550000002','Original pinned sender') RETURNING id`;
-  await db`INSERT INTO conversation(lead_id,connection_id,sender_id,channel,participant_ref,controller_type,state)
-    VALUES(${pinned.id},${connection!.id},${sender!.id},'WHATSAPP','+15550000003','NONE','WAITING_FOR_HUMAN')`;
-  const blocked = await api('POST', pinnedRoot+'/branch-transfers', {...payload,version:pinned.version});
-  assert.equal(blocked.statusCode,409,blocked.body);
-  assert.equal(blocked.json().error,'LEAD_TRANSFER_CONVERSATION_REVIEW');
-  assert.equal((await api('GET', pinnedRoot)).json().lead.branch_id, source!.id);
+  const [sender] = await db`INSERT INTO messaging_sender(organization_id,connection_id,external_sender_id,display_name,operator_enabled)
+   VALUES(${org!.id},${connection!.id},'15550000002','Original pinned sender',true) RETURNING id`;
+  const [thread]=await db`INSERT INTO conversation(lead_id,connection_id,sender_id,channel,participant_ref,controller_type,state)
+    VALUES(${pinned.id},${connection!.id},${sender!.id},'WHATSAPP','+15550000003','NONE','WAITING_FOR_HUMAN') RETURNING *`;
+  const digest='1'.repeat(64);
+  const [attachment]=await db`INSERT INTO message_attachment(upload_conversation_id,uploaded_by,upload_idempotency_key,media_kind,
+    declared_mime,expected_sha256,state,mime_type,size_bytes,content_sha256,storage_key,storage_backend,scanner_version,scanned_at)
+    VALUES(${thread!.id},${admin.id},${randomUUID()},'image','image/jpeg',${digest},'READY','image/jpeg',
+      10,${digest},${randomUUID()+'-'+digest},'LOCAL','synthetic',clock_timestamp()) RETURNING id`;
+  const [message]=await db`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,body,delivery_state,provider_message_id)
+    VALUES(${thread!.id},${connection!.id},${sender!.id},'INBOUND','CUSTOMER','Protected conversation text','RECEIVED','synthetic-protected') RETURNING id`;
+  const threadRoot='/api/conversations/'+thread!.id;
+  assert.equal((await api('GET',threadRoot+'/messages',undefined,fromManager)).statusCode,200);
+
+  const to=await api('POST', pinnedRoot+'/branch-transfers', {...payload,version:pinned.version});
+  assert.equal(to.statusCode,200,to.body);
+  assert.equal((await api('GET',pinnedRoot)).json().lead.branch_id,target!.id);
+  assert.deepEqual((await db`SELECT * FROM conversation WHERE id=${thread!.id}`)[0],{...thread,archived_transfer_version:pinned.version});
+  const adminThread=(await api('GET',threadRoot)).json().conversation;
+  assert.equal(adminThread.archived,true);
+  assert.equal(adminThread.origin_branch,'Source');
+  assert.equal(adminThread.origin_campaign,'Original campaign');
+  assert.equal((await api('GET',threadRoot+'/messages')).json().items[0].body,'Protected conversation text');
+  assert.equal((await api('GET',threadRoot+'/messages/'+message!.id+'/delivery')).json().canRequestRecovery,false);
+  assert.equal((await api('POST',threadRoot+'/takeover',{version:1,reason:'Try to replace historical control'})).statusCode,404);
+  assert.equal((await api('GET','/api/messaging/attachments/'+attachment!.id)).statusCode,200);
+  for(const actor of [toManager,toAgent,fromManager,foreign]) {
+    for(const url of [threadRoot,threadRoot+'/messages',threadRoot+'/messages/'+message!.id+'/delivery','/api/messaging/attachments/'+attachment!.id])
+      assert.equal((await api('GET',url,undefined,actor)).statusCode,404,url);
+  }
+  assert.deepEqual((await api('GET',pinnedRoot+'/conversations',undefined,toAgent)).json().items,[]);
+  await assert.rejects(db`UPDATE conversation SET state='CLOSED' WHERE id=${thread!.id}`,/LEAD_TRANSFER_HISTORY_IMMUTABLE/);
+  await assert.rejects(db`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,body,delivery_state)
+    VALUES(${thread!.id},${connection!.id},${sender!.id},'INBOUND','CUSTOMER','Direct stale event','RECEIVED')`,/CONVERSATION_ARCHIVED/);
+  const latePayload={senderExternalId:'15550000002',message:{type:'text',id:'synthetic-late',
+    text:{body:'Late reply to original history'},context:{id:'synthetic-protected'}}};
+  const [late]=await db`INSERT INTO integration_event(connection_id,provider_event_id,event_kind,sender_id,participant_ref,payload)
+    VALUES(${connection!.id},'late-transfer','INBOUND_MESSAGE',${sender!.id},'+15550000003',${db.json(latePayload)}) RETURNING id`;
+  assert.deepEqual(await db.begin(tx=>processInboundEvent(tx,late!.id)),{state:'NEEDS_ATTENTION',reason:'TRANSFERRED_CONVERSATION'});
+  const latePath='/api/messaging/connections/'+connection!.id+'/inbound-review/'+late!.id;
+  assert.equal((await api('GET',latePath,undefined,fromManager)).statusCode,404);
+  assert.ok((await api('GET',latePath)).body.includes(latePayload.message.text.body));
+  assert.equal((await api('POST',latePath+'/ignore',{reason:'Securely resolve the historical reply'},fromManager)).statusCode,404);
+  assert.equal((await api('POST',latePath+'/ignore',{reason:'Securely resolve the historical reply'})).statusCode,200);
+  assert.equal((await api('GET',latePath,undefined,fromManager)).statusCode,404);
+  const back=await api('POST',pinnedRoot+'/branch-transfers',{version:to.json().version,branchId:source!.id,
+    campaignId:original!.id,agentId:fromAgent.id,reason:'Move back after authorized review'});
+  assert.equal(back.statusCode,200,back.body);
+  assert.deepEqual((await api('GET',pinnedRoot+'/conversations',undefined,fromManager)).json().items,[]);
+  assert.equal((await api('GET',threadRoot+'/messages',undefined,fromAgent)).statusCode,404);
+  assert.equal((await api('GET',threadRoot)).json().conversation.origin_branch,'Source');
+  const [replacement]=await db`INSERT INTO conversation(lead_id,connection_id,sender_id,channel,participant_ref,controller_type,state)
+    VALUES(${pinned.id},${connection!.id},${sender!.id},'WHATSAPP','+15550000003','NONE','WAITING_FOR_HUMAN') RETURNING id`;
+  assert.notEqual(replacement!.id,thread!.id);
+  assert.deepEqual((await api('GET',pinnedRoot+'/conversations',undefined,fromManager)).json().items.map((row:{id:string})=>row.id),[replacement!.id]);
 });

@@ -52,7 +52,7 @@ export async function activeConversations(tx: postgres.TransactionSql,
   if (!event.sender_id) return [];
   return tx`SELECT cv.id, cv.lead_id, cv.state, cv.controller_type, cv.participant_ref,
       l.branch_id,c.name AS contact_name,ca.name AS campaign_name,b.name AS branch_name
-    FROM conversation cv JOIN lead l ON l.id = cv.lead_id
+    FROM operational_conversation cv JOIN lead l ON l.id = cv.lead_id
       LEFT JOIN contact c ON c.id=l.contact_id JOIN campaign ca ON ca.id=l.campaign_id JOIN branch b ON b.id=l.branch_id
       JOIN integration_connection ic ON ic.id=cv.connection_id
     WHERE cv.connection_id = ${event.connection_id} AND cv.sender_id = ${event.sender_id}
@@ -74,7 +74,7 @@ export async function hasSourceReferenceContext(tx: postgres.TransactionSql, con
 }
 
 function closedConversations(tx: postgres.TransactionSql, event: EventRow, reference: SourceReference|null) {
-  return tx`SELECT cv.id,cv.lead_id FROM conversation cv JOIN lead l ON l.id=cv.lead_id
+  return tx`SELECT cv.id,cv.lead_id FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id
     JOIN integration_connection ic ON ic.id=cv.connection_id AND ic.organization_id=l.organization_id
     WHERE (cv.connection_id,cv.sender_id,cv.participant_ref)=(${event.connection_id},${event.sender_id},${event.participant_ref})
       AND cv.channel='WHATSAPP' AND cv.state='CLOSED' AND (ic.branch_id IS NULL OR ic.branch_id=l.branch_id)
@@ -166,12 +166,13 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
   }
   if (quickReply) {
     const prior=(await tx`SELECT prior.id,prior.provider_message_id,prior.template_snapshot,
-        cv.id AS conversation_id,cv.lead_id
+        cv.id AS conversation_id,cv.lead_id,cv.archived_transfer_version
       FROM conversation_message prior JOIN conversation cv ON cv.id=prior.conversation_id
       WHERE prior.id=${quickReply.messageId} AND prior.direction='OUTBOUND' AND prior.message_kind='TEMPLATE'
         AND prior.connection_id=${event.connection_id} AND prior.sender_id=${event.sender_id}
         AND cv.participant_ref=${event.participant_ref}`)[0];
     if (!prior) return attention(tx,event.id,'QUICK_REPLY_REFERENCE_NOT_FOUND');
+    if (prior.archived_transfer_version) return attention(tx,event.id,'TRANSFERRED_CONVERSATION');
     const parsed=parseTextTemplate(prior.template_snapshot?.components);const button=parsed?.buttons[quickReply.index];
     if (!button || button.type!=='QUICK_REPLY' || button.text!==body
       || prior.template_snapshot?.quickReplyPayloads?.[quickReply.index]!==quickReply.payload)
@@ -183,7 +184,7 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
     conversationId=prior.conversation_id;leadId=prior.lead_id;providerContext=true;
   }
   if (contextId) {
-    const references = await tx`SELECT cv.id, cv.lead_id, cv.state, cv.participant_ref
+    const references = await tx`SELECT cv.id, cv.lead_id, cv.state, cv.participant_ref,cv.archived_transfer_version
       FROM conversation_message prior JOIN conversation cv ON cv.id = prior.conversation_id
       WHERE prior.connection_id = ${event.connection_id} AND prior.sender_id = ${event.sender_id}
         AND prior.provider_message_id = ${contextId} LIMIT 2`;
@@ -191,6 +192,7 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
     if (references.length === 1) {
       if (references[0]!.participant_ref !== event.participant_ref)
         return attention(tx, event.id, 'CONTEXT_PARTICIPANT_MISMATCH');
+      if (references[0]!.archived_transfer_version) return attention(tx,event.id,'TRANSFERRED_CONVERSATION');
       if (decision && ((conversationId && conversationId !== references[0]!.id)
         || (leadId && leadId !== references[0]!.lead_id)))
         throw new HttpError(409, 'INBOUND_CONTEXT_TARGET_CONFLICT');
@@ -205,6 +207,10 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
   if (!conversationId && !leadId) {
     if (sourceReference && !knownSourceReference)
       return attention(tx,event.id,'SOURCE_REFERENCE_UNRESOLVED');
+    if (!knownSourceReference && (await tx`SELECT 1 FROM conversation WHERE
+      (connection_id,sender_id,participant_ref)=(${event.connection_id},${event.sender_id},${event.participant_ref})
+      AND archived_transfer_version IS NOT NULL LIMIT 1`).length)
+      return attention(tx,event.id,'TRANSFERRED_CONVERSATION');
     const active = await activeConversations(tx, event, sourceReference);
     if (active.length > 1) return attention(tx, event.id, 'MULTIPLE_ACTIVE_CONVERSATIONS');
     if (active.length === 1) { conversationId = active[0]!.id; leadId = active[0]!.lead_id; }
@@ -245,7 +251,7 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
   if (conversationId) {
     if(!decision&&knownSourceReference){
       // Take routing's parent locks before the old Lead if this inbound could create a successor.
-      await tx`SELECT b.id FROM conversation cv JOIN lead l ON l.id=cv.lead_id JOIN branch b ON b.id=l.branch_id
+      await tx`SELECT b.id FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id JOIN branch b ON b.id=l.branch_id
         JOIN campaign ca ON (ca.id,ca.branch_id,ca.organization_id)=(l.campaign_id,l.branch_id,l.organization_id)
         JOIN ai_behavior_policy p ON p.scope='CAMPAIGN' AND (p.resource_id,p.branch_id)=(ca.id,b.id)
         WHERE cv.id=${conversationId} AND (cv.connection_id,cv.sender_id,cv.participant_ref)=(${event.connection_id},${event.sender_id},${event.participant_ref})
@@ -253,12 +259,12 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
           AND l.lifecycle='CLOSED' AND p.definition->'returningContact'->>'closedLead'='CREATE_NEW' FOR NO KEY UPDATE OF b,ca`;
     }
     // All conversation mutations take Lead before Conversation, including reassignment.
-    await tx`SELECT l.id FROM lead l JOIN conversation cv ON cv.lead_id=l.id
+    await tx`SELECT l.id FROM lead l JOIN operational_conversation cv ON cv.lead_id=l.id
       WHERE cv.id=${conversationId} AND cv.connection_id=${event.connection_id} AND cv.sender_id=${event.sender_id}
         AND cv.participant_ref=${event.participant_ref} AND l.organization_id=${sender.organization_id}
         AND (${sender.branch_id}::uuid IS NULL OR l.branch_id=${sender.branch_id}) FOR UPDATE OF l`;
     const cv = (await tx`SELECT cv.id, cv.lead_id, cv.state, l.branch_id,l.campaign_id,l.lifecycle
-      FROM conversation cv JOIN lead l ON l.id = cv.lead_id
+      FROM operational_conversation cv JOIN lead l ON l.id = cv.lead_id
       WHERE cv.id = ${conversationId} AND cv.connection_id = ${event.connection_id}
         AND cv.sender_id = ${event.sender_id} AND cv.participant_ref = ${event.participant_ref}
         AND l.organization_id=${sender.organization_id}
@@ -318,7 +324,7 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
       WHERE l.id=${leadId} ORDER BY ref.evidence_kind DESC,ref.evidence_id LIMIT 1`)[0] ?? null : null;
     if (knownSourceReference && !sourceEvidence)
       return attention(tx,event.id,'SOURCE_REFERENCE_TARGET_CONFLICT');
-    const pinned = await tx`SELECT id, sender_id, connection_id, participant_ref FROM conversation
+    const pinned = await tx`SELECT id, sender_id, connection_id, participant_ref FROM operational_conversation
       WHERE lead_id = ${leadId} AND channel = 'WHATSAPP' AND state <> 'CLOSED'
       ORDER BY started_at DESC, id DESC LIMIT 2`;
     if (pinned.length > 1) return attention(tx, event.id, 'MULTIPLE_ACTIVE_CONVERSATIONS');
@@ -353,7 +359,7 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
     WHERE connection_id = ${event.connection_id} AND provider_message_id = ${message.id}`)[0];
   if (existing && existing.conversation_id !== conversationId)
     throw new HttpError(409, 'INBOUND_MESSAGE_ALREADY_ATTACHED');
-  await tx`UPDATE conversation SET last_message_at = GREATEST(coalesce(last_message_at, ${timestamp}), ${timestamp}) WHERE id=${conversationId}`;
+  await tx`UPDATE operational_conversation SET last_message_at = GREATEST(coalesce(last_message_at, ${timestamp}), ${timestamp}) WHERE id=${conversationId}`;
   await tx`UPDATE integration_event SET state = 'PROCESSED', failure_code = NULL,
     lead_id = ${leadId}, conversation_id = ${conversationId}, resolved_by = ${decision?.actor.id ?? null},
     resolved_at = now() WHERE id = ${event.id}`;
@@ -363,7 +369,7 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
   const admission=(await tx`WITH source AS (SELECT ai_customer_proposal_context(${event.id}) AS context)
     SELECT ai_inbound_after_control_return(${event.id}) AS after_return,
       ai_qualification_admissible(context) OR ai_handoff_admissible(context) OR ai_send_admissible(context) AS allowed FROM source`)[0]!;
-  if (admission.after_return && !admission.allowed) await tx`UPDATE conversation SET
+  if (admission.after_return && !admission.allowed) await tx`UPDATE operational_conversation SET
     -- Fresh diagnostic work may replace a processing diagnostic, never an unknown send or operational safety stop.
     needs_attention_reason = CASE WHEN controller_type = 'AI' AND (needs_attention_reason IS NULL OR
       needs_attention_reason IN ('AI_PROCESSING_NOT_READY','AI_CUSTOMER_CONTEXT_TOO_LARGE','AI_QUEUE_BACKPRESSURE')) THEN 'AI_PROCESSING_NOT_READY'

@@ -52,7 +52,7 @@ export async function sampleHumanPerformance(
       SELECT DISTINCT ON (m.author_user_id,c.lead_id)
         m.author_user_id, extract(epoch FROM (m.sent_at-customer.received_at)) AS seconds
       FROM conversation_message m
-      JOIN conversation c ON c.id=m.conversation_id
+      JOIN operational_conversation c ON c.id=m.conversation_id
       JOIN lead l ON l.id=c.lead_id AND l.campaign_id=${campaignId} AND l.branch_id=${branchId}
       CROSS JOIN cutoff w
       JOIN LATERAL (

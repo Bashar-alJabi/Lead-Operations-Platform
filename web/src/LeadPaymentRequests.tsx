@@ -4,7 +4,8 @@ type Plan={ installments:number;deferredMonths:number;deferredDays:number };
 type Method={ id:string;name:string;version:number;currencies:string[];provider:string;plans:(Plan&{ minMinor:string;maxMinor:string })[];preparationAvailable:boolean;issues:string[] };
 type Intent={ id:string;methodName:string;methodVersion:number;amount:string;currency:string;createdAt:string;state:string;customerUrl:string|null;
   errorCode:string|null;expiresAt:string|null;paymentState:string|null;paymentReference:string|null;confirmedAt:string|null;enrollmentId:string|null;enrolledAt:string|null;
-  provider:string;plan:Plan|null;linkSource:string|null;verificationState:string|null;verificationError:string|null;captureState:string|null;captureError:string|null;captureAvailable:boolean };
+  provider:string;plan:Plan|null;linkSource:string|null;verificationState:string|null;verificationError:string|null;captureState:string|null;captureError:string|null;captureAvailable:boolean;
+  archived?:boolean;originBranch?:string|null };
 type FinancialHistory={ id:string;session_id:string;session_status:string;payment_status:string;verified_at:string };
 const almaLabels={
   ar:{ plan:'خطة طلب Alma',count:'أقساط',months:'شهور تأجيل',days:'أيام تأجيل',note:'اختر خطة صراحة؛ يُعاد فحص أهليتها للمبلغ قبل الإصدار. إشعار Alma غير الموقّع وعودة العميل لا يثبتان الدفع. القراءة المالية المستقلة المطابقة وحالة captured هما المطلوبان قبل تأكيد الاشتراك.',read:'حالة الفحص المستقل',history:'تاريخ الفحص المالي الموثوق',more:'فحوص مالية أقدم',recovered:'رابط مستعاد من قراءة مستقلة؛ لم يُنشأ دفع جديد.',review:'تحتاج المراجعة إلى Manager أوSuper Admin من إعداد الدفع؛ لا تعِد إنشاء الطلب عند نتيجة UNKNOWN.' },
@@ -82,6 +83,7 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage }: { lo
     {methodCursor && <button className="secondary" disabled={busy} onClick={()=>void action(()=>loadMethods(methodCursor))}>{t.moreMethods}</button>}
     {!items.length && !busy && !error && <p>{t.empty}</p>}<ul className="payment-request-history">{items.map((item)=><li key={item.id} data-payment-request={item.id}>
       {item.methodName} · <bdi>{item.amount} {item.currency}</bdi> · {states[locale][item.state as keyof typeof states.en] ?? item.state} · <span>{t.date}: {new Date(item.createdAt).toLocaleString(locale)}</span>
+      {item.archived && <p>{locale==='ar' ? 'سجل الفرع الأصلي' : locale==='fr' ? 'Historique de l’agence d’origine' : 'Original branch history'} · {item.originBranch}</p>}
       {item.errorCode && <p><bdi>{item.errorCode}</bdi></p>}
       {item.expiresAt && <p>{financeLabels[locale].expires}: {new Date(item.expiresAt).toLocaleString(locale)}</p>}
       {['PAYPAL','ALMA'].includes(item.provider) && item.customerUrl && !item.expiresAt && <p>{captureLabels[locale].expiry}</p>}

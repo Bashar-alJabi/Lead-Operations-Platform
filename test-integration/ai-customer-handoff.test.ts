@@ -252,16 +252,19 @@ test('Approved customer AI Handoff owns current authority, durable atomic transi
   assert.equal((await api('POST', '/api/conversations/' + cv + '/takeover', { version: current.version, reason: 'Unauthorized acceptance' }, 'second')).statusCode, 404);
   assert.equal((await api('POST', '/api/conversations/' + cv + '/takeover', { version: current.version - 1, reason: 'Stale acceptance' }, 'agent')).statusCode, 409);
   // Revoke the employee session after initial HTTP authentication while waiting on the Conversation lock.
-  let release!: () => void, ready!: () => void;
-  const held = new Promise<void>(resolve => { ready = resolve; }), unlocked = new Promise<void>(resolve => { release = resolve; });
-  const blocker = db.begin(async tx => { await tx`SELECT id FROM conversation WHERE id=${cv} FOR UPDATE`; ready(); await unlocked; });
-  await held;
+  let release!: () => void, ready!: (pid:number) => void;
+  const held = new Promise<number>(resolve => { ready = resolve; }), unlocked = new Promise<void>(resolve => { release = resolve; });
+  const blocker = db.begin(async tx => {
+    const [row]=await tx`SELECT pg_backend_pid() AS pid FROM conversation WHERE id=${cv} FOR UPDATE`;
+    ready(row!.pid); await unlocked;
+  });
+  const conversationLocker=await held;
   const attempting = api('POST', '/api/conversations/' + cv + '/takeover', { version: current.version, reason: 'Session revoked during acceptance' }, 'agent');
   try {
     let waiting = false;
     for (let i = 0; i < 80; i++) {
       waiting = (await db`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
-        AND query LIKE '%needs_attention_reason FROM conversation%' AND pid<>pg_backend_pid()) AS waiting`)[0]!.waiting;
+        AND ${conversationLocker}=ANY(pg_blocking_pids(pid))) AS waiting`)[0]!.waiting;
       if (waiting) break; await new Promise(resolve => setTimeout(resolve, 25));
     }
     assert.equal(waiting, true); await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${users.agent!.session}`;
@@ -273,19 +276,20 @@ test('Approved customer AI Handoff owns current authority, durable atomic transi
   // A Super Admin cannot accept using the old active Branch lock after a concurrent parent transfer.
   const movedCampaign = (await db`INSERT INTO campaign(organization_id,branch_id,name,status) VALUES(${org},${other},'Transfer target','ACTIVE') RETURNING id`)[0]!.id;
   await db`UPDATE branch SET active=false WHERE id=${other}`;
-  let move!: () => void, parentReady!: () => void;
-  const parentHeld = new Promise<void>(resolve => { parentReady = resolve; }), moveNow = new Promise<void>(resolve => { move = resolve; });
+  let move!: () => void, parentReady!: (pid:number) => void;
+  const parentHeld = new Promise<number>(resolve => { parentReady = resolve; }), moveNow = new Promise<void>(resolve => { move = resolve; });
   const transfer = withSimulatedLeadScopeDrift(db, () => db.begin(async tx => {
-    await tx`SELECT id FROM lead WHERE id=${lead} FOR UPDATE`; parentReady(); await moveNow;
+    const [row]=await tx`SELECT pg_backend_pid() AS pid FROM lead WHERE id=${lead} FOR UPDATE`;
+    parentReady(row!.pid); await moveNow;
     await tx`UPDATE lead SET branch_id=${other},campaign_id=${movedCampaign},assigned_agent_id=NULL,version=version+1 WHERE id=${lead}`;
   }));
-  await parentHeld;
+  const leadLocker=await parentHeld;
   const staleParent = api('POST', '/api/conversations/' + cv + '/takeover', { version: current.version, reason: 'Parent moved during acceptance' }, 'admin');
   try {
     let waiting = false;
     for (let i = 0; i < 80; i++) {
       waiting = (await db`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
-        AND query LIKE '%FROM conversation cv%' AND query LIKE '%FOR UPDATE OF l%' AND pid<>pg_backend_pid()) AS waiting`)[0]!.waiting;
+        AND ${leadLocker}=ANY(pg_blocking_pids(pid))) AS waiting`)[0]!.waiting;
       if (waiting) break; await new Promise(resolve => setTimeout(resolve, 25));
     }
     assert.equal(waiting, true);

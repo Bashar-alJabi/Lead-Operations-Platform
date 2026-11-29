@@ -61,7 +61,8 @@ export function registerPaymentNotificationRoutes(app:FastifyInstance,db:Databas
       if(c.version!==request.body.connectionVersion)throw new HttpError(409,'CONNECTION_VERSION_CONFLICT');
       if(!await activeBranch(tx,c))throw new HttpError(409,'BRANCH_DISABLED');
       const n=(await tx`SELECT n.*,e.account_ref FROM payment_untrusted_notification n JOIN payment_notification_endpoint e ON e.id=n.endpoint_id
-        WHERE n.id=${request.params.notificationId} AND n.connection_id=${c.id}`)[0];
+        WHERE n.id=${request.params.notificationId} AND n.connection_id=${c.id}
+        AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_checkout_resource(n.connection_id,n.mode,n.resource_id))`)[0];
       if(!n)throw new HttpError(404,'PAYMENT_NOTIFICATION_NOT_FOUND');
       const j=(await tx`SELECT * FROM payment_independent_read_job WHERE notification_id=${n.id} FOR UPDATE`)[0];
       if(!j || j.state!=='NEEDS_ATTENTION')throw new HttpError(409,'PAYMENT_READ_RECOVERY_STATE_CONFLICT');
@@ -86,7 +87,9 @@ export function registerPaymentNotificationRoutes(app:FastifyInstance,db:Databas
   },async(request)=> {
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> {
       const { c }=await managed(tx,actor,request,request.params.id);
-      if(!(await tx`SELECT id FROM payment_untrusted_notification WHERE id=${request.params.notificationId} AND connection_id=${c.id}`).length)throw new HttpError(404,'PAYMENT_NOTIFICATION_NOT_FOUND');
+      if(!(await tx`SELECT id FROM payment_untrusted_notification n WHERE id=${request.params.notificationId} AND connection_id=${c.id}
+        AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_checkout_resource(n.connection_id,n.mode,n.resource_id))`).length)
+        throw new HttpError(404,'PAYMENT_NOTIFICATION_NOT_FOUND');
       const limit=request.query.limit ?? 20;
       const attempts=await tx`SELECT number,state,error_code,started_at,finished_at,credential_repair_id FROM payment_independent_read_attempt
         WHERE notification_id=${request.params.notificationId} AND (${request.query.before ?? null}::integer IS NULL OR number<${request.query.before ?? null}) ORDER BY number DESC LIMIT ${limit+1}`;
@@ -161,7 +164,9 @@ export function registerPaymentNotificationRoutes(app:FastifyInstance,db:Databas
     return db.begin(async(tx)=> { const { c }=await managed(tx,actor,request,request.params.id);
       const rows=await tx`SELECT n.id,n.endpoint_id,n.resource_id,n.profile,n.mode,n.trust,n.received_at,j.state AS read_state,j.error_code AS read_error,
         j.attempts AS read_attempts,j.attempt_limit AS read_attempt_limit FROM payment_untrusted_notification n LEFT JOIN payment_independent_read_job j ON j.notification_id=n.id
-        WHERE n.connection_id=${c.id} AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (n.received_at,n.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        WHERE n.connection_id=${c.id}
+        AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_checkout_resource(n.connection_id,n.mode,n.resource_id))
+        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (n.received_at,n.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY n.received_at DESC,n.id DESC LIMIT ${limit+1}`;return pageResult(rows,limit,'received_at'); });
   });
   // Alma IPN is unsigned GET. Never turn it into a signed receipt or accept monetary claims.

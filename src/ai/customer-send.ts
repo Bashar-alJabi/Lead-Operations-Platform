@@ -41,7 +41,7 @@ export async function enqueueAICustomerReply(tx: postgres.TransactionSql, propos
     const job = (await tx`INSERT INTO background_job(queue,kind,payload,idempotency_key)
       VALUES('messaging','SEND_MESSAGE',${tx.json({ messageId })},${messageId}) RETURNING id`)[0]!;
     await tx`INSERT INTO outbound_delivery_job(message_id,job_id) VALUES(${messageId},${job.id})`;
-    await tx`UPDATE conversation SET last_message_at=clock_timestamp() WHERE id=${p.conversation_id}`;
+    await tx`UPDATE operational_conversation SET last_message_at=clock_timestamp() WHERE id=${p.conversation_id}`;
   }
   return { duplicate: false, actionId: id, state: a.state as string, messageId };
 }

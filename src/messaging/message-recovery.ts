@@ -33,7 +33,7 @@ export async function recoverOutboundMessage(db: Database, input: {
   const outcome = await db.begin(async (tx) => {
     // Connection comes first, matching delivery callbacks and worker completion. No external I/O here.
     const identity = (await tx`SELECT m.connection_id FROM conversation_message m
-      JOIN conversation cv ON cv.id = m.conversation_id JOIN lead l ON l.id = cv.lead_id
+      JOIN operational_conversation cv ON cv.id = m.conversation_id JOIN lead l ON l.id = cv.lead_id
       WHERE m.id = ${input.messageId} AND m.conversation_id = ${input.conversationId}
         AND l.organization_id = ${input.actor.organizationId} AND (${input.actor.role === 'SUPER_ADMIN'} OR
           (${input.actor.role === 'MANAGER'} AND l.branch_id = ${input.actor.branchId}) OR
@@ -43,7 +43,7 @@ export async function recoverOutboundMessage(db: Database, input: {
     // Reject active jobs without taking Conversation locks: a pre-dispatch failure may hold Job then Conversation.
     // DEAD cannot be claimed by workers; competing recovery and accepted completion use this Connection lock.
     const preliminary = (await tx`SELECT j.status, j.locked_until FROM conversation_message m
-      JOIN conversation cv ON cv.id = m.conversation_id JOIN lead l ON l.id = cv.lead_id
+      JOIN operational_conversation cv ON cv.id = m.conversation_id JOIN lead l ON l.id = cv.lead_id
       LEFT JOIN outbound_delivery_job link ON link.message_id = m.id LEFT JOIN background_job j ON j.id = link.job_id
       WHERE m.id = ${input.messageId} AND cv.id = ${input.conversationId}
         AND l.organization_id = ${input.actor.organizationId} AND (${input.actor.role === 'SUPER_ADMIN'} OR

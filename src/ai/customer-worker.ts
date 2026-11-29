@@ -15,12 +15,12 @@ export async function enqueueCustomerProposal(tx: postgres.TransactionSql, event
   const s = context.scope;
   if (assembled!.context_bytes > 1048576) {
     // Keep valid inbound messaging available even when an AI snapshot exceeds the technical bound.
-    await tx`UPDATE conversation SET needs_attention_reason='AI_CUSTOMER_CONTEXT_TOO_LARGE' WHERE id=${s.conversationId} AND controller_type='AI'`;
+    await tx`UPDATE operational_conversation SET needs_attention_reason='AI_CUSTOMER_CONTEXT_TOO_LARGE' WHERE id=${s.conversationId} AND controller_type='AI'`;
     await tx`INSERT INTO audit_log(organization_id,branch_id,action,target_type,target_id,detail) VALUES(${s.organizationId},${s.branchId},'AI_CUSTOMER_CONTEXT_BLOCKED','CONVERSATION',${s.conversationId},${tx.json({ eventId, errorCode: 'AI_CUSTOMER_CONTEXT_TOO_LARGE', maxBytes: 1048576 })})`;
     return null;
   }
   if ((await tx`SELECT count(*)::integer AS n FROM ai_customer_proposal WHERE conversation_id=${s.conversationId} AND state IN ('QUEUED','RUNNING')`)[0]!.n >= 10) {
-    await tx`UPDATE conversation SET needs_attention_reason='AI_QUEUE_BACKPRESSURE' WHERE id=${s.conversationId} AND controller_type='AI'`;
+    await tx`UPDATE operational_conversation SET needs_attention_reason='AI_QUEUE_BACKPRESSURE' WHERE id=${s.conversationId} AND controller_type='AI'`;
     await tx`INSERT INTO audit_log(organization_id,branch_id,action,target_type,target_id,detail) VALUES(${s.organizationId},${s.branchId},'AI_CUSTOMER_PROPOSAL_BACKPRESSURE','CONVERSATION',${s.conversationId},${tx.json({ eventId, pendingLimit: 10 })})`;
     return null;
   }
@@ -85,7 +85,7 @@ export async function processOneAICustomerProposal(db: Database, options: { adap
       error_code=${block ?? failure?.code ?? null},provider_invoked=provider_invoked OR ${invoked},completed_lease_token=${token},lease_token=NULL,lease_until=NULL,
       available_at=clock_timestamp()+(${delay ?? Math.min(300, 2 ** held.attempt_count)}*interval '1 second'),version=version+1 WHERE id=${row.id}`;
     if (state === 'FAILED' || state === 'BLOCKED' || state === 'PROPOSED')
-      await tx`UPDATE conversation cv SET state='AI_HANDOFF_REQUIRED',needs_attention_reason='AI_PROCESSING_NOT_READY'
+      await tx`UPDATE operational_conversation cv SET state='AI_HANDOFF_REQUIRED',needs_attention_reason='AI_PROCESSING_NOT_READY'
         WHERE cv.id=${row.conversation_id} AND cv.controller_type='AI' AND cv.state IN ('AI_ACTIVE','AI_WAITING_FOR_LEAD') AND cv.needs_attention_reason IS NULL
           AND ${row.message_id}::uuid=(SELECT id FROM conversation_message WHERE conversation_id=cv.id ORDER BY created_at DESC,id DESC LIMIT 1)
           AND (EXISTS(SELECT 1 FROM ai_customer_action_admission WHERE proposal_id=${row.id})

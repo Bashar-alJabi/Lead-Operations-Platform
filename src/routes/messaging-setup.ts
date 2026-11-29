@@ -254,7 +254,7 @@ export function registerMessagingSetupRoutes(app: FastifyInstance, db: Database,
         min(j.created_at) FILTER (WHERE j.status = 'QUEUED') AS oldest_queued_at
       FROM background_job j JOIN outbound_delivery_job link ON link.job_id = j.id
       JOIN conversation_message m ON m.id = link.message_id
-      JOIN conversation cv ON cv.id = m.conversation_id JOIN lead l ON l.id = cv.lead_id
+      JOIN operational_conversation cv ON cv.id = m.conversation_id JOIN lead l ON l.id = cv.lead_id
       WHERE j.queue = 'messaging' AND j.kind = 'SEND_MESSAGE'
         AND j.status IN ('QUEUED','RUNNING') AND m.connection_id = ${request.params.id}
         AND (${actor.role === 'SUPER_ADMIN'} OR l.branch_id = ${actor.branchId})`)[0]!;

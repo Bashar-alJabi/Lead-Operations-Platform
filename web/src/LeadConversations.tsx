@@ -24,7 +24,8 @@ const extensionMime:Record<string,string>={ jpg:'image/jpeg',jpeg:'image/jpeg',p
 type Conversation = { id: string; sender_id: string; sender_name: string; participant_ref: string;
   sender_capabilities: { media?: string[];mediaRules?:Partial<Record<MediaKind,MediaRule>> };
   controller_type: string; controller_user_id: string | null; controller_name: string | null; state: string; version: number;
-  needs_attention_reason: string | null; started_at: string; ai_control_enabled?:boolean };
+  needs_attention_reason: string | null; started_at: string; ai_control_enabled?:boolean;
+  archived?:boolean; origin_branch?:string|null; origin_campaign?:string|null };
 type Consent = { status: 'GRANTED'|'REVOKED'|'UNKNOWN'; do_not_contact: boolean; evidence: string | null;
   source: string | null; updated_at: string | null; version: number; editable: boolean;unavailable_reason?:string|null };
 type Message = { id: string; direction: 'INBOUND'|'OUTBOUND'; author_type: string; body: string;
@@ -195,8 +196,9 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     setMessageCursor(page.nextCursor);
   }
   async function chooseConversation(id: string) {
+    const archived = items.some(item => item.id === id && item.archived);
     if (selectedRef.current===id) {
-      await Promise.all([loadMessages(id),loadTemplates(id),role==='AGENT' ? Promise.resolve() : loadAttentionReviews(id)]);
+      await Promise.all([loadMessages(id),archived ? Promise.resolve() : loadTemplates(id),role==='AGENT' ? Promise.resolve() : loadAttentionReviews(id)]);
       return;
     }
     selectedRef.current = id; setSelectedId(id); setMessages([]); setMessageCursor(null);
@@ -205,7 +207,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     setTemplateParameters([]);setHeaderParameter('');setUrlParameter('');
     setAttentionReviews([]); setReviewBefore(null); setReviewNote(''); setReviewConfirmed(false); setReturnReason(''); setCloseReason('');
     setSendKey(crypto.randomUUID()); setSubmitted(false); setError('');
-    await Promise.all([loadMessages(id), loadTemplates(id),
+    await Promise.all([loadMessages(id), archived ? Promise.resolve() : loadTemplates(id),
       role === 'AGENT' ? Promise.resolve() : loadAttentionReviews(id)]);
   }
   async function loadAttentionReviews(id: string, before?: string) {
@@ -260,6 +262,9 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
   const selected = items.find((item) => item.id === selectedId);
+  const archived = selected?.archived === true;
+  const archiveLabel = locale==='ar' ? 'سجل الفرع الأصلي · للقراءة فقط' :
+    locale==='fr' ? 'Historique de l’agence d’origine · lecture seule' : 'Original branch history · read-only';
   const mediaKinds=Object.keys(selected?.sender_capabilities?.mediaRules ?? {}) as MediaKind[];
   const mediaRule=selected?.sender_capabilities?.mediaRules?.[uploadKind];
   useEffect(()=> {
@@ -268,9 +273,9 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       setUploadKey(crypto.randomUUID());setSendKey(crypto.randomUUID());setSubmitted(false);
     }
   },[selectedId,mediaKinds.join(',')]);
-  const canCompose = selected?.controller_type === 'HUMAN' && selected.controller_user_id === actorId
+  const canCompose = !archived && selected?.controller_type === 'HUMAN' && selected.controller_user_id === actorId
     && selected.state === 'HUMAN_ACTIVE' && !selected.needs_attention_reason && lifecycle === 'OPEN';
-  const reviewable = selected && ['SEND_OUTCOME_UNKNOWN','DELIVERY_FAILED','TEMPLATE_CHANGED']
+  const reviewable = !archived && selected && ['SEND_OUTCOME_UNKNOWN','DELIVERY_FAILED','TEMPLATE_CHANGED']
     .includes(selected.needs_attention_reason ?? '') && role !== 'AGENT';
   async function acknowledgeAttention() {
     if (!selected || !reviewable || !reviewConfirmed || reviewNote.trim().length < 10) return;
@@ -334,13 +339,15 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     <button disabled={busy || lifecycle !== 'OPEN'} onClick={() => void open()}>{t.open}</button>
     {!items.length && <p>{t.empty}</p>}
     <div className="table-scroll"><table><thead><tr><th>{t.sender}</th><th>{t.controller}</th><th>{t.state}</th><th>{t.attention}</th><th></th></tr></thead>
-      <tbody>{items.map((item) => <tr key={item.id}><td>{item.sender_name}</td>
+      <tbody>{items.map((item) => <tr key={item.id}><td>{item.sender_name}{item.archived &&
+        <small className="muted"> · {item.origin_branch} / {item.origin_campaign} · {archiveLabel}</small>}</td>
         <td>{item.controller_type}{item.controller_name && ` · ${item.controller_name}`}</td>
         <td>{item.state}</td><td>{item.needs_attention_reason ?? '—'}</td><td><button className="link"
           onClick={() => void chooseConversation(item.id).catch((failure) => setError(String(failure)))}>{t.showMessages}</button></td></tr>)}</tbody></table></div>
     {cursor && <button className="secondary" onClick={() => void load(cursor).catch((failure) => setError(String(failure)))}>{t.more}</button>}
     {selectedId && <div className="panel"><h4>{t.messages}</h4>
-      <ConversationNotificationDelivery key={'notice-'+selectedId} conversationId={selectedId} locale={locale} api={api} role={role}/>
+      {archived ? <p>{archiveLabel} · {selected?.origin_branch} / {selected?.origin_campaign}</p> :
+        <ConversationNotificationDelivery key={'notice-'+selectedId} conversationId={selectedId} locale={locale} api={api} role={role}/>}
       {reviewable && <div className="panel"><h5>{locale === 'ar' ? 'مراجعة سبب المنع' : locale === 'fr' ? 'Examen du blocage' : 'Review attention'}</h5>
         <p>{selected.needs_attention_reason} · {locale === 'ar' ? 'تحقق من حالة الرسالة لدى المزود قبل الإقرار. لا يعيد هذا الإجراء إرسالها ولا يغير سجل التسليم.' :
           locale === 'fr' ? 'Vérifiez le résultat chez le fournisseur. Cette action ne renvoie pas le message et ne change pas son historique.' :
@@ -360,7 +367,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
         {reviewBefore && <button className="secondary" disabled={busy}
           onClick={() => void loadAttentionReviews(selectedId, reviewBefore).catch((failure) => setError(String(failure)))}>{t.more}</button>}
       </div>}
-      {selected?.state !== 'CLOSED' && <div className="actions"><label>{t.takeoverReason}
+      {!archived && selected?.state !== 'CLOSED' && <div className="actions"><label>{t.takeoverReason}
         <input value={takeoverReason} minLength={3} maxLength={500} onChange={(event) => setTakeoverReason(event.target.value)} />
       </label><button className="secondary" disabled={busy || takeoverReason.trim().length < 3}
         onClick={() => void takeover()}>{t.takeover}</button></div>}
@@ -369,7 +376,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
         <label>{aiReturn.reason}<input value={returnReason} minLength={3} maxLength={500} onChange={event=>setReturnReason(event.target.value)} /></label>
         <button className="secondary" disabled={busy||returnReason.trim().length<3} onClick={()=>void returnToAI()}>{aiReturn.action}</button>
       </div>}
-      {selected?.state==='HUMAN_ACTIVE'&&selected.controller_type==='HUMAN'&&selected.controller_user_id===actorId&&
+      {!archived&&selected?.state==='HUMAN_ACTIVE'&&selected.controller_type==='HUMAN'&&selected.controller_user_id===actorId&&
         <div className="actions" data-conversation-close>
           <label>{closeLabels.reason}<input value={closeReason} minLength={3} maxLength={500}
             onChange={event=>setCloseReason(event.target.value)} /></label>
@@ -377,15 +384,16 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
             onClick={()=>void closeConversation()}>{closeLabels.action}</button>
         </div>}
       {!messages.length && <p>{t.noMessages}</p>}
-      <ConversationSummarySource key={selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} revision={messages.map(m=>m.id+':'+m.delivery_state).join(',')} />
+      {!archived && <><ConversationSummarySource key={selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} revision={messages.map(m=>m.id+':'+m.delivery_state).join(',')} />
       <ConversationCampaignKnowledge key={'knowledge-'+selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} />
+      </>}
       {canCompose && selected && <ConversationCopilotDrafts key={'drafts-'+selectedId} conversationId={selectedId}
         conversationVersion={selected.version} locale={locale} api={api}
         canApply={sendMode==='TEXT' && !busy && !submitted && !draft.trim()}
         onApply={text=>{if(selectedRef.current===selectedId)setDraft(current=>current.trim()?current:text);}} />}
-      <ConversationAIHistory key={'ai-history-'+selectedId} conversationId={selectedId} locale={locale} api={api} revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} />
+      {!archived && <><ConversationAIHistory key={'ai-history-'+selectedId} conversationId={selectedId} locale={locale} api={api} revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} />
       <ConversationAIHandoffs key={'ai-handoffs-'+selectedId} conversationId={selectedId} locale={locale} api={api}
-        revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} />
+        revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} /></>}
       <ul className="conversation-messages">{messages.map((message) => <li key={message.id} id={'message-'+message.id}>
         <strong>{message.direction === 'INBOUND' ? t.customer : message.author_type}</strong>
         {' · '}{message.message_kind}{' · '}{message.delivery_state}{message.last_error_code && ` · ${message.last_error_code}`}
@@ -397,7 +405,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           {locale==='ar' ? 'رد على زر القالب' : locale==='fr' ? 'Réponse au bouton du modèle' : 'Template button reply'}
           {' '+((message.reply_button_index ?? 0)+1)}</a></small>}
         {message.attachment && <MessageAttachment key={`${message.attachment.id}:${message.attachment.version}`}
-          attachment={message.attachment} locale={locale} canRetry={role !== 'AGENT'} api={api} />}
+          attachment={message.attachment} locale={locale} canRetry={!archived && role !== 'AGENT'} api={api} />}
         {message.delivery_state === 'UNKNOWN' && <p role="alert">{t.unknown}</p>}
         {message.direction === 'OUTBOUND' && <MessageDelivery
           key={`${message.id}:${message.delivery_state}:${message.last_error_code}`}

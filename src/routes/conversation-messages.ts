@@ -19,6 +19,7 @@ export function registerConversationMessageRoutes(app: FastifyInstance, db: Data
       const actor = await principalFromRequest(request, db);
       const authorized = await db`SELECT 1 FROM conversation cv JOIN lead l ON l.id = cv.lead_id
         WHERE cv.id = ${request.params.id} AND l.organization_id = ${actor.organizationId}
+          AND (${actor.role === 'SUPER_ADMIN'} OR cv.archived_transfer_version IS NULL)
           AND (${actor.role === 'SUPER_ADMIN'} OR
             (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId}) OR
             (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id}))`;
@@ -35,6 +36,7 @@ export function registerConversationMessageRoutes(app: FastifyInstance, db: Data
         LEFT JOIN message_attachment a ON a.id = m.attachment_id
         JOIN lead l ON l.id = cv.lead_id
         WHERE cv.id = ${request.params.id} AND l.organization_id = ${actor.organizationId}
+          AND (${actor.role === 'SUPER_ADMIN'} OR cv.archived_transfer_version IS NULL)
           AND (${actor.role === 'SUPER_ADMIN'} OR
             (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId}) OR
             (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id}))

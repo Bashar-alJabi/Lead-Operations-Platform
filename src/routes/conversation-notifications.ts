@@ -5,15 +5,15 @@ import {HttpError,principalFromRequest,requireRole,type Principal} from '../secu
 import {currentPaymentSession} from '../payments/access.js';
 import {decodeCursor,encodeCursor} from '../pagination.js';
 async function access(tx:postgres.TransactionSql,actor:Principal,id:string,request:FastifyRequest){
- const original=(await tx`SELECT l.id,l.branch_id,l.campaign_id FROM conversation cv JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${id}
+ const original=(await tx`SELECT l.id,l.branch_id,l.campaign_id FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${id}
   AND l.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR l.branch_id=${actor.branchId})`)[0];
  if(!original)throw new HttpError(404,'CONVERSATION_NOT_FOUND');
  await tx`SELECT id FROM branch WHERE id=${original.branch_id} FOR SHARE`;
  await tx`SELECT id FROM lead WHERE id=${original.id} FOR SHARE`;
  await tx`SELECT id FROM campaign WHERE id=${original.campaign_id} FOR SHARE`;
- await tx`SELECT id FROM conversation WHERE id=${id} FOR SHARE`;
+ await tx`SELECT id FROM operational_conversation WHERE id=${id} FOR SHARE`;
  if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'NOTIFICATION_ACCESS_REVOKED');
- const l=(await tx`SELECT l.id,l.branch_id,l.campaign_id FROM conversation cv JOIN lead l ON l.id=cv.lead_id
+ const l=(await tx`SELECT l.id,l.branch_id,l.campaign_id FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id
   JOIN campaign c ON c.id=l.campaign_id AND c.branch_id=l.branch_id AND c.organization_id=l.organization_id WHERE cv.id=${id}
    AND l.id=${original.id} AND l.branch_id=${original.branch_id} AND l.campaign_id=${original.campaign_id} AND l.organization_id=${actor.organizationId}
    AND (${actor.role==='SUPER_ADMIN'} OR l.branch_id=${actor.branchId}) AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id})`)[0];

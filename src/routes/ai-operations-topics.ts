@@ -34,7 +34,7 @@ export async function analyzeOperationsTopics(db:Database,actor:Principal,reques
     const query={branchId:branch.id as string,campaignId:campaign.id as string,from:filters.from,to:filters.to};
     if (!adapters) throw new HttpError(409,'AI_LIVE_DATA_TRANSFER_DISABLED');
     const rows=await tx<OperationsExcerpt[]>`SELECT m.id,btrim(m.body) AS text,l.id AS "leadId",c.name AS "contactName"
-      FROM lead l LEFT JOIN contact c ON c.id=l.contact_id JOIN conversation cv ON cv.lead_id=l.id
+      FROM lead l LEFT JOIN contact c ON c.id=l.contact_id JOIN operational_conversation cv ON cv.lead_id=l.id
       JOIN conversation_message m ON m.conversation_id=cv.id
       WHERE ${leadPredicate(tx,actor,query,prepared)} AND m.direction='INBOUND' AND m.author_type='CUSTOMER'
         AND m.message_kind='TEXT' AND m.received_at IS NOT NULL AND length(btrim(m.body)) BETWEEN 1 AND 1600

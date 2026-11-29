@@ -82,15 +82,17 @@ export async function applyDeliveryEvent(tx: postgres.TransactionSql, eventId: s
         delivery_rank = ${incomingRank}, delivery_provider_at = ${incomingAt},
         last_error_code = ${value.status === 'failed' ? 'PROVIDER_DELIVERY_FAILED' : null}
         WHERE id = ${message.id}`;
-      if (value.status === 'failed') await tx`UPDATE conversation SET needs_attention_reason = 'DELIVERY_FAILED'
+      if (value.status === 'failed') await tx`UPDATE operational_conversation SET needs_attention_reason = 'DELIVERY_FAILED'
         WHERE id = ${message.conversation_id} AND needs_attention_reason IS NULL`;
-      else await tx`UPDATE conversation SET needs_attention_reason = NULL
+      else await tx`UPDATE operational_conversation SET needs_attention_reason = NULL
         WHERE id = ${message.conversation_id} AND needs_attention_reason = 'DELIVERY_FAILED'`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action,
         target_type, target_id, detail)
-        SELECT l.organization_id, l.branch_id, NULL, 'MESSAGE_DELIVERY_UPDATED', 'MESSAGE',
+        SELECT l.organization_id, COALESCE(t.source_branch_id,l.branch_id), NULL, 'MESSAGE_DELIVERY_UPDATED', 'MESSAGE',
           ${message.id}, ${tx.json({ status: state[value.status], eventId: event.id })}
-        FROM conversation cv JOIN lead l ON l.id = cv.lead_id WHERE cv.id = ${message.conversation_id}`;
+        FROM conversation cv JOIN lead l ON l.id = cv.lead_id
+        LEFT JOIN lead_branch_transfer t ON (t.lead_id,t.source_version)=(cv.lead_id,cv.archived_transfer_version)
+        WHERE cv.id = ${message.conversation_id}`;
     }
   } else if (advance) {
     await tx`UPDATE messaging_connection_test_send SET delivery_state = ${state[value.status]},

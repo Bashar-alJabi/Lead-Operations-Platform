@@ -5,7 +5,7 @@ import {HttpError,principalFromRequest,requireRole,type Principal} from '../secu
 import {currentPaymentSession} from '../payments/access.js';
 import {approvedConversationReadContext} from '../ai/copilot-context.js';
 async function access(tx:postgres.TransactionSql,a:Principal,id:string,request:FastifyRequest){
- const initial=(await tx`SELECT l.branch_id FROM conversation cv JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${id} AND l.organization_id=${a.organizationId}
+ const initial=(await tx`SELECT l.branch_id FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${id} AND l.organization_id=${a.organizationId}
   AND (${a.role==='SUPER_ADMIN'} OR l.branch_id=${a.branchId}) AND (${a.role!=='AGENT'} OR l.assigned_agent_id=${a.id})`)[0];
  if(!initial)throw new HttpError(404,'CONVERSATION_NOT_FOUND');
  if(!(await tx`SELECT id FROM branch WHERE id=${initial.branch_id} AND organization_id=${a.organizationId} FOR SHARE`).length)throw new HttpError(404,'CONVERSATION_NOT_FOUND');
@@ -14,7 +14,7 @@ async function access(tx:postgres.TransactionSql,a:Principal,id:string,request:F
  const timer=(await tx`SELECT t.action_id,t.version,t.state,t.reason_code,t.started_at,t.cursor_at,t.elapsed_microseconds::text,t.clock,t.revision,t.updated_at,
    q.version AS queue_version,q.failure_count,q.error_code,CASE WHEN q.next_run_at='infinity' THEN NULL ELSE q.next_run_at END AS next_run_at,
    cv.state='WAITING_FOR_HUMAN' AND cv.controller_type='NONE' AND cv.ai_handoff_action_id=t.action_id AS waiting
-  FROM ai_handoff_sla_timer t JOIN conversation cv ON cv.id=t.conversation_id JOIN ai_handoff_sla_queue q ON q.action_id=t.action_id
+  FROM ai_handoff_sla_timer t JOIN operational_conversation cv ON cv.id=t.conversation_id JOIN ai_handoff_sla_queue q ON q.action_id=t.action_id
   WHERE cv.id=${id} AND t.lead_id=${ctx.lead.id} AND t.campaign_id=${ctx.lead.campaign_id}
    AND t.branch_id=${ctx.lead.branch_id} AND t.organization_id=${a.organizationId}
   ORDER BY (t.action_id=cv.ai_handoff_action_id) DESC NULLS LAST,t.started_at DESC,t.action_id DESC LIMIT 1`)[0]??null;
@@ -45,7 +45,7 @@ export function registerHandoffSLARoutes(app:FastifyInstance,db:Database){
   const a=await principalFromRequest(request,db);requireRole(a,'SUPER_ADMIN','MANAGER');const reason=request.body.reason.trim();if(reason.length<3)throw new HttpError(400,'HANDOFF_SLA_REASON_REQUIRED');
   return db.begin(async tx=>{
    // Queue-before-parent matches the worker lock order. Recheck real session/parent after waiting.
-   const q=(await tx`SELECT q.action_id,q.version,t.branch_id FROM ai_handoff_sla_queue q JOIN ai_handoff_sla_timer t ON t.action_id=q.action_id JOIN conversation cv ON cv.id=t.conversation_id
+   const q=(await tx`SELECT q.action_id,q.version,t.branch_id FROM ai_handoff_sla_queue q JOIN ai_handoff_sla_timer t ON t.action_id=q.action_id JOIN operational_conversation cv ON cv.id=t.conversation_id
     JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${request.params.id} AND cv.ai_handoff_action_id=t.action_id AND l.organization_id=${a.organizationId}
      AND (${a.role==='SUPER_ADMIN'} OR l.branch_id=${a.branchId}) FOR UPDATE OF q`)[0];
    if(q)await tx`SELECT id FROM branch WHERE id=${q.branch_id} FOR UPDATE`;

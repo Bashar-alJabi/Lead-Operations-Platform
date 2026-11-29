@@ -14,7 +14,7 @@ export async function processOneAIFollowupSend(db:Database):Promise<boolean> {
       ORDER BY s.due_at,s.id LIMIT 1 FOR UPDATE OF b SKIP LOCKED`;
     if(!candidate) return false;
     await tx`SELECT id FROM lead WHERE id=${candidate.lead_id} FOR UPDATE`;
-    await tx`SELECT id FROM conversation WHERE id=${candidate.conversation_id} FOR UPDATE`;
+    await tx`SELECT id FROM operational_conversation WHERE id=${candidate.conversation_id} FOR UPDATE`;
     const [current]=await tx`SELECT state,ai_followup_send_context(id) AS context FROM ai_followup_schedule WHERE id=${candidate.id} FOR UPDATE`;
     if(current?.state!=='READY') return false;
     if(!current.context){
@@ -51,7 +51,7 @@ export async function processOneAIFollowupSend(db:Database):Promise<boolean> {
       VALUES('messaging','SEND_MESSAGE',${tx.json({messageId})},${messageId},
         COALESCE(${deferUntil}::timestamptz,clock_timestamp()),${deferUntil && !decision.allowed ? decision.reason : null}) RETURNING id`;
     await tx`INSERT INTO outbound_delivery_job(message_id,job_id) VALUES(${messageId},${job!.id})`;
-    await tx`UPDATE conversation SET last_message_at=clock_timestamp() WHERE id=${candidate.conversation_id}`;
+    await tx`UPDATE operational_conversation SET last_message_at=clock_timestamp() WHERE id=${candidate.conversation_id}`;
     return true;
   });
 }

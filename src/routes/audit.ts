@@ -59,6 +59,7 @@ export function registerAuditRoutes(app: FastifyInstance, db: Database) {
         LEFT JOIN user_account u ON u.id=a.actor_user_id AND u.organization_id=a.organization_id
          AND (${actor.role === 'SUPER_ADMIN'} OR u.branch_id=a.branch_id)
         WHERE a.organization_id=${actor.organizationId} AND (${branchId}::uuid IS NULL OR a.branch_id=${branchId})
+          AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_audit_protected(a.target_type,a.target_id,a.detail))
           AND (${q.before ?? null}::bigint IS NULL OR a.id<${q.before ?? null}::bigint)
           AND (${q.action ?? null}::text IS NULL OR a.action=${q.action ?? null})
           AND (${q.actorId ?? null}::uuid IS NULL OR u.id=${q.actorId ?? null})
