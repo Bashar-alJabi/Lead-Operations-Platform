@@ -32,8 +32,8 @@ const staffSenderLabels = {
   fr:{open:'Réserver aux notifications internes',state:'Expéditeur interne uniquement',hint:'Ce numéro sera réservé à cette agence et exclu des conversations client.',reason:'Motif de la réservation',confirm:'Confirmer la réservation',cancel:'Annuler'},
 } as const;
 
-export function MessagingSetup({ locale, role, branchId, branches, api }: {
-  locale: Locale; role: 'SUPER_ADMIN'|'MANAGER'; branchId: string | null; branches: Branch[]; api: Api;
+export function MessagingSetup({ locale, role, branchId, branches, api, initialId }: {
+  locale: Locale; role: 'SUPER_ADMIN'|'MANAGER'; branchId: string | null; branches: Branch[]; api: Api; initialId?:string;
 }) {
   const t = labels[locale];
   const internal = staffSenderLabels[locale];
@@ -57,14 +57,17 @@ export function MessagingSetup({ locale, role, branchId, branches, api }: {
   const [branchPolicy, setBranchPolicy] = useState<BranchPolicy | null>(null);
   const [windowDraft, setWindowDraft] = useState<SendingWindow>(null);
   async function load(next?: string) {
+    const query=new URLSearchParams({...(initialId?{id:initialId}:{}),...(next?{cursor:next}:{})});
     const page = await api<{ items: Connection[]; nextCursor: string | null }>(
-      `/api/messaging/connections${next ? '?cursor=' + encodeURIComponent(next) : ''}`);
+      '/api/messaging/connections'+(query.size?'?'+query:''));
     setItems((current) => next ? [...current, ...page.items] : page.items);
     setCursor(page.nextCursor);
     if (selected && !next) setSelected(page.items.find((item) => item.id === selected.id) ?? null);
     return page;
   }
-  useEffect(() => { void load().catch((failure) => setError(String(failure))); }, []);
+  useEffect(() => {
+    void load().then(page=>{if(initialId&&page.items[0])return choose(page.items[0]);}).catch(failure=>setError(String(failure)));
+  }, [initialId]);
   async function loadDefault(id: string, after?: string) {
     if (!id) return;
     const [current, page] = await Promise.all([

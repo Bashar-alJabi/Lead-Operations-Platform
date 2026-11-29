@@ -68,7 +68,7 @@ async function signedSample(id: string, secret: string) {
   };
 }
 
-export function GenericSourceWorkspace({api,locale,branches}: {api:Api;locale:keyof typeof words;branches:Branch[]}) {
+export function GenericSourceWorkspace({api,locale,branches,initialId}: {api:Api;locale:keyof typeof words;branches:Branch[];initialId?:string}) {
   const t=words[locale];
   const [list,setList]=useState<Page<Connection>>(empty);
   const [history,setHistory]=useState<Page<TestReceipt>>(empty);
@@ -86,7 +86,7 @@ export function GenericSourceWorkspace({api,locale,branches}: {api:Api;locale:ke
   const [testPassed,setTestPassed]=useState(false);
   const status=(state:Connection['status'])=>state==='CONNECTED'?t.verified:state==='DISABLED'?t.disabled:t.pending;
 
-  async function run(work:()=>Promise<void>) {
+  async function run(work:()=>Promise<unknown>) {
     setBusy(true);setError(false);
     try {await work();}
     catch (failure) {
@@ -97,8 +97,10 @@ export function GenericSourceWorkspace({api,locale,branches}: {api:Api;locale:ke
     } finally {setBusy(false);}
   }
   async function readConnections(cursor?:string) {
-    const next=await api<Page<Connection>>(root+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+    const query=new URLSearchParams({...(initialId?{id:initialId}:{}),...(cursor?{cursor}:{})});
+    const next=await api<Page<Connection>>(root+(query.size?'?'+query:''));
     setList(previous=>cursor?{items:[...previous.items,...next.items],nextCursor:next.nextCursor}:next);
+    return next;
   }
   async function readTests(id:string,cursor?:string) {
     const next=await api<Page<TestReceipt>>(root+'/'+id+'/tests'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
@@ -114,7 +116,9 @@ export function GenericSourceWorkspace({api,locale,branches}: {api:Api;locale:ke
     setSelected(connection);
     setList(previous=>({ ...previous,items:previous.items.map(item=>item.id===connection.id?connection:item) }));
   }
-  useEffect(()=>{void run(()=>readConnections());},[]);
+  useEffect(()=>{void run(async()=>{
+    const page=await readConnections();if(initialId&&page.items[0])await open(page.items[0]);
+  });},[initialId]);
 
   async function create() {
     setIssued(null);setTestPassed(false);
@@ -143,7 +147,7 @@ export function GenericSourceWorkspace({api,locale,branches}: {api:Api;locale:ke
   }
   function open(connection:Connection) {
     setSelected(connection);setIssued(null);setChangeReason('');setHistory(empty);setSchema(null);setTestPassed(false);
-    void run(async()=>{await Promise.all([readTests(connection.id),readSchema(connection.id)]);});
+    return run(async()=>{await Promise.all([readTests(connection.id),readSchema(connection.id)]);});
   }
   const keys=schemaKeys.split(/\r?\n/).map(key=>key.trim()).filter(Boolean);
   const validSchema=keys.length>0 && keys.length<=100 && new Set(keys).size===keys.length && keys.every(key=>/^[a-z][a-z0-9_]{0,63}$/.test(key));

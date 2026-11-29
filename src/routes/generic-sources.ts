@@ -77,7 +77,7 @@ async function signedGenericConnection(tx:postgres.TransactionSql,request:Fastif
 }
 
 export function registerGenericSourceRoutes(app: FastifyInstance, db: Database) {
-  app.get<{ Querystring: Page }>(root, { schema: { querystring: page } }, async(request,reply) => {
+  app.get<{ Querystring: Page&{id?:string} }>(root, { schema: { querystring: {...page,properties:{...page.properties,id:uuid}} } }, async(request,reply) => {
     const actor = await principalFromRequest(request,db);
     requireRole(actor,'SUPER_ADMIN','MANAGER');
     reply.header('Cache-Control','no-store');
@@ -89,6 +89,7 @@ export function registerGenericSourceRoutes(app: FastifyInstance, db: Database) 
         FROM integration_connection c JOIN branch b ON (b.id,b.organization_id)=(c.branch_id,c.organization_id)
         WHERE c.kind='GENERIC_SOURCE' AND c.provider='SIGNED_WEBHOOK' AND c.organization_id=${actor.organizationId}
           AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId})
+          AND (${request.query.id??null}::uuid IS NULL OR c.id=${request.query.id??null})
           AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR
             (c.created_at,c.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
         ORDER BY c.created_at DESC,c.id DESC LIMIT ${limit+1}`;

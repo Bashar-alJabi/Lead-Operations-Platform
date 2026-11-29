@@ -40,17 +40,23 @@ type Method={ id:string;name:string;version:number;currencies:string[];provider:
 type Transfer={ id:string;reference:string;method_name:string;amount:string;currency:string;mode:string;beneficiary:string;account_identifier:string;bank_name:string;instructions:string;
   payment_id:string|null;payment_state:string|null;enrollment_id:string|null;confirmation_source:string|null;transaction_id:string|null;reason:string|null;settled_at:string|null;confirmed_at:string|null };
 
-export function BankTransferSetup({ locale,api,branches }:Props&{ branches:{ id:string;name:string }[] }) {
+export function BankTransferSetup({ locale,api,branches,initialId }:Props&{ branches:{ id:string;name:string }[];initialId?:string }) {
   const t=labels(locale);const [items,setItems]=useState<Account[]>([]),[cursor,setCursor]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [name,setName]=useState(''),[branch,setBranch]=useState(''),[mode,setMode]=useState('TEST'),[beneficiary,setBeneficiary]=useState(''),[account,setAccount]=useState(''),[bank,setBank]=useState(''),[instructions,setInstructions]=useState(''),[currencies,setCurrencies]=useState(''),[reason,setReason]=useState('');
   const [selected,setSelected]=useState<Account|null>(null),[editing,setEditing]=useState<Account|null>(null),[history,setHistory]=useState<AccountHistory[]>([]),[sources,setSources]=useState<Source[]>([]),[events,setEvents]=useState<Event[]>([]),[eventCursor,setEventCursor]=useState<string|null>(null),[sourceCursor,setSourceCursor]=useState<string|null>(null),[historyVersion,setHistoryVersion]=useState<number|null>(null);
   const [description,setDescription]=useState(''),[secret,setSecret]=useState(''),[approved,setApproved]=useState(false),[attempts,setAttempts]=useState<Attempt[]>([]);
-  async function load(next:string|null=null) { const p=await api<{ items:Account[];nextCursor:string|null }>('/api/payments/bank-accounts?limit=20'+(next ? '&cursor='+encodeURIComponent(next) : ''));setItems((old)=>next ? [...old,...p.items] : p.items);setCursor(p.nextCursor); }
+  async function load(next:string|null=null) {
+    const query=new URLSearchParams({limit:'20',...(initialId?{id:initialId}:{}),...(next?{cursor:next}:{})});
+    const p=await api<{ items:Account[];nextCursor:string|null }>('/api/payments/bank-accounts?'+query);
+    setItems((old)=>next ? [...old,...p.items] : p.items);setCursor(p.nextCursor);return p;
+  }
   async function detail(a:Account) { setSelected(a);setAttempts([]);const [h,s,e]=await Promise.all([
     api<{ items:AccountHistory[];nextVersion:number|null }>(`/api/payments/bank-accounts/${a.id}/history`),api<{ items:Source[];nextCursor:string|null }>(`/api/payments/bank-accounts/${a.id}/sources`),api<{ items:Event[];nextCursor:string|null }>(`/api/payments/bank-accounts/${a.id}/events`)]);
     setHistory(h.items);setHistoryVersion(h.nextVersion);setSources(s.items);setSourceCursor(s.nextCursor);setEvents(e.items);setEventCursor(e.nextCursor); }
-  async function run(fn:()=>Promise<void>) { setBusy(true);setError('');try { await fn(); }catch(e){ setError((e as Error).message); }finally { setBusy(false); } }
-  useEffect(()=>{ void run(()=>load()); },[api]);
+  async function run(fn:()=>Promise<unknown>) { setBusy(true);setError('');try { await fn(); }catch(e){ setError((e as Error).message); }finally { setBusy(false); } }
+  useEffect(()=>{ void run(async()=>{
+    const page=await load();if(initialId&&page.items[0])await detail(page.items[0]);
+  }); },[api,initialId]);
   return <section data-bank-setup><h3>{t('setup')}</h3><p>{t('note')}</p><p>{t('sourceNote')}</p>{error && <p role="alert">{error}</p>}
     <form onSubmit={(e)=>{ e.preventDefault();void run(async()=>{ if(editing)await api(`/api/payments/bank-accounts/${editing.id}`,{ method:'PUT',body:JSON.stringify({ name,instructions,active:editing.active,version:editing.version,reason }) });else await api('/api/payments/bank-accounts',post({ name,branchId:branch,mode,beneficiary,accountIdentifier:account,bankName:bank,instructions,currencies:currencies.split(',').map((s)=>s.trim().toUpperCase()),active:true,reason }));setEditing(null);setName('');setAccount('');await load();if(selected)setSelected(null); }); }}>
       <label>{t('name')}<input aria-label={t('name')} required maxLength={100} value={name} onChange={(e)=>setName(e.target.value)} /></label>

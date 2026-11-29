@@ -57,10 +57,11 @@ async function transferRows(tx:postgres.TransactionSql,leadId:string,query:Page=
   return { items:items.map(({ cursor_time,...row })=>row),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null };
 }
 export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
-  app.get<{ Querystring:Page }>('/api/payments/bank-accounts',{ schema:{ querystring:page } },async(request)=> {
+  app.get<{ Querystring:Page&{id?:string} }>('/api/payments/bank-accounts',{ schema:{ querystring:{...page,properties:{...page.properties,id:uuid}} } },async(request)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 20;
     const rows=await db`SELECT a.*,c.name,a.created_at::text AS cursor_time FROM bank_transfer_account a JOIN integration_connection c ON c.id=a.id
       WHERE a.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR a.branch_id=${actor.branchId})
+      AND (${request.query.id??null}::uuid IS NULL OR a.id=${request.query.id??null})
       AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (a.created_at,a.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY a.created_at DESC,a.id DESC LIMIT ${limit+1}`;
     const items=rows.slice(0,limit);const last=items.at(-1);return { items:items.map(({ cursor_time,...r })=>r),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null };

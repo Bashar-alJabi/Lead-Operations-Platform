@@ -20,8 +20,8 @@ type Input={ name:string;branchId?:string;config:SourceConfig;credentials?:Sourc
 const versionBody={ type:'object',additionalProperties:false,required:['version'],properties:{ version:{ type:'integer',minimum:1 } } } as const;
 
 export function registerMetaSourceRoutes(app:FastifyInstance,db:Database,adapter:LeadSourceCatalogAdapter=metaLeadSourceCatalogAdapter):void {
-  app.get<{ Querystring:{ limit?:number;cursor?:string } }>(root,{ schema:{ querystring:{ type:'object',additionalProperties:false,properties:{
-    limit:{ type:'integer',minimum:1,maximum:100 },cursor:{ type:'string',maxLength:256 },
+  app.get<{ Querystring:{ limit?:number;cursor?:string;id?:string } }>(root,{ schema:{ querystring:{ type:'object',additionalProperties:false,properties:{
+    limit:{ type:'integer',minimum:1,maximum:100 },cursor:{ type:'string',maxLength:256 },id:{type:'string',format:'uuid'},
   } } } },async(request)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');
     const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 30;
@@ -29,6 +29,7 @@ export function registerMetaSourceRoutes(app:FastifyInstance,db:Database,adapter
       c.created_at,secret.connection_id IS NOT NULL AS has_credential FROM integration_connection c
       LEFT JOIN connection_secret secret ON secret.connection_id=c.id WHERE c.organization_id=${actor.organizationId}
       AND c.kind='META' AND c.provider='META_LEAD_ADS' AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId})
+      AND (${request.query.id??null}::uuid IS NULL OR c.id=${request.query.id??null})
       AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY c.created_at DESC,c.id DESC LIMIT ${limit+1}`;
     const items=rows.slice(0,limit);const last=items.at(-1);

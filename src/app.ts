@@ -32,6 +32,7 @@ import { registerLeadIntakeOriginRoutes } from './routes/lead-intake-origin.js';
 import {registerAIInitialMessageRoutes} from './routes/ai-initial-message.js';
 import { registerLeadViewRoutes } from './routes/lead-views.js';
 import { registerMessagingSetupRoutes } from './routes/messaging-setup.js';
+import {registerIntegrationCatalogRoutes} from './routes/integration-catalog.js';
 import { registerMessagingTestSendRoutes } from './routes/messaging-test-send.js';
 import { registerMetaMessagingWebhookRoutes } from './routes/meta-messaging-webhook.js';
 import { registerMessagingInboundReviewRoutes } from './routes/messaging-inbound-review.js';
@@ -184,6 +185,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
   registerAIInitialMessageRoutes(app,db);
   registerLeadViewRoutes(app, db);
   registerMessagingSetupRoutes(app, db, options.messagingAdapter);
+  registerIntegrationCatalogRoutes(app,db);
   registerMessagingTestSendRoutes(app, db, options.messagingSendAdapter);
   registerMetaMessagingWebhookRoutes(app, db);
   registerMessagingInboundReviewRoutes(app, db);

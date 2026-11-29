@@ -14,7 +14,7 @@ const labels={
   fr:{ title:'Sources Meta',intro:'Créez une application Meta pour votre organisation avec la validation et les autorisations Pages/Lead Ads/Leads Access requises. Saisissez un jeton utilisateur autorisé à découvrir les Pages et leurs jetons, le secret et un jeton de vérification. Cette connexion est distincte de WhatsApp ; la découverte ne valide pas la réception des prospects.',add:'Ajouter une source Meta',edit:'Modifier la source',name:'Nom de la source',scope:'Portée de la source',org:'Organisation',branch:'Agence',version:'Version Graph API',token:'Jeton Meta',secret:'Secret de l’application source',verify:'Jeton de vérification source',save:'Enregistrer la source',cancel:'Annuler',select:'Choisir la source',pages:'Pages disponibles',forms:'Formulaires disponibles',pickPage:'Choisir une Page',pickForm:'Choisir un formulaire',discover:'Tester et découvrir les Pages',discoverForms:'Découvrir les formulaires',disable:'Désactiver la source',enable:'Reconfigurer la source',more:'Plus',refresh:'Actualiser',history:'Historique de synchronisation',status:'État',questions:'Questions du formulaire',hint:'Les secrets ne sont jamais réaffichés. Laissez les trois vides pour les conserver, ou remplacez les trois.',empty:'Aucune ressource découverte.',notReady:'Configurez la source et vérifiez la campagne avant son activation. La découverte seule ne valide ni Webhook, ni liaison, ni création.',lastSuccess:'Dernier succès',lastFailure:'Dernier échec',inactive:'Indisponible',active:'Disponible' },
   en:{ title:'Meta sources',intro:'Create a Meta app for your organization with the provider’s required App Review, Pages/Lead Ads permissions and Leads Access. Enter a User access token authorized to discover Pages and Page tokens, the App Secret and a private verification token. This connection is separate from WhatsApp; discovery does not verify lead delivery.',add:'Add Meta source',edit:'Edit source',name:'Source name',scope:'Source scope',org:'Organization',branch:'Branch',version:'Source Graph API version',token:'Meta access token',secret:'Source App Secret',verify:'Source verification token',save:'Save source',cancel:'Cancel',select:'Select source',pages:'Available Pages',forms:'Available Forms',pickPage:'Select Page',pickForm:'Select Form',discover:'Test and discover Pages',discoverForms:'Discover Forms',disable:'Disable source',enable:'Reconfigure source',more:'More',refresh:'Refresh catalog',history:'Sync history',status:'Status',questions:'Form questions',hint:'Secrets are never redisplayed. Leave all three blank to retain them, or replace all three.',empty:'No discovered resources.',notReady:'Complete source setup and check campaign readiness before activation. Discovery alone verifies neither Webhook, bindings nor Lead creation.',lastSuccess:'Last success',lastFailure:'Last failure',inactive:'Unavailable',active:'Available' },
 } as const;
-export function MetaSourceSetup({ locale,role,branches,api }: { locale:Locale;role:'SUPER_ADMIN'|'MANAGER';branches:{ id:string;name:string }[];api:Api }) {
+export function MetaSourceSetup({ locale,role,branches,api,initialId }: { locale:Locale;role:'SUPER_ADMIN'|'MANAGER';branches:{ id:string;name:string }[];api:Api;initialId?:string }) {
   const t=labels[locale];const root='/api/sources/meta/connections';
   const [items,setItems]=useState<Connection[]>([]);const [cursor,setCursor]=useState<string|null>(null);
   const [selectedId,setSelectedId]=useState('');const selection=useRef('');selection.current=selectedId;
@@ -26,8 +26,10 @@ export function MetaSourceSetup({ locale,role,branches,api }: { locale:Locale;ro
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const selected=items.find((item)=>item.id===selectedId);const page=pages.find((item)=>item.id===pageId);const form=forms.find((item)=>item.id===formId);
   async function load(next?:string) {
-    const result=await api<{ items:Connection[];nextCursor:string|null }>(root+(next ? '?cursor='+encodeURIComponent(next) : ''));
+    const query=new URLSearchParams({...(initialId?{id:initialId}:{}),...(next?{cursor:next}:{})});
+    const result=await api<{ items:Connection[];nextCursor:string|null }>(root+(query.size?'?'+query:''));
     setItems((old)=>next ? [...old,...result.items] : result.items);setCursor(result.nextCursor);
+    return result;
   }
   async function resources(id:string,kind:'PAGE'|'FORM',parent?:string,next?:string) {
     const query=new URLSearchParams({ kind,...(parent ? { pageId:parent } : {}),...(next ? { after:next } : {}) });
@@ -40,8 +42,10 @@ export function MetaSourceSetup({ locale,role,branches,api }: { locale:Locale;ro
     const result=await api<{ items:Sync[];nextCursor:string|null }>(`${root}/${id}/sync-history${next ? '?cursor='+encodeURIComponent(next) : ''}`);
     if (selection.current!==id) return;setHistory((old)=>next ? [...old,...result.items] : result.items);setHistoryCursor(result.nextCursor);
   }
-  async function run(work:()=>Promise<void>) { setBusy(true);setError('');try { await work(); } catch (failure) { setError(String(failure)); } finally { setBusy(false); } }
-  useEffect(()=> { void run(()=>load()); },[]);
+  async function run(work:()=>Promise<unknown>) { setBusy(true);setError('');try { await work(); } catch (failure) { setError(String(failure)); } finally { setBusy(false); } }
+  useEffect(()=> { void run(async()=>{
+    const page=await load();if(initialId&&page.items[0])setSelectedId(page.items[0].id);
+  }); },[initialId]);
   useEffect(()=> {
     setPages([]);setForms([]);setPageId('');setFormId('');setPageAfter(null);setFormAfter(null);setHistory([]);setHistoryCursor(null);setEditor(null);
     if (selectedId) void run(async()=> { await Promise.all([resources(selectedId,'PAGE'),syncHistory(selectedId)]); });
@@ -96,7 +100,7 @@ export function MetaSourceSetup({ locale,role,branches,api }: { locale:Locale;ro
         {pages.map((item)=><option key={item.id} value={item.id}>{item.name} · {item.external_id} · {item.active && item.connection_version===selected.version ? t.active : t.inactive}</option>)}</select></label>
       {pageAfter && <button disabled={busy} onClick={()=>void run(()=>resources(selected.id,'PAGE',undefined,pageAfter))}>{t.more}</button>}
       <button disabled={busy || !page?.active || page.connection_version!==selected.version || selected.status==='DISABLED'} onClick={()=>void run(()=>discover(pageId))}>{t.discoverForms}</button>
-      <MetaSourceWebhook key={`${selected.id}:${selected.version}:${pageId}:${page?.version ?? 0}`} locale={locale} connection={selected} page={page} api={api} changed={()=>load()}/>
+      <MetaSourceWebhook key={`${selected.id}:${selected.version}:${pageId}:${page?.version ?? 0}`} locale={locale} connection={selected} page={page} api={api} changed={async()=>{await load();}}/>
       <SourceSubmissions key={selected.id} connectionId={selected.id} locale={locale} api={api}/>
       <h4>{t.forms}</h4>{!forms.length && <p>{t.empty}</p>}<label>{t.pickForm}<select aria-label={t.pickForm} value={formId} onChange={(event)=>setFormId(event.target.value)}><option value="">—</option>
         {forms.map((item)=><option key={item.id} value={item.id}>{item.name} · {item.external_id} · {item.provider_status ?? '—'} · {item.active && item.connection_version===selected.version ? t.active : t.inactive}</option>)}</select></label>

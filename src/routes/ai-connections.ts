@@ -30,11 +30,12 @@ async function revision(tx:postgres.TransactionSql,c:postgres.Row,actor:Principa
 }
 function paged(rows:postgres.Row[],limit:number) { const items=rows.slice(0,limit),last=items.at(-1);return { items:items.map(({ cursor_time,...r })=>r),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null }; }
 export function registerAIConnectionRoutes(app:FastifyInstance,db:Database,adapters:AIAdapterRegistry=aiConnectionAdapters) {
-  app.get<{ Querystring:Page }>('/api/ai/connections',{ schema:{ querystring:page } },async(request)=> {
+  app.get<{ Querystring:Page&{id?:string} }>('/api/ai/connections',{ schema:{ querystring:{...page,properties:{...page.properties,id:uuid}} } },async(request)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');const cursor=decodeCursor(request.query.cursor),limit=request.query.limit ?? 20;
     return paged(await db`SELECT c.id,c.name,c.provider,c.branch_id,c.status,c.version,(c.capabilities-'models') || jsonb_build_object('modelCount',COALESCE(jsonb_array_length(c.capabilities->'models'),0)) AS capabilities,c.last_success_at,c.last_failure_at,c.last_error_code,c.created_at,c.created_at::text AS cursor_time,
       EXISTS(SELECT 1 FROM connection_secret s WHERE s.connection_id=c.id) AS secret_configured
       FROM integration_connection c WHERE c.kind='AI' AND c.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId})
+      AND (${request.query.id??null}::uuid IS NULL OR c.id=${request.query.id??null})
       AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY c.created_at DESC,c.id DESC LIMIT ${limit+1}`,limit);
   });
   app.get<{ Params:{ id:string };Querystring:{ q?:string;after?:string;limit?:number } }>('/api/ai/connections/:id/models',{

@@ -1,0 +1,106 @@
+import {expect,test} from '@playwright/test';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {headers,login} from './returning-conversation-fixture.js';
+
+test('Integration catalog opens a scoped connection for real setup, testing, disabling, reconnecting and history',async({page,browser})=>{
+ const {password,testToken}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;testToken:string};
+ await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+ await login(page,'manager@browser.test',password);
+ const control=async()=>{
+  const response=await page.request.post('/__test__/operational-email',{headers:{...headers,authorization:'Bearer '+testToken}});
+  expect(response.ok(),await response.text()).toBeTruthy();
+  return response.json() as Promise<{checks:number;sends:number}>;
+ };
+ const before=await control();
+ const menu=page.getByRole('button',{name:'Integrations',exact:true});
+ await menu.click();
+ const catalog=page.locator('[data-integration-catalog]');
+ await expect(catalog).toBeVisible();
+ await catalog.getByRole('combobox',{name:'Choose a connection type',exact:true}).selectOption('EMAIL');
+ await catalog.getByRole('button',{name:'Add connection',exact:true}).click();
+ const setup=page.locator('[data-email-setup]');
+ const name='Catalog SMTP <img src=x> '+randomUUID().slice(0,6);
+ const credential='BrowserSyntheticEmail_Catalog_Only';
+ await setup.getByLabel('Email connection name',{exact:true}).fill(name);
+ await setup.getByLabel('Operational SMTP host',{exact:true}).fill('smtp.example.test');
+ await setup.getByLabel('Operational SMTP username',{exact:true}).fill('catalog@example.test');
+ await setup.getByLabel('Operational From address',{exact:true}).fill('notifications@example.test');
+ await setup.getByLabel('Operational SMTP password',{exact:true}).fill(credential);
+ await setup.getByLabel('Email setup reason',{exact:true}).fill('Configure an isolated connection from the catalog');
+ const created=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/email/connections');
+ await setup.getByRole('button',{name:'Add email connection',exact:true}).click();
+ const result=await created;
+ expect(result.status(),await result.text()).toBe(201);
+ const {id}=await result.json();
+ await menu.click();
+ const row=catalog.locator(`[data-integration="${id}"]`);
+ await expect(row).toContainText(name);
+ await expect(row).toContainText('Complete setup');
+ await expect(row.locator('img')).toHaveCount(0);
+ await expect(row).not.toContainText(credential);
+ await row.getByRole('button',{name:'Open setup',exact:true}).click();
+ await expect(setup.getByLabel('Email connection name',{exact:true})).toHaveValue(name);
+ await expect(setup.getByLabel('Operational SMTP password',{exact:true})).toHaveValue('');
+ const details=setup.locator('[data-email-detail]');
+ const verifyConnection=async()=>{
+  const response=page.waitForResponse(value=>value.request().method()==='POST'&&new URL(value.url()).pathname===`/api/email/connections/${id}/test`);
+  await setup.getByRole('button',{name:'Test email connection',exact:true}).click();
+  const probe=await response;
+  expect(probe.ok(),await probe.text()).toBeTruthy();
+  expect(await probe.json()).toMatchObject({state:'VERIFIED'});
+  await expect(details.getByRole('status')).toContainText('Authentication checked');
+ };
+ await verifyConnection();
+
+ await menu.click();
+ await expect(row).toContainText('Healthy');
+ await row.getByRole('button',{name:'View history',exact:true}).click();
+ const history=catalog.locator('[data-integration-history]');
+ await expect(history).toContainText('EMAIL_CONNECTION_PROBE');
+ await expect(history).toContainText('EMAIL_CONNECTION_CONFIGURED');
+ await expect(history).not.toContainText(credential);
+ await history.getByRole('button',{name:'Close history',exact:true}).click();
+ await expect(history).toHaveCount(0);
+ await row.getByRole('button',{name:'Open setup',exact:true}).click();
+ await expect(setup.getByLabel('Email connection name',{exact:true})).toHaveValue(name);
+ await setup.getByLabel('Email setup reason',{exact:true}).fill('Disable this synthetic connection');
+ page.once('dialog',dialog=>dialog.accept());
+ await setup.getByRole('button',{name:'Disable email connection',exact:true}).click();
+ await expect(details).toContainText('Disabled');
+ await menu.click();
+ await expect(row).toContainText('Review activation');
+ await row.getByRole('button',{name:'Open setup',exact:true}).click();
+ await expect(setup.getByLabel('Email connection name',{exact:true})).toHaveValue(name);
+ await setup.getByLabel('Email setup reason',{exact:true}).fill('Reconnect with the retained synthetic credential');
+ await setup.getByRole('button',{name:'Save email connection',exact:true}).click();
+ await expect(details).toContainText('Connection test required');
+ await verifyConnection();
+ const after=await control();
+ expect(after.checks-before.checks).toBe(2);
+ expect(after.sends).toBe(before.sends);
+
+ const other=await browser.newPage({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}});
+ const agent=await browser.newPage({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}});
+ try{
+  await login(other,'other@browser.test',password);
+  await other.getByRole('button',{name:'Integrations',exact:true}).click();
+  const authorized=await other.request.get('/api/integrations');
+  expect(authorized.ok(),await authorized.text()).toBeTruthy();
+  expect((await authorized.json()).items.some((item:{id:string})=>item.id===id)).toBe(false);
+  await expect(other.locator(`[data-integration="${id}"]`)).toHaveCount(0);
+  expect((await other.request.get(`/api/integrations/${id}/history`)).status()).toBe(404);
+  await login(agent,'agent@browser.test',password);
+  await expect(agent.getByRole('button',{name:'Integrations',exact:true})).toHaveCount(0);
+  expect((await agent.request.get('/api/integrations')).status()).toBe(403);
+ }finally{
+  await Promise.all([other.close(),agent.close()]);
+ }
+ await menu.click();
+ await expect(row).toContainText('Connected');
+ await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('ar');
+ await page.setViewportSize({width:390,height:844});
+ await expect(catalog).toContainText('الصحة');
+ await expect(row).toContainText('سليم');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});

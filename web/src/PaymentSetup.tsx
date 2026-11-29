@@ -77,7 +77,7 @@ const optionLabels={
   fr:{ inspect:'Inspecter les options de paiement',title:'Options de paiement du fournisseur',country:'Pays du compte',defaultCurrency:'Devise par défaut',currencies:'Devises de paiement du pays',methods:'Moyens de paiement du pays',charges:'Paiements activés',card:'Capacité de paiement par carte',at:'Date de vérification des options',yes:'Oui',no:'Non',
     guide:'Ce contrôle en lecture seule nécessite aussi l’accès en lecture au compte et à Country Specs. Les options du pays ne prouvent ni l’activation du compte, ni les droits de création Checkout, ni la disponibilité du webhook.' },
 };
-export function PaymentSetup({ locale,role,branches,api }: { locale:Locale;role:'SUPER_ADMIN'|'MANAGER';branches:{ id:string;name:string }[];api:Api }) {
+export function PaymentSetup({ locale,role,branches,api,initialId,initialBankId }: { locale:Locale;role:'SUPER_ADMIN'|'MANAGER';branches:{ id:string;name:string }[];api:Api;initialId?:string;initialBankId?:string }) {
   const t=labels[locale];const ot=optionLabels[locale];const ft=offerLabels[locale];const [items,setItems]=useState<Connection[]>([]);const [cursor,setCursor]=useState<string|null>(null);
   const [selected,setSelected]=useState<Connection|null>(null);const selectedRef=useRef<string|null>(null);
   const [name,setName]=useState('');const [branchId,setBranchId]=useState('');const [mode,setMode]=useState<'TEST'|'LIVE'>('TEST');
@@ -90,7 +90,9 @@ export function PaymentSetup({ locale,role,branches,api }: { locale:Locale;role:
     setItems((prior)=>next ? [...prior,...page.items.filter((item)=>item.provider!=='BANK_TRANSFER')] : page.items.filter((item)=>item.provider!=='BANK_TRANSFER'));setCursor(page.nextCursor);
     const id=selectedRef.current;if(id) { const updated=page.items.find((item)=>item.id===id) ?? await api<Connection>('/api/payments/connections/'+id);
       if(selectedRef.current===id)setSelected(updated); } }
-  useEffect(()=>{ void load().catch((e)=>setError(String(e))); },[]);
+  useEffect(()=>{
+    void load().then(async()=>{if(initialId)choose(await api<Connection>('/api/payments/connections/'+initialId));}).catch(e=>setError(String(e)));
+  },[initialId]);
   async function history(id:string,next?:string) { const page=await api<{ items:Probe[];nextCursor:string|null }>(`/api/payments/connections/${id}/history`+(next ? '?cursor='+encodeURIComponent(next) : ''));
     if(selectedRef.current!==id)return;setProbes((prior)=>next ? [...prior,...page.items] : page.items);setProbeCursor(page.nextCursor); }
   async function beneficiaryHistory(id:string,next?:string) { const page=await api<{ items:BeneficiaryConfiguration[];nextCursor:string|null }>(`/api/payments/connections/${id}/beneficiary-history`+(next ? '?cursor='+encodeURIComponent(next) : ''));
@@ -179,7 +181,7 @@ export function PaymentSetup({ locale,role,branches,api }: { locale:Locale;role:
       {selected.provider==='ALMA' && <PaymentNotifications key={'notifications:'+selected.id} connectionId={selected.id} connectionVersion={selected.version}
         canPrepare={!busy && selected.status!=='DISABLED' && selected.capabilities.authenticationVerified===true && selected.capabilities.authenticationVersion===selected.version} locale={locale} api={api} />}
     </section>}
-    <BankTransferSetup locale={locale} branches={branches} api={api} />
+    <BankTransferSetup locale={locale} branches={branches} api={api} initialId={initialBankId} />
     <PaymentMethods locale={locale} role={role} branches={branches} api={api} />
   </section>;
 }

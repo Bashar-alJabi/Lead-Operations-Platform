@@ -52,9 +52,9 @@ async function visibleConnection(db: Database, actor: Principal, id: string) {
 
 export function registerMessagingSetupRoutes(app: FastifyInstance, db: Database,
   adapter: MessagingProviderAdapter = metaWhatsAppAdapter): void {
-  app.get<{ Querystring: { limit?: number; cursor?: string } }>('/api/messaging/connections', {
+  app.get<{ Querystring: { limit?: number; cursor?: string; id?: string } }>('/api/messaging/connections', {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: {
-      limit: { type: 'integer', minimum: 1, maximum: 100 }, cursor: { type: 'string', maxLength: 256 },
+      limit: { type: 'integer', minimum: 1, maximum: 100 }, cursor: { type: 'string', maxLength: 256 }, id: {type:'string',format:'uuid'},
     } } },
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
@@ -70,6 +70,7 @@ export function registerMessagingSetupRoutes(app: FastifyInstance, db: Database,
           (c.branch_id IS NULL AND EXISTS (SELECT 1 FROM messaging_sender ms
             JOIN sender_branch_binding b ON b.sender_id = ms.id
             WHERE ms.connection_id = c.id AND b.branch_id = ${actor.branchId})))
+        AND (${request.query.id??null}::uuid IS NULL OR c.id=${request.query.id??null})
         AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR
           (c.created_at, c.id) < (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
       ORDER BY c.created_at DESC, c.id DESC LIMIT ${limit + 1}`;
