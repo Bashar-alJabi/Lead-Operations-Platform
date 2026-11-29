@@ -61,7 +61,18 @@ test('Approved Human Campaign Knowledge excludes drafts and foreign scopes, perm
   assert.equal((await api('POST',kb+'/assets/'+privateId+'/review',{ version:3,decision:'APPROVED',reason:'Separate Campaign private file' })).statusCode,201);
   const content={ ...emptyKnowledge(),sections:{ ...emptyKnowledge().sections,prices:'Approved 100 EUR <img src=x onerror=alert(1)>' },faqs:[{ question:'Current question',answer:'Approved FAQ' }],links:[{ label:'Approved link',url:'https://example.test/approved' }],assets:[id] };
   const publish=async(scope:string,body:object,version=0)=>{ assert.equal((await api('PUT',scope+'/draft',{ version,content:body,reason:'Approved Published read' })).statusCode,200);assert.equal((await api('POST',scope+'/publish',{ version:version+1,requestId:randomUUID(),reason:'Publish approved scope' })).statusCode,201); };
-  await publish(kr,content);await publish(kb,{ ...emptyKnowledge(),sections:{ ...emptyKnowledge().sections,prices:'PRIVATE_CAMPAIGN_B_PRICE' },assets:[privateId] });
+  await publish(kr,content);await publish(kb,{ ...emptyKnowledge(),sections:{ ...emptyKnowledge().sections,prices:'PRIVATE_CAMPAIGN_B_PRICE' },
+    faqs:[{question:'Current question',answer:'PRIVATE_CAMPAIGN_B_FAQ'}],assets:[privateId] });
+  const [message]=await db`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,body,delivery_state,received_at)
+    VALUES(${cv},${mc},${sender},'INBOUND','CUSTOMER','Current question?','RECEIVED',clock_timestamp()) RETURNING id`;
+  const suggestReply={kind:'SUGGEST_REPLY',language:'en'};
+  const reply=await api('POST',drafts,suggestReply,'agent');assert.equal(reply.statusCode,200,reply.body);
+  assert.deepEqual(reply.json(),{kind:'SUGGEST_REPLY',text:'Approved FAQ',knowledgeVersion:1,sourceMessageId:message!.id,faqPosition:0});
+  assert.equal(reply.body.includes('PRIVATE_CAMPAIGN_B_FAQ'),false);
+  const [unmatched]=await db`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,body,delivery_state,received_at,created_at)
+    SELECT conversation_id,connection_id,sender_id,'INBOUND','CUSTOMER','Different question','RECEIVED',received_at,created_at+interval '1 millisecond'
+    FROM conversation_message WHERE id=${message!.id} RETURNING id`;
+  assert.equal((await api('POST',drafts,suggestReply,'agent')).json().text,null);
   const read=await api('GET',root,undefined,'agent');assert.equal(read.statusCode,200,read.body);assert.equal(read.json().tool,'getCampaignKnowledge');assert.equal(read.json().version,1);assert.ok(read.json().publishedAt);assert.equal(read.json().assets[0].extractedText,'Approved file <img literal>');assert.equal(read.json().providerInvoked,false);
   for(const hidden of ['PRIVATE_CAMPAIGN_B','storage_key','storage_backend','approvedBy','approvalReason','credential','session_id'])assert.equal(read.body.includes(hidden),false);
   for(const who of ['second','other','foreign']){ assert.equal((await api('GET',root,undefined,who)).statusCode,404);assert.equal((await api('GET',root+'/assets/'+id+'/download?version=1',undefined,who)).statusCode,404); }
@@ -73,6 +84,7 @@ test('Approved Human Campaign Knowledge excludes drafts and foreign scopes, perm
   duringRead=async()=>{ await db`UPDATE lead SET assigned_agent_id=${users.second!.id} WHERE id=${lead}`; };assert.equal((await api('GET',path,undefined,'agent')).statusCode,404);duringRead=null;await db`UPDATE lead SET assigned_agent_id=${users.agent!.id} WHERE id=${lead}`;
   duringRead=async()=>{ await publish(kr,{ ...emptyKnowledge(),sections:{ ...emptyKnowledge().sections,prices:'New approved 120 EUR' } },2); };assert.equal((await api('GET',path,undefined,'agent')).statusCode,409);duringRead=null;
   const newer=(await api('GET',root,undefined,'agent')).json();assert.equal(newer.version,2);assert.equal(newer.assets.length,0);assert.notEqual(newer.hash,read.json().hash);assert.equal((await api('GET',root+'/assets/'+id+'/download?version=2',undefined,'agent')).statusCode,404);
+  assert.equal((await api('POST',drafts,suggestReply,'agent')).json().text,null);
   assert.equal((await db`SELECT content FROM ai_knowledge_publication WHERE campaign_id=${a} AND version=1`)[0]!.content.sections.prices,content.sections.prices);
   const audits=await db`SELECT action,detail FROM audit_log WHERE action LIKE 'AI_COPILOT_PUBLISHED_%'`;assert.ok(audits.some(r=>r.action==='AI_COPILOT_PUBLISHED_ASSET_DOWNLOAD'));assert.ok(audits.every(r=>r.detail.leadId===lead && r.detail.campaignId===a));assert.equal(JSON.stringify(audits).includes('Approved file'),false);
   await db`CREATE FUNCTION knowledge_read_test_audit_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='AI_COPILOT_PUBLISHED_KNOWLEDGE_READ' THEN RAISE EXCEPTION 'SYNTHETIC_AUDIT_FAILURE';END IF;RETURN NEW;END $$`;await db`CREATE TRIGGER knowledge_read_test_audit_failure BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION knowledge_read_test_audit_failure()`;
@@ -80,5 +92,6 @@ test('Approved Human Campaign Knowledge excludes drafts and foreign scopes, perm
   await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${users.agent!.session}`;assert.equal((await api('GET',root,undefined,'agent')).statusCode,401);
   assert.equal((await api('POST',drafts,next,'agent')).statusCode,401);
   await db`UPDATE branch SET active=false WHERE id=${branch}`;assert.equal((await api('GET',root)).statusCode,409);await db`UPDATE branch SET active=true WHERE id=${branch}`;await db`UPDATE conversation SET controller_type='NONE',controller_user_id=NULL,state='CLOSED' WHERE id=${cv}`;assert.equal((await api('GET',root)).statusCode,409);
-  assert.equal(providerCalls,0);for(const table of ['ai_campaign_simulation','conversation_message','payment_record','enrollment'])assert.equal((await db`SELECT count(*)::integer AS n FROM ${db(table)}`)[0]!.n,0);
+  assert.equal(providerCalls,0);for(const table of ['ai_campaign_simulation','payment_record','enrollment'])assert.equal((await db`SELECT count(*)::integer AS n FROM ${db(table)}`)[0]!.n,0);
+  assert.deepEqual((await db`SELECT id FROM conversation_message ORDER BY created_at`).map(row=>row.id),[message!.id,unmatched!.id]);
 });
