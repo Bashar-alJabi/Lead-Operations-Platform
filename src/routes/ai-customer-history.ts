@@ -35,14 +35,15 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
   }, async request => {
     const actor = await principalFromRequest(request, db), cursor = decodeCursor(request.query.cursor), limit = request.query.limit ?? 10;
     return db.begin(async tx => {
-      const rows = await tx`SELECT a.id,a.handoff_reason,a.created_at,cv.id AS conversation_id,l.id AS lead_id,c.name AS campaign_name,
-          ct.name AS contact_name,l.assigned_agent_id,ai_handoff_reception(a.id,statement_timestamp()) AS reception FROM operational_conversation cv JOIN ai_customer_handoff_action a ON a.id=cv.ai_handoff_action_id
+      const rows = await tx`SELECT a.action_id AS id,a.handoff_reason,a.created_at,cv.id AS conversation_id,l.id AS lead_id,c.name AS campaign_name,
+          ct.name AS contact_name,l.assigned_agent_id,ai_handoff_reception(a.action_id,statement_timestamp()) AS reception
+          FROM current_ai_handoff_reception a JOIN operational_conversation cv ON cv.id=a.conversation_id
           JOIN lead l ON l.id=cv.lead_id JOIN campaign c ON c.id=l.campaign_id LEFT JOIN contact ct ON ct.id=l.contact_id
-        WHERE cv.state='WAITING_FOR_HUMAN' AND cv.controller_type='NONE' AND a.state='APPLIED' AND a.lead_id=l.id AND a.campaign_id=c.id
+        WHERE a.lead_id=l.id AND a.campaign_id=c.id
           AND l.organization_id=${actor.organizationId} AND (${actor.role === 'SUPER_ADMIN'} OR l.branch_id=${actor.branchId})
           AND (${actor.role !== 'AGENT'} OR l.assigned_agent_id=${actor.id})
-          AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (a.created_at,a.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
-        ORDER BY a.created_at DESC,a.id DESC LIMIT ${limit + 1} FOR SHARE OF l,cv`;
+          AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (a.created_at,a.action_id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        ORDER BY a.created_at DESC,a.action_id DESC LIMIT ${limit + 1} FOR SHARE OF l,cv`;
       if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'AI_HANDOFF_ACCESS_REVOKED');
       const items = rows.slice(0, limit), last = items.at(-1);
       await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
@@ -66,10 +67,12 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
         WHERE a.conversation_id=${request.params.id} AND a.lead_id=${access.lead.id} AND a.campaign_id=${access.lead.campaign_id}
           AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (a.created_at,a.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY a.created_at DESC,a.id DESC LIMIT ${limit + 1}`;
-      const current = (await tx`SELECT cv.state,cv.controller_type,cv.controller_user_id,cv.version,cv.ai_handoff_action_id,l.assigned_agent_id,l.source_kind,c.name AS campaign_name
-        FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id JOIN campaign c ON c.id=l.campaign_id WHERE cv.id=${request.params.id}`)[0]!;
+      const current = (await tx`SELECT cv.state,cv.controller_type,cv.controller_user_id,cv.version,cv.ai_handoff_action_id,l.assigned_agent_id,l.source_kind,c.name AS campaign_name,
+          r.action_id AS reception_action_id,r.handoff_reason AS current_handoff_reason
+        FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id JOIN campaign c ON c.id=l.campaign_id
+        LEFT JOIN current_ai_handoff_reception r ON r.conversation_id=cv.id WHERE cv.id=${request.params.id}`)[0]!;
       const qualification = humanQualificationDTO(await readHumanQualificationState(tx, actor, { id: access.lead.id as string, campaign_id: access.lead.campaign_id as string }, access.b.active));
-      const reception = await currentHandoffReception(tx,current.ai_handoff_action_id);
+      const reception = await currentHandoffReception(tx,current.reception_action_id);
       const summaries = await tx`SELECT s.id,s.action_id,s.state,s.error_code,s.created_at,s.completed_at,s.attempt_count,s.result,s.context->'summaryContext'->'truncated' AS truncated,
           s.context->'sourceContext'->'knowledge'->'version' AS knowledge_version,s.context->'profile'->>'id' AS profile_id,
           s.context IS DISTINCT FROM ai_handoff_summary_context(s.action_id) AS stale

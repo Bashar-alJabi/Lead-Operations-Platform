@@ -28,7 +28,10 @@ export async function processOneAutomationExecution(db:Database):Promise<boolean
   try{
    const processed=await db.begin(async tx=>{
     await tx`SET LOCAL lock_timeout='750ms'`;await tx`SET LOCAL statement_timeout='5s'`;
-    if(item.action_type==='ASSIGN_LEAD')await tx`SELECT id FROM branch WHERE id=${item.branch_id} FOR NO KEY UPDATE`;
+    // Reception and SLA admission hold the branch write lock. Take it before locking the Lead so
+    // concurrent execution workers cannot each hold a shared branch lock while waiting on the Lead.
+    if(item.action_type==='REQUEST_CONVERSATION_HANDOFF')await tx`SELECT id FROM branch WHERE id=${item.branch_id} FOR UPDATE`;
+    else if(item.action_type==='ASSIGN_LEAD')await tx`SELECT id FROM branch WHERE id=${item.branch_id} FOR NO KEY UPDATE`;
     else await tx`SELECT id FROM branch WHERE id=${item.branch_id} FOR SHARE`;
     await tx`SELECT id FROM lead WHERE id=${item.lead_id} FOR UPDATE`;
     await tx`SELECT id FROM campaign WHERE id=${item.campaign_id} FOR SHARE`;

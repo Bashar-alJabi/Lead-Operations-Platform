@@ -20,6 +20,7 @@ import {processOneAICustomerSend} from '../src/ai/customer-send.js';
 import {processOneSourceEvaluation} from '../src/sources/evaluation.js';
 import {processOneSourceIntake} from '../src/sources/intake.js';
 import {processOneAutomationExecution,processOneAutomationMatch} from '../src/automation.js';
+import {processOneHandoffSLATimer} from '../src/ai/handoff-sla.js';
 const url=process.env.TEST_DATABASE_URL;if(!url||new URL(url).pathname!=='/lead_operations_test')throw Error('Isolated test DB required');
 test('Initial contact config to actual trusted intake, durable worker, central policy, native outbox, mocked template delivery and signed customer reply',async t=>{
  process.env.APP_ORIGIN='http://127.0.0.1:5173';process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
@@ -273,6 +274,10 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  const recurringPolicy={enabled:true,initialDelaySeconds:0,delaysSeconds:[1,1],stopOnReply:true,finalAction:'HANDOFF'};
  assert.equal((await api('PUT','/api/ai/campaigns/'+campaign+'/followup-policy',{version:1,definition:recurringPolicy,
   reason:'Two follow-up delays followed by human escalation'})).statusCode,200);
+ const slaConfigPath='/api/ai/campaigns/'+campaign+'/configuration';
+ const slaConfig=(await api('GET',slaConfigPath)).json();
+ assert.equal((await api('PUT',slaConfigPath,{version:slaConfig.version,
+  definition:{...slaConfig.definition,handoffSlaMinutes:1},reason:'Configure the human response target'})).statusCode,200);
  const sequence=await intake();await processOneAIInitialContact(db);assert.equal(await dispatch(),true);assert.equal(sends,7);
  const sequencePath='/api/leads/'+sequence.lead+'/ai-followups';
  const firstStep=(await api('GET',sequencePath)).json().items[0];assert.equal(firstStep.ordinal,1);
@@ -286,10 +291,28 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  assert.equal(priorStep.id,firstStep.id);assert.equal(priorStep.state,'SENT');
  assert.equal(await processOneAIFollowupFinalization(db),true);
  assert.equal((await api('GET',sequencePath)).json().items[0].finalState,'HANDOFF');
- const [seqCv]=await db`SELECT cv.state,cv.controller_type FROM conversation cv WHERE cv.lead_id=${sequence.lead}`;
- assert.deepEqual(seqCv,{state:'WAITING_FOR_HUMAN',controller_type:'NONE'});
+ const [seqCv]=await db`SELECT cv.id,cv.state,cv.controller_type FROM conversation cv WHERE cv.lead_id=${sequence.lead}`;
+ assert.equal(seqCv!.state,'WAITING_FOR_HUMAN');assert.equal(seqCv!.controller_type,'NONE');
  assert.equal((await db`SELECT assigned_agent_id FROM lead WHERE id=${sequence.lead}`)[0]!.assigned_agent_id,null);
  assert.equal(await processOneAIFollowupSchedule(db),false);
+ const slaRoot='/api/conversations/'+seqCv!.id+'/handoff-sla';
+ const followupTimer=(await api('GET',slaRoot)).json().timer;
+ assert.equal(followupTimer.actionId,lastStep.id);assert.equal(followupTimer.state,'WAITING');
+ assert.equal(followupTimer.clock.targetMinutes,1);
+ assert.equal((await api('GET',slaRoot,undefined,'agent')).statusCode,404);
+ assert.equal((await db`SELECT count(*)::int AS n FROM notification_event WHERE source_id=${lastStep.id}
+  AND event_type='AI_HANDOFF_REQUESTED'`)[0]!.n,1);
+ assert.equal((await db`SELECT source_kind FROM ai_handoff_reception_event WHERE action_id=${lastStep.id}`)[0]!.source_kind,'AI_FOLLOWUP');
+ try{
+  await db`CREATE OR REPLACE FUNCTION ai_handoff_sla_now() RETURNS timestamptz LANGUAGE sql VOLATILE AS $$
+   SELECT clock_timestamp()+interval '121 seconds' $$`;
+  await Promise.all(Array.from({length:4},()=>processOneHandoffSLATimer(db)));
+  assert.equal((await api('GET',slaRoot)).json().timer.state,'EXPIRED');
+  assert.equal((await db`SELECT count(*)::int AS n FROM notification_event WHERE source_id=${lastStep.id}
+   AND event_type='AI_HANDOFF_SLA_EXCEEDED'`)[0]!.n,1);
+ }finally{
+  await db`CREATE OR REPLACE FUNCTION ai_handoff_sla_now() RETURNS timestamptz LANGUAGE sql VOLATILE AS $$ SELECT clock_timestamp() $$`;
+ }
 
  assert.equal((await api('PUT','/api/ai/campaigns/'+campaign+'/followup-policy',{version:2,
   definition:{...recurringPolicy,delaysSeconds:[1]},reason:'Verify a late signed reply before finalization'})).statusCode,200);
@@ -304,6 +327,7 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  assert.equal((await app.inject({method:'POST',url:'/api/webhooks/messaging/meta/'+mc,payload:answeredBody,headers:{
   'content-type':'application/json','x-hub-signature-256':'sha256='+createHmac('sha256','synthetic-initial-hmac').update(answeredBody).digest('hex')}})).statusCode,200);
  assert.equal(await processOneInboundEvent(db),true);assert.equal(await processOneAIFollowupFinalization(db),true);
+ assert.equal((await db`SELECT count(*)::int AS n FROM ai_handoff_sla_timer WHERE lead_id=${answered.lead}`)[0]!.n,0);
  const [answeredAction]=(await api('GET',answeredPath)).json().items;
  assert.equal(answeredAction.finalState,'STOPPED');assert.equal(answeredAction.finalReason,'CUSTOMER_REPLIED');
  assert.equal((await db`SELECT controller_type FROM conversation WHERE lead_id=${answered.lead}`)[0]!.controller_type,'AI');

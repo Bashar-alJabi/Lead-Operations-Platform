@@ -24,6 +24,10 @@ test('Manager approves a conversation handoff rule and can take over the waiting
  expect((await page.request.put(`/api/ai/campaigns/${campaignId}/tool-policy`,{headers,data:{version:0,
   definition:{allowedTools:['requestHumanHandoff']},reason:'Approve synthetic automation handoff'}})).status()).toBe(200);
  expect((await request.post('/__test__/ai-customer-proposal',{headers:control,data:{conversationId,enable:true}})).status()).toBe(200);
+ const configPath=`/api/ai/campaigns/${campaignId}/configuration`;
+ const config=await (await page.request.get(configPath)).json();
+ expect((await page.request.put(configPath,{headers,data:{version:config.version,
+  definition:{...config.definition,handoffSlaMinutes:1},reason:'Measure the approved Automation handoff'}})).status()).toBe(200);
 
  await page.getByRole('button',{name:'Retry',exact:true}).click();
  await page.getByRole('button',{name:'Automations',exact:true}).click();
@@ -56,7 +60,22 @@ test('Manager approves a conversation handoff rule and can take over the waiting
  await execution.getByRole('button',{name:'Open lead',exact:true}).click();
  const conversations=page.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
  await conversations.getByRole('button',{name:'View messages',exact:true}).click();
+ const sla=conversations.locator('[data-handoff-sla]');
+ await sla.getByRole('button',{name:'Review response timer',exact:true}).click();
+ expect((await (await page.request.get(`/api/conversations/${conversationId}/handoff-sla`)).json()).timer.state).toBe('WAITING');
+ await conversations.getByRole('button',{name:'Review handoff requests',exact:true}).click();
+ await expect(conversations).toContainText('An automation rule requested a human handoff');
+ const notice=(await (await page.request.get('/api/notifications?language=en')).json()).items
+  .find((item:{leadId:string;eventType:string})=>item.leadId===leadId&&item.eventType==='AI_HANDOFF_REQUESTED');
+ expect(notice).toBeTruthy();
  await page.getByLabel('Takeover reason',{exact:true}).fill('Accept waiting conversation');
  await page.getByRole('button',{name:'Take over conversation',exact:true}).click();
  await expect.poll(async()=>(await read()).controller_user_id).toBe(managerId);
+ try {
+  expect((await request.post('/__test__/handoff-sla',{headers:control,data:{offsetSeconds:121,process:true}})).ok()).toBeTruthy();
+  const cancelled=(await (await page.request.get(`/api/conversations/${conversationId}/handoff-sla`)).json()).timer;
+  expect(cancelled).toMatchObject({state:'CANCELLED',waiting:false});
+ } finally {
+  await request.post('/__test__/handoff-sla',{headers:control,data:{offsetSeconds:0}}).catch(()=>undefined);
+ }
 });

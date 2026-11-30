@@ -14,6 +14,7 @@ import {processOneInboundEvent} from '../src/messaging/inbound-events.js';
 import {sealSecret} from '../src/credentials.js';
 import {emptyAIOperationalConfig} from '../src/ai/operational-config.js';
 import {processOneAIHandoffSummary} from '../src/ai/handoff-summary.js';
+import {processOneHandoffSLATimer} from '../src/ai/handoff-sla.js';
 import type {AIAdapterRegistry} from '../src/ai/providers.js';
 import type {AIInferenceRegistry} from '../src/ai/inference-provider.js';
 const url=process.env.TEST_DATABASE_URL;
@@ -225,6 +226,9 @@ test('Automation requests one authorized AI handoff, retains ownership, and link
  };
  await tools(0,['requestHumanHandoff']);
  await db`UPDATE campaign SET ai_config='{"enabled":true}' WHERE id=${campaign}`;
+ const clockConfig=await api('PUT',`/api/ai/campaigns/${campaign}/configuration`,{version:0,
+  definition:{...emptyAIOperationalConfig(),handoffSlaMinutes:1},reason:'Time the human response to an approved automation'});
+ assert.equal(clockConfig.statusCode,200,clockConfig.body);
  const connection=(await db`INSERT INTO integration_connection(organization_id,branch_id,kind,provider,name)
   VALUES(${org},${branch},'MESSAGING','META_WHATSAPP_CLOUD','Synthetic automation handoff') RETURNING id`)[0]!.id;
  const sender=(await db`INSERT INTO messaging_sender(organization_id,connection_id,external_sender_id,display_name,capabilities)
@@ -261,6 +265,27 @@ test('Automation requests one authorized AI handoff, retains ownership, and link
   AND conversation_id=${first.cv} AND organization_id=${org} AND branch_id=${branch}`).length,1);
  await assert.rejects(db`INSERT INTO automation_conversation_handoff(execution_id) VALUES(${handoff.execution_id})`,/AUTOMATION_HANDOFF_PROOF_REQUIRED/);
  await assert.rejects(db`UPDATE automation_conversation_handoff SET resulting_version=4 WHERE execution_id=${handoff.execution_id}`,/AUTOMATION_HANDOFF_IMMUTABLE/);
+ const slaRoot=`/api/conversations/${first.cv}/handoff-sla`;
+ const timer=(await api('GET',slaRoot,undefined,'agent')).json().timer;
+ assert.equal(timer.actionId,handoff.execution_id);assert.equal(timer.state,'WAITING');
+ assert.equal((await api('GET',slaRoot,undefined,'other')).statusCode,404);
+ assert.equal((await db`SELECT source_kind FROM ai_handoff_reception_event WHERE action_id=${handoff.execution_id}`)[0]!.source_kind,'AUTOMATION');
+ assert.equal((await db`SELECT count(*)::int AS n FROM notification_event WHERE source_id=${handoff.execution_id}
+  AND event_type='AI_HANDOFF_REQUESTED'`)[0]!.n,1);
+ await assert.rejects(db`INSERT INTO ai_handoff_reception_event(action_id,source_kind,snapshot)
+  VALUES(${randomUUID()},'AUTOMATION','{}')`,/AI_HANDOFF_RECEPTION_FRESH_ACTION_REQUIRED/);
+ assert.equal((await api('POST',`/api/conversations/${first.cv}/takeover`,{
+  version:handoff.resulting_version,reason:'Accept the authorized Automation handoff'},'agent')).statusCode,200);
+ try{
+  await db`CREATE OR REPLACE FUNCTION ai_handoff_sla_now() RETURNS timestamptz LANGUAGE sql VOLATILE AS $$
+   SELECT clock_timestamp()+interval '121 seconds' $$`;
+  assert.equal(await processOneHandoffSLATimer(db),true);
+  const cancelled=(await api('GET',slaRoot)).json().timer;
+  assert.equal(cancelled.state,'CANCELLED');assert.equal(cancelled.waiting,false);
+  assert.equal((await db`SELECT count(*)::int AS n FROM ai_handoff_sla_breach WHERE action_id=${handoff.execution_id}`)[0]!.n,0);
+ }finally{
+  await db`CREATE OR REPLACE FUNCTION ai_handoff_sla_now() RETURNS timestamptz LANGUAGE sql VOLATILE AS $$ SELECT clock_timestamp() $$`;
+ }
 
  const taken=await fixtureConversation();
  await matches();

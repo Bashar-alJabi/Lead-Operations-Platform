@@ -311,6 +311,10 @@ Fresh APPLIED Qualification answer/history تُنشئ typed immutable child sour
 
 ## Actual In-App SLA alerts — native141
 
+يوسّع 256 أصل الاستقبال ليشمل إثبات اقتراح AI وإثبات الإجراء النهائي لمتابعة AI وإثبات تنفيذ Automation. تحمل العلاقات المحسوبة في PostgreSQL مفتاحًا خارجيًا من النوع المناسب لكل أصل. يشترط قبول الاستقبال تطابق Lead ونطاق الحملة والفرع والمحادثة الحالية مع إثبات التحويل. يرتبط الانتظار بمرجع الإجراء الأصلي في مسار الاقتراح، وبنسخة المحادثة الناتجة عن التحويل في المسارين الآخرين.
+
+تُسجّل ملاحظة الاستقبال والمؤقت وإشعار التحويل داخل معاملة الإجراء الفعلي. يعيد العامل استخدام ساعة الفرع والحملة وسياسة المستلمين وAudit وإشعار تجاوز المدة. تُستعاد التحويلات السابقة التي ما زالت فعليًا في انتظار موظف ضمن دفعات بدء التشغيل. ينتهي الانتظار عند تولّي الموظف أو تغيّر مصدر المحادثة، وتظل سجلات المؤقت والإشعارات السابقة متاحة ضمن الصلاحيات.
+
 Fresh native breach/timer/current waiting proof تحفظunique `AI_HANDOFF_SLA_EXCEEDED` event وAudit فينفسexpiry transaction؛Notification Audit rollback تعيدكلprogress وتتركbounded retry. Current Owner/Branch Managers/Org SA audience تتبعLead access الحالية،لاsnapshot owner أوconfigured nonowner target. Event-specific preferences/templates/defaults/history/UI مستقلة؛history key وfresh proof تشملevent type لتجنبتصادمversion1. Native-text Cursor تحفظmicroseconds بديلًا عنDate serialization. [العقد](ai-handoff-sla-notifications.md). هذهSLA In-App baseline محلية؛mandatory/Qualification-completion triggers وfull AI/Notifications/المنصةغيرمكتملة،Live/full activation معطلتان.
 
 ## Durable Handoff SLA timers — native138–140

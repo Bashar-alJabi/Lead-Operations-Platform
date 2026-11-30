@@ -136,6 +136,49 @@ test('An approved Automation starts AI follow-up from a delivery receipt and sta
  expect(errors).toEqual([]);
 });
 
+test('A completed follow-up sequence starts the configured human response SLA and escalates once in the browser',async({page})=>{
+ const {cid,headers,fixtureHeaders,create}=await configureInitialContact(page,{campaignName:'Browser follow-up response target',
+  templateName:'browser_followup_response_target',phone:'+15556667973',customerName:'Synthetic timed follow-up handoff',followupEnabled:true});
+ const policyPath=`/api/ai/campaigns/${cid}/followup-policy`,policy=await (await page.request.get(policyPath)).json();
+ expect((await page.request.put(policyPath,{headers,data:{version:policy.version,definition:{...policy.definition,finalAction:'HANDOFF'},
+  reason:'Escalate the verified last follow-up to staff'}})).ok()).toBeTruthy();
+ const configPath=`/api/ai/campaigns/${cid}/configuration`,config=await (await page.request.get(configPath)).json();
+ expect((await page.request.put(configPath,{headers,data:{version:config.version,definition:{...config.definition,handoffSlaMinutes:1},
+  reason:'Configure a one-minute target for synthetic handoff'}})).ok()).toBeTruthy();
+ const lead=await create();
+ const initial=()=>page.request.post('/__test__/ai-initial-process',{headers:fixtureHeaders});
+ const dispatch=()=>page.request.post('/__test__/ai-customer-send',{headers:fixtureHeaders,data:{dispatch:true}});
+ const followup=()=>page.request.post('/__test__/ai-followup-process',{headers:fixtureHeaders});
+ expect((await initial()).ok()).toBeTruthy();
+ expect((await dispatch()).ok()).toBeTruthy();
+ await expect.poll(async()=>{const response=await followup();return response.ok()&&(await response.json()).queued;}).toBe(true);
+ expect((await dispatch()).ok()).toBeTruthy();
+ const final=await followup();
+ expect(final.ok(),await final.text()).toBeTruthy();
+ expect((await final.json()).finalized).toBe(true);
+ await page.getByRole('button',{name:'Leads',exact:true}).click();
+ await page.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(lead);
+ await page.getByRole('button',{name:'Apply filters',exact:true}).click();
+ await page.locator(`[data-lead-row="${lead}"]`).getByRole('button',{name:'Details',exact:true}).click();
+ const conversations=page.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
+ await conversations.getByRole('button',{name:'View messages',exact:true}).click();
+ const timer=conversations.locator('[data-handoff-sla]');
+ await timer.getByRole('button',{name:'Review response timer',exact:true}).click();
+ await conversations.getByRole('button',{name:'Review handoff requests',exact:true}).click();
+ await expect(conversations).toContainText('Follow-up attempts ended without a reply');
+ try {
+  const process=()=>page.request.post('/__test__/handoff-sla',{headers:fixtureHeaders,data:{offsetSeconds:121,process:true}});
+  expect((await process()).ok()).toBeTruthy();
+  expect((await process()).ok()).toBeTruthy();
+  await timer.getByRole('button',{name:'Review response timer',exact:true}).click();
+  await expect(timer).toContainText('Response target exceeded');
+  const notices=(await (await page.request.get('/api/notifications?language=en')).json()).items as Array<{leadId:string;eventType:string}>;
+  expect(notices.filter(item=>item.leadId===lead&&item.eventType==='AI_HANDOFF_SLA_EXCEEDED')).toHaveLength(1);
+ } finally {
+  await page.request.post('/__test__/handoff-sla',{headers:fixtureHeaders,data:{offsetSeconds:0}}).catch(()=>undefined);
+ }
+});
+
 test('A Manager recovers exhausted local initial processing and sees queued work before mock delivery',async({page})=>{
  test.setTimeout(90_000);
  const {headers,fixtureHeaders,create}=await configureInitialContact(page,{campaignName:'Browser initial local recovery',

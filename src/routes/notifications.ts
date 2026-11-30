@@ -68,7 +68,7 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
      ) OR review.execution_id IS NOT NULL AND review.resolved_at IS NULL) AS attention_current,
     f.status='OPEN' AND f.due_at=o.due_at AND f.due_at<=clock_timestamp() AS currently_due,e.created_at,e.created_at::text AS cursor_at,c.name AS campaign_name,u.name AS owner_name,
     COALESCE(ns.version,0) AS version,COALESCE(ns.is_read,false) AS is_read,
-    cv.ai_handoff_action_id=e.source_id AND cv.state='WAITING_FOR_HUMAN' AND cv.controller_type='NONE' AS waiting
+    EXISTS(SELECT 1 FROM current_ai_handoff_reception r WHERE r.action_id=e.handoff_source_id AND r.conversation_id=cv.id) AS waiting
     FROM notification_event e LEFT JOIN lead l ON l.id=e.lead_id AND l.organization_id=e.organization_id AND l.branch_id=e.branch_id AND l.campaign_id=e.campaign_id
     LEFT JOIN campaign c ON c.id=e.campaign_id AND c.branch_id=e.branch_id AND c.organization_id=e.organization_id
     LEFT JOIN operational_notification_source ops ON ops.id=e.operational_source_id

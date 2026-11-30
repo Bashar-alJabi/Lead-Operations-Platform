@@ -353,6 +353,8 @@ Native143 تعملمع`worker:ai` الحالية بلاsetup جديد. عندBLO
 
 ## تنبيه تجاوز Handoff SLA — migration141
 
+من 256 يبدأ المؤقت أيضًا عند تحويل المحادثة بعد آخر متابعة AI أو من قاعدة Automation مخوّلة. من تفاصيل Conversation افتح «مراجعة طلبات التسليم» لرؤية سبب التحويل و«مراجعة مؤقت الاستجابة» لرؤية المصدر وهدف الحملة. يتبع التنبيه والتصعيد إعدادات Handoff والتفضيلات الحالية. يؤدي تولّي الموظف إلى إنهاء انتظار الطلب، ويبقى سجل المؤقت متاحًا للمراجعة.
+
 بعدconfigured target وactual waiting request،`worker:handoff-sla` يثبتbreach ويربطSLA alert داخليًا بنفسtransaction. افتحالإشعارات للمراجعة/read/unread/history؛يصلcurrent Owner ومديروBranch وSAالمؤسسةضمنصلاحياتLead الحالية. Unassigned لا تعيّنموظفًا عشوائيًا. كتمSLA alert منالتفضيلالمستقللايكتمinitial Handoff ولايحذفالتاريخأوقائمةالانتظار؛فشلالقراءةلهReload مستقل. منمحررصياغةالإشعاراتاخترنوعالحدثقبلScope/Language،واضبطSLA wording/Preview/history منفصلة. لاCustomer/Email/WhatsApp send ولاLive AI transfer منهذاالمسار. [العقد](ai-handoff-sla-notifications.md).
 
 عندترقيةبيئةعاملة،أوقفSLA worker مؤقتًا أثناءNative141 ثمأعده بعدتحديثAPI/UI؛هذايمنعتعاملنسخةواجهةقديمةمعevent type الجديدة. تغييرprimary key لـnotification history يحفظالبياناتويحتاجنافذةmigration مناسبةللحجم؛لاreset/history deletion. الإجراءinfrastructure rollout فقط،وليسBusiness-managed setup أونشرًاProduction مصرحًا تلقائيًا.

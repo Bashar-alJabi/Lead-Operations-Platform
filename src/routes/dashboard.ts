@@ -41,7 +41,7 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
         WHERE f.status='OPEN' AND (${!personal} OR f.owner_user_id=${actor.id})
       ), conversations AS MATERIALIZED (
         SELECT cv.id, cv.lead_id,
-          cv.state='AI_HANDOFF_REQUIRED' OR cv.state='WAITING_FOR_HUMAN' AND cv.ai_handoff_action_id IS NOT NULL AS handoff,
+          cv.state='AI_HANDOFF_REQUIRED' OR EXISTS(SELECT 1 FROM current_ai_handoff_reception r WHERE r.conversation_id=cv.id) AS handoff,
           CASE WHEN cv.state='HUMAN_ACTIVE' AND (${!personal} OR cv.controller_user_id=${actor.id}) THEN (
             SELECT max(m.received_at) FROM conversation_message m WHERE m.conversation_id=cv.id AND m.direction='INBOUND'
           ) > COALESCE((SELECT max(m.sent_at) FROM conversation_message m WHERE m.conversation_id=cv.id
