@@ -61,16 +61,17 @@ async function performanceDecision(
     performance: { ...evidence, score: winner.score, sample: winner.sample } };
 }
 
-export async function routeLead(tx: postgres.TransactionSql, campaignId: string, branchId: string, method: string, timezone: string, leadId: string): Promise<void> {
-  // Capacity is branch-wide, so serialize decisions across campaigns in this branch.
-  await tx`SELECT id FROM branch WHERE id = ${branchId} FOR NO KEY UPDATE`;
-  await tx`SELECT id FROM campaign WHERE id = ${campaignId} FOR NO KEY UPDATE`;
+// Requires the branch allocation lock. A preferred agent still passes all routing eligibility checks.
+export async function decideLeadRouting(tx: postgres.TransactionSql, campaignId: string, branchId: string,
+  method: string, timezone: string, excludeId: string | null = null, preferredId: string | null = null) {
   const rows = await tx`
     WITH membership AS MATERIALIZED (
       SELECT u.id, ca.weight, COALESCE(ca.capacity_override, u.capacity) AS capacity, u.working_hours
       FROM campaign_agent ca JOIN user_account u ON u.id = ca.agent_id
       WHERE ca.campaign_id = ${campaignId} AND ca.active AND u.active
         AND u.role = 'AGENT' AND u.branch_id = ${branchId}
+        AND u.id IS DISTINCT FROM ${excludeId}::uuid
+        AND (${preferredId}::uuid IS NULL OR u.id = ${preferredId}::uuid)
       ORDER BY u.id FOR SHARE OF u
     )
     SELECT m.*, (SELECT count(*)::integer FROM lead l WHERE l.assigned_agent_id=m.id AND l.lifecycle='OPEN') AS assigned_count
@@ -79,12 +80,21 @@ export async function routeLead(tx: postgres.TransactionSql, campaignId: string,
     assigned_count: Number(row.assigned_count), capacity: row.capacity == null ? null : Number(row.capacity),
     working_hours: row.working_hours }));
   const at = new Date();
+  if (preferredId) return eligibleAgents(candidates, timezone, at).length
+    ? { agentId: preferredId, reason: 'REQUESTED_AGENT' } : { agentId: null, reason: 'NO_ELIGIBLE_AGENT' };
   if (method !== 'MANUAL' && method !== 'ROUND_ROBIN' && method !== 'WEIGHTED' && method !== 'PERFORMANCE') {
     throw new Error('Invalid campaign routing method');
   }
-  const decision = method === 'PERFORMANCE'
+  return method === 'PERFORMANCE'
     ? await performanceDecision(tx, campaignId, branchId, eligibleAgents(candidates, timezone, at), at)
     : chooseAgent(candidates, method, timezone, at);
+}
+
+export async function routeLead(tx: postgres.TransactionSql, campaignId: string, branchId: string, method: string, timezone: string, leadId: string): Promise<void> {
+  // Capacity is branch-wide, so serialize decisions across campaigns in this branch.
+  await tx`SELECT id FROM branch WHERE id = ${branchId} FOR NO KEY UPDATE`;
+  await tx`SELECT id FROM campaign WHERE id = ${campaignId} FOR NO KEY UPDATE`;
+  const decision = await decideLeadRouting(tx, campaignId, branchId, method, timezone);
   if (decision.agentId) await tx`UPDATE lead SET assigned_agent_id = ${decision.agentId}, updated_at = now() WHERE id = ${leadId}`;
   else if (decision.reason !== 'MANUAL_ROUTING') await tx`UPDATE lead SET needs_attention_reason = ${decision.reason} WHERE id = ${leadId}`;
   const [history] = await tx`INSERT INTO assignment_history (lead_id, new_branch_id, new_agent_id, method, reason)

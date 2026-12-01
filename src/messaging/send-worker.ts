@@ -161,6 +161,16 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
         .reduce<Date | null>((latest, value) => !latest || value > latest ? value : latest, null);
       if (until && until > new Date()) return { deferredUntil: until };
       const locked = aiLocked ?? await lockOutboundAuthority(tx, authority, message.conversation_id);
+      if (authority.kind === 'HUMAN') {
+        const principal = authority.principal;
+        const [author] = await tx`SELECT u.id FROM user_account u
+          JOIN conversation_message m ON m.author_user_id=u.id AND m.id=${claimed.messageId}
+          WHERE u.id=${principal.id} AND u.active AND u.organization_id=${principal.organizationId}
+            AND u.role=${principal.role} AND u.branch_id IS NOT DISTINCT FROM ${principal.branchId}::uuid
+            AND (u.last_deactivated_at IS NULL OR u.last_deactivated_at<m.created_at)
+          FOR SHARE OF u`;
+        if (!author) return { blocked: 'AUTHOR_NO_LONGER_AUTHORIZED' };
+      }
       const decision = await checkOutboundAuthorityPolicy(tx, locked,
         claimed.messageId, message.template_id, media?.mediaKind);
       if (!decision.allowed) {

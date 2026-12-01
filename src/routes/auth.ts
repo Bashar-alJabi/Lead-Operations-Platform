@@ -7,6 +7,7 @@ import { enqueueIdentityEmail, identityEmailConnection } from '../identity-email
 import { decodeCursor, encodeCursor } from '../pagination.js';
 import { registerAgentProfileRoutes } from './agent-profile.js';
 import { registerStaffOperationalScopeRoutes } from './staff-operational-scope.js';
+import { changeStaffStatus, previewStaffDeactivation, type WorkPlan } from '../staff-deactivation.js';
 
 const emailPattern = '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$';
 const passwordSchema = { type: 'string', minLength: 12, maxLength: 256 } as const;
@@ -295,25 +296,28 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
     return { delivery: 'QUEUED' };
   });
 
-  app.patch<{ Params: { id: string }; Body: { active: boolean } }>('/api/users/:id/status', {
+  app.get<{ Params: { id: string }; Querystring: { after?: string } }>('/api/users/:id/deactivation', {
     schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } },
-      body: { type: 'object', additionalProperties: false, required: ['active'], properties: { active: { type: 'boolean' } } } },
+      querystring: { type: 'object', additionalProperties: false, properties: { after: { type: 'string', format: 'uuid' } } } },
+  }, async (request, reply) => {
+    const actor = await principalFromRequest(request, db);
+    requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
+    reply.header('Cache-Control', 'no-store');
+    return previewStaffDeactivation(db, actor, request, request.params.id, request.query.after ?? null);
+  });
+
+  app.patch<{ Params: { id: string }; Body: { active: boolean; workPlan?: WorkPlan } }>('/api/users/:id/status', {
+    schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } },
+      body: { type: 'object', additionalProperties: false, required: ['active'], properties: {
+        active: { type: 'boolean' }, workPlan: { type: 'object', additionalProperties: false,
+          required: ['strategy','reason','scopeVersion'], properties: {
+            strategy: { enum: ['REVIEW','ROUTING','TARGET'] }, reason: { type: 'string', minLength: 3, maxLength: 350 },
+            scopeVersion: { type: 'integer', minimum: 0, maximum: 2147483647 }, targetId: { type: 'string', format: 'uuid' },
+          } },
+      } } },
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
-    await db.begin(async (tx) => {
-      const accounts = await tx`SELECT id,branch_id,role FROM user_account WHERE id IN (${actor.id},${request.params.id})
-        AND organization_id=${actor.organizationId} ORDER BY id FOR UPDATE`;
-      const target = accounts.find(account => account.id===request.params.id);
-      if (!target) throw new HttpError(404,'USER_NOT_FOUND');
-      if (!await lockCurrentSession(tx,actor,request)) throw new HttpError(403,'STAFF_SCOPE_ACCESS_REVOKED');
-      if (actor.id===target.id && !request.body.active) throw new HttpError(409,'CANNOT_DISABLE_SELF');
-      if (actor.role==='MANAGER' && (target.role!=='AGENT' || target.branch_id!==actor.branchId)) throw new HttpError(403,'FORBIDDEN');
-      await tx`UPDATE user_account SET active = ${request.body.active}, updated_at = now() WHERE id = ${target.id}`;
-      if (!request.body.active) await tx`UPDATE user_session SET revoked_at = now() WHERE user_id = ${target.id} AND revoked_at IS NULL`;
-      await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
-        VALUES (${actor.organizationId}, ${target.branch_id}, ${actor.id}, ${request.body.active ? 'USER_ACTIVATED' : 'USER_DISABLED'}, 'USER', ${target.id})`;
-    });
-    return { ok: true };
+    return changeStaffStatus(db, actor, request, request.params.id, request.body.active, request.body.workPlan);
   });
 }

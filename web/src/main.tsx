@@ -25,6 +25,7 @@ import { GenericSourceWorkspace } from './GenericSourceWorkspace.js';
 import { BranchTimeWorkspace } from './BranchTimeWorkspace.js';
 import { AgentProfileWorkspace,agentProfileLabel } from './AgentProfileWorkspace.js';
 import { StaffOperationalScope,staffOperationalScopeLabel } from './StaffOperationalScope.js';
+import { StaffDeactivation } from './StaffDeactivation.js';
 import { UserPasswordReset,passwordResetLabel } from './UserPasswordReset.js';
 import { PaymentSetup } from './PaymentSetup.js';
 import { AISetup } from './AISetup.js';
@@ -170,6 +171,7 @@ function App() {
   const [bulkReason, setBulkReason] = useState('');
   const [bulkResults, setBulkResults] = useState<{ id: string; status: string; error?: string }[]>([]);
   const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [deactivationTarget, setDeactivationTarget] = useState<{id:string;name:string;operatorId:string}|null>(null);
   const [staffDestination, setStaffDestination] = useState<{id:string;name:string}|null>(null);
   const [nextUserCursor, setNextUserCursor] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ lead: Lead; activities: { id: number; event_type: string; created_at: string }[] } | null>(null);
@@ -255,7 +257,7 @@ function App() {
 
   function endSession() {
     setSelectedLead(null); setDetail(null); setDetailScope(''); setSelectedLeadIds([]); setSelectedCampaign(null);
-    setInitialImportId(null); setCatalogTarget(null); setUser(null); setForm({}); setPage('leads');
+    setInitialImportId(null); setCatalogTarget(null); setDeactivationTarget(null); setUser(null); setForm({}); setPage('leads');
   }
 
   async function submit(path: string, payload: unknown, after?: () => void) {
@@ -382,7 +384,7 @@ function App() {
   return <div className="app-shell"><aside className="sidebar"><div className="brand">{t.app}</div><div className="user-block"><strong>{user.name}</strong><span>{user.role.replace('_', ' ')}</span></div>
     <nav>{(['dashboard','leads','contacts','contactReviews','followups','campaigns','fields','branches','users','integrationCatalog','emailSetup','identityEmail','messagingSetup','metaSources','genericSources','paymentSetup','aiSetup','googleSetup','analytics','operationsAssistant','automations','notifications','audit','profile'] as Page[]).filter((item) =>
       item === 'emailSetup' || item === 'identityEmail' || item === 'contactReviews' || item === 'messagingSetup' || item === 'metaSources' || item === 'paymentSetup' || item === 'aiSetup' || item === 'googleSetup' || item === 'automations' ? canManage : canManage || item === 'dashboard' || item === 'leads' || item === 'contacts' || item === 'profile' || item === 'followups' || item === 'notifications' || item === 'analytics' || item==='operationsAssistant').map((item) =>
-      <button key={item} aria-label={t[item]} className={page === item ? 'selected' : ''} onClick={() => { setPage(item); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setShowForm(false); setForm({}); setNotice(''); }}>{t[item]}{item==='notifications'&&hasUnreadNotifications&&<span role="status" aria-label={locale==='ar'?'إشعارات غير مقروءة':locale==='fr'?'Notifications non lues':'Unread notifications'} style={{marginInlineStart:'.5rem'}}>●</span>}</button>)}</nav>
+      <button key={item} aria-label={t[item]} className={page === item ? 'selected' : ''} onClick={() => { setPage(item); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setDeactivationTarget(null); setShowForm(false); setForm({}); setNotice(''); }}>{t[item]}{item==='notifications'&&hasUnreadNotifications&&<span role="status" aria-label={locale==='ar'?'إشعارات غير مقروءة':locale==='fr'?'Notifications non lues':'Unread notifications'} style={{marginInlineStart:'.5rem'}}>●</span>}</button>)}</nav>
     <div className="sidebar-bottom">{language}<button onClick={() => { void api('/api/auth/logout', { method: 'POST' }).then(endSession).catch(failure => setError(String(failure))); }}>{t.logout}</button></div>
   </aside><main className="content"><header><div><small>Lead Operations</small><h1>{selectedLead ? t.details : t[page]}</h1></div><button className="secondary" onClick={() => void (page === 'identityEmail' ? refreshDeliveryJobs() : page === 'contacts' || page === 'contactReviews' || page === 'fields' ? setWorkspaceRefresh((value) => value + 1) : refresh())} disabled={busy}>{t.retry}</button></header>
     {error && <div role="alert" className="error">{error}</div>}
@@ -398,6 +400,9 @@ function App() {
       <UserPasswordReset key={resetTarget.id} id={resetTarget.id} email={resetTarget.email} locale={locale} api={api}/></section>}
     {page==='users'&&isAdmin&&scopeTarget?.operatorId===user.id&&<section className="panel"><button className="link" onClick={()=>setScopeTarget(null)}>{t.back}</button>
       <StaffOperationalScope key={scopeTarget.id} id={scopeTarget.id} locale={locale} api={api} branches={branches} onChanged={refresh}/></section>}
+    {page==='users' && canManage && deactivationTarget?.operatorId===user.id &&
+      <StaffDeactivation key={deactivationTarget.id} id={deactivationTarget.id} name={deactivationTarget.name}
+        locale={locale} api={api} onClose={()=>setDeactivationTarget(null)} onChanged={refresh}/>}
     {page==='users' && canManage && staffDestination && <section className="panel"><h2>{staffDestination.name}</h2>
       <button className="link" onClick={()=>setStaffDestination(null)}>{t.back}</button>
       <StaffMessagingDestination key={user.id+':'+staffDestination.id} staffId={staffDestination.id} locale={locale} api={api}/></section>}
@@ -530,7 +535,13 @@ function App() {
           {item.active && item.credential_state === 'INVITED' && <button className="link" disabled={busy} onClick={() => void submit(`/api/users/${item.id}/invitation`, {})}>{t.inviteAgain}</button>}
           {isAdmin && item.role!=='SUPER_ADMIN' && item.active && item.credential_state==='READY' && <button className="link" disabled={busy}
             onClick={()=>{setResetTarget({id:item.id,email:item.email,operatorId:user.id});setScopeTarget(null);setAgentProfile(null);setHoursResource(null);setStaffDestination(null);}}>{passwordResetLabel(locale)}</button>}
-          <button className="link" disabled={busy} onClick={() => { setBusy(true); setError('');
+          <button className="link" disabled={busy} onClick={() => {
+            if (item.active && item.role === 'AGENT') {
+              setDeactivationTarget({id:item.id,name:item.name,operatorId:user.id});
+              setResetTarget(null);setScopeTarget(null);setAgentProfile(null);setHoursResource(null);setStaffDestination(null);
+              return;
+            }
+            setBusy(true); setError('');
             void api(`/api/users/${item.id}/status`, { method: 'PATCH', body: JSON.stringify({ active: !item.active }) })
               .then(() => { if(staffDestination?.id===item.id)setStaffDestination(null);return refresh(); }).catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{item.active ? t.disable : t.enable}</button></div>}{item.role !== 'SUPER_ADMIN' && (isAdmin || item.role === 'AGENT' && item.branch_id === user.branchId) && <>
           {item.role==='AGENT'&&<button className="link" onClick={()=>{setResetTarget(null);setScopeTarget(null);setAgentProfile(item.id);setHoursResource(null);setStaffDestination(null);}}>{agentProfileLabel(locale)}</button>}
