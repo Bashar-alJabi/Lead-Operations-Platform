@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { HttpError,principalFromRequest } from '../security.js';
-import { managedSourceConnection,recheckSourceActor } from '../sources/catalog-sync.js';
+import { managedSourceConnection,requireSourceSession } from '../sources/catalog-sync.js';
 import { sourceCredentials,checkSourceSubscription } from '../sources/subscription.js';
 import { metaLeadSourceSubscriptionAdapter,type LeadSourceSubscriptionAdapter } from '../sources/meta-subscription.js';
 import { parseSourceWebhook,sourceSecretEqual,verifySourceSignature } from '../sources/webhook.js';
@@ -43,7 +43,7 @@ export function registerMetaSourceWebhookRoutes(app:FastifyInstance,db:Database,
     schema:{ params,body:{ type:'object',additionalProperties:false,required:['version','pageId','pageVersion','subscribe'],properties:{
       version:{ type:'integer',minimum:1 },pageId:{ type:'string',format:'uuid' },pageVersion:{ type:'integer',minimum:1 },subscribe:{ type:'boolean' },
     } } },config:{ rateLimit:{ max:10,timeWindow:'15 minutes' } },
-  },async(request)=>checkSourceSubscription(db,await principalFromRequest(request,db),request.params.id,request.body,adapter));
+  },async(request)=>checkSourceSubscription(db,await principalFromRequest(request,db),request,request.params.id,request.body,adapter));
   app.get<{ Params:{ id:string };Querystring:{ pageId:string;cursor?:string;limit?:number } }>(root+'/:id/subscription-history',{
     schema:{ params,querystring:{ type:'object',additionalProperties:false,required:['pageId'],properties:{ pageId:{ type:'string',format:'uuid' },
       cursor:{ type:'string',maxLength:256 },limit:{ type:'integer',minimum:1,maximum:100 },
@@ -93,9 +93,9 @@ export function registerMetaSourceWebhookRoutes(app:FastifyInstance,db:Database,
     if (!request.body.reason.trim()) throw new HttpError(400,'SOURCE_RETRY_REASON_REQUIRED');
     return db.begin(async(tx)=> {
       const current=(await tx`SELECT status,version FROM integration_connection WHERE id=${connection.id} FOR UPDATE`)[0]!;
-      await recheckSourceActor(tx as unknown as Database,actor);
       const job=(await tx`SELECT j.*,r.active,r.connection_version FROM source_retrieval_job j JOIN source_webhook_event e ON e.id=j.event_id
         JOIN source_resource r ON r.id=e.page_id WHERE j.event_id=${request.params.eventId} AND j.connection_id=${connection.id} FOR UPDATE OF j`)[0];
+      await requireSourceSession(tx,actor,request);
       if (!job) throw new HttpError(404,'SOURCE_EVENT_NOT_FOUND');
       if (job.version!==request.body.version) throw new HttpError(409,'SOURCE_EVENT_VERSION_CONFLICT');
       if (!['FAILED','BLOCKED'].includes(job.state)) throw new HttpError(409,'SOURCE_RETRIEVAL_NOT_RETRYABLE');

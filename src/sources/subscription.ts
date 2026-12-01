@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import type { FastifyRequest } from 'fastify';
 import type { Database } from '../db.js';
-import { HttpError,type Principal } from '../security.js';
+import { HttpError,lockCurrentSession,type Principal } from '../security.js';
 import { openOpaque,openSecret } from '../credentials.js';
-import { managedSourceConnection,recheckSourceActor } from './catalog-sync.js';
+import { managedSourceConnection,requireSourceSession } from './catalog-sync.js';
 import { SourceProviderError,type SourceConfig,type SourceCredentials } from './meta-provider.js';
 import type { LeadSourceSubscriptionAdapter } from './meta-subscription.js';
 
@@ -14,12 +15,12 @@ export async function sourceCredentials(db:Database,id:string):Promise<SourceCre
     if (!value.appSecret || !value.verifyToken || !value.accessToken) throw new Error('missing');return value;
   } catch { throw new HttpError(409,'SOURCE_CREDENTIAL_UNAVAILABLE'); }
 }
-export async function checkSourceSubscription(db:Database,actor:Principal,connectionId:string,
+export async function checkSourceSubscription(db:Database,actor:Principal,request:FastifyRequest,connectionId:string,
   input:{ version:number;pageId:string;pageVersion:number;subscribe:boolean },adapter:LeadSourceSubscriptionAdapter) {
   const connection=await managedSourceConnection(db,actor,connectionId);const id=randomUUID();
   const reservation=await db.begin(async(tx)=> {
     const current=(await tx`SELECT version,status,config FROM integration_connection WHERE id=${connectionId} FOR UPDATE`)[0]!;
-    await recheckSourceActor(tx as unknown as Database,actor);
+    await requireSourceSession(tx,actor,request);
     if (current.version!==input.version) throw new HttpError(409,'SOURCE_CONNECTION_VERSION_CONFLICT');
     if (current.status==='DISABLED') throw new HttpError(409,'SOURCE_CONNECTION_DISABLED');
     if (!current.config.appId) throw new HttpError(409,'SOURCE_APP_ID_REQUIRED');
@@ -48,7 +49,7 @@ export async function checkSourceSubscription(db:Database,actor:Principal,connec
     if (!result || typeof result.subscribed!=='boolean' || (input.subscribe && !result.subscribed)) throw new SourceProviderError('SOURCE_RESPONSE_INVALID');
     return await db.begin(async(tx)=> {
       const current=(await tx`SELECT version,status FROM integration_connection WHERE id=${connectionId} FOR UPDATE`)[0]!;
-      await recheckSourceActor(tx as unknown as Database,actor);
+      await requireSourceSession(tx,actor,request);
       const attempt=(await tx`SELECT state,lease_until>now() AS live FROM source_subscription_attempt WHERE id=${id} FOR UPDATE`)[0]!;
       const page=(await tx`SELECT version,active FROM source_resource WHERE id=${input.pageId}`)[0]!;
       if (current.version!==reservation.version || current.status==='DISABLED' || page.version!==reservation.pageVersion || !page.active)
@@ -66,7 +67,8 @@ export async function checkSourceSubscription(db:Database,actor:Principal,connec
     await db.begin(async(tx)=> {
       const current=(await tx`SELECT version,status FROM integration_connection WHERE id=${connectionId} FOR UPDATE`)[0]!;
       const page=(await tx`SELECT version,active FROM source_resource WHERE id=${input.pageId}`)[0]!;
-      const superseded=current.version!==reservation.version || current.status==='DISABLED' || page.version!==reservation.pageVersion || !page.active || code==='SOURCE_SUBSCRIPTION_LEASE_LOST';
+      const authorized=await lockCurrentSession(tx,actor,request);
+      const superseded=!authorized || current.version!==reservation.version || current.status==='DISABLED' || page.version!==reservation.pageVersion || !page.active || code==='SOURCE_SUBSCRIPTION_LEASE_LOST';
       const updated=await tx`UPDATE source_subscription_attempt SET state=${superseded ? 'SUPERSEDED' : 'FAILED'},error_code=${code},finished_at=now()
         WHERE id=${id} AND state='RUNNING' RETURNING id`;
       if (updated.length) {

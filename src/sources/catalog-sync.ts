@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import type { FastifyRequest } from 'fastify';
+import type postgres from 'postgres';
 import type { Database } from '../db.js';
-import { HttpError,requireRole,type Principal } from '../security.js';
+import { HttpError,lockCurrentSession,requireRole,type Principal } from '../security.js';
 import { openSecret,openOpaque,sealOpaque } from '../credentials.js';
 import { SourceProviderError,validateSourcePages,validateSourceForms,type LeadSourceCatalogAdapter,type SourceConfig,type SourceCredentials } from './meta-provider.js';
 
@@ -11,19 +13,18 @@ export async function managedSourceConnection(db:Database,actor:Principal,id:str
       AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${actor.branchId})`)[0];
   if (!row) throw new HttpError(404,'SOURCE_CONNECTION_NOT_FOUND');return row;
 }
-export async function recheckSourceActor(db:Database,actor:Principal):Promise<void> {
-  const valid=await db`SELECT id FROM user_account WHERE id=${actor.id} AND active
-    AND organization_id=${actor.organizationId} AND role=${actor.role}
-    AND branch_id IS NOT DISTINCT FROM ${actor.branchId}::uuid FOR SHARE`;
-  if (!valid.length) throw new HttpError(403,'SOURCE_ACTOR_NO_LONGER_AUTHORIZED');
+export async function requireSourceSession(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest):Promise<string> {
+  const session=await lockCurrentSession(tx,actor,request);
+  if (!session) throw new HttpError(403,'SOURCE_ACTOR_NO_LONGER_AUTHORIZED');
+  return session;
 }
-export async function syncSourceCatalog(db:Database,actor:Principal,connectionId:string,
+export async function syncSourceCatalog(db:Database,actor:Principal,request:FastifyRequest,connectionId:string,
   input:{ version:number;pageId?:string },adapter:LeadSourceCatalogAdapter) {
   const connection=await managedSourceConnection(db,actor,connectionId);const operationId=randomUUID();
   const kind=input.pageId ? 'FORM' : 'PAGE';
   const reservation=await db.begin(async(tx)=> {
     const current=(await tx`SELECT version,status,config FROM integration_connection WHERE id=${connectionId} FOR UPDATE`)[0]!;
-    await recheckSourceActor(tx as unknown as Database,actor);
+    await requireSourceSession(tx,actor,request);
     if (current.version!==input.version) throw new HttpError(409,'SOURCE_CONNECTION_VERSION_CONFLICT');
     if (current.status==='DISABLED') throw new HttpError(409,'SOURCE_CONNECTION_DISABLED');
     await tx`UPDATE source_resource_sync SET state='FAILED',error_code='SOURCE_SYNC_LEASE_EXPIRED',finished_at=now()
@@ -58,7 +59,7 @@ export async function syncSourceCatalog(db:Database,actor:Principal,connectionId
       : validateSourcePages(await adapter.discoverPages(reservation.config,reservation.credentials));
     return await db.begin(async(tx)=> {
       const current=(await tx`SELECT version,status FROM integration_connection WHERE id=${connectionId} FOR UPDATE`)[0]!;
-      await recheckSourceActor(tx as unknown as Database,actor);
+      await requireSourceSession(tx,actor,request);
       const operation=(await tx`SELECT state,lease_until>now() AS live FROM source_resource_sync WHERE id=${operationId} FOR UPDATE`)[0]!;
       if (current.version!==reservation.version || current.status==='DISABLED') throw new HttpError(409,'SOURCE_CONFIGURATION_CHANGED');
       if (operation.state!=='RUNNING' || !operation.live) throw new HttpError(409,'SOURCE_SYNC_LEASE_LOST');
@@ -94,7 +95,8 @@ export async function syncSourceCatalog(db:Database,actor:Principal,connectionId
     const code=error instanceof SourceProviderError ? error.code : error instanceof HttpError ? error.code : 'SOURCE_CATALOG_SYNC_FAILED';
     await db.begin(async(tx)=> {
       const current=(await tx`SELECT version,status FROM integration_connection WHERE id=${connectionId} FOR UPDATE`)[0]!;
-      const superseded=current.version!==reservation.version || current.status==='DISABLED' || code==='SOURCE_SYNC_LEASE_LOST';
+      const authorized=await lockCurrentSession(tx,actor,request);
+      const superseded=!authorized || current.version!==reservation.version || current.status==='DISABLED' || code==='SOURCE_SYNC_LEASE_LOST';
       const changed=await tx`UPDATE source_resource_sync SET state=${superseded ? 'SUPERSEDED' : 'FAILED'},error_code=${code},finished_at=now()
         WHERE id=${operationId} AND state='RUNNING' RETURNING id`;
       if (changed.length) {

@@ -4,6 +4,7 @@ import type postgres from 'postgres';
 import type { Database } from './db.js';
 import { openOpaque, openSecret, sealOpaque, type SealedSecret } from './credentials.js';
 import { newToken, sha256 } from './security.js';
+import { requireIsolatedSmtpTestAdapter, resolveSmtpDestination } from './smtp-destination.js';
 
 export type EmailSettings = { host: string; port: number; secure: boolean; username: string; fromAddress: string };
 export type IdentityEmailAdapter = {
@@ -11,12 +12,14 @@ export type IdentityEmailAdapter = {
   send(settings: EmailSettings, password: string, message: { to: string; subject: string; text: string }): Promise<void>;
 };
 
-function transport(settings: EmailSettings, password: string) {
+async function transport(settings: EmailSettings, password: string) {
+  const { address, hostname } = await resolveSmtpDestination(settings);
   return nodemailer.createTransport({
-    host: settings.host, port: settings.port, secure: settings.secure, requireTLS: !settings.secure,
+    host: address, port: settings.port, secure: settings.secure, requireTLS: !settings.secure,
     auth: { user: settings.username, pass: password },
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
-    tls: { rejectUnauthorized: true },
+    tls: { servername: hostname, rejectUnauthorized: true, minVersion: 'TLSv1.2' },
+    disableFileAccess: true, disableUrlAccess: true,
   });
 }
 
@@ -27,7 +30,7 @@ export type NotificationSmtpSend = (
 ) => Promise<void>;
 
 export const sendNotificationSmtp: NotificationSmtpSend = async (settings, password, message) => {
-  const info = await transport(settings, password).sendMail({
+  const info = await (await transport(settings, password)).sendMail({
     from: { name: '', address: settings.fromAddress },
     to: { name: '', address: message.to },
     envelope: { from: settings.fromAddress, to: [message.to] },
@@ -42,16 +45,16 @@ export const sendNotificationSmtp: NotificationSmtpSend = async (settings, passw
 };
 
 export const smtpEmailAdapter: IdentityEmailAdapter = {
-  async verify(settings, password) { await transport(settings, password).verify(); },
+  async verify(settings, password) { await (await transport(settings, password)).verify(); },
   async send(settings, password, message) {
-    await transport(settings, password).sendMail({ from: settings.fromAddress, ...message });
+    await (await transport(settings, password)).sendMail({ from: settings.fromAddress, ...message });
   },
 };
 
 export type IdentityPurpose = 'INVITATION' | 'RESET';
 
-export async function identityEmailConnection(db: Database, organizationId: string) {
-  const rows = await db`SELECT c.id, c.name, c.status, c.config, s.ciphertext, s.nonce, s.auth_tag, s.key_version
+export async function identityEmailConnection(db: Database | postgres.TransactionSql, organizationId: string) {
+  const rows = await db`SELECT c.id, c.name, c.status, c.version, c.config, s.ciphertext, s.nonce, s.auth_tag, s.key_version
     FROM identity_email_connection i JOIN integration_connection c ON c.id = i.connection_id
     LEFT JOIN connection_secret s ON s.connection_id = c.id
     WHERE i.organization_id = ${organizationId} AND c.organization_id = ${organizationId} AND c.kind = 'EMAIL' LIMIT 1`;
@@ -83,6 +86,7 @@ type IdentityJobPayload = {
 };
 
 export async function processOneIdentityEmailJob(db: Database, adapter: IdentityEmailAdapter = smtpEmailAdapter): Promise<boolean> {
+  if (adapter !== smtpEmailAdapter) await requireIsolatedSmtpTestAdapter(db);
   const job = await db.begin(async (tx) => {
     const rows = await tx`SELECT id, payload, attempts, max_attempts FROM background_job
       WHERE queue = 'identity_email' AND ((status = 'QUEUED' AND run_after <= now()) OR

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import type { FastifyRequest } from 'fastify';
 import type { Database } from '../db.js';
 import { HttpError,sha256,type Principal } from '../security.js';
 import { openOpaque } from '../credentials.js';
-import { managedSourceConnection,recheckSourceActor } from './catalog-sync.js';
+import { managedSourceConnection,requireSourceSession } from './catalog-sync.js';
 import { SourceProviderError,type SourceConfig } from './meta-provider.js';
 import { metaLeadSourceHistoryAdapter,validateHistoricalPage,type LeadSourceHistoryAdapter } from './meta-history.js';
 import { sourceRetryDelay,sourceWorkerOptions } from './retrieval-worker.js';
@@ -43,12 +44,12 @@ export async function historicalContext(db:Database,c:Record<string,any>,j:Recor
   catch { throw new HttpError(409,'SOURCE_PAGE_CREDENTIAL_UNAVAILABLE'); }
   return { formId:form.external_id as string,page:{ externalId:page.external_id as string,accessToken:token },config:c.config as SourceConfig };
 }
-export async function startHistoricalPreview(db:Database,actor:Principal,connectionId:string,input:{ version:number;formId:string;requestId:string;from:string;until:string }) {
+export async function startHistoricalPreview(db:Database,actor:Principal,request:FastifyRequest,connectionId:string,input:{ version:number;formId:string;requestId:string;from:string;until:string }) {
   await managedSourceConnection(db,actor,connectionId);const range=historicalRange(input.from,input.until);
   return db.begin(async(tx)=> {
     const d=tx as unknown as Database;
     const c=(await tx`SELECT * FROM integration_connection WHERE id=${connectionId} FOR UPDATE`)[0]!;
-    await recheckSourceActor(d,actor);
+    await requireSourceSession(tx,actor,request);
     const existing=(await tx`SELECT id,form_id,range_from,range_until FROM source_historical_job WHERE connection_id=${connectionId} AND request_id=${input.requestId}`)[0];
     if (existing) {
       if (existing.form_id!==input.formId || existing.range_from.toISOString()!==range.from || existing.range_until.toISOString()!==range.until)
@@ -68,13 +69,13 @@ export async function startHistoricalPreview(db:Database,actor:Principal,connect
     await audit(d,c,id,'SOURCE_HISTORICAL_PREVIEW_REQUESTED',actor.id,{ formId:form.id });return { id };
   });
 }
-export async function historicalAction(db:Database,actor:Principal,connectionId:string,jobId:string,input:{ version:number;reason:string },action:'confirm'|'cancel'|'retry') {
+export async function historicalAction(db:Database,actor:Principal,request:FastifyRequest,connectionId:string,jobId:string,input:{ version:number;reason:string },action:'confirm'|'cancel'|'retry') {
   await managedSourceConnection(db,actor,connectionId);
   if (!input.reason.trim()) throw new HttpError(400,'SOURCE_REASON_REQUIRED');
   return db.begin(async(tx)=> {
     const d=tx as unknown as Database;const c=(await tx`SELECT * FROM integration_connection WHERE id=${connectionId} FOR UPDATE`)[0]!;
-    await recheckSourceActor(d,actor);
     const j=(await tx`SELECT * FROM source_historical_job WHERE id=${jobId} AND connection_id=${connectionId} FOR UPDATE`)[0];
+    await requireSourceSession(tx,actor,request);
     if (!j) throw new HttpError(404,'SOURCE_HISTORICAL_JOB_NOT_FOUND');
     if (j.version!==input.version) throw new HttpError(409,'SOURCE_HISTORICAL_VERSION_CONFLICT');
     if (action==='cancel') {

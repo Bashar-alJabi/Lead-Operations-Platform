@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import type postgres from 'postgres';
 import { buildApp } from '../src/app.js';
 import { createDatabase } from '../src/db.js';
-import { passwordHash } from '../src/security.js';
+import { passwordHash, sha256 } from '../src/security.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || new URL(url).pathname !== '/lead_operations_test') throw new Error('Isolated TEST_DATABASE_URL required');
@@ -160,6 +162,80 @@ test('Campaign configuration, readiness, scope, concurrency, and history on Post
     'CAMPAIGN_PERFORMANCE_POLICY_SAVED','CAMPAIGN_PERFORMANCE_POLICY_SAVED','CAMPAIGN_UPDATED',
     'CAMPAIGN_ACTIVATED', 'CAMPAIGN_DEACTIVATED', 'CAMPAIGN_AGENT_REMOVED',
   ]);
+
+  await t.test('Campaign changes require a current session after waiting for the Branch lock', async () => {
+    const adminHash = sha256(admin.slice(admin.indexOf('=') + 1));
+    const [operator] = await db`SELECT id,user_id FROM user_session WHERE token_hash=${adminHash}`;
+    const cases = [
+      { label: 'logout', method: 'POST', action: '/activate', status: 'DRAFT' },
+      { label: 'expiry', method: 'POST', action: '/deactivate', status: 'ACTIVE' },
+      { label: 'revocation', method: 'PUT', action: '/agents', status: 'DRAFT' },
+      { label: 'branch move', method: 'DELETE', action: '/agents/' + agentA, status: 'DRAFT' },
+      { label: 'role change', method: 'POST', action: '/activate', status: 'DRAFT' },
+    ] as const;
+    for (const scenario of cases) {
+      const email = 'campaign-fence-' + scenario.label.replaceAll(' ', '-') + '@example.test';
+      const managerId = await createUser(branchA, 'MANAGER', email);
+      const loginCookie = await login(email);
+      const [session] = await db`SELECT id FROM user_session WHERE user_id=${managerId}`;
+      const [campaign] = await db`INSERT INTO campaign(organization_id,branch_id,name,status)
+        VALUES(${organizationId},${branchA},${scenario.label},${scenario.status}) RETURNING id,version`;
+      if (scenario.method === 'DELETE') {
+        await db`INSERT INTO campaign_agent (campaign_id,agent_id) VALUES (${campaign!.id},${agentA})`;
+      }
+      const snapshot = (tx:typeof db) => tx`SELECT c.version,c.status,
+        (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.agent_id) FROM campaign_agent a WHERE a.campaign_id=c.id) AS members,
+        (SELECT count(*)::int FROM audit_log WHERE target_id=c.id::text) AS audit
+        FROM campaign c WHERE c.id=${campaign!.id}`;
+      const before = await snapshot(db);
+      let locked!: (pid:number) => void;
+      let release!: (change: (tx:postgres.TransactionSql) => Promise<void>) => void;
+      const held = new Promise<number>(resolve => { locked = resolve; });
+      const released = new Promise<(tx:postgres.TransactionSql) => Promise<void>>(resolve => { release = resolve; });
+      const locker = db.begin(async tx => {
+        await tx`SELECT id FROM branch WHERE id=${branchA} FOR NO KEY UPDATE`;
+        locked((await tx`SELECT pg_backend_pid() AS pid`)[0]!.pid);
+        await (await released)(tx);
+      });
+      const pid = await held;
+      const path = '/api/campaigns/' + campaign!.id + scenario.action;
+      const operation = send(scenario.method, path, scenario.method === 'PUT' ? { agentId: agentA } : undefined, loginCookie);
+      try {
+        const deadline = Date.now() + 5000;
+        let waiting = false;
+        while (!waiting && Date.now() < deadline) {
+          waiting = (await db`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+            AND wait_event_type='Lock' AND ${pid}=ANY(pg_blocking_pids(pg_stat_activity.pid))) AS waiting`)[0]!.waiting;
+          if (!waiting) await delay(15);
+        }
+        assert.ok(waiting, scenario.label + ' must wait for the actual Branch lock');
+        if (scenario.label === 'logout') {
+          assert.equal((await send('POST','/api/auth/logout',undefined,loginCookie)).statusCode,200);
+        }
+        release(async tx => {
+          if (scenario.label === 'expiry') {
+            await tx`UPDATE user_session SET created_at=clock_timestamp()-interval '2 hours',
+              expires_at=clock_timestamp()-interval '1 hour' WHERE id=${session!.id}`;
+          }
+          if (scenario.label === 'revocation') {
+            await tx`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${session!.id}`;
+          }
+          if (scenario.label === 'branch move' || scenario.label === 'role change') {
+            await tx`SELECT change_staff_operational_scope(${managerId},0,${scenario.label === 'branch move' ? branchB : branchA},
+              ${scenario.label === 'role change' ? 'AGENT' : 'MANAGER'},${operator!.user_id},${operator!.id},'Test staff scope update')`;
+          }
+        });
+      } finally {
+        release(async () => {});
+        await locker;
+      }
+      const response = await operation;
+      assert.equal(response.statusCode, 403, scenario.label + ': ' + response.body);
+      assert.equal(response.json().error, 'CAMPAIGN_ACCESS_REVOKED');
+      assert.deepEqual(await snapshot(db), before, scenario.label + ' preserves campaign, membership and success audit');
+      assert.equal((await send(scenario.method, path, scenario.method === 'PUT' ? { agentId: agentA } : undefined, managerA)).statusCode, 200);
+    }
+  });
 
   await t.test('actual Lead routing uses human work with campaign isolation, fallback and serialized capacity', async () => {
     const otherAgent = await createUser(branchA, 'AGENT', 'performance-agent@example.test');

@@ -12,7 +12,7 @@ test('Super Admin queues a reset link for the registered staff address and the r
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await page.getByRole('button',{name:'Users',exact:true}).click();
-  const smtp=await page.request.put('/api/identity/email',{headers,data:{name:'Synthetic Identity mail',host:'smtp.identity.browser.test',
+  const smtp=await page.request.put('/api/identity/email',{headers,data:{name:'Synthetic Identity mail',host:'identity.smtp.example.test',
     port:465,secure:true,username:'synthetic-identity',password:'synthetic-browser-identity-password',fromAddress:'identity@browser.test'}});
   expect(smtp.ok(),await smtp.text()).toBeTruthy();
   expect((await page.request.post('/api/identity/email/test',{headers})).status()).toBe(200);

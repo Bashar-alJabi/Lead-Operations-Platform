@@ -9,6 +9,27 @@ async function setup(t:import('node:test').TestContext){process.env.CREDENTIAL_E
  const api=(method:string,path:string,payload?:object,who='manager')=>app.inject({method:method as 'GET',url:path,headers:{origin:process.env.APP_ORIGIN!,cookie:actors[who]!.cookie},...(payload?{payload}:{} )});const create=(who='manager',extra:object={})=>api('POST','/api/email/connections',{name:'Synthetic <svg onload=evil()>',settings,password:'SyntheticEmailPassword_NotReal',reason:'Synthetic SMTP setup',...extra},who);
  return {db,org,b,other,actors,api,create,calls:()=>calls,fail:(value:boolean)=>{failed=value;},hook:(value:()=>Promise<void>)=>{hook=value;}};
 }
+test('SMTP destination approval applies to Branch setup and credential reuse without contacting a server', async t => {
+ const f=await setup(t);
+ const previous=process.env.SMTP_ALLOWED_DESTINATIONS;
+ t.after(()=>{if(previous===undefined)delete process.env.SMTP_ALLOWED_DESTINATIONS;else process.env.SMTP_ALLOWED_DESTINATIONS=previous;});
+ process.env.SMTP_ALLOWED_DESTINATIONS='';
+ const denied=await f.create('manager',{settings:{...settings,host:'unapproved.example.com'}});
+ assert.equal(denied.statusCode,409,denied.body);
+ assert.equal(denied.json().error,'SMTP_DESTINATION_NOT_APPROVED');
+ assert.equal((await f.db`SELECT count(*)::int AS n FROM integration_connection`)[0]!.n,0);
+ const created=await f.create();
+ assert.equal(created.statusCode,201,created.body);
+ const id=created.json().id,root='/api/email/connections/'+id;
+ const replaced=await f.api('PUT',root,{version:1,name:'Use another approved relay',
+  settings:{...settings,host:'other-smtp.example.test'},reason:'Verify credential separation'});
+ assert.equal(replaced.statusCode,409,replaced.body);
+ assert.equal(replaced.json().error,'SMTP_DESTINATION_REQUIRES_NEW_CREDENTIAL');
+ const [connection]=await f.db`SELECT version,config->>'host' AS host FROM integration_connection WHERE id=${id}`;
+ assert.equal(connection!.version,1);
+ assert.equal(connection!.host,settings.host);
+ assert.equal(f.calls(),0);
+});
 test('Operational email accounts are distinct, encrypted, scoped, versioned and immutable with current session/branch enforcement and atomic Audit',async t=>{
  const f=await setup(t),{db,api}=f,created=await f.create();assert.equal(created.statusCode,201,created.body);const c=created.json(),root='/api/email/connections/'+c.id;
  assert.equal(c.branchId,f.b);assert.equal(c.status,'NOT_CONFIGURED');assert.equal((await f.create('admin',{branchId:null})).statusCode,201);assert.equal((await f.create('manager',{branchId:null})).statusCode,403);assert.equal((await f.create('manager',{branchId:f.other})).statusCode,403);assert.equal((await f.create('agent')).statusCode,403);

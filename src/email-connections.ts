@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';import type {FastifyInstance,FastifyRequest} from 'fastify';import type postgres from 'postgres';
 import type {Database} from './db.js';import {HttpError,principalFromRequest,requireRole,type Principal} from './security.js';
 import {currentPaymentSession} from './payments/access.js';import {sealSecret,openSecret} from './credentials.js';import {smtpEmailAdapter,type EmailSettings,type IdentityEmailAdapter} from './identity-email.js';
+import { approvedSmtpHost } from './smtp-destination.js';
 type Tx=postgres.TransactionSql;type Row=postgres.Row;export type OperationalEmailAdapters=Readonly<Record<string,IdentityEmailAdapter>>;
 export const operationalEmailAdapters:OperationalEmailAdapters={SMTP:smtpEmailAdapter};
 type Configuration={name:string;settings:EmailSettings;password?:string;version?:number;branchId?:string|null;reason:string};
@@ -12,18 +13,25 @@ function trimmed(v:string){if(v.trim().length<3)throw new HttpError(400,'EMAIL_R
 async function revision(tx:Tx,a:Principal,sid:string,c:Row,reason:string,changed:boolean){await tx`INSERT INTO email_connection_revision(connection_id,version,actor_id,session_id,actor_role,actor_branch_id,name,status,settings,secret_changed,reason) VALUES(${c.id},${c.version},${a.id},${sid},${a.role},${a.branchId},${c.name},${c.status},${tx.json(c.config)},${changed},${trimmed(reason)})`;}
 async function secret(tx:Tx,id:string,password:string){const s=sealSecret(id,password);await tx`INSERT INTO connection_secret(connection_id,ciphertext,nonce,auth_tag,key_version) VALUES(${id},${s.ciphertext},${s.nonce},${s.authTag},${s.keyVersion}) ON CONFLICT(connection_id) DO UPDATE SET ciphertext=excluded.ciphertext,nonce=excluded.nonce,auth_tag=excluded.auth_tag,key_version=excluded.key_version,updated_at=clock_timestamp()`;}
 export function registerOperationalEmailRoutes(app:FastifyInstance,db:Database,adapters:OperationalEmailAdapters=operationalEmailAdapters){
+ const synthetic=adapters.SMTP!==smtpEmailAdapter;
  const uuid={type:'string',format:'uuid'} as const,params={type:'object',additionalProperties:false,required:['id'],properties:{id:uuid}} as const;
  const reason={type:'string',minLength:3,maxLength:500,pattern:'\\S.*\\S'} as const,version={type:'integer',minimum:1,maximum:2147483646} as const;
  const settings={type:'object',additionalProperties:false,required:['host','port','secure','username','fromAddress'],properties:{host:{type:'string',minLength:1,maxLength:253,pattern:'^[a-zA-Z0-9][a-zA-Z0-9.-]*$'},port:{type:'integer',minimum:1,maximum:65535},secure:{type:'boolean'},username:{type:'string',minLength:1,maxLength:320,pattern:'^[^\\x00-\\x1f\\x7f]+$'},fromAddress:{type:'string',maxLength:320,pattern:'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'}}} as const;
  app.get<{Querystring:{after?:string}}>('/api/email/connections',{schema:{querystring:{type:'object',additionalProperties:false,properties:{after:uuid}}}},async r=>{const a=await principalFromRequest(r,db);return db.begin(async tx=>{await session(tx,a,r);const rows=await tx`SELECT c.* FROM integration_connection c JOIN operational_email_connection o ON o.connection_id=c.id WHERE c.organization_id=${a.organizationId} AND (${a.role==='SUPER_ADMIN'} OR c.branch_id=${a.branchId}) AND (${r.query.after??null}::uuid IS NULL OR c.id>${r.query.after??null}::uuid) ORDER BY c.id LIMIT 26`;await session(tx,a,r);return {items:rows.slice(0,25).map(receipt),nextCursor:rows.length>25?rows[24]!.id:null};});});
  app.post<{Body:Configuration}>('/api/email/connections',{schema:{body:{type:'object',additionalProperties:false,required:['name','settings','password','reason'],properties:{name:{type:'string',minLength:1,maxLength:100,pattern:'\\S'},settings,password:{type:'string',minLength:1,maxLength:4096},branchId:{anyOf:[uuid,{type:'null'}]},reason}}}},async(r,reply)=>{
   const a=await principalFromRequest(r,db);requireRole(a,'SUPER_ADMIN','MANAGER');const b=r.body.branchId===undefined?a.branchId:r.body.branchId,id=randomUUID();
+  approvedSmtpHost(r.body.settings, undefined, synthetic);
   const result=await db.begin(async tx=>{await branch(tx,a,b);const sid=await session(tx,a,r),[c]=await tx`INSERT INTO integration_connection(id,organization_id,branch_id,kind,provider,name,config,created_by) VALUES(${id},${a.organizationId},${b},'EMAIL','SMTP',${r.body.name.trim()},${tx.json(r.body.settings)},${a.id}) RETURNING *`;
    await secret(tx,id,r.body.password!);await tx`INSERT INTO operational_email_connection VALUES(${id})`;await revision(tx,a,sid,c!,r.body.reason,true);await session(tx,a,r);return receipt(c!);});reply.code(201);return result;
  });
  app.get<{Params:{id:string}}>('/api/email/connections/:id',{schema:{params}},async r=>{const a=await principalFromRequest(r,db);return db.begin(async tx=>{const c=await connection(tx,a,r.params.id);await session(tx,a,r);return receipt(c);});});
  app.put<{Params:{id:string};Body:Configuration&{version:number}}>('/api/email/connections/:id',{schema:{params,body:{type:'object',additionalProperties:false,required:['version','name','settings','reason'],properties:{version,name:{type:'string',minLength:1,maxLength:100,pattern:'\\S'},settings,password:{type:'string',minLength:1,maxLength:4096},reason}}}},async r=>{
   const a=await principalFromRequest(r,db);return db.begin(async tx=>{const c=await connection(tx,a,r.params.id,true);await branch(tx,a,c.branch_id);const sid=await session(tx,a,r);if(c.version!==r.body.version)throw new HttpError(409,'EMAIL_VERSION_CONFLICT');
+   const {settings:updatedSettings,password}=r.body;
+   const host=approvedSmtpHost(updatedSettings,undefined,synthetic),previous=c.config as EmailSettings;
+   if(!password&&(host!==previous.host.toLowerCase().replace(/\.$/,'')||updatedSettings.port!==previous.port||
+      updatedSettings.secure!==previous.secure||updatedSettings.username!==previous.username))
+    throw new HttpError(409,'SMTP_DESTINATION_REQUIRES_NEW_CREDENTIAL');
    const [updated]=await tx`UPDATE integration_connection SET name=${r.body.name.trim()},config=${tx.json(r.body.settings)},version=version+1,status='NOT_CONFIGURED',capabilities='{}',last_error_code=NULL,updated_at=clock_timestamp() WHERE id=${c.id} RETURNING *`;
    if(r.body.password)await secret(tx,c.id,r.body.password);await revision(tx,a,sid,updated!,r.body.reason,!!r.body.password);await session(tx,a,r);return receipt(updated!);});
  });
@@ -32,6 +40,7 @@ export function registerOperationalEmailRoutes(app:FastifyInstance,db:Database,a
  });
  app.post<{Params:{id:string};Body:{version:number}}>('/api/email/connections/:id/test',{config:{rateLimit:{max:5,timeWindow:'15 minutes'}},schema:{params,body:{type:'object',additionalProperties:false,required:['version'],properties:{version}}}},async r=>{
   const a=await principalFromRequest(r,db),claimed=await db.begin(async tx=>{const c=await connection(tx,a,r.params.id,true);await branch(tx,a,c.branch_id);const sid=await session(tx,a,r);if(c.version!==r.body.version)throw new HttpError(409,'EMAIL_VERSION_CONFLICT');if(c.status==='DISABLED')throw new HttpError(409,'EMAIL_CONNECTION_DISABLED');
+   approvedSmtpHost(c.config as EmailSettings,undefined,synthetic);
    await tx`UPDATE email_connection_probe SET state='SUPERSEDED',error_code='EMAIL_PROBE_EXPIRED' WHERE connection_id=${c.id} AND state='RUNNING' AND expires_at<=clock_timestamp()`;
    if((await tx`SELECT 1 FROM email_connection_probe WHERE connection_id=${c.id} AND state='RUNNING'`).length)throw new HttpError(409,'EMAIL_PROBE_IN_PROGRESS');
    const s=(await tx`SELECT * FROM connection_secret WHERE connection_id=${c.id}`)[0]!,password=openSecret(c.id,{ciphertext:s.ciphertext,nonce:s.nonce,authTag:s.auth_tag,keyVersion:s.key_version}),[p]=await tx`INSERT INTO email_connection_probe(connection_id,connection_version,actor_id,session_id,actor_role,actor_branch_id) VALUES(${c.id},${c.version},${a.id},${sid},${a.role},${a.branchId}) RETURNING *`;await session(tx,a,r);return {c,password,p:p!};});

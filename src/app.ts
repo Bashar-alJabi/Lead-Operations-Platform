@@ -50,6 +50,7 @@ import { registerMessagingPolicyRoutes } from './routes/messaging-policy.js';
 import { registerConversationMessageRoutes } from './routes/conversation-messages.js';
 import { registerMessageDeliveryRoutes } from './routes/message-delivery.js';
 import { smtpEmailAdapter, type IdentityEmailAdapter } from './identity-email.js';
+import { requireIsolatedSmtpTestAdapter } from './smtp-destination.js';
 import type { MessagingProviderAdapter, MessagingSendAdapter } from './messaging/providers.js';
 import type { MessagingTemplateAdapter } from './messaging/templates-provider.js';
 import { registerMetaSourceRoutes } from './routes/meta-sources.js';
@@ -202,6 +203,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
   registerMessagingPolicyRoutes(app, db);
   registerConversationMessageRoutes(app, db);
   registerMessageDeliveryRoutes(app, db);
+  if (options.emailAdapter || options.operationalEmailAdapters) await requireIsolatedSmtpTestAdapter(db);
   registerIdentityEmailRoutes(app, db, options.emailAdapter ?? smtpEmailAdapter);
   registerOperationalEmailRoutes(app,db,options.operationalEmailAdapters);
   registerMetaSourceRoutes(app,db,options.leadSourceCatalogAdapter);

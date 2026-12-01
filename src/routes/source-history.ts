@@ -16,7 +16,7 @@ export function registerSourceHistoryRoutes(app:FastifyInstance,db:Database) {
   app.post<{ Params:{ id:string };Body:{ version:number;formId:string;requestId:string;from:string;until:string } }>(root,{ schema:{ params,body:{ type:'object',additionalProperties:false,
     required:['version','formId','requestId','from','until'],properties:{ version:{ type:'integer',minimum:1 },formId:{ type:'string',format:'uuid' },requestId:{ type:'string',format:'uuid' },
       from:{ type:'string',maxLength:30 },until:{ type:'string',maxLength:30 } } } },config:{ rateLimit:{ max:10,timeWindow:'15 minutes' } } },async(req,reply)=> {
-    const actor=await principalFromRequest(req,db);const result=await startHistoricalPreview(db,actor,req.params.id,req.body);reply.code(202);return result;
+    const actor=await principalFromRequest(req,db);const result=await startHistoricalPreview(db,actor,req,req.params.id,req.body);reply.code(202);return result;
   });
   app.get<{ Params:{ id:string };Querystring:{ cursor?:string;limit?:number } }>(root,{ schema:{ params,querystring:pageQuery } },async(req)=> {
     const actor=await principalFromRequest(req,db);await managedSourceConnection(db,actor,req.params.id);const cursor=decodeCursor(req.query.cursor);const limit=req.query.limit ?? 20;
@@ -65,6 +65,6 @@ export function registerSourceHistoryRoutes(app:FastifyInstance,db:Database) {
   });
   for (const action of ['confirm','cancel','retry'] as const) app.post<{ Params:{ id:string;jobId:string };Body:{ version:number;reason:string } }>(root+'/:jobId/'+action,
     { schema:{ params:jobParams,body:actionBody },config:{ rateLimit:{ max:20,timeWindow:'15 minutes' } } },async(req)=> {
-      const actor=await principalFromRequest(req,db);return historicalAction(db,actor,req.params.id,req.params.jobId,req.body,action);
+      const actor=await principalFromRequest(req,db);return historicalAction(db,actor,req,req.params.id,req.params.jobId,req.body,action);
     });
 }

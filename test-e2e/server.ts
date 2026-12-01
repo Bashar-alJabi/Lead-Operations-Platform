@@ -341,7 +341,7 @@ await mkdir(resolve('.local/e2e'),{ recursive:true });const mediaRoot=await mkdt
 const storage=localMediaStorage(mediaRoot);
 const identityTestMail:{to:string;text:string}[]=[];
 const identityBrowserAdapter:IdentityEmailAdapter={
-  async verify(settings) { if(settings.host!=='smtp.identity.browser.test') throw Error('Unexpected synthetic identity SMTP host'); },
+  async verify(settings) { if(settings.host!=='identity.smtp.example.test') throw Error('Unexpected synthetic identity SMTP host'); },
   async send(settings,_password,message) {
     await this.verify(settings,_password);
     if(!message.to.endsWith('@browser.test')) throw Error('Unexpected synthetic identity recipient');

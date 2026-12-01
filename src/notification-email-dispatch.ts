@@ -1,7 +1,8 @@
 import type postgres from 'postgres';
 import type { Database } from './db.js';
 import { openSecret } from './credentials.js';
-import type { EmailSettings, NotificationSmtpSend } from './identity-email.js';
+import { sendNotificationSmtp, type EmailSettings, type NotificationSmtpSend } from './identity-email.js';
+import { requireIsolatedSmtpTestAdapter } from './smtp-destination.js';
 import { notificationDefaultsByEvent, renderNotification, type NotificationEventType, type NotificationLanguage } from './notifications.js';
 
 // The envelope must contain one bare address. Reject display names, address lists and control characters.
@@ -109,6 +110,7 @@ async function prepareEmail(db: Database): Promise<DispatchPayload | boolean> {
 }
 
 export async function processOneNotificationEmail(db: Database, send: NotificationSmtpSend): Promise<boolean> {
+  if (send !== sendNotificationSmtp) await requireIsolatedSmtpTestAdapter(db);
   const payload = await prepareEmail(db);
   if (typeof payload === 'boolean') return payload;
 

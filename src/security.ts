@@ -43,11 +43,14 @@ export async function principalFromRequest(request: FastifyRequest, db: Database
 
 export async function lockCurrentSession(tx: postgres.TransactionSql, actor: Principal, request: FastifyRequest): Promise<string | null> {
   const token = request.cookies[sessionCookie];
-  if (!token) return null;
-  const [session] = await tx`SELECT ss.id FROM user_account u JOIN user_session ss ON ss.user_id=u.id
+  if (!token || token.length > 128) return null;
+  // Evaluate wall-clock expiry after acquiring both row locks.
+  const [session] = await tx`WITH locked_session AS MATERIALIZED (
+    SELECT ss.id,ss.expires_at FROM user_account u JOIN user_session ss ON ss.user_id=u.id
     WHERE u.id=${actor.id} AND u.active AND u.organization_id=${actor.organizationId} AND u.role=${actor.role}
       AND u.branch_id IS NOT DISTINCT FROM ${actor.branchId}::uuid AND ss.token_hash=${sha256(token)}
-      AND ss.revoked_at IS NULL AND ss.expires_at>clock_timestamp() FOR SHARE OF u,ss`;
+      AND ss.revoked_at IS NULL FOR SHARE OF u,ss
+  ) SELECT id FROM locked_session WHERE expires_at>clock_timestamp()`;
   return session?.id ?? null;
 }
 

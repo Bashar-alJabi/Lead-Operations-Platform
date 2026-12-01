@@ -2,11 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
-import { HttpError, principalFromRequest, requireBranch, requireRole, type Principal } from '../security.js';
+import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, requireRole, type Principal } from '../security.js';
 import { sourceCampaignIssues } from '../sources/readiness.js';
-import { recheckSourceActor } from '../sources/catalog-sync.js';
 import {initialCampaignIssues} from '../ai/initial-readiness.js';
-import {currentPaymentSession} from '../payments/access.js';
 import { validateFieldValue, type FieldOption, type FieldType, type FieldValidation } from '../fields.js';
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
@@ -46,7 +44,6 @@ async function managedCampaign(sql: Database | postgres.TransactionSql, actor: P
         WHERE c.id = ${id} AND c.organization_id = ${actor.organizationId}`;
   const campaign = rows[0];
   if (!campaign) throw new HttpError(404, 'CAMPAIGN_NOT_FOUND');
-  if (lock) await recheckSourceActor(sql as Database,actor);
   requireBranch(actor, campaign.branch_id);
   return campaign;
 }
@@ -126,9 +123,11 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     requireBranch(actor, request.body.branchId);
     if (!request.body.name.trim()) throw new HttpError(400, 'INVALID_CAMPAIGN_NAME');
-    const branch = await db`SELECT 1 FROM branch WHERE id = ${request.body.branchId} AND organization_id = ${actor.organizationId} AND active`;
-    if (!branch.length) throw new HttpError(404, 'BRANCH_NOT_FOUND');
     const id = await db.begin(async (tx) => {
+      const branch = await tx`SELECT 1 FROM branch WHERE id = ${request.body.branchId} AND organization_id = ${actor.organizationId}
+        AND active FOR SHARE`;
+      if (!branch.length) throw new HttpError(404, 'BRANCH_NOT_FOUND');
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       const created = await tx`INSERT INTO campaign (organization_id, branch_id, name, source_kind, routing_method)
         VALUES (${actor.organizationId}, ${request.body.branchId}, ${request.body.name.trim()}, ${request.body.sourceKind ?? 'MANUAL'}, ${request.body.routingMethod ?? 'MANUAL'}) RETURNING id`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
@@ -143,7 +142,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     const actor = await principalFromRequest(request, db);
     return db.begin(async tx => {
       const campaign = await managedCampaign(tx, actor, request.params.id);
-      if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       const [conversionField] = campaign.conversion_config?.type === 'FIELD_VALUE'
         ? await tx`SELECT f.id,f.key,f.label,f.field_type,f.value_mode,f.options,f.validation
           FROM campaign c CROSS JOIN LATERAL campaign_conversion_field(c,c.conversion_config,${actor.role}) f
@@ -164,7 +163,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     const actor = await principalFromRequest(request, db);
     return db.begin(async tx => {
       const campaign = await managedCampaign(tx, actor, request.params.id);
-      if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       const rows = await tx`SELECT f.id,f.key,f.label,f.field_type,f.value_mode,f.options,f.validation
         FROM campaign c JOIN campaign_field cf ON c.id=cf.campaign_id JOIN field_definition f ON f.id=cf.field_id
         WHERE c.id=${campaign.id} AND campaign_conversion_field_allowed(c,f,cf,${actor.role})
@@ -185,7 +184,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     const actor=await principalFromRequest(request,db);
     return db.begin(async tx=>{
       const campaign=await managedCampaign(tx,actor,request.params.id);
-      if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'PERFORMANCE_POLICY_ACCESS_DENIED');
+      if(!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'PERFORMANCE_POLICY_ACCESS_DENIED');
       const [policy]=await tx`SELECT version,lookback_days AS "lookbackDays",minimum_samples AS "minimumSamples",
         response_weight AS "responseWeight",follow_up_weight AS "followUpWeight",fallback_method AS "fallbackMethod",
         reason,changed_at AS "changedAt" FROM campaign_performance_routing_policy WHERE campaign_id=${campaign.id}`;
@@ -206,7 +205,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
       throw new HttpError(400,'PERFORMANCE_POLICY_INVALID');
     return db.begin(async tx=>{
       const campaign=await managedCampaign(tx,actor,request.params.id,true);
-      const session=await currentPaymentSession(tx,actor,request);
+      const session=await lockCurrentSession(tx,actor,request);
       if(!session)throw new HttpError(403,'PERFORMANCE_POLICY_ACCESS_DENIED');
       if(campaign.status==='ACTIVE')throw new HttpError(409,'PERFORMANCE_POLICY_CAMPAIGN_ACTIVE');
       const [current]=await tx`SELECT version FROM campaign_performance_routing_policy WHERE campaign_id=${campaign.id}`;
@@ -226,7 +225,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     const actor=await principalFromRequest(request,db);
     return db.begin(async tx=>{
       const campaign=await managedCampaign(tx,actor,request.params.id);
-      if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'PERFORMANCE_POLICY_ACCESS_DENIED');
+      if(!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'PERFORMANCE_POLICY_ACCESS_DENIED');
       const rows=await tx`SELECT version,changed_at AS "changedAt",snapshot->>'reason' AS reason,
         (snapshot->>'lookback_days')::integer AS "lookbackDays",(snapshot->>'minimum_samples')::integer AS "minimumSamples",
         (snapshot->>'response_weight')::integer AS "responseWeight",(snapshot->>'follow_up_weight')::integer AS "followUpWeight",
@@ -274,7 +273,6 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
       if (campaign.version !== request.body.version) throw new HttpError(409, 'CAMPAIGN_VERSION_CONFLICT');
       if (campaign.status === 'ACTIVE') throw new HttpError(409, 'DEACTIVATE_CAMPAIGN_BEFORE_EDIT');
       if (!request.body.name.trim()) throw new HttpError(400, 'INVALID_CAMPAIGN_NAME');
-      if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       let conversion = request.body.conversion === undefined ? campaign.conversion_config : request.body.conversion ?? {};
       if (request.body.conversion?.type === 'FIELD_VALUE') {
         const selection = request.body.conversion;
@@ -289,6 +287,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
           FROM field_definition f WHERE f.id=${field.id}`)[0]?.valid) throw new HttpError(400, 'CONVERSION_VALUE_INVALID');
         conversion = { type: selection.type, fieldId: field.id, value };
       }
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       const changed = await tx`UPDATE campaign SET name = ${request.body.name.trim()}, source_kind = ${request.body.sourceKind},
         routing_method = ${request.body.routingMethod}, messaging_config = ${tx.json({ enabled: request.body.messagingEnabled })},
         ai_config = ${tx.json({ enabled: request.body.aiEnabled })}, conversion_config = ${tx.json(conversion)},
@@ -313,6 +312,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
       const agents = await tx`SELECT 1 FROM user_account WHERE id = ${request.body.agentId} AND organization_id = ${actor.organizationId}
         AND branch_id = ${campaign.branch_id} AND role = 'AGENT' AND active`;
       if (!agents.length) throw new HttpError(400, 'AGENT_NOT_ELIGIBLE');
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       await tx`INSERT INTO campaign_agent (campaign_id, agent_id, weight, capacity_override)
         VALUES (${campaign.id}, ${request.body.agentId}, ${request.body.weight ?? 1}, ${request.body.capacityOverride ?? null})
         ON CONFLICT (campaign_id, agent_id) DO UPDATE SET active = true, weight = EXCLUDED.weight, capacity_override = EXCLUDED.capacity_override`;
@@ -332,6 +332,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     const actor = await principalFromRequest(request, db);
     return db.begin(async (tx) => {
       const campaign = await managedCampaign(tx, actor, request.params.id, true);
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       const changed = await tx`UPDATE campaign_agent SET active = false WHERE campaign_id = ${campaign.id}
         AND agent_id = ${request.params.agentId} AND active RETURNING agent_id`;
       if (!changed.length) throw new HttpError(404, 'CAMPAIGN_AGENT_NOT_FOUND');
@@ -352,6 +353,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     return db.begin(async (tx) => {
       const campaign = await managedCampaign(tx, actor, request.params.id, true);
       const issues = await readiness(tx, campaign,true);
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       if (issues.length) throw new HttpError(409, 'CAMPAIGN_NOT_READY', issues.join(','));
       if (campaign.status === 'ACTIVE') return { status: 'ACTIVE', version: campaign.version };
       const changed = await tx`UPDATE campaign SET status = 'ACTIVE', version = version + 1, last_activated_at = now(), updated_at = now()
@@ -366,6 +368,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     const actor = await principalFromRequest(request, db);
     return db.begin(async (tx) => {
       const campaign = await managedCampaign(tx, actor, request.params.id, true);
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       if (campaign.status === 'INACTIVE') return { status: 'INACTIVE', version: campaign.version };
       const changed = await tx`UPDATE campaign SET status = 'INACTIVE', version = version + 1,
         last_deactivated_at = now(), updated_at = now() WHERE id = ${campaign.id} RETURNING version`;

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
-import { HttpError,lockCurrentSession,principalFromRequest,requireRole,type Principal } from '../security.js';
+import { HttpError,principalFromRequest,requireRole,type Principal } from '../security.js';
 import type { FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
-import { managedSourceConnection,recheckSourceActor } from '../sources/catalog-sync.js';
+import { managedSourceConnection,requireSourceSession } from '../sources/catalog-sync.js';
 import { sourceCampaign,sourceFormForBranch,sourceFormAvailable,sourceBindingIssues,sourceBindingConflict,type SourceSelectors } from '../sources/bindings.js';
 import { sourceBindingRows } from '../sources/readiness.js';
 
@@ -20,10 +20,8 @@ const requiredEdit=['externalCampaignId','externalAdSetId','externalAdId','activ
 const root='/api/sources/campaigns/:id';
 
 async function bindingSession(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest,kind:string) {
-  if (kind!=='GENERIC_SOURCE') return null;
-  const session=await lockCurrentSession(tx,actor,request);
-  if (!session) throw new HttpError(403,'GENERIC_SOURCE_ACCESS_REVOKED');
-  return session;
+  const session=await requireSourceSession(tx,actor,request);
+  return kind==='GENERIC_SOURCE' ? session : null;
 }
 function validateSelectors(kind:string,input:SourceSelectors) {
   if (kind==='GENERIC_SOURCE' && [input.externalCampaignId,input.externalAdSetId,input.externalAdId].some(value=>value!==null))
@@ -81,7 +79,7 @@ export function registerSourceBindingRoutes(app:FastifyInstance,db:Database):voi
       const sql=tx as unknown as Database;
       // Always acquire the Connection before campaign/grant/binding locks, like catalog sync and revocation.
       await tx`SELECT id FROM integration_connection WHERE id=${input.connectionId} FOR UPDATE`;
-      await recheckSourceActor(sql,actor);const current=await sourceCampaign(sql,actor,camp.id,true);
+      const current=await sourceCampaign(sql,actor,camp.id,true);
       const form=await sourceFormForBranch(sql,actor,input.connectionId,input.formId,current.branch_id);
       const session=await bindingSession(tx,actor,request,form.connection_kind);
       validateSelectors(form.connection_kind,input);
@@ -115,10 +113,10 @@ export function registerSourceBindingRoutes(app:FastifyInstance,db:Database):voi
     if (!old) throw new HttpError(404,'SOURCE_BINDING_NOT_FOUND');const input=request.body;
     return db.begin(async(tx)=> {
       const sql=tx as unknown as Database;await tx`SELECT id FROM integration_connection WHERE id=${old.connection_id} FOR UPDATE`;
-      await recheckSourceActor(sql,actor);const current=await sourceCampaign(sql,actor,camp.id,true);
-      const session=await bindingSession(tx,actor,request,old.kind);
+      const current=await sourceCampaign(sql,actor,camp.id,true);
       validateSelectors(old.kind,input);
       const [binding]=await tx`SELECT * FROM source_campaign_binding WHERE id=${request.params.bindingId} FOR UPDATE`;
+      const session=await bindingSession(tx,actor,request,old.kind);
       if (binding!.version!==input.version) throw new HttpError(409,'SOURCE_BINDING_VERSION_CONFLICT');
       if (!input.reason.trim()) throw new HttpError(400,'SOURCE_CHANGE_REASON_REQUIRED');
       // Disabling remains possible after a resource grant/connection is revoked. Enabling or editing requires current access.
@@ -166,12 +164,13 @@ export function registerSourceBindingRoutes(app:FastifyInstance,db:Database):voi
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN');const conn=await managedSourceConnection(db,actor,request.params.id);
     const input=request.body;if (!input.reason.trim()) throw new HttpError(400,'SOURCE_CHANGE_REASON_REQUIRED');
     return db.begin(async(tx)=> {
-      await tx`SELECT id FROM integration_connection WHERE id=${conn.id} FOR UPDATE`;await recheckSourceActor(tx as unknown as Database,actor);
+      await tx`SELECT id FROM integration_connection WHERE id=${conn.id} FOR UPDATE`;
       if (conn.branch_id!==null || !(await tx`SELECT 1 FROM source_resource WHERE id=${request.params.resourceId} AND connection_id=${conn.id} AND resource_kind='FORM'`).length)
         throw new HttpError(404,'SOURCE_SHARED_FORM_NOT_FOUND');
       if (!(await tx`SELECT 1 FROM branch WHERE id=${request.params.branchId} AND organization_id=${actor.organizationId} AND (${!input.active} OR active) FOR SHARE`).length)
         throw new HttpError(404,'SOURCE_BRANCH_NOT_FOUND');
       const [old]=await tx`SELECT version FROM source_resource_access WHERE resource_id=${request.params.resourceId} AND branch_id=${request.params.branchId} FOR UPDATE`;
+      await requireSourceSession(tx,actor,request);
       if ((old?.version ?? 0)!==input.version) throw new HttpError(409,'SOURCE_RESOURCE_ACCESS_VERSION_CONFLICT');
       const [updated]=old ? await tx`UPDATE source_resource_access SET active=${input.active},version=version+1,updated_by=${actor.id},change_reason=${input.reason.trim()}
         WHERE resource_id=${request.params.resourceId} AND branch_id=${request.params.branchId} RETURNING version`

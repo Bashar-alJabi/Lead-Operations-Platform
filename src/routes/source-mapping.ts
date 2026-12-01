@@ -1,9 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
-import { HttpError,lockCurrentSession,principalFromRequest,type Principal } from '../security.js';
+import { HttpError,principalFromRequest,type Principal } from '../security.js';
 import { sourceCampaign,sourceFormForBranch,sourceFormAvailable,sourceBindingIssues } from '../sources/bindings.js';
 import { campaignIntakeFlowReady,sourceBindingRows } from '../sources/readiness.js';
-import { recheckSourceActor } from '../sources/catalog-sync.js';
+import { requireSourceSession } from '../sources/catalog-sync.js';
 import { sourceTransforms,sourceCatalogHash,mappingTargetHash,mappingTargets,validateMappingEntries,previewSourceMapping,suggestMapping,
   type MappingEntry,type MappingTarget,type SourceValue } from '../sources/field-mapping.js';
 import type { SourceQuestion } from '../sources/meta-provider.js';
@@ -95,7 +95,7 @@ export function registerSourceMappingRoutes(app:FastifyInstance,db:Database):voi
     const actor=await principalFromRequest(request,db);const initial=await mappingScope(db,actor,request.params.id,request.params.bindingId);const input=request.body;
     return db.begin(async(tx)=> {
       const sql=tx as unknown as Database;await tx`SELECT id FROM integration_connection WHERE id=${initial.binding.connection_id} FOR UPDATE`;
-      await recheckSourceActor(sql,actor);await sourceCampaign(sql,actor,initial.camp.id,true);
+      await sourceCampaign(sql,actor,initial.camp.id,true);
       const scope=await mappingScope(sql,actor,initial.camp.id,initial.binding.id);
       const [old]=await tx`SELECT version FROM source_mapping_revision WHERE binding_id=${scope.binding.id} ORDER BY version DESC LIMIT 1`;
       if ((old?.version ?? 0)!==input.version) throw new HttpError(409,'SOURCE_MAPPING_VERSION_CONFLICT');
@@ -104,8 +104,6 @@ export function registerSourceMappingRoutes(app:FastifyInstance,db:Database):voi
       if (!input.reason.trim()) throw new HttpError(400,'SOURCE_CHANGE_REASON_REQUIRED');
       if (scope.camp.source_kind!==scope.form.connection_kind) throw new HttpError(409,'SOURCE_CAMPAIGN_KIND_MISMATCH');
       const generic=scope.form.connection_kind==='GENERIC_SOURCE';
-      const session=generic ? await lockCurrentSession(tx,actor,request) : null;
-      if (generic && !session) throw new HttpError(403,'GENERIC_SOURCE_ACCESS_REVOKED');
       if (generic && (!scope.camp.branch_active || scope.binding.connection_version!==scope.form.version))
         throw new HttpError(409,'SOURCE_MAPPING_CONFIGURATION_CHANGED');
       if (generic && !scope.binding.active && input.status==='PUBLISHED') throw new HttpError(409,'SOURCE_BINDING_INACTIVE');
@@ -115,9 +113,10 @@ export function registerSourceMappingRoutes(app:FastifyInstance,db:Database):voi
         if (input.status==='PUBLISHED') throw new HttpError(409,'SOURCE_MAPPING_REQUIRED_FIELD_UNMAPPED');warnings.push('SOURCE_MAPPING_REQUIRED_FIELD_UNMAPPED');
       }
       if (input.status==='PUBLISHED' && (!scope.camp.branch_active || !sourceFormAvailable(scope.form))) throw new HttpError(409,'SOURCE_MAPPING_RESOURCE_NOT_AVAILABLE');
+      const session=await requireSourceSession(tx,actor,request);
       await tx`INSERT INTO source_mapping_revision (binding_id,version,status,binding_version,connection_version,resource_version,catalog_hash,questions,entries,target_snapshot,actor_user_id,reason,generic_session_id)
         VALUES (${scope.binding.id},${input.version+1},${input.status},${scope.binding.version},${scope.form.version},${scope.resource.version},${sourceCatalogHash(scope.questions)},
-          ${tx.json(scope.questions)},${tx.json(input.entries)},${tx.json(targets)},${actor.id},${input.reason.trim()},${session})`;
+          ${tx.json(scope.questions)},${tx.json(input.entries)},${tx.json(targets)},${actor.id},${input.reason.trim()},${generic ? session : null})`;
       await tx`INSERT INTO audit_log (organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
         VALUES (${actor.organizationId},${scope.camp.branch_id},${actor.id},${'SOURCE_MAPPING_'+input.status},'SOURCE_BINDING',${scope.binding.id},${tx.json({ version:input.version+1 })})`;
       return { version:input.version+1,status:input.status,warnings };
@@ -131,11 +130,12 @@ export function registerSourceMappingRoutes(app:FastifyInstance,db:Database):voi
     const actor=await principalFromRequest(request,db);const initial=await mappingScope(db,actor,request.params.id,request.params.bindingId);
     return db.begin(async(tx)=> {
       const sql=tx as unknown as Database;await tx`SELECT id FROM integration_connection WHERE id=${initial.binding.connection_id} FOR SHARE`;
-      await recheckSourceActor(sql,actor);await sourceCampaign(sql,actor,initial.camp.id,true);
+      await sourceCampaign(sql,actor,initial.camp.id,true);
       const scope=await mappingScope(sql,actor,initial.camp.id,initial.binding.id);const input=request.body;
       if (input.bindingVersion!==scope.binding.version || input.connectionVersion!==scope.form.version || input.resourceVersion!==scope.resource.version)
         throw new HttpError(409,'SOURCE_MAPPING_CONFIGURATION_CHANGED');
       const targets=await mappingTargets(sql,actor,scope.camp.id,fieldIds(input.entries),true);
+      await requireSourceSession(tx,actor,request);
       return previewSourceMapping(input.entries,scope.questions,targets,input.values,await requiredFields(sql,scope.camp.id));
     });
   });

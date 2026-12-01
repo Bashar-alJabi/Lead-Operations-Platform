@@ -4,7 +4,7 @@ import type { Database } from '../db.js';
 import { sealSecret } from '../credentials.js';
 import { HttpError,principalFromRequest,requireRole,requireBranch } from '../security.js';
 import { decodeCursor,encodeCursor } from '../pagination.js';
-import { managedSourceConnection,recheckSourceActor,syncSourceCatalog } from '../sources/catalog-sync.js';
+import { managedSourceConnection,requireSourceSession,syncSourceCatalog } from '../sources/catalog-sync.js';
 import { metaLeadSourceCatalogAdapter,type LeadSourceCatalogAdapter,type SourceConfig,type SourceCredentials } from '../sources/meta-provider.js';
 
 const root='/api/sources/meta/connections';
@@ -42,9 +42,9 @@ export function registerMetaSourceRoutes(app:FastifyInstance,db:Database,adapter
     if (!request.body.name.trim()) throw new HttpError(400,'SOURCE_NAME_REQUIRED');
     const id=randomUUID();const sealed=sealSecret(id,JSON.stringify(request.body.credentials));
     await db.begin(async(tx)=> {
-      await recheckSourceActor(tx as unknown as Database,actor);
       if (branch && !(await tx`SELECT 1 FROM branch WHERE id=${branch} AND organization_id=${actor.organizationId} AND active FOR SHARE`).length)
         throw new HttpError(404,'SOURCE_BRANCH_NOT_FOUND');
+      await requireSourceSession(tx,actor,request);
       await tx`INSERT INTO integration_connection (id,organization_id,branch_id,kind,provider,name,config,created_by)
         VALUES (${id},${actor.organizationId},${branch},'META','META_LEAD_ADS',${request.body.name.trim()},${tx.json(request.body.config)},${actor.id})`;
       await tx`INSERT INTO connection_secret (connection_id,ciphertext,nonce,auth_tag,key_version)
@@ -62,7 +62,7 @@ export function registerMetaSourceRoutes(app:FastifyInstance,db:Database,adapter
     const sealed=request.body.credentials ? sealSecret(old.id,JSON.stringify(request.body.credentials)) : null;
     return db.begin(async(tx)=> {
       const current=(await tx`SELECT version,status FROM integration_connection WHERE id=${old.id} FOR UPDATE`)[0]!;
-      await recheckSourceActor(tx as unknown as Database,actor);
+      await requireSourceSession(tx,actor,request);
       if (current.version!==request.body.version) throw new HttpError(409,'SOURCE_CONNECTION_VERSION_CONFLICT');
       if (current.status==='DISABLED') throw new HttpError(409,'SOURCE_CONNECTION_DISABLED');
       await tx`UPDATE integration_connection SET name=${request.body.name.trim()},config=${tx.json(request.body.config)},version=version+1,
@@ -84,7 +84,7 @@ export function registerMetaSourceRoutes(app:FastifyInstance,db:Database,adapter
       const actor=await principalFromRequest(request,db);const connection=await managedSourceConnection(db,actor,request.params.id);
       return db.begin(async(tx)=> {
         const current=(await tx`SELECT version,status FROM integration_connection WHERE id=${connection.id} FOR UPDATE`)[0]!;
-        await recheckSourceActor(tx as unknown as Database,actor);
+        await requireSourceSession(tx,actor,request);
         if (current.version!==request.body.version) throw new HttpError(409,'SOURCE_CONNECTION_VERSION_CONFLICT');
         if ((action==='disable' && current.status==='DISABLED') || (action==='enable' && current.status!=='DISABLED')) throw new HttpError(409,'SOURCE_CONNECTION_STATE_CONFLICT');
         const status=action==='disable' ? 'DISABLED' : 'NOT_CONFIGURED';
@@ -102,7 +102,7 @@ export function registerMetaSourceRoutes(app:FastifyInstance,db:Database,adapter
     });
   app.post<{ Params:{ id:string };Body:{ version:number;pageId?:string } }>(root+'/:id/discover',{ schema:{ params,body:{ ...versionBody,
     properties:{ ...versionBody.properties,pageId:{ type:'string',format:'uuid' } } } },config:{ rateLimit:{ max:10,timeWindow:'15 minutes' } } },
-    async(request)=>syncSourceCatalog(db,await principalFromRequest(request,db),request.params.id,request.body,adapter));
+    async(request)=>syncSourceCatalog(db,await principalFromRequest(request,db),request,request.params.id,request.body,adapter));
   app.get<{ Params:{ id:string };Querystring:{ kind:'PAGE'|'FORM';pageId?:string;after?:string;limit?:number } }>(root+'/:id/resources',{
     schema:{ params,querystring:{ type:'object',additionalProperties:false,required:['kind'],properties:{ kind:{ type:'string',enum:['PAGE','FORM'] },
       pageId:{ type:'string',format:'uuid' },after:{ type:'string',format:'uuid' },limit:{ type:'integer',minimum:1,maximum:100 } } } } },async(request)=> {

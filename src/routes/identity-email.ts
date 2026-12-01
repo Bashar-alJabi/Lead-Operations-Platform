@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { openSecret, sealSecret } from '../credentials.js';
-import { identityEmailConnection, type EmailSettings, type IdentityEmailAdapter } from '../identity-email.js';
-import { HttpError, principalFromRequest, requireRole } from '../security.js';
+import { identityEmailConnection, smtpEmailAdapter, type EmailSettings, type IdentityEmailAdapter } from '../identity-email.js';
+import { HttpError, lockCurrentSession, principalFromRequest, requireRole } from '../security.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
+import { approvedSmtpHost } from '../smtp-destination.js';
 
 const emailPattern = '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$';
 
 export function registerIdentityEmailRoutes(app: FastifyInstance, db: Database, adapter: IdentityEmailAdapter): void {
+  const synthetic = adapter !== smtpEmailAdapter;
   app.get<{ Querystring: { limit?: number; cursor?: string } }>('/api/identity/deliveries', {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: {
       limit: { type: 'integer', minimum: 1, maximum: 100 }, cursor: { type: 'string', maxLength: 256 },
@@ -77,14 +79,17 @@ export function registerIdentityEmailRoutes(app: FastifyInstance, db: Database, 
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN');
     const { name, password, ...settings } = request.body;
+    approvedSmtpHost(settings, undefined, synthetic);
     const id = await db.begin(async (tx) => {
       await tx`SELECT id FROM organization WHERE id = ${actor.organizationId} FOR UPDATE`;
       const existing = await tx`SELECT connection_id FROM identity_email_connection WHERE organization_id = ${actor.organizationId}`;
       const connectionId = String(existing[0]?.connection_id ?? randomUUID());
+      if (existing.length) await tx`SELECT id FROM integration_connection WHERE id=${connectionId} FOR UPDATE`;
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'EMAIL_ACCESS_REVOKED');
       const secret = sealSecret(connectionId, password);
       if (existing.length) {
         await tx`UPDATE integration_connection SET name = ${name.trim()}, config = ${tx.json(settings)},
-          status = 'NOT_CONFIGURED', updated_at = now() WHERE id = ${connectionId}`;
+          status = 'NOT_CONFIGURED', version=version+1, updated_at = now() WHERE id = ${connectionId}`;
       } else {
         await tx`INSERT INTO integration_connection
           (id, organization_id, kind, provider, name, config, created_by)
@@ -108,20 +113,38 @@ export function registerIdentityEmailRoutes(app: FastifyInstance, db: Database, 
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN');
-    const row = await identityEmailConnection(db, actor.organizationId);
-    if (!row || !row.ciphertext) throw new HttpError(409, 'EMAIL_NOT_CONFIGURED');
+    const row = await db.begin(async tx => {
+      const [connection] = await tx`SELECT c.id FROM identity_email_connection i JOIN integration_connection c ON c.id=i.connection_id
+        WHERE i.organization_id=${actor.organizationId} AND c.organization_id=${actor.organizationId} FOR SHARE OF c`;
+      if (!connection) throw new HttpError(409, 'EMAIL_NOT_CONFIGURED');
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'EMAIL_ACCESS_REVOKED');
+      const current = await identityEmailConnection(tx, actor.organizationId);
+      if (!current?.ciphertext) throw new HttpError(409, 'EMAIL_NOT_CONFIGURED');
+      approvedSmtpHost(current.config as EmailSettings, undefined, synthetic);
+      return current;
+    });
+    let failure: string | null = null;
     try {
       const password = openSecret(String(row.id), {
         ciphertext: row.ciphertext, nonce: row.nonce, authTag: row.auth_tag, keyVersion: row.key_version,
       });
       await adapter.verify(row.config as EmailSettings, password);
-    } catch {
-      await db`UPDATE integration_connection SET status = 'ERROR', last_failure_at = now(),
-        last_error_code = 'SMTP_VERIFICATION_FAILED', updated_at = now() WHERE id = ${row.id}`;
-      throw new HttpError(502, 'EMAIL_CONNECTION_FAILED');
+    } catch (error) {
+      failure = error instanceof HttpError && error.code.startsWith('SMTP_DESTINATION_') ? error.code : 'SMTP_VERIFICATION_FAILED';
     }
-    await db`UPDATE integration_connection SET status = 'CONNECTED', last_success_at = now(),
-      last_error_code = NULL, updated_at = now() WHERE id = ${row.id}`;
+    await db.begin(async tx => {
+      const [current] = await tx`SELECT version FROM integration_connection WHERE id=${row.id} FOR UPDATE`;
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'EMAIL_ACCESS_REVOKED');
+      if (current?.version !== row.version) throw new HttpError(409, 'EMAIL_CONFIGURATION_CHANGED');
+      if (failure) {
+        await tx`UPDATE integration_connection SET status='ERROR',last_failure_at=clock_timestamp(),
+          last_error_code=${failure},updated_at=clock_timestamp() WHERE id=${row.id}`;
+      } else {
+        await tx`UPDATE integration_connection SET status='CONNECTED',last_success_at=clock_timestamp(),
+          last_error_code=NULL,updated_at=clock_timestamp() WHERE id=${row.id}`;
+      }
+    });
+    if (failure) throw new HttpError(502, failure === 'SMTP_VERIFICATION_FAILED' ? 'EMAIL_CONNECTION_FAILED' : failure);
     return { status: 'CONNECTED' };
   });
 }

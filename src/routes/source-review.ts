@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
-import { HttpError,lockCurrentSession,principalFromRequest,requireRole,sha256,type Principal } from '../security.js';
+import { HttpError,principalFromRequest,requireRole,sha256,type Principal } from '../security.js';
 import { decodeCursor,encodeCursor } from '../pagination.js';
-import { recheckSourceActor } from '../sources/catalog-sync.js';
+import { requireSourceSession } from '../sources/catalog-sync.js';
 import { evaluateSource } from '../sources/evaluation.js';
 import { intakeSource,lockSourceIdentities,sourceCandidatePage } from '../sources/intake.js';
 import { normalizeSourceContact } from '../contacts.js';
@@ -63,8 +63,9 @@ export function registerSourceReviewRoutes(app:FastifyInstance,db:Database):void
     const actor=await principalFromRequest(request,db);const initial=await accessible(db,actor,request.params.id);
     return db.begin(async(tx)=> {
       const sql=tx as unknown as Database;await tx`SELECT id FROM integration_connection WHERE id=${initial.connection_id} FOR UPDATE`;
-      await recheckSourceActor(sql,actor);await tx`SELECT submission_id FROM source_processing WHERE submission_id=${initial.submission_id} FOR UPDATE`;
+      await tx`SELECT submission_id FROM source_processing WHERE submission_id=${initial.submission_id} FOR UPDATE`;
       const context=await matchingContext(sql,actor,initial.submission_id);
+      await requireSourceSession(tx,actor,request);
       return { version:context.row.version,fingerprint:context.fingerprint,contact:context.contact && { name:context.contact.name,phone:context.contact.phone,email:context.contact.email },
         ...await sourceCandidatePage(sql,actor.organizationId,context.contact,actor,request.query.after ?? null,request.query.limit ?? 30) };
     });
@@ -77,9 +78,9 @@ export function registerSourceReviewRoutes(app:FastifyInstance,db:Database):void
     if (!request.body.reason.trim()) throw new HttpError(400,'SOURCE_CHANGE_REASON_REQUIRED');
     return db.begin(async(tx)=> {
       const sql=tx as unknown as Database;await tx`SELECT id FROM integration_connection WHERE id=${initial.connection_id} FOR UPDATE`;
-      await recheckSourceActor(sql,actor);await tx`SELECT submission_id FROM source_processing WHERE submission_id=${initial.submission_id} FOR UPDATE`;
+      await tx`SELECT submission_id FROM source_processing WHERE submission_id=${initial.submission_id} FOR UPDATE`;
       const context=await matchingContext(sql,actor,initial.submission_id);
-      if (initial.source_kind==='GENERIC_SOURCE' && !await lockCurrentSession(tx,actor,request)) throw new HttpError(403,'GENERIC_SOURCE_ACCESS_REVOKED');
+      await requireSourceSession(tx,actor,request);
       if (context.row.version!==request.body.version) throw new HttpError(409,'SOURCE_PROCESSING_VERSION_CONFLICT');
       if (context.fingerprint!==request.body.fingerprint) throw new HttpError(409,'SOURCE_CONTACT_MATCH_CHANGED');
       return intakeSource(tx,context.connection,context.row,context.submission,actor,{ contactId:request.body.contactId,reason:request.body.reason.trim() });
@@ -104,10 +105,10 @@ export function registerSourceReviewRoutes(app:FastifyInstance,db:Database):void
     if (!request.body.reason.trim()) throw new HttpError(400,'SOURCE_CHANGE_REASON_REQUIRED');
     return db.begin(async(tx)=> {
       const sql=tx as unknown as Database;await tx`SELECT id FROM integration_connection WHERE id=${initial.connection_id} FOR UPDATE`;
-      await recheckSourceActor(sql,actor);await tx`SELECT submission_id FROM source_processing WHERE submission_id=${initial.submission_id} FOR UPDATE`;
+      await tx`SELECT submission_id FROM source_processing WHERE submission_id=${initial.submission_id} FOR UPDATE`;
       const row=await accessible(sql,actor,initial.submission_id);
-      const reprocessSession=row.source_kind==='GENERIC_SOURCE' ? await lockCurrentSession(tx,actor,request) : null;
-      if (row.source_kind==='GENERIC_SOURCE' && !reprocessSession) throw new HttpError(403,'GENERIC_SOURCE_ACCESS_REVOKED');
+      const session=await requireSourceSession(tx,actor,request);
+      const reprocessSession=row.source_kind==='GENERIC_SOURCE' ? session : null;
       if (row.version!==request.body.version) throw new HttpError(409,'SOURCE_PROCESSING_VERSION_CONFLICT');
       if (row.lead_id) throw new HttpError(409,'SOURCE_SUBMISSION_ALREADY_PROCESSED');
       if (row.state==='PENDING') throw new HttpError(409,'SOURCE_PROCESSING_PENDING');
