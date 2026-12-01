@@ -18,6 +18,9 @@ test('Integration catalog exposes only managed connections, persisted health and
  const app=await buildApp(db,{logger:false,leadSourceCatalogAdapter:{
   discoverPages:async()=>[{externalId:'120001',name:'Synthetic Meta Page',accessToken:privateValue}],
   discoverForms:async()=>[],
+ },emailAdapter:{
+  verify:async()=>assert.fail('Catalog setup must not verify SMTP'),
+  send:async()=>assert.fail('Catalog setup must not send email'),
  }});
  t.after(async()=>{await app.close();await db.end();});
  await db.begin(async tx=>{
@@ -49,7 +52,7 @@ test('Integration catalog exposes only managed connections, persisted health and
  const meta=created.json().id as string;
  const synced=await request(`${metaPath}/${meta}/discover`,manager,{version:1});
  assert.equal(synced.statusCode,200,synced.body);
- const smtp=await request('/api/identity/email',admin,{name:'Organization account email',host:'smtp.catalog.test',
+ const smtp=await request('/api/identity/email',admin,{name:'Organization account email',host:'catalog.smtp.example.test',
   port:465,secure:true,username:'account@catalog.test',password:privateValue,fromAddress:'account@catalog.test'},'PUT');
  assert.equal(smtp.statusCode,200,smtp.body);
  const accountEmail=smtp.json().id as string;

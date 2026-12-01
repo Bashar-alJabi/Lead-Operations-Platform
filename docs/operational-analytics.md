@@ -14,9 +14,11 @@ Field filter يمر عبر نوع Field وvalidation وactive/filterable binding
 
 الأساس المعروض هو **CURRENT_LEAD_CREATED_COHORT**: الفترة ترشح `lead.created_at` بشمول الحدين، ثم تعرض الحالة الحالية والتاريخ المرتبط بهذه المجموعة. لا تتحول Date Filters بصمت إلى `payment.confirmed_at` أووقت Message. تظهر timezone مدخلات المتصفح، وتُرسل ISO timestamps صريحة. query وkeyset cursors يحافظان على دقة PostgreSQL microseconds باستخدام text cast، دون إعادة تحويل cursor إلى JavaScript Date.
 
-هذه مجاميع تشغيلية للـLeads الواقعة حاليًا ضمن Scope المستخدم، وليست تقرير إسناد مالي تاريخي حسب Branch/Campaign وقت التحصيل، أوتقرير محاسبي، أوpoint-in-time snapshot. بيانات الطلب المالية الأصلية تبقى immutable. تغيير الملكية يسحب وصول الموظف السابق؛لا يمحو التاريخ أوينقل credit الرسائل إلى المالك الجديد.
+تصف مؤشرات الفرص التشغيلية المجموعة الواقعة حاليًا ضمن Scope المستخدم. بيانات الطلب المالية الأصلية تبقى immutable. تغيير الملكية يسحب وصول الموظف السابق ويحافظ على التاريخ ونسبة الرسائل إلى مؤلفها.
 
 ## Payment وEnrollment والعملات والأوضاع
+
+تجمع [القراءة المالية الموحّدة](../src/financial-reporting.ts) مجاميع Analytics وDashboard من حقائق المال الحالية ومن [حقائق النقل المحمية](../migrations/257_protected_financial_reporting.sql) عند طلب Super Admin في المؤسسة فقط. تستخدم كل دفعة تاريخ فرعها وحملتها ومالكها الأصلي. تبقى الدفعة محسوبة مرة واحدة بعد النقل والعودة. تتبع الفترة تاريخ إنشاء Lead، ويعمل تصفية الدفع والتسجيل على الطلب الأصلي. تتعلق فلاتر الحقول والمتابعات والمحادثات والحاجة للتدخل بالعمل الحالي، ولذلك تستبعد السجل المؤرشف. `GET /api/analytics/financial-records` يوفّر تفاصيل مخوّلة ومقسّمة بالمؤشر الزمني، مع حالة السجل المحمي وحاجز الجلسة نفسه في التقارير. تستخدم Lead filters وexports وAutomation وAI Operations عرض المال التشغيلي القائم.
 
 تعرض Payment states من `payment_record` فقط، وليس عدد requests أوcustomer claims أوsuccess pages. Revenue تجمع `amount::numeric` من الأصل immutable للـconfirmed records. Enrollment كيان مستقل، لا تُحسب إلا المرتبطة بـPayment مؤكدة وبنفس Lead. لا تضاعف Enrollment إيراد Payment.
 

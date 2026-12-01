@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
+import { reportingPayments } from '../financial-reporting.js';
 import { leadPredicate, prepareLeadFilter } from '../lead-query.js';
 import { HttpError, lockCurrentSession, principalFromRequest } from '../security.js';
 
@@ -33,6 +34,8 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
         SELECT l.id, l.branch_id, l.campaign_id, l.contact_id, l.assigned_agent_id, l.lifecycle, l.created_at, l.updated_at
         FROM lead l LEFT JOIN contact c ON c.id=l.contact_id
         WHERE ${leadPredicate(tx, actor, {}, filter)}
+      ), reported_payments AS MATERIALIZED (
+        ${reportingPayments(tx, actor, { paymentMode }, 'scoped')}
       ), open_leads AS MATERIALIZED (
         SELECT * FROM scoped WHERE lifecycle='OPEN'
       ), tasks AS MATERIALIZED (
@@ -97,11 +100,9 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
           'dueToday',(SELECT count(*)::text FROM tasks WHERE due_at>=day.now AND due_at<day.tomorrow),
           'overdue',(SELECT count(*)::text FROM tasks WHERE due_at<day.now),
           'pendingPayment',(SELECT count(*)::text FROM pending),
-          'confirmedPayments',(SELECT count(*)::text FROM scoped l JOIN analytics_payment_fact p ON p.lead_id=l.id
-            WHERE p.organization_id=${actor.organizationId} AND p.mode=${paymentMode} AND p.state='CONFIRMED'),
-          'enrollments',(SELECT count(*)::text FROM scoped l JOIN enrollment e ON e.lead_id=l.id
-            JOIN analytics_payment_fact p ON p.id=e.payment_id AND p.lead_id=l.id
-            WHERE p.organization_id=${actor.organizationId} AND p.mode=${paymentMode} AND p.state='CONFIRMED'),
+          'confirmedPayments',(SELECT count(*)::text FROM reported_payments WHERE state='CONFIRMED'),
+          'enrollments',(SELECT count(*)::text FROM enrollment e JOIN reported_payments p ON p.id=e.payment_id
+            AND p.lead_id=e.lead_id AND p.state='CONFIRMED'),
           'integrationAlerts',CASE WHEN ${!personal} THEN (SELECT count(*)::text FROM integration_connection ic
             WHERE ic.organization_id=${actor.organizationId} AND (${organizationWide} OR ic.branch_id=${actor.branchId})
               AND ic.status IN ('ERROR','WARNING','AUTH_EXPIRED','DISCONNECTED')) END

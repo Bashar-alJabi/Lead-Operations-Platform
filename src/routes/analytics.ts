@@ -3,9 +3,10 @@ import type postgres from 'postgres';
 import type {Database} from '../db.js';
 import {HttpError,principalFromRequest,type Principal} from '../security.js';
 import {currentPaymentSession} from '../payments/access.js';
-import {operationalFilterProperties,prepareLeadFilter,type LeadFilter} from '../lead-query.js';
+import {leadPredicate,operationalFilterProperties,prepareLeadFilter,type LeadFilter} from '../lead-query.js';
 import {analyticsCtes,analyticsMetrics,analyticsMetricPredicate,type AnalyticsMetric} from '../analytics.js';
 import {decodeCursor,encodeCursor} from '../pagination.js';
+import {reportingPayments} from '../financial-reporting.js';
 const querySchema={type:'object',additionalProperties:false,properties:operationalFilterProperties} as const;
 async function access(tx:postgres.TransactionSql,actor:Principal,q:LeadFilter,request:FastifyRequest){
  await tx`SET LOCAL statement_timeout='8s'`;await tx`SET LOCAL lock_timeout='750ms'`;
@@ -21,7 +22,9 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
  app.get<{Querystring:LeadFilter}>('/api/analytics/overview',{schema:{querystring:querySchema}},async request=>{
   const actor=await principalFromRequest(request,db);return db.begin(async tx=>{
    const {q,field}=await access(tx,actor,request.query,request);
-   const row=(await tx`${analyticsCtes(tx,actor,q,field,true)} SELECT statement_timestamp() AS as_of,
+   const row=(await tx`${analyticsCtes(tx,actor,q,field,true)}, reported_payments AS MATERIALIZED (
+    ${reportingPayments(tx,actor,q,'selected')}
+   ) SELECT statement_timestamp() AS as_of,
     jsonb_build_object('total',count(*)::text,'open',(count(*) FILTER(WHERE lifecycle='OPEN'))::text,'closed',(count(*) FILTER(WHERE lifecycle='CLOSED'))::text,
      'archived',(count(*) FILTER(WHERE lifecycle='ARCHIVED'))::text,'unassigned',(count(*) FILTER(WHERE assigned_agent_id IS NULL))::text,
      'attention',(count(*) FILTER(WHERE attention))::text,'noFollowUp',(count(*) FILTER(WHERE open_tasks=0))::text,'overdueFollowUp',(count(*) FILTER(WHERE overdue_tasks>0))::text,
@@ -38,13 +41,37 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
     jsonb_build_object('configuredLeads',(count(*) FILTER(WHERE conversion_defined))::text,'converted',(count(*) FILTER(WHERE converted))::text,
      'unconfiguredLeads',(count(*) FILTER(WHERE NOT conversion_defined))::text,'rate',round(100.0*count(*) FILTER(WHERE converted)/nullif(count(*) FILTER(WHERE conversion_defined),0),2)::text) AS conversion,
     coalesce((SELECT jsonb_agg(jsonb_build_object('currency',currency,'mode',mode,'amount',amount,'payments',n) ORDER BY currency,mode)
-     FROM(SELECT currency,mode,sum(amount)::text AS amount,count(*)::text AS n FROM payments WHERE state='CONFIRMED' GROUP BY currency,mode) r),'[]'::jsonb) AS revenue,
-    coalesce((SELECT jsonb_agg(jsonb_build_object('state',state,'count',n) ORDER BY state) FROM(SELECT state,count(*)::text AS n FROM payments GROUP BY state) p),'[]'::jsonb) AS payments,
-    (SELECT count(*)::text FROM enrollments) AS enrollment_records,
+     FROM(SELECT currency,mode,sum(amount)::text AS amount,count(*)::text AS n FROM reported_payments WHERE state='CONFIRMED' GROUP BY currency,mode) r),'[]'::jsonb) AS revenue,
+    coalesce((SELECT jsonb_agg(jsonb_build_object('state',state,'count',n) ORDER BY state) FROM(SELECT state,count(*)::text AS n FROM reported_payments GROUP BY state) p),'[]'::jsonb) AS payments,
+    (SELECT count(*)::text FROM enrollment e JOIN reported_payments p ON p.id=e.payment_id AND p.lead_id=e.lead_id AND p.state='CONFIRMED') AS enrollment_records,
     coalesce((SELECT jsonb_agg(jsonb_build_object('state',state,'controller',controller_type,'count',n) ORDER BY state,controller_type)
      FROM(SELECT state,controller_type,count(*)::text AS n FROM cvs GROUP BY state,controller_type) c),'[]'::jsonb) AS conversations FROM facts`)[0]!;
    await audited(tx,actor,request,'OVERVIEW');return {...row,basis:'CURRENT_LEAD_CREATED_COHORT',paymentMode:q.paymentMode,
     humanAuthorId:actor.role==='AGENT'?actor.id:q.assignedAgentId??null,from:q.from??null,to:q.to??null};
+  });
+ });
+ app.get<{Querystring:LeadFilter&{limit?:number;cursor?:string}}>('/api/analytics/financial-records',{schema:{querystring:{
+  ...querySchema,properties:{...operationalFilterProperties,limit:{type:'integer',minimum:1,maximum:50},cursor:{type:'string',maxLength:256}},
+ }}},async(request,reply)=>{
+  const actor=await principalFromRequest(request,db),cursor=decodeCursor(request.query.cursor),limit=request.query.limit??20;
+  reply.header('Cache-Control','private, no-store');
+  return db.begin(async tx=>{
+   const {q,field}=await access(tx,actor,request.query,request);
+   const rows=await tx`WITH selected AS MATERIALIZED (
+    SELECT l.id,l.branch_id,l.campaign_id FROM lead l LEFT JOIN contact c ON c.id=l.contact_id WHERE ${leadPredicate(tx,actor,q,field)}
+   ), reported_payments AS (${reportingPayments(tx,actor,q,'selected')})
+   SELECT p.id,p.lead_id,p.provider,p.state,p.mode,p.currency,p.amount::text,p.confirmed_at,p.created_at,
+    p.created_at::text AS cursor_at,p.archived,b.name AS branch_name,c.name AS campaign_name,e.enrolled_at
+   FROM reported_payments p JOIN branch b ON b.id=p.branch_id AND b.organization_id=p.organization_id
+   JOIN campaign c ON (c.id,c.branch_id,c.organization_id)=(p.campaign_id,p.branch_id,p.organization_id)
+   LEFT JOIN enrollment e ON e.payment_id=p.id AND e.lead_id=p.lead_id AND p.state='CONFIRMED'
+   WHERE (${cursor?.timestamp??null}::text::timestamptz IS NULL
+    OR (p.created_at,p.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
+   ORDER BY p.created_at DESC,p.id DESC LIMIT ${limit+1}`;
+   await audited(tx,actor,request,'FINANCIAL_RECORDS');
+   const page=rows.slice(0,limit),last=page.at(-1);
+   return {items:page.map(({cursor_at,...row})=>row),
+    nextCursor:rows.length>limit&&last?encodeCursor({timestamp:last.cursor_at,id:last.id}):null};
   });
  });
  app.get<{Querystring:LeadFilter&{metric?:AnalyticsMetric;limit?:number;cursor?:string}}>('/api/analytics/leads',{schema:{querystring:{...querySchema,properties:{...operationalFilterProperties,

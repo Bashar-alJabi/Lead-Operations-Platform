@@ -204,6 +204,28 @@ test('Branch transfer waits for trusted bank reconciliation and protects the ori
   const moved=firstMove.statusCode===200 ? firstMove : await api('POST',root+'/branch-transfers',move,'admin');
   assert.equal(moved.statusCode,200,moved.body);
   const paid=confirmation.json();
+  async function report(path:string,actor='admin'){
+    const response=await api('GET',path,undefined,actor);
+    assert.equal(response.statusCode,200,response.body);
+    return response.json();
+  }
+  const sourceReport='/api/analytics/overview?paymentMode=TEST&branchId='+branch+'&campaignId='+original.campaign_id;
+  const sourceRows='/api/analytics/financial-records?paymentMode=ALL&branchId='+branch+'&campaignId='+original.campaign_id;
+  const destinationReport='/api/analytics/overview?paymentMode=TEST&branchId='+otherBranch;
+  const revenue=[{amount:'25.00',mode:'TEST',currency:'EUR',payments:'1'}];
+  const initialRow=(await report(sourceRows)).items[0];
+  assert.equal(initialRow.id,paid.payment_id);
+  assert.equal(initialRow.archived,true);
+  assert.deepEqual((await report(sourceReport)).revenue,revenue);
+  assert.equal((await report(sourceReport)).enrollment_records,'1');
+  assert.deepEqual((await report(destinationReport)).revenue,[]);
+  assert.deepEqual((await report('/api/analytics/overview?paymentMode=ALL')).revenue,revenue);
+  assert.deepEqual((await report('/api/analytics/overview?paymentMode=LIVE')).revenue,[]);
+  assert.equal((await report('/api/dashboard?paymentMode=TEST')).counts.confirmedPayments,'1');
+  assert.equal((await report('/api/dashboard?paymentMode=TEST')).counts.enrollments,'1');
+  assert.equal((await report(sourceRows+'&payment=CONFIRMED&enrollment=ENROLLED')).items.length,1);
+  assert.equal((await report(sourceRows+'&payment=NONE')).items.length,0);
+  assert.equal((await report('/api/analytics/financial-records?paymentMode=ALL','foreign')).items.length,0);
   const [history]=await db`SELECT source_branch_id,source_campaign_id,payment_id FROM transferred_financial_history
     WHERE bank_request_id=${payment.id}`;
   assert.deepEqual(history,{source_branch_id:branch,source_campaign_id:original.campaign_id,payment_id:paid.payment_id});
@@ -222,7 +244,20 @@ test('Branch transfer waits for trusted bank reconciliation and protects the ori
   for(const actor of ['manager','agent']) {
     assert.deepEqual((await api('GET',root+'/bank-transfers',undefined,actor)).json().items,[]);
     assert.equal((await api('GET',root+'/activity',undefined,actor)).body.includes(proof.transactionId),false);
+    assert.deepEqual((await report(sourceRows,actor)).items,[]);
+    assert.deepEqual((await report(sourceReport,actor)).revenue,[]);
+    assert.equal((await report('/api/dashboard?paymentMode=TEST',actor)).counts.confirmedPayments,'0');
+    assert.equal((await report('/api/analytics/leads?metric=PAID&paymentMode=TEST',actor)).items.length,0);
+    assert.equal((await report('/api/leads?payment=CONFIRMED&paymentMode=TEST',actor)).items.length,0);
   }
+  assert.deepEqual((await report('/api/analytics/financial-records?paymentMode=ALL','other')).items,[]);
+  const [reported]=(await report(sourceRows)).items;
+  assert.equal(reported.archived,true);
+  assert.equal(reported.branch_name,'A');
+  assert.equal(reported.campaign_name,'Bank campaign');
+  assert.ok(reported.enrolled_at);
+  assert.equal('transaction_id' in reported,false);
+  assert.deepEqual((await report('/api/analytics/overview?paymentMode=TEST')).revenue,revenue);
   assert.deepEqual((await api('GET','/api/audit-events?targetId='+payment.id,undefined,'manager')).json().items,[]);
   assert.ok((await api('GET','/api/audit-events?targetId='+payment.id,undefined,'admin')).json().items.length);
   assert.equal((await db`SELECT count(*)::int AS total FROM enrollment WHERE payment_id=${paid.payment_id}`)[0]!.total,1);
@@ -238,6 +273,58 @@ test('Branch transfer waits for trusted bank reconciliation and protects the ori
   assert.equal((await db`SELECT count(*)::int AS total FROM bank_transfer_request WHERE lead_id=${lead2}`)[0]!.total,issued.statusCode===201 ? 1 : 0);
   if(issued.statusCode===201)assert.equal(transferred.json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
   else assert.equal(issued.json().error,'BANK_METHOD_NOT_AVAILABLE');
+});
+test('Historical finance keeps both modes and currencies in the original scope across successive transfers',async t=>{
+  const f=await fixture(t),{api,db,org,branch,otherBranch,lead,users}=f;
+  const root='/api/leads/'+lead;
+  const [source]=await db`SELECT campaign_id FROM lead WHERE id=${lead}`;
+  assert.equal((await api('POST','/api/campaigns/'+source!.campaign_id+'/activate')).statusCode,200);
+  const [destination]=await db`INSERT INTO campaign(organization_id,branch_id,name,status)
+    VALUES(${org},${otherBranch},'Other attributed campaign','ACTIVE') RETURNING id`;
+  const liveAccount=await api('POST','/api/payments/bank-accounts',{
+    ...f.accountInput,name:'Synthetic LIVE-mode fixture',mode:'LIVE',accountIdentifier:'SYNTHETIC-LIVE-MODE',
+  });
+  assert.equal(liveAccount.statusCode,201,liveAccount.body);
+  const method=await api('POST','/api/payments/methods',{...f.methodInput,connectionId:liveAccount.json().id});
+  assert.equal(method.statusCode,201,method.body);
+  const pending=await f.request();
+  const second=await api('POST',root+'/bank-transfers',{...f.requestInput(),methodId:method.json().id,amount:'2500',currency:'JPY'},'agent');
+  assert.equal(second.statusCode,201,second.body);
+  for(const [request,override] of [[pending,{}],[second.json(),{amount:'2500',currency:'JPY',accountIdentifier:'SYNTHETIC-LIVE-MODE'}]] as const) {
+    const settled=await api('POST',root+'/bank-transfers/'+request.id+'/confirm',{...f.approval(request),...override});
+    assert.equal(settled.statusCode,200,settled.body);
+  }
+  const read=async (path:string)=>{
+    const result=await api('GET',path,undefined,'admin');
+    assert.equal(result.statusCode,200,result.body);
+    return result.json();
+  };
+  const overview='/api/analytics/overview?paymentMode=ALL';
+  const revenue=(await read(overview)).revenue;
+  assert.deepEqual(revenue,[{currency:'EUR',mode:'TEST',amount:'25.00',payments:'1'},
+    {currency:'JPY',mode:'LIVE',amount:'2500',payments:'1'}]);
+  const financial='/api/analytics/financial-records?paymentMode=ALL&limit=1';
+  const first=await read(financial);
+  assert.equal(first.items[0].archived,false);
+  assert.ok(first.nextCursor);
+  assert.equal((await read(financial+'&cursor='+encodeURIComponent(first.nextCursor))).items[0].archived,false);
+  for(const [branchId,campaignId,agentId] of [[otherBranch,destination!.id,null],[branch,source!.campaign_id,users.agent!.id]]) {
+    const current=await read(root);
+    const transfer=await api('POST',root+'/branch-transfers',{
+      version:current.lead.version,branchId,campaignId,agentId,reason:'Verify original financial attribution',
+    },'admin');
+    assert.equal(transfer.statusCode,200,transfer.body);
+    assert.deepEqual((await read(overview)).revenue,revenue);
+    assert.deepEqual((await read(overview+'&branchId='+branch+'&campaignId='+source!.campaign_id)).revenue,revenue);
+    assert.deepEqual((await read(overview+'&branchId='+otherBranch)).revenue,[]);
+    assert.equal((await read(overview)).enrollment_records,'2');
+    const result=await read(financial);
+    assert.ok(result.items[0].archived);
+    const next=await read(financial+'&cursor='+encodeURIComponent(result.nextCursor));
+    assert.ok(next.items[0].archived);
+    assert.notEqual(next.items[0].id,result.items[0].id);
+    assert.equal(next.nextCursor,null);
+  }
 });
 test('Bank signed feed uses durable independent reconciliation, exact original evidence, retries/leases, source rotation and no duplicate Payment/Enrollment',async(t)=> {
   const f=await fixture(t);const { db,app,api,accountId,accountInput,lead }=f;const r=await f.request();

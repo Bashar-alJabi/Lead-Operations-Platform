@@ -52,17 +52,29 @@ const words={
  },
 } as const;
 const blank:Filter={branchId:'',campaignId:'',assignedAgentId:'',sourceKind:'',lifecycle:'',conversationState:'',controller:'',followup:'',paymentMode:'LIVE',fieldId:'',fieldValue:'',from:'',to:''};
+type FinancialRecord = {
+ id:string;lead_id:string;provider:string;state:string;mode:string;currency:string;amount:string;
+ branch_name:string;campaign_name:string;archived:boolean;confirmed_at:string|null;enrolled_at:string|null;
+};
+type FinancialPage = { items:FinancialRecord[];nextCursor:string|null };
+
 export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale:Locale;api:Api;user:{id:string;role:string;branchId:string|null;name:string};branches:{id:string;name:string}[];onOpenLead:(id:string)=>void}){
  const t=words[locale],epoch=useRef(0),catalogEpoch=useRef(0),fieldEpoch=useRef(0),[form,setForm]=useState<Filter>(blank),[applied,setApplied]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [report,setReport]=useState<Report|null>(null),[by,setBy]=useState<'CAMPAIGN'|'BRANCH'|'SOURCE'>('CAMPAIGN'),[groups,setGroups]=useState<{items:Group[];nextAfter:string|null}>({items:[],nextAfter:null}),
   [authors,setAuthors]=useState<{items:Author[];nextAfter:string|null}>({items:[],nextAfter:null}),[leads,setLeads]=useState<{items:Lead[];nextCursor:string|null}|null>(null),[metric,setMetric]=useState('ALL');
  const [campaigns,setCampaigns]=useState<{id:string;name:string}[]>([]),[agents,setAgents]=useState<{id:string;name:string}[]>([]),[nextCampaign,setNextCampaign]=useState<string|null>(null),[nextAgent,setNextAgent]=useState<string|null>(null),[fields,setFields]=useState<Field[]>([]);
  const [campaignPaged,setCampaignPaged]=useState(false),[agentPaged,setAgentPaged]=useState(false);
+ const [financial,setFinancial]=useState<FinancialPage|null>(null);
+ const financialLabels={
+  ar:{open:'عرض سجلات الدفع والتسجيل',archived:'سجل محمي من الفرع الأصلي',basis:'تُنسب السجلات المحمية إلى فرعها وحملتها الأصليين. فلاتر الحقول والمحادثات والمتابعات والتنبيهات تخص العمل الحالي.'},
+  en:{open:'View payment and enrollment records',archived:'Protected record from the original branch',basis:'Protected records are attributed to their original branch and campaign. Field, conversation, follow-up and attention filters apply to current work.'},
+  fr:{open:'Afficher les paiements et les inscriptions',archived:'Enregistrement protégé de l’agence d’origine',basis:'Les enregistrements protégés restent attribués à leur agence et campagne d’origine. Les filtres de champs, conversations, suivis et alertes portent sur le travail actuel.'},
+ }[locale];
  const firstChoices={ar:{campaign:'أول خيارات الحملات',agent:'أول خيارات الوكلاء'},en:{campaign:'First campaign choices',agent:'First agent choices'},fr:{campaign:'Premiers choix de campagnes',agent:'Premiers choix d’agents'}}[locale];
  const selectedOptions=useRef<Partial<Record<keyof Filter,{value:string;label:string}>>>({});
  const count=(s:string|null|undefined)=>{try{return s==null?'—':new Intl.NumberFormat(locale).format(BigInt(s));}catch{return s??'—';}};
  const time=(s:string|null)=>s?new Date(s).toLocaleString(locale):'—';
- function clear(){setReport(null);setGroups({items:[],nextAfter:null});setAuthors({items:[],nextAfter:null});setLeads(null);}
+ function clear(){setReport(null);setGroups({items:[],nextAfter:null});setAuthors({items:[],nextAfter:null});setLeads(null);setFinancial(null);}
  function change(k:keyof Filter,v:string){setForm(f=>({...f,[k]:v,...(k==='branchId'?{campaignId:'',assignedAgentId:'',fieldId:'',fieldValue:''}:{}),...(k==='campaignId'?{fieldId:'',fieldValue:''}:{}),...(k==='fieldId'?{fieldValue:''}:{})}));}
  async function catalog(kind:'campaigns'|'users',cursor?:string){const n=catalogEpoch.current,branch=form.branchId||user.branchId;
   if(kind==='users'&&user.role==='AGENT'){setAgents([{id:user.id,name:user.name}]);setNextAgent(null);return;}
@@ -84,6 +96,22 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
    const r=await api<typeof groups|typeof authors|{items:Lead[];nextCursor:string|null}>('/api/analytics/'+kind+'?'+applied+tail);if(n!==epoch.current)return;
    if(kind==='groups')setGroups(r as typeof groups);else if(kind==='agents')setAuthors(r as typeof authors);else{setLeads(r as {items:Lead[];nextCursor:string|null});setMetric(m);}
   }catch{if(n===epoch.current){clear();setError(t.error);}}finally{if(n===epoch.current)setBusy(false);}}
+ async function financialPage(cursor?:string) {
+  const n=++epoch.current;
+  setBusy(true);
+  setError('');
+  setFinancial(null);
+  try {
+   const query=new URLSearchParams(applied);
+   if(cursor) query.set('cursor',cursor);
+   const result=await api<FinancialPage>('/api/analytics/financial-records?'+query.toString());
+   if(n===epoch.current) setFinancial(result);
+  } catch {
+   if(n===epoch.current){clear();setError(t.error);}
+  } finally {
+   if(n===epoch.current) setBusy(false);
+  }
+ }
  useEffect(()=>{clear();setError('');setBusy(false);return()=>{epoch.current++;};},[user.id,user.role,user.branchId,locale]);
  useEffect(()=>{selectedOptions.current={};},[user.id,user.role,user.branchId]);
  const select=(key:keyof Filter,label:string,options:{value:string;label:string}[])=> {
@@ -120,6 +148,20 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
    <h3>{t.conversion}</h3><p>{t.configured}: {count(report.conversion.configuredLeads)} · {t.unconfigured}: {count(report.conversion.unconfiguredLeads)}</p><p>{t.rate}: <strong data-analytics-conversion>{report.conversion.rate===null?t.none:report.conversion.rate+'%'}</strong></p><button disabled={busy} data-analytics-metric="CONVERTED" onClick={()=>void page('leads',undefined,'CONVERTED')}>{t.converted}: {count(report.conversion.converted)}</button>
    <h3>{t.revenue}</h3><div className="table-scroll"><table data-analytics-revenue><thead><tr><th>{t.mode}</th><th>{t.currency}</th><th>{t.amount}</th><th>{t.records}</th></tr></thead><tbody>{report.revenue.map(r=><tr key={r.mode+':'+r.currency}><td data-label={t.mode}><bdi>{r.mode}</bdi></td><td data-label={t.currency}><bdi>{r.currency}</bdi></td><td data-label={t.amount}><bdi>{r.amount}</bdi></td><td data-label={t.records}>{count(r.payments)}</td></tr>)}</tbody></table></div>{!report.revenue.length&&<p>{t.empty}</p>}
    <h3>{t.payments}</h3>{report.payments.map(p=><p key={p.state}>{p.state}: {count(p.count)}</p>)}<p>{t.enrollmentRecords}: {count(report.enrollment_records)}</p>
+   {user.role==='SUPER_ADMIN'&&<p>{financialLabels.basis}</p>}
+   <button type="button" disabled={busy} onClick={()=>void financialPage()}>{financialLabels.open}</button>
+   {financial&&<section data-financial-records>
+    {!financial.items.length&&<p>{t.empty}</p>}
+    {financial.items.map(record=><article key={record.id}>
+     <p>{record.branch_name} · {record.campaign_name}</p>
+     {record.archived&&<p>{financialLabels.archived}</p>}
+     <p><bdi>{record.provider} · {record.amount} {record.currency} · {record.mode} · {record.state}</bdi></p>
+     {record.confirmed_at&&<time>{time(record.confirmed_at)}</time>}
+     {record.enrolled_at&&<p>{t.enrolled} · <time>{time(record.enrolled_at)}</time></p>}
+     <button type="button" onClick={()=>onOpenLead(record.lead_id)}>{t.details}</button>
+    </article>)}
+    {financial.nextCursor&&<button type="button" disabled={busy} onClick={()=>void financialPage(financial.nextCursor!)}>{t.more}</button>}
+   </section>}
    <h3>{t.conversations}</h3>{report.conversations.map(c=><p key={c.state+':'+c.controller}>{c.state} · {c.controller}: {count(c.count)}</p>)}
    <h3>{t.tasks}</h3><dl>{(['open','overdue','upcoming','completed','cancelled','human','automation'] as const).map(k=><div key={k}><dt>{k==='overdue'?t.overdueFollowUp:t[k]}</dt><dd>{count(report.follow_ups[k])}</dd></div>)}</dl>
    <section data-analytics-groups><h3>{t.groups}</h3><label>{t.by}<select aria-label={t.by} value={by} disabled={busy} onChange={e=>{setBy(e.target.value as typeof by);setGroups({items:[],nextAfter:null});}}><option value="CAMPAIGN">{t.campaign}</option><option value="BRANCH">{t.branch}</option><option value="SOURCE">{t.source}</option></select></label><button disabled={busy} onClick={()=>void page('groups')}>{t.refresh}</button>
