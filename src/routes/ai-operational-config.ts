@@ -6,6 +6,8 @@ import { aiConfigurationBranch as branchAccess } from '../ai/configuration-acces
 import { knowledgeCampaign } from './ai-knowledge.js';
 import { aiTasks,aiOperationalSchema,normalizeAIOperationalConfig,type AIOperationalConfig } from '../ai/operational-config.js';
 import { currentAIOperationalConfig as current,effectiveCampaignContext } from '../ai/effective-context.js';
+import { currentRuntimeApproval,type AIRuntime } from '../ai/runtime-authorization.js';
+import { initialCampaignIssues } from '../ai/initial-readiness.js';
 const uuid={ type:'string',format:'uuid' } as const;
 const params={ type:'object',additionalProperties:false,required:['id'],properties:{ id:uuid } } as const;
 const page={ type:'object',additionalProperties:false,properties:{ before:{ type:'integer',minimum:1 },limit:{ type:'integer',minimum:1,maximum:100 } } } as const;
@@ -13,7 +15,7 @@ async function checkReferences(tx:postgres.TransactionSql,branchId:string,defini
   for(const task of aiTasks)if(definition.profiles[task] && !(await tx`SELECT ai_operational_profile_usable(${branchId},${definition.profiles[task]},${task}) AS usable`)[0]!.usable)throw new HttpError(409,'AI_OPERATIONAL_PROFILE_UNAVAILABLE');
   if(definition.handoffTargetId && !(await tx`SELECT 1 FROM user_account WHERE id=${definition.handoffTargetId} AND branch_id=${branchId} AND active AND role IN ('AGENT','MANAGER') FOR SHARE`).length)throw new HttpError(409,'AI_OPERATIONAL_TARGET_UNAVAILABLE');
 }
-export function registerAIOperationalConfigRoutes(app:FastifyInstance,db:Database) {
+export function registerAIOperationalConfigRoutes(app:FastifyInstance,db:Database,runtime:AIRuntime|null=null) {
   for(const scope of ['BRANCH','CAMPAIGN'] as const) {
     const root=scope==='BRANCH' ? '/api/ai/branches/:id/defaults' : '/api/ai/campaigns/:id/configuration';
     async function access(tx:postgres.TransactionSql,actor:Principal,id:string,request:FastifyRequest,write=false) {
@@ -60,7 +62,14 @@ export function registerAIOperationalConfigRoutes(app:FastifyInstance,db:Databas
   app.get<{ Params:{ id:string } }>('/api/ai/campaigns/:id/effective-configuration',{ schema:{ params } },async(request)=> {
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> {
       const id=request.params.id,{ c }=await knowledgeCampaign(tx,actor,id,request),{ b }=await branchAccess(tx,actor,c.branch_id,request);
-      return effectiveCampaignContext(tx,actor.organizationId,c,b);
+      const context=await effectiveCampaignContext(tx,actor.organizationId,c,b);
+      const inference=!!await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_INFERENCE');
+      const delivery=!!await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_DISPATCH');
+      const issues=await initialCampaignIssues(tx,c);
+      const blockers=[...new Set([...context.blockers,...issues,...(!inference?['AI_CUSTOMER_INFERENCE_APPROVAL_REQUIRED']:[]),
+        ...(!delivery?['AI_CUSTOMER_DISPATCH_APPROVAL_REQUIRED']:[])])];
+      const assistantReady=c.status==='ACTIVE' && c.ai_config.enabled===true && inference && delivery && issues.length===0;
+      return {...context,blockers,assistantReady,previewOnly:!assistantReady,transport:runtime?.mode??'OFF'};
     });
   });
 }

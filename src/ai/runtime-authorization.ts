@@ -3,6 +3,7 @@ import type { Database } from '../db.js';
 import { HttpError } from '../security.js';
 import { AIInferenceError, aiInferenceAdapters, type AIInferenceInput, type AIInferenceRegistry } from './inference-provider.js';
 import type { EffectiveCampaignContext } from './effective-context.js';
+import { scopedRuntimeContext } from './effective-context.js';
 
 export const runtimeCapabilities = ['COPILOT','OPERATIONS','AUTOMATION','SIMULATION','CUSTOMER_INFERENCE','CUSTOMER_DISPATCH'] as const;
 export type RuntimeCapability = typeof runtimeCapabilities[number];
@@ -28,6 +29,11 @@ export function runtimeProfile(context: EffectiveCampaignContext, capability: Ru
     : capability === 'AUTOMATION' ? 'CLASSIFICATION' : capability === 'OPERATIONS' ? 'ANALYSIS' : 'CONVERSATION';
   const profile = context.profiles[task] as RuntimeProfile | null;
   return profile?.available ? profile : null;
+}
+
+export function matchesRuntimeProfile(profile: RuntimeProfile|null, approved: {id:string;version:number;connectionId:string;connectionVersion:number}) {
+  return !!profile && profile.id===approved.id && profile.profile_version===approved.version
+    && profile.connection_id===approved.connectionId && profile.connection_version===approved.connectionVersion;
 }
 
 export async function currentRuntimeApproval(tx: postgres.TransactionSql, runtime: AIRuntime | null,
@@ -69,6 +75,28 @@ export async function finishRuntimeInference(tx: postgres.TransactionSql, operat
   const [attempt] = await tx`UPDATE ai_runtime_inference_attempt SET state=${state}
     WHERE operation_id=${operationId} AND state='PREPARED' AND created_at>clock_timestamp()-interval '90 seconds' RETURNING operation_id`;
   return !!attempt;
+}
+
+export async function expireRuntimeInference(db:Database) {
+  return db`WITH expired AS (
+    SELECT operation_id FROM ai_runtime_inference_attempt
+    WHERE state='PREPARED' AND created_at<=clock_timestamp()-interval '90 seconds'
+    ORDER BY created_at,operation_id LIMIT 50 FOR UPDATE SKIP LOCKED
+  )
+  UPDATE ai_runtime_inference_attempt a SET state='UNKNOWN' FROM expired e
+  WHERE a.operation_id=e.operation_id AND a.state='PREPARED'`;
+}
+
+export async function approvedCustomerAction(tx:postgres.TransactionSql, runtime:AIRuntime|null|undefined, proposalId:string, dispatch=false) {
+  const [proposal]=await tx`SELECT p.organization_id,p.branch_id,p.campaign_id,p.created_at::text AS admitted_at,
+    a.approval_version,a.state FROM ai_customer_proposal p LEFT JOIN ai_runtime_inference_attempt a
+    ON a.operation_id=p.id AND a.capability='CUSTOMER_INFERENCE' WHERE p.id=${proposalId}`;
+  if (!proposal)return false;
+  if (runtime===undefined && proposal.approval_version==null && process.env.NODE_ENV!=='production') return true;
+  if (!runtime || proposal.state!=='COMPLETED') return false;
+  const context=await scopedRuntimeContext(tx,proposal.organization_id,proposal.branch_id,proposal.campaign_id);
+  if (!context || (await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_INFERENCE',proposal.admitted_at))?.version!==proposal.approval_version) return false;
+  return !dispatch || !!await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_DISPATCH',proposal.admitted_at);
 }
 
 export function managedInferenceInput(input: AIInferenceInput) {

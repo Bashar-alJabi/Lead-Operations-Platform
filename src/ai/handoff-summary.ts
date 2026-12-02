@@ -8,6 +8,9 @@ import { assertAIReadTestTransport } from './read-transport.js';
 import { copilotSafeReferences, copilotSummaryPurpose } from './copilot-summary.js';
 import { simulationResult, type SimulationReference, type SimulationProposal } from './simulation.js';
 import { classificationResult, type ClassificationResult } from './automation-classification.js';
+import { scopedRuntimeContext } from './effective-context.js';
+import { configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,matchesRuntimeProfile,
+  reserveRuntimeInference,runtimeOutcome,runtimeProfile,type AIRuntime } from './runtime-authorization.js';
 
 // Refresh uses a real authorized employee; the initial admission is native and autonomous.
 export async function enqueueHandoffSummary(tx: postgres.TransactionSql, actionId: string, requestId: string, actorId: string, sessionId: string) {
@@ -25,8 +28,9 @@ export async function enqueueHandoffSummary(tx: postgres.TransactionSql, actionI
   return { id: row.id, duplicate: false };
 }
 
-export async function processOneAIHandoffSummary(db: Database, options: { adapters?: AIInferenceRegistry; leaseSeconds?: number; retryDelaySeconds?: number } = {}): Promise<boolean> {
+export async function processOneAIHandoffSummary(db: Database, options: { adapters?: AIInferenceRegistry; runtime?:AIRuntime|null; leaseSeconds?: number; retryDelaySeconds?: number } = {}): Promise<boolean> {
   const transport = await assertAIReadTestTransport(db, options.adapters), lease = options.leaseSeconds ?? 60, delay = options.retryDelaySeconds;
+  const runtime=transport?null:options.runtime===undefined?await configuredAIRuntime(db):options.runtime;
   if (!Number.isFinite(lease) || lease < 0.1 || lease > 120 || delay != null && (!Number.isFinite(delay) || delay < 0 || delay > 300)) throw new Error('AI_HANDOFF_SUMMARY_WORKER_CONFIG_INVALID');
   const token = randomUUID(), row = await db.begin(async tx => {
     const s = (await tx`SELECT * FROM ai_handoff_summary WHERE (state='QUEUED' AND available_at<=clock_timestamp()) OR (state='RUNNING' AND lease_until<=clock_timestamp())
@@ -37,7 +41,7 @@ export async function processOneAIHandoffSummary(db: Database, options: { adapte
       return { exhausted: true };
     }
     return (await tx`UPDATE ai_handoff_summary SET state='RUNNING',attempt_count=attempt_count+1,lease_token=${token},lease_until=clock_timestamp()+(${lease}*interval '1 second'),
-      completed_lease_token=NULL,error_code=NULL,version=version+1 WHERE id=${s.id} RETURNING *`)[0]!;
+      completed_lease_token=NULL,error_code=NULL,version=version+1 WHERE id=${s.id} RETURNING *,created_at::text AS approval_horizon`)[0]!;
   });
   if (!row) return false; if (row.exhausted) return true;
   const authorize = async (tx: postgres.TransactionSql) => {
@@ -46,40 +50,57 @@ export async function processOneAIHandoffSummary(db: Database, options: { adapte
     return !!(await tx`SELECT id FROM ai_handoff_summary WHERE id=${row.id} AND state='RUNNING' AND lease_token=${token} AND lease_until>clock_timestamp() FOR SHARE`)[0];
   };
   const classification=row.context.kind==='AUTOMATION_CLASSIFICATION';
+  const capability=row.automation_execution_id?'AUTOMATION':'COPILOT';
+  const runtimeContext=(tx:postgres.TransactionSql)=>scopedRuntimeContext(tx,row.organization_id,row.branch_id,row.campaign_id);
   let result: ReturnType<typeof simulationResult> | ClassificationResult | null = null, failure: AIInferenceError | null = null, blocked = false;
+  let approvalVersion:number|null=null,outcome:'COMPLETED'|'REJECTED'|'UNKNOWN'='COMPLETED';
   try {
     const input = await db.begin(async tx => {
+      const context=runtime?await runtimeContext(tx):null;
       if (!await authorize(tx)) return null;
-      // Live-off before reading secrets or constructing a provider payload. Synthetic injection only.
-      if (!transport) throw new AIInferenceError('AI_LIVE_DATA_TRANSFER_DISABLED');
+      if (!transport && !context) throw new AIInferenceError('AI_LIVE_DATA_TRANSFER_DISABLED');
       const profile = row.context.profile;
+      const managed=context?runtimeProfile(context,capability,classification):null;
+      if(context&&!matchesRuntimeProfile(managed,profile))return null;
+      const version=context?await reserveRuntimeInference(tx,runtime,context,capability,managed!,row.id,row.approval_horizon):null;
       const secret = (await tx`SELECT ciphertext,nonce,auth_tag,key_version FROM connection_secret WHERE connection_id=${profile.connectionId} FOR SHARE`)[0];
       if (!secret) throw new AIInferenceError('AI_AUTH_FAILED');
       let credential: string;
       try { credential = openSecret(profile.connectionId, { ciphertext: secret.ciphertext, nonce: secret.nonce, authTag: secret.auth_tag, keyVersion: secret.key_version }); }
       catch { throw new AIInferenceError('AI_AUTH_FAILED'); }
-      return { profile, credential };
+      return { profile, credential, version };
     });
     if (!input) blocked = true;
     else {
-      const adapter=options.adapters![input.profile.provider];
+      approvalVersion=input.version;
+      const adapter=(options.adapters??runtime?.adapters)?.[input.profile.provider];
       const execute = classification ? adapter?.classify : adapter?.summarize;
       if (!execute) throw new AIInferenceError('AI_MODEL_UNSUPPORTED');
       const references = copilotSafeReferences(row.references_json as SimulationReference[]);
       const choices=classification ? copilotSafeReferences(row.context.classification.options as SimulationReference[]) : [];
       const data=classification ? { options:choices,references,language:row.context.language }
         : { purpose:copilotSummaryPurpose,references,language:row.context.language };
+      const invocation={credential:input.credential,model:input.profile.modelId,maxOutputTokens:input.profile.maxOutputTokens,data};
       const proposed=classification && (!choices.length || !references.length) ? {optionId:null,referenceIds:[]}
-        : await execute({ credential: input.credential, model: input.profile.modelId, maxOutputTokens: input.profile.maxOutputTokens,data });
+        : await execute(approvalVersion===null?invocation:managedInferenceInput(invocation));
       try { result=classification ? classificationResult(proposed,choices,references) : simulationResult(proposed as SimulationProposal,references); }
       catch { throw new AIInferenceError('AI_RESPONSE_INVALID'); }
     }
-  } catch (e) { failure = e instanceof AIInferenceError ? e : new AIInferenceError('AI_PROVIDER_UNAVAILABLE', true); }
+  } catch (e) {
+    outcome=runtimeOutcome(e);
+    if(e instanceof HttpError && e.statusCode===409)blocked=true;
+    else failure=e instanceof AIInferenceError?e:new AIInferenceError(e instanceof HttpError && e.statusCode===429?'AI_RATE_LIMITED':'AI_PROVIDER_UNAVAILABLE',true);
+  }
   await db.begin(async tx => {
+    const current=approvalVersion!==null?await runtimeContext(tx):null;
     if (!blocked && !await authorize(tx)) blocked = true;
     const held = (await tx`SELECT * FROM ai_handoff_summary WHERE id=${row.id} FOR UPDATE`)[0];
     if (held?.state !== 'RUNNING' || held.lease_token !== token || !(await tx`SELECT ${held.lease_until}::timestamptz>clock_timestamp() AS valid`)[0]!.valid) return;
-    const retry = !blocked && failure?.retryable && held.attempt_count < 5;
+    if(approvalVersion!==null) {
+      if(!current || (await currentRuntimeApproval(tx,runtime,current,capability,row.approval_horizon))?.version!==approvalVersion)blocked=true;
+      if(!await finishRuntimeInference(tx,row.id,blocked && outcome==='COMPLETED'?'REJECTED':outcome))blocked=true;
+    }
+    const retry = !blocked && failure?.retryable && approvalVersion===null && held.attempt_count < 5;
     const state = blocked || failure?.code === 'AI_LIVE_DATA_TRANSFER_DISABLED' ? 'BLOCKED' : failure ? retry ? 'QUEUED' : 'FAILED' : 'COMPLETED';
     const contextError=classification ? 'AUTOMATION_CLASSIFICATION_CONTEXT_CHANGED' : row.automation_execution_id
       ? 'AUTOMATION_SUMMARY_CONTEXT_CHANGED' : 'AI_HANDOFF_SUMMARY_CONTEXT_CHANGED';

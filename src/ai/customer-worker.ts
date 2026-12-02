@@ -6,6 +6,10 @@ import { effectiveConfigHash } from './operational-config.js';
 import { AIInferenceError, type AIInferenceRegistry } from './inference-provider.js';
 import { assertAIReadTestTransport } from './read-transport.js';
 import { customerSafeEvidence, customerProviderInput, validateCustomerProposal, type CustomerEvidence, type CustomerProposal } from './customer-proposal.js';
+import { HttpError } from '../security.js';
+import { scopedRuntimeContext } from './effective-context.js';
+import { configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,matchesRuntimeProfile,
+  reserveRuntimeInference,runtimeOutcome,runtimeProfile,type AIRuntime } from './runtime-authorization.js';
 
 // Only newly processed authenticated events may create work. No public enqueue, BLOCKED replay or Human principal.
 export async function enqueueCustomerProposal(tx: postgres.TransactionSql, eventId: string) {
@@ -34,8 +38,9 @@ export async function enqueueCustomerProposal(tx: postgres.TransactionSql, event
     await tx`INSERT INTO ai_customer_send_admission(proposal_id,event_id,context) VALUES(${proposal.id},${eventId},${tx.json(context)})`;
   return proposal;
 }
-export async function processOneAICustomerProposal(db: Database, options: { adapters?: AIInferenceRegistry; leaseSeconds?: number; retryDelaySeconds?: number } = {}): Promise<boolean> {
+export async function processOneAICustomerProposal(db: Database, options: { adapters?: AIInferenceRegistry; runtime?:AIRuntime|null; leaseSeconds?: number; retryDelaySeconds?: number } = {}): Promise<boolean> {
   const transport = await assertAIReadTestTransport(db, options.adapters), lease = options.leaseSeconds ?? 60, delay = options.retryDelaySeconds;
+  const runtime=transport?null:options.runtime===undefined?await configuredAIRuntime(db):options.runtime;
   if (!Number.isFinite(lease) || lease < 0.1 || lease > 120 || delay != null && (!Number.isFinite(delay) || delay < 0 || delay > 300)) throw new Error('AI_CUSTOMER_WORKER_CONFIG_INVALID');
   const token = randomUUID(), row = await db.begin(async tx => {
     const p = (await tx`SELECT * FROM ai_customer_proposal WHERE (state='QUEUED' AND available_at<=clock_timestamp()) OR (state='RUNNING' AND lease_until<=clock_timestamp()) ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT 1`)[0];
@@ -44,7 +49,7 @@ export async function processOneAICustomerProposal(db: Database, options: { adap
       await tx`UPDATE ai_customer_proposal SET state='FAILED',error_code='AI_RETRY_EXHAUSTED',completed_lease_token=lease_token,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=${p.id}`;
       return { exhausted: true };
     }
-    return (await tx`UPDATE ai_customer_proposal SET state='RUNNING',attempt_count=attempt_count+1,lease_token=${token},lease_until=clock_timestamp()+(${lease}*interval '1 second'),completed_lease_token=NULL,error_code=NULL,version=version+1 WHERE id=${p.id} RETURNING *`)[0]!;
+    return (await tx`UPDATE ai_customer_proposal SET state='RUNNING',attempt_count=attempt_count+1,lease_token=${token},lease_until=clock_timestamp()+(${lease}*interval '1 second'),completed_lease_token=NULL,error_code=NULL,version=version+1 WHERE id=${p.id} RETURNING *,created_at::text AS approval_horizon`)[0]!;
   });
   if (!row) return false; if (row.exhausted) return true;
   const authorize = async (tx: postgres.TransactionSql) => {
@@ -53,33 +58,51 @@ export async function processOneAICustomerProposal(db: Database, options: { adap
     return (await tx`SELECT 1 FROM ai_customer_proposal WHERE id=${row.id} AND state='RUNNING' AND lease_token=${token} AND lease_until>clock_timestamp() FOR SHARE`)[0] ? current : null;
   };
   let result: CustomerProposal | null = null, failure: AIInferenceError | null = null, block: string | null = null, invoked = false;
+  let approvalVersion:number|null=null,outcome:'COMPLETED'|'REJECTED'|'UNKNOWN'='COMPLETED';
+  const runtimeContext=(tx:postgres.TransactionSql)=>scopedRuntimeContext(tx,row.organization_id,row.branch_id,row.campaign_id);
   try {
     const prepared = await db.begin(async tx => {
+      const configuration=runtime?await runtimeContext(tx):null;
       const current = await authorize(tx); if (!current) { block = 'AI_CUSTOMER_CONTEXT_REVOKED_OR_CHANGED'; return null; }
-      // Live gate precedes secret access and construction of customer/provider payloads.
-      if (!transport) { block = 'AI_LIVE_DATA_TRANSFER_DISABLED'; return null; }
+      if (!transport && !configuration) { block = 'AI_LIVE_DATA_TRANSFER_DISABLED'; return null; }
       const evidence: CustomerEvidence = { messages: current.messages, references: current.references, questions: current.questions, sourceMessageId: current.source.messageId };
       const safe = customerSafeEvidence(evidence);
       if (!safe.messages.some(m => m.id === safe.sourceMessageId)) { block = 'AI_SENSITIVE_INPUT_OMITTED'; return null; }
-      const p = current.profile, secret = (await tx`SELECT ciphertext,nonce,auth_tag,key_version FROM connection_secret WHERE connection_id=${p.connectionId} FOR SHARE`)[0];
+      const p = current.profile,managed=configuration?runtimeProfile(configuration,'CUSTOMER_INFERENCE'):null;
+      if(configuration&&!matchesRuntimeProfile(managed,p)) {block='AI_CUSTOMER_CONTEXT_REVOKED_OR_CHANGED';return null;}
+      const version=configuration?await reserveRuntimeInference(tx,runtime,configuration,'CUSTOMER_INFERENCE',managed!,row.id,row.approval_horizon):null;
+      const secret = (await tx`SELECT ciphertext,nonce,auth_tag,key_version FROM connection_secret WHERE connection_id=${p.connectionId} FOR SHARE`)[0];
       if (!secret) throw new AIInferenceError('AI_AUTH_FAILED'); let credential: string;
       try { credential = openSecret(p.connectionId, { ciphertext: secret.ciphertext, nonce: secret.nonce, authTag: secret.auth_tag, keyVersion: secret.key_version }); }
       catch { throw new AIInferenceError('AI_AUTH_FAILED'); }
-      return { profile: p, evidence: safe, credential, data: customerProviderInput(safe, { language: current.operationalData.language, tone: current.operationalData.tone, prohibitedClaims: current.knowledgeData.content.prohibitedClaims }) };
+      return { profile: p, evidence: safe, credential, version, data: customerProviderInput(safe, { language: current.operationalData.language, tone: current.operationalData.tone, prohibitedClaims: current.knowledgeData.content.prohibitedClaims }) };
     });
     if (prepared) {
-      const execute = options.adapters![prepared.profile.provider]?.proposeCustomer;
+      approvalVersion=prepared.version;
+      const execute = (options.adapters??runtime?.adapters)?.[prepared.profile.provider]?.proposeCustomer;
       if (!execute) throw new AIInferenceError('AI_MODEL_UNSUPPORTED');
+      const invocation={credential:prepared.credential,model:prepared.profile.modelId,maxOutputTokens:prepared.profile.maxOutputTokens,data:prepared.data};
+      const payload=approvalVersion===null?invocation:managedInferenceInput(invocation);
       invoked = true;
-      const proposal = await execute({ credential: prepared.credential, model: prepared.profile.modelId, maxOutputTokens: prepared.profile.maxOutputTokens, data: prepared.data });
+      const proposal = await execute(payload);
       try { result = validateCustomerProposal(proposal, prepared.evidence); } catch { throw new AIInferenceError('AI_RESPONSE_INVALID'); }
     }
-  } catch (e) { failure = e instanceof AIInferenceError ? e : new AIInferenceError('AI_PROVIDER_UNAVAILABLE', true); }
+  } catch (e) {
+    outcome=runtimeOutcome(e);
+    if (e instanceof HttpError && e.statusCode===409) block=e.code;
+    else failure=e instanceof AIInferenceError?e:new AIInferenceError(e instanceof HttpError && e.statusCode===429?'AI_RATE_LIMITED':'AI_PROVIDER_UNAVAILABLE',true);
+  }
   await db.begin(async tx => {
+    const current=approvalVersion!==null?await runtimeContext(tx):null;
     if (!await authorize(tx)) block = 'AI_CUSTOMER_CONTEXT_REVOKED_OR_CHANGED';
     const held = (await tx`SELECT * FROM ai_customer_proposal WHERE id=${row.id} FOR UPDATE`)[0];
     if (held?.state !== 'RUNNING' || held.lease_token !== token || !(await tx`SELECT ${held.lease_until}::timestamptz>clock_timestamp() AS current`)[0]!.current) return;
-    const retry = !block && failure?.retryable && held.attempt_count < 5;
+    if (approvalVersion!==null) {
+      if(!current || (await currentRuntimeApproval(tx,runtime,current,'CUSTOMER_INFERENCE',row.approval_horizon))?.version!==approvalVersion)
+        block='AI_RUNTIME_APPROVAL_REVOKED';
+      if(!await finishRuntimeInference(tx,row.id,block && outcome==='COMPLETED'?'REJECTED':outcome))block='AI_RUNTIME_ATTEMPT_EXPIRED';
+    }
+    const retry = !block && failure?.retryable && approvalVersion===null && held.attempt_count < 5;
     const state = block ? 'BLOCKED' : failure ? retry ? 'QUEUED' : 'FAILED' : 'PROPOSED';
     await tx`UPDATE ai_customer_proposal SET state=${state},result=${state === 'PROPOSED' ? tx.json({ ...result!, protocolVersion: 1, toolsExecuted: [], sendAllowed: false, mutationsAllowed: false }) : null},
       error_code=${block ?? failure?.code ?? null},provider_invoked=provider_invoked OR ${invoked},completed_lease_token=${token},lease_token=NULL,lease_until=NULL,

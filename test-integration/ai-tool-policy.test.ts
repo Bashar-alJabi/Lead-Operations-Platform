@@ -33,7 +33,7 @@ test('Approved customer tool configuration enforces native current scope/session
   assert.equal((await db`SELECT ai_effective_tool_policy(${otherBranch},${campaign}) AS policy`)[0]!.policy, null);
   const approved = ['updateQualificationField','getCampaignKnowledge','requestHumanHandoff'];
   const raced = await Promise.all(Array.from({ length: 8 }, () => put(0, approved, defaults))); assert.deepEqual(raced.map(r => r.statusCode).sort(), [200,409,409,409,409,409,409,409]);
-  const inherited = (await api('GET', effective)).json(); assert.notEqual(inherited.hash, initial.hash); assert.equal(inherited.toolPolicy.source, 'BRANCH'); assert.deepEqual(inherited.allowedTools, [...approved].sort()); assert.equal(inherited.toolPolicy.branchVersion, 1); assert.equal(inherited.assistantReady, false); assert.ok(inherited.blockers.includes('AI_APPROVED_TOOLS_NOT_IMPLEMENTED'));
+  const inherited = (await api('GET', effective)).json(); assert.notEqual(inherited.hash, initial.hash); assert.equal(inherited.toolPolicy.source, 'BRANCH'); assert.deepEqual(inherited.allowedTools, [...approved].sort()); assert.equal(inherited.toolPolicy.branchVersion, 1); assert.equal(inherited.assistantReady, false); assert.ok(inherited.blockers.includes('AI_CUSTOMER_INFERENCE_APPROVAL_REQUIRED'));
   assert.equal((await db`SELECT ai_tool_context_current(${db.json(inherited)},${branch},${campaign}) AS current`)[0]!.current, true);
   assert.equal((await db`SELECT ai_tool_context_current(${db.json({ ...inherited, allowedTools: ['SQL'] })},${branch},${campaign}) AS current`)[0]!.current, false);
   const all = [...aiCustomerTools].reverse(); assert.equal((await put(0, all)).statusCode, 200);

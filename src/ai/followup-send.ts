@@ -3,12 +3,15 @@ import type { Database } from '../db.js';
 import { HttpError } from '../security.js';
 import { approvedBodyTemplate } from '../messaging/approved-template.js';
 import { checkOutboundAuthorityPolicy, lockOutboundAuthority } from '../messaging/authority.js';
+import { scopedRuntimeContext } from './effective-context.js';
+import { currentRuntimeApproval,type AIRuntime } from './runtime-authorization.js';
 
 type TemplateDefinition = { templateId:string; bodyParameters:string[]; headerParameter:string|null; urlParameter:string|null };
 
-export async function processOneAIFollowupSend(db:Database):Promise<boolean> {
+export async function processOneAIFollowupSend(db:Database,runtime?:AIRuntime|null):Promise<boolean> {
   return db.begin(async tx => {
-    const [candidate]=await tx`SELECT s.id,s.conversation_id,s.lead_id,s.campaign_id,s.connection_id,s.sender_id
+    const [candidate]=await tx`SELECT s.id,s.conversation_id,s.lead_id,s.campaign_id,s.connection_id,s.sender_id,s.organization_id,s.branch_id,
+      s.anchored_at::text AS approval_horizon
       FROM ai_followup_schedule s JOIN branch b ON b.id=s.branch_id
       WHERE s.state='READY' AND NOT EXISTS(SELECT 1 FROM ai_followup_send_action a WHERE a.schedule_id=s.id)
       ORDER BY s.due_at,s.id LIMIT 1 FOR UPDATE OF b SKIP LOCKED`;
@@ -20,6 +23,13 @@ export async function processOneAIFollowupSend(db:Database):Promise<boolean> {
     if(!current.context){
       await tx`UPDATE ai_followup_schedule SET state='STOPPED' WHERE id=${candidate.id}`;
       return true;
+    }
+    if(runtime!==undefined || process.env.NODE_ENV==='production'){
+      const configuration=runtime?await scopedRuntimeContext(tx,candidate.organization_id,candidate.branch_id,candidate.campaign_id):null;
+      if(!configuration || !await currentRuntimeApproval(tx,runtime??null,configuration,'CUSTOMER_DISPATCH',candidate.approval_horizon)){
+        await tx`INSERT INTO ai_followup_send_action(schedule_id,blocked_reason) VALUES(${candidate.id},'AI_LIVE_DATA_TRANSFER_DISABLED')`;
+        return true;
+      }
     }
     const authority={kind:'AI_FOLLOWUP_SCHEDULE' as const,scheduleId:candidate.id};
     const locked=await lockOutboundAuthority(tx,authority,candidate.conversation_id);

@@ -7,8 +7,10 @@ import { decodeCursor, encodeCursor } from '../pagination.js';
 import { readHumanQualificationState, humanQualificationDTO } from '../ai/human-qualification.js';
 import { enqueueHandoffSummary } from '../ai/handoff-summary.js';
 import { currentHandoffReception } from '../ai/handoff-reception.js';
+import { effectiveCampaignContext } from '../ai/effective-context.js';
+import { currentRuntimeApproval,type AIRuntime } from '../ai/runtime-authorization.js';
 
-export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Database) {
+export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Database,runtime:AIRuntime|null=null) {
   app.post<{ Params: { id: string }; Body: { requestId: string } }>('/api/conversations/:id/ai-handoff-summary', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } },
       body: { type: 'object', additionalProperties: false, required: ['requestId'], properties: { requestId: { type: 'string', format: 'uuid' } } } },
@@ -122,6 +124,9 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
       const session = await currentPaymentSession(tx, actor, request);
       if (!session) throw new HttpError(403, 'AI_HISTORY_ACCESS_REVOKED');
       const access = await approvedConversationReadContext(tx, actor, request.params.id, session);
+      const context=runtime?await effectiveCampaignContext(tx,actor.organizationId,access.c,access.b):null;
+      const inferenceReady=!!(context && await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_INFERENCE'));
+      const dispatchReady=!!(context && await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_DISPATCH'));
       const rows = await tx`SELECT e.*,e.created_at::text AS cursor_at,e.context->'knowledge'->'version' AS knowledge_version,COALESCE(a.id,h.id,s.id) AS action_id,COALESCE(a.state,h.state,s.state) AS action_state,
         CASE WHEN a.id IS NOT NULL THEN a.error_code WHEN h.id IS NOT NULL THEN h.error_code ELSE s.error_code END AS action_error,
         COALESCE(a.created_at,h.created_at,s.created_at) AS action_created_at,COALESCE(a.tool,h.tool,s.tool) AS action_tool,
@@ -168,7 +173,7 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
         action, actions, toolsExecuted: actions.filter(a => a.state === 'APPLIED').map(a => a.tool), sendAllowed: false, mutationsAllowed: false };
       }),
         nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.cursor_at, id: last.id }) : null,
-        liveTransferEnabled: false, runtimeReady: false };
+        liveTransferEnabled: runtime?.mode==='LIVE' && dispatchReady, runtimeReady: inferenceReady && dispatchReady };
     });
   });
 }

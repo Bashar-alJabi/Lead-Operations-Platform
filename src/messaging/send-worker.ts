@@ -5,6 +5,8 @@ import { openSecret } from '../credentials.js';
 import { HttpError, type Principal } from '../security.js';
 import { checkOutboundAuthorityPolicy, lockOutboundAuthority, type OutboundPolicyAuthority } from './authority.js';
 import { assertAITestTransport } from '../ai/read-transport.js';
+import { scopedRuntimeContext } from '../ai/effective-context.js';
+import { approvedCustomerAction,configuredAIRuntime,currentRuntimeApproval,type AIRuntime } from '../ai/runtime-authorization.js';
 import { approvedBodyTemplate, parseTextTemplate,type TemplateMediaKind } from './approved-template.js';
 import { metaWhatsAppSendAdapter, ProviderSendError, type MessagingConnectionConfig,
   type MessagingCredentials, type MessagingSendAdapter, type SendTextInput,
@@ -126,16 +128,16 @@ type Prepared = { kind: 'TEXT'; input: SendTextInput; connectionId: string }
   | { kind: 'TEMPLATE'; input: SendTemplateInput; connectionId: string;mediaUpload?:UploadMediaInput }
   | { kind: 'ATTACHMENT'; input: UploadMediaInput; connectionId: string };
 type LoadedMedia = Pick<UploadMediaInput, 'bytes'|'mime'|'mediaKind'|'filename'> & { attachmentId:string;sha256:string;sizeBytes:number };
-async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, mediaDispatch = false, aiTestTransport = false): Promise<Prepared | { blocked: string } |
+async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, mediaDispatch = false, aiTestTransport = false, runtime:AIRuntime|null=null): Promise<Prepared | { blocked: string } |
   { deferredUntil: Date | null; reason?:string }> {
   const message = (await db`SELECT m.conversation_id, m.connection_id, m.sender_id, m.author_type,
       m.author_user_id, m.body, m.delivery_state, m.message_kind, m.template_id,
       m.template_snapshot,m.attachment_id,m.ai_send_action_id,m.ai_initial_action_id,m.ai_followup_action_id, u.organization_id, u.branch_id, u.role,
-      u.name, u.email, u.active
+      u.name, u.email, u.active, m.created_at::text AS approval_horizon
     FROM conversation_message m LEFT JOIN user_account u ON u.id = m.author_user_id
     WHERE m.id = ${claimed.messageId}`)[0];
   if (!message || message.delivery_state !== 'QUEUED') return { blocked: 'MESSAGE_NOT_QUEUED' };
-  if (message.author_type === 'AI' && !aiTestTransport) return { blocked: 'AI_LIVE_DATA_TRANSFER_DISABLED' };
+  if (message.author_type === 'AI' && !aiTestTransport && !runtime) return { blocked: 'AI_LIVE_DATA_TRANSFER_DISABLED' };
   if (message.author_type !== 'AI' && (message.author_type !== 'HUMAN' || !message.active || !message.author_user_id))
     return { blocked: 'AUTHOR_NO_LONGER_AUTHORIZED' };
   if (message.author_type === 'AI' && !message.ai_send_action_id && !message.ai_initial_action_id && !message.ai_followup_action_id) return { blocked: 'AI_SEND_ACTION_REQUIRED' };
@@ -146,6 +148,11 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
       branchId: message.branch_id, role: message.role, name: message.name, email: message.email } satisfies Principal };
   try {
     return await db.begin(async (tx) => {
+      const managed=message.author_type==='AI' && !aiTestTransport;
+      const [scope]=managed ? await tx`SELECT l.organization_id,l.branch_id,l.campaign_id FROM operational_conversation cv
+        JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${message.conversation_id}` : [];
+      const configuration=scope ? await scopedRuntimeContext(tx,scope.organization_id,scope.branch_id,scope.campaign_id) : null;
+      if(managed && !configuration) return {blocked:'AI_RUNTIME_APPROVAL_REVOKED'};
       // AI parent/context locks precede Connection locks, matching configuration and native action writers.
       const aiLocked = authority.kind !== 'HUMAN' ? await lockOutboundAuthority(tx, authority, message.conversation_id) : null;
       const readiness = (await tx`SELECT c.status, c.cooldown_until AS connection_cooldown,
@@ -161,6 +168,8 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
         .reduce<Date | null>((latest, value) => !latest || value > latest ? value : latest, null);
       if (until && until > new Date()) return { deferredUntil: until };
       const locked = aiLocked ?? await lockOutboundAuthority(tx, authority, message.conversation_id);
+      if(managed && (configuration!.campaignId!==locked.scope.campaign_id || configuration!.branchId!==locked.scope.branch_id))
+        return {blocked:'AI_RUNTIME_APPROVAL_REVOKED'};
       if (authority.kind === 'HUMAN') {
         const principal = authority.principal;
         const [author] = await tx`SELECT u.id FROM user_account u
@@ -179,6 +188,24 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
         return { blocked: decision.reason };
       }
       if (decision.provider !== 'META_WHATSAPP_CLOUD') return { blocked: 'PROVIDER_SEND_NOT_SUPPORTED' };
+      let dispatchApproval:number|null=null;
+      if(configuration){
+        if(message.ai_send_action_id) {
+          const [action]=await tx`SELECT proposal_id FROM ai_customer_send_action WHERE id=${message.ai_send_action_id}`;
+          if(!action || !await approvedCustomerAction(tx,runtime,action.proposal_id))
+            return {blocked:'AI_RUNTIME_APPROVAL_REVOKED'};
+        }
+        const approval=await currentRuntimeApproval(tx,runtime,configuration,'CUSTOMER_DISPATCH',message.approval_horizon,true);
+        if(!approval)return {blocked:'AI_RUNTIME_APPROVAL_REVOKED'};
+        const [usage]=await tx`SELECT count(*)::integer AS requests,count(*) FILTER (WHERE a.state='PREPARED'
+          AND j.status='RUNNING' AND j.locked_until>clock_timestamp())::integer AS active
+          FROM ai_runtime_dispatch_evidence e JOIN outbound_send_attempt a ON a.id=e.attempt_id
+          JOIN background_job j ON j.id=a.job_id WHERE e.campaign_id=${configuration.campaignId}
+            AND e.created_at>clock_timestamp()-interval '1 hour'`;
+        if(usage!.requests>=approval.requests_per_hour || usage!.active>=approval.concurrency)
+          return {deferredUntil:new Date(Date.now()+60000),reason:'AI_RUNTIME_BUDGET_REACHED'};
+        dispatchApproval=approval.version;
+      }
       const template = message.message_kind === 'TEMPLATE'
         ? await approvedBodyTemplate(tx, message.connection_id,
           locked.scope.campaign_id, message.template_id,
@@ -203,9 +230,12 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
       catch { return { blocked: 'CONNECTION_CREDENTIAL_UNAVAILABLE' }; }
       if (!credentials || typeof credentials.accessToken !== 'string' || !credentials.accessToken)
         return { blocked: 'CONNECTION_CREDENTIAL_UNAVAILABLE' };
-      if (!message.attachment_id || mediaDispatch)
-        await tx`INSERT INTO outbound_send_attempt (message_id, job_id, attempt_number, state)
-          VALUES (${claimed.messageId}, ${claimed.jobId}, ${claimed.attemptNo}, 'PREPARED')`;
+      if (!message.attachment_id || mediaDispatch) {
+        const [attempt]=await tx`INSERT INTO outbound_send_attempt (message_id, job_id, attempt_number, state)
+          VALUES (${claimed.messageId}, ${claimed.jobId}, ${claimed.attemptNo}, 'PREPARED') RETURNING id`;
+        if(dispatchApproval!==null) await tx`INSERT INTO ai_runtime_dispatch_evidence(attempt_id,campaign_id,approval_version)
+          VALUES(${attempt!.id},${configuration!.campaignId},${dispatchApproval})`;
+      }
       const common = { config: connection.config as MessagingConnectionConfig, credentials,
         externalSenderId: connection.external_sender_id, recipient: decision.recipient };
       if (message.message_kind === 'ATTACHMENT') {
@@ -315,9 +345,11 @@ async function finishAttempt(db: Database, claimed: Claimed, connectionId: strin
 }
 
 export async function processOneMessagingJob(db: Database,
-  adapter: MessagingSendAdapter = metaWhatsAppSendAdapter, options: { mediaStorage?: MediaStorage; syntheticAI?: true } = {}): Promise<boolean> {
+  adapter: MessagingSendAdapter = metaWhatsAppSendAdapter, options: { mediaStorage?: MediaStorage; syntheticAI?: true; aiRuntime?:AIRuntime|null } = {}): Promise<boolean> {
   if (options.syntheticAI && adapter === metaWhatsAppSendAdapter) throw new Error('AI_SEND_EXPLICIT_TEST_ADAPTER_REQUIRED');
   const aiTestTransport = await assertAITestTransport(db, options.syntheticAI === true);
+  const runtime=aiTestTransport?null:options.aiRuntime===undefined?await configuredAIRuntime(db):options.aiRuntime;
+  if(runtime?.mode==='SYNTHETIC' && adapter===metaWhatsAppSendAdapter)throw new Error('AI_SEND_EXPLICIT_TEST_ADAPTER_REQUIRED');
   const claimed = await claimOne(db);
   if (!claimed) return false;
   if (claimed.recovered) return true;
@@ -350,7 +382,7 @@ export async function processOneMessagingJob(db: Database,
       return true;
     }
   }
-  const prepared = await prepare(db, claimed, media, false, aiTestTransport);
+  const prepared = await prepare(db, claimed, media, false, aiTestTransport,runtime);
   if ('deferredUntil' in prepared) {
     await deferClaim(db, claimed, prepared.deferredUntil, prepared.reason);
     return true;
@@ -376,7 +408,7 @@ export async function processOneMessagingJob(db: Database,
       return true;
     }
     // Uploading a private provider asset is retryable. Re-check all rules immediately before customer dispatch.
-    const dispatch = await prepare(db, claimed, media, true, aiTestTransport);
+    const dispatch = await prepare(db, claimed, media, true, aiTestTransport,runtime);
     if ('deferredUntil' in dispatch) { await deferClaim(db, claimed, dispatch.deferredUntil, dispatch.reason); return true; }
     if ('blocked' in dispatch) { await finishWithoutSend(db, claimed, dispatch.blocked); return true; }
     if (dispatch.kind==='TEXT' || dispatch.kind !== prepared.kind || dispatch.input.externalSenderId !== prepared.input.externalSenderId) {

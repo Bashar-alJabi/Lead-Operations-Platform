@@ -6,6 +6,7 @@ import { customerSafeEvidence, validateCustomerProposal } from './customer-propo
 import { copilotSafeReferences } from './copilot-summary.js';
 import { lockLocalAIAction, processOneLocalAIAction } from './local-action-queue.js';
 import { checkOutboundAuthorityPolicy, lockOutboundAuthority } from '../messaging/authority.js';
+import type { AIRuntime } from './runtime-authorization.js';
 
 // Local intent only. A separate current dispatch check and transport gate precede credential/provider I/O.
 export async function enqueueAICustomerReply(tx: postgres.TransactionSql, proposalId: string) {
@@ -45,6 +46,6 @@ export async function enqueueAICustomerReply(tx: postgres.TransactionSql, propos
   }
   return { duplicate: false, actionId: id, state: a.state as string, messageId };
 }
-export function processOneAICustomerSend(db: Database) {
-  return processOneLocalAIAction(db, 'SEND', enqueueAICustomerReply);
+export function processOneAICustomerSend(db: Database,runtime?:AIRuntime|null) {
+  return processOneLocalAIAction(db, 'SEND', enqueueAICustomerReply,runtime);
 }

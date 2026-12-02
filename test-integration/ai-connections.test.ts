@@ -4,10 +4,11 @@ import { randomBytes } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import { createDatabase } from '../src/db.js';
 import { sha256 } from '../src/security.js';
+import { aiConnectionAdapters } from '../src/ai/providers.js';
 const url=process.env.TEST_DATABASE_URL;if(!url || new URL(url).pathname!=='/lead_operations_test')throw new Error('Isolated TEST_DATABASE_URL required');
 test('AI managed connections/profiles enforce current scope/session/catalog/version, encrypted rotation, late-response fences and audit/history atomicity',async(t)=> {
   process.env.APP_ORIGIN='http://127.0.0.1:5173';process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
-  const db=createDatabase(url),app=await buildApp(db,{ logger:false,globalRateLimitMax:10000 });t.after(async()=>{ await app.close();await db.end(); });
+  const db=createDatabase(url),app=await buildApp(db,{ logger:false,globalRateLimitMax:10000,aiConnectionAdapters });t.after(async()=>{ await app.close();await db.end(); });
   const oldFetch=globalThis.fetch;t.after(()=>{ globalThis.fetch=oldFetch; });let calls=0,fail=false,hold:Promise<void>|null=null;let called!:()=>void;
   globalThis.fetch=async(input,init)=> { assert.equal(input,'https://api.openai.com/v1/models');assert.equal(init?.method,'GET');assert.equal(init?.body,undefined);calls++;called?.();if(hold)await hold;
     if(fail)return new Response('synthetic private credential error',{ status:401 });
@@ -33,6 +34,12 @@ test('AI managed connections/profiles enforce current scope/session/catalog/vers
   assert.equal((await api('GET',root+'/history',undefined,'agent')).statusCode,403);assert.equal((await api('GET',root+'/history',undefined,'other')).statusCode,404);
   const profileInput={ connectionId:id,name:'Conversation profile',task:'CONVERSATION',modelId:'Synthetic-model-a',maxOutputTokens:1024,active:true,reason:'Use a configured model' };
   assert.equal((await api('POST','/api/ai/profiles',profileInput)).statusCode,409);
+  const deniedApp=await buildApp(db,{logger:false});
+  try {
+    const denied=await deniedApp.inject({method:'POST',url:root+'/test',payload:{version:1},
+      headers:{origin:process.env.APP_ORIGIN!,cookie:users.manager!.cookie}});
+    assert.equal(denied.statusCode,409,denied.body);assert.equal(denied.json().error,'AI_PROVIDER_ACCESS_DISABLED');assert.equal(calls,0);
+  }finally{await deniedApp.close();}
   const verification=await api('POST',root+'/test',{ version:1 });assert.equal(verification.statusCode,200,verification.body);assert.equal(verification.json().state,'VERIFIED');assert.equal(verification.json().inferenceVerified,false);
   const listed=(await api('GET','/api/ai/connections')).json();assert.equal(listed.items[0].capabilities.models,undefined);assert.equal(listed.items[0].capabilities.modelCount,2);assert.equal(JSON.stringify(listed).includes(key),false);assert.equal(JSON.stringify(listed).includes('Private synthetic metadata'),false);
   const modelPage=(await api('GET',root+'/models?limit=1')).json();assert.equal(modelPage.items.length,1);assert.ok(modelPage.nextAfter);

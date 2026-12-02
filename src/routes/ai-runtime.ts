@@ -3,9 +3,7 @@ import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireRole } from '../security.js';
 import { knowledgeCampaign } from './ai-knowledge.js';
 import { effectiveCampaignContext } from '../ai/effective-context.js';
-import { currentRuntimeApproval, runtimeProfile, type AIRuntime, type RuntimeCapability } from '../ai/runtime-authorization.js';
-
-const internallyAvailable = ['COPILOT','OPERATIONS','SIMULATION'] as const satisfies readonly RuntimeCapability[];
+import { currentRuntimeApproval, runtimeCapabilities, runtimeProfile, type AIRuntime, type RuntimeCapability } from '../ai/runtime-authorization.js';
 type Edit = { version: number; enabled: boolean; contextHash?: string; expiresAt?: string; requestsPerHour?: number;
   tokensPerHour?: number; concurrency?: number; reason: string };
 const id = { type: 'string', format: 'uuid' } as const;
@@ -25,7 +23,7 @@ export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runt
         requests_per_hour AS "requestsPerHour",tokens_per_hour AS "tokensPerHour",concurrency,reason,updated_at AS "updatedAt"
         FROM ai_runtime_approval WHERE campaign_id=${c.id}`;
       const items = [];
-      for (const capability of internallyAvailable) {
+      for (const capability of runtimeCapabilities) {
         const row = rows.find(item => item.capability === capability);
         const current = row && await currentRuntimeApproval(tx, runtime, context, capability);
         items.push({ capability, version: 0, enabled:false, ...row, current: !!current,
@@ -36,7 +34,7 @@ export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runt
   });
 
   app.put<{Params:{id:string;capability:RuntimeCapability};Body:Edit}>(root+'/:capability',{schema:{
-    params:{ type:'object',required:['id','capability'],properties:{id,capability:{enum:internallyAvailable}} },
+    params:{ type:'object',required:['id','capability'],properties:{id,capability:{enum:runtimeCapabilities}} },
     body:{ type:'object',additionalProperties:false,required:['version','enabled','reason'],properties:{
       version:{type:'integer',minimum:0,maximum:2147483646},enabled:{type:'boolean'},reason:{type:'string',minLength:3,maxLength:500},
       contextHash:{type:'string',pattern:'^[a-f0-9]{64}$'},expiresAt:{type:'string',format:'date-time'},
@@ -47,8 +45,9 @@ export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runt
     const actor=await principalFromRequest(request,db),input=request.body,capability=request.params.capability;
     requireRole(actor,'SUPER_ADMIN');
     const reason=input.reason.trim();
+    const tokensPerHour=capability==='CUSTOMER_DISPATCH'?16384:input.tokensPerHour;
     if (reason.length<3 || input.enabled && (!input.contextHash || !input.expiresAt ||
-      !input.requestsPerHour || !input.tokensPerHour || !input.concurrency))
+      !input.requestsPerHour || !tokensPerHour || !input.concurrency))
       throw new HttpError(400,'AI_RUNTIME_APPROVAL_INVALID');
     return db.begin(async tx => {
       const { c }=await knowledgeCampaign(tx,actor,request.params.id,request,input.enabled);
@@ -62,7 +61,7 @@ export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runt
       if (input.enabled) {
         if (context.hash!==input.contextHash) throw new HttpError(409,'AI_RUNTIME_CONTEXT_CHANGED');
         const p=runtimeProfile(context,capability)??(capability==='AUTOMATION' ? runtimeProfile(context,capability,true) : null);
-        if (!context.branchActive || !p || p.max_output_tokens>input.tokensPerHour! ||
+        if (!context.branchActive || !p || p.max_output_tokens>tokensPerHour! ||
           !(await tx`SELECT ${input.expiresAt!}::timestamptz>clock_timestamp() AS current`)[0]!.current ||
           capability==='SIMULATION' && !context.knowledge ||
           (capability==='CUSTOMER_INFERENCE'||capability==='CUSTOMER_DISPATCH') &&
@@ -72,7 +71,7 @@ export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runt
       const mode=runtime?.mode ?? 'LIVE';
       const values=input.enabled ? {
         context_hash:context.hash,expires_at:input.expiresAt!,requests_per_hour:input.requestsPerHour!,
-        tokens_per_hour:input.tokensPerHour!,concurrency:input.concurrency!,
+        tokens_per_hour:tokensPerHour!,concurrency:input.concurrency!,
       } : { context_hash:null,expires_at:null,requests_per_hour:null,tokens_per_hour:null,concurrency:null };
       const revision={...values,enabled:input.enabled,mode,actor_id:actor.id,session_id:session,reason,version:input.version+1};
       if (prior) await tx`UPDATE ai_runtime_approval SET ${tx(revision)} WHERE campaign_id=${c.id} AND capability=${capability}`;

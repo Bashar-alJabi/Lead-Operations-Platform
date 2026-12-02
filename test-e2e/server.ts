@@ -48,6 +48,8 @@ import { processOneBankSettlement } from '../src/payments/bank-worker.js';
 import { processOneKnowledgeAsset } from '../src/ai/knowledge-asset-worker.js';
 import { processOneAISimulation,processOneAICopilotSummary } from '../src/ai/simulation-worker.js';
 import { aiInferenceAdapters } from '../src/ai/inference-provider.js';
+import { aiConnectionAdapters } from '../src/ai/providers.js';
+import { configuredAIRuntime } from '../src/ai/runtime-authorization.js';
 import { processOneAICustomerProposal } from '../src/ai/customer-worker.js';
 import { processOneAIQualificationAction } from '../src/ai/customer-qualification.js';
 import { processOneAICustomerSend } from '../src/ai/customer-send.js';
@@ -349,8 +351,11 @@ const identityBrowserAdapter:IdentityEmailAdapter={
     identityTestMail.push({to:message.to,text:message.text});
   },
 };
+const managedBrowserAdapters={OPENAI:{simulate:async()=>{throw new Error('Unexpected managed inference in browser setup fixture');}}};
+const managedBrowserRuntime=await configuredAIRuntime(db,managedBrowserAdapters);
 const app = await buildApp(db, { logger:false,globalRateLimitMax:10000,mediaStorage:storage,aiReadTestAdapters:aiInferenceAdapters,emailAdapter:identityBrowserAdapter,
-  aiManagedSyntheticAdapters:{OPENAI:{simulate:async()=>{throw new Error('Unexpected managed inference in browser setup fixture');}}},
+  aiConnectionAdapters,
+  aiManagedSyntheticAdapters:managedBrowserAdapters,
   operationalEmailAdapters:{SMTP:{verify:async(settings,password)=>{if(!settings.host.endsWith('.example.test')||!password.startsWith('BrowserSyntheticEmail_'))throw Error('Unexpected synthetic email account');operationalEmailChecks++;if(settings.host.startsWith('failed.'))throw Error('Synthetic private SMTP response must not be returned');},send:async()=>{operationalEmailSends++;throw Error('Connection setup must not send mail');}}},
   // Isolate loopback browser scenarios while retaining each route's actual limits.
   // Only this guarded test entrypoint reads this header; the production server uses request.ip.
@@ -661,13 +666,14 @@ app.post<{Body:{campaignId:string;enabled:boolean}}>('/__test__/ai-initial-intak
     WHERE id=${request.body.campaignId} AND organization_id=${org} AND branch_id=${branch} RETURNING id`;
   if(!changed.length)throw new HttpError(404,'SYNTHETIC_CAMPAIGN_NOT_FOUND');return {configured:true};
 });
-app.post<{Body:{dispatch?:boolean}}>('/__test__/ai-customer-send',async(request)=>{
+app.post<{Body:{dispatch?:boolean;managed?:boolean}}>('/__test__/ai-customer-send',async(request)=>{
   if(typeof request.headers.authorization!=='string' || !safeTokenEqual(request.headers.authorization,'Bearer '+testToken))throw new HttpError(403,'TEST_CONTROL_DENIED');
-  return {processed:request.body?.dispatch ? await processOneMessagingJob(db,{...metaWhatsAppSendAdapter},{syntheticAI:true}) : await processOneAICustomerSend(db)};
+  const options=request.body?.managed ? {aiRuntime:managedBrowserRuntime} : {syntheticAI:true as const};
+  return {processed:request.body?.dispatch ? await processOneMessagingJob(db,{...metaWhatsAppSendAdapter},options) : await processOneAICustomerSend(db)};
 });
-app.post('/__test__/ai-initial-process',async request=>{
+app.post<{Body:{managed?:boolean}}>('/__test__/ai-initial-process',async request=>{
  if(typeof request.headers.authorization!=='string'||!safeTokenEqual(request.headers.authorization,'Bearer '+testToken))throw new HttpError(403,'TEST_CONTROL_DENIED');
- return {processed:await processOneAIInitialContact(db)};
+ return {processed:await processOneAIInitialContact(db,request.body?.managed?managedBrowserRuntime:undefined)};
 });
 app.post<{Body:{leadId:string;fail:boolean}}>('/__test__/ai-initial-local-failure',{schema:{
  body:{type:'object',required:['leadId','fail'],additionalProperties:false,properties:{

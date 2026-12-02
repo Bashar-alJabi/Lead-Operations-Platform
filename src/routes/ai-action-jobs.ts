@@ -30,7 +30,7 @@ export function registerAIActionJobRoutes(app: FastifyInstance, db: Database) {
       const { ctx } = await access(tx, actor, request.params.id, request);
       const rows = await tx`SELECT q.id,q.proposal_id,q.kind,q.version,q.state,q.failure_count,q.error_code,q.updated_at,q.updated_at::text AS cursor_at,
         CASE WHEN isfinite(q.available_at) THEN q.available_at ELSE NULL END AS next_run_at,
-        CASE WHEN ${actor.role !== 'AGENT'} AND q.failure_count>0 AND q.state<>'COMPLETED' THEN ai_local_action_context_current(q.proposal_id,q.kind) ELSE false END AS can_retry
+        CASE WHEN ${actor.role !== 'AGENT'} AND q.failure_count>0 AND q.state IN ('WAITING','DEAD_LETTER') THEN ai_local_action_context_current(q.proposal_id,q.kind) ELSE false END AS can_retry
         FROM ai_local_action_queue q WHERE q.conversation_id=${request.params.id} AND q.lead_id=${ctx.lead.id} AND q.campaign_id=${ctx.lead.campaign_id}
           AND q.organization_id=${actor.organizationId} AND q.branch_id=${ctx.lead.branch_id} AND (${request.query.includeCompleted === true} OR q.state<>'COMPLETED')
           AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (q.updated_at,q.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
@@ -75,7 +75,7 @@ export function registerAIActionJobRoutes(app: FastifyInstance, db: Database) {
       await tx`SELECT id FROM branch WHERE id=${q.branch_id} FOR UPDATE`;
       const { ctx, session } = await access(tx, actor, request.params.id, request);
       if (ctx.lead.branch_id !== q.branch_id || ctx.lead.campaign_id !== q.campaign_id) throw new HttpError(404, 'AI_ACTION_JOB_NOT_FOUND');
-      if (q.state === 'COMPLETED' || q.failure_count === 0) throw new HttpError(409, 'AI_ACTION_RECOVERY_UNAVAILABLE');
+      if (q.state === 'COMPLETED' || q.state === 'BLOCKED' || q.failure_count === 0) throw new HttpError(409, 'AI_ACTION_RECOVERY_UNAVAILABLE');
       if (q.version !== request.body.version) throw new HttpError(409, 'AI_ACTION_JOB_VERSION_CONFLICT');
       const current = q.kind === 'QUALIFICATION' ? (await tx`SELECT ai_customer_action_context(${q.proposal_id}) AS ctx`)[0]?.ctx
         : q.kind === 'SEND' ? (await tx`SELECT ai_customer_send_admission_context(${q.proposal_id}) AS ctx`)[0]?.ctx

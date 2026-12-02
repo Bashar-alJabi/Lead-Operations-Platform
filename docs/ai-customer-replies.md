@@ -37,7 +37,7 @@ SEND jobs تستخدم partial due index وSKIP LOCKED وshort savepoint وfive 
 
 ## بوابة النقل الحي
 
-Default Messaging worker ترفض AI dispatch بـ`AI_LIVE_DATA_TRANSFER_DISABLED` قبل decryption/provider I/O،حتى مع receipt صحيحة. Explicit test adapter و`syntheticAI:true` مقبولتان فقط في isolated `lead_operations_test` وخارجproduction،ولا تقبل default production adapter كاختبار صامت. لا env toggle أوUI زرLive أُضيف. Customer inference default gate القائمة باقية. Credentials جميعها اصطناعية في الاختبارات.
+يحجب الإعداد الافتراضي الاستنتاج والإرسال الحي قبل فك اعتماد المزود. يتطلب المسار المُدار إذن استنتاج مستقلًا وإذن إرسال مستقلًا، مع [عقد تفويض AI](ai-runtime-authorization.md). يعيد العامل فحصهما عند إعداد الإرسال ويثبت إصدار إذن الإرسال في 263. تستخدم الاختبارات بيانات واعتمادات اصطناعية داخل قاعدة معزولة.
 
 ## الواجهة والإثبات
 

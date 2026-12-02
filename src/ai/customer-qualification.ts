@@ -2,6 +2,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { normalizeQualificationAnswer } from './qualification-answers.js';
 import { lockLocalAIAction, processOneLocalAIAction } from './local-action-queue.js';
+import type { AIRuntime } from './runtime-authorization.js';
 
 // Autonomous current authority, never a Human Principal or a readonly/Copilot result.
 // Native admission and action guards own parent/current dependency locks and atomic proof.
@@ -41,6 +42,6 @@ export async function collectAIQualificationAnswer(tx: postgres.TransactionSql, 
 }
 
 // Durable pending admission survives process restarts; all local writes commit together.
-export async function processOneAIQualificationAction(db: Database): Promise<boolean> {
-  return processOneLocalAIAction(db, 'QUALIFICATION', collectAIQualificationAnswer);
+export async function processOneAIQualificationAction(db: Database,runtime?:AIRuntime|null): Promise<boolean> {
+  return processOneLocalAIAction(db, 'QUALIFICATION', collectAIQualificationAnswer,runtime);
 }

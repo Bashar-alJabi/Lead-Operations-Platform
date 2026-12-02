@@ -1,6 +1,7 @@
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { lockLocalAIAction, processOneLocalAIAction } from './local-action-queue.js';
+import type { AIRuntime } from './runtime-authorization.js';
 
 // No employee identity, no readonly proposal as authority, no model-supplied user/owner.
 export async function requestAIHumanHandoff(tx: postgres.TransactionSql, proposalId: string) {
@@ -24,6 +25,6 @@ export async function requestAIHumanHandoff(tx: postgres.TransactionSql, proposa
 }
 
 // Short local transaction: restart-safe queue; no lock is held across external I/O.
-export async function processOneAIHumanHandoff(db: Database): Promise<boolean> {
-  return processOneLocalAIAction(db, 'HANDOFF', requestAIHumanHandoff);
+export async function processOneAIHumanHandoff(db: Database,runtime?:AIRuntime|null): Promise<boolean> {
+  return processOneLocalAIAction(db, 'HANDOFF', requestAIHumanHandoff,runtime);
 }

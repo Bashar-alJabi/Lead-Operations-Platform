@@ -21,6 +21,7 @@ import {processOneSourceEvaluation} from '../src/sources/evaluation.js';
 import {processOneSourceIntake} from '../src/sources/intake.js';
 import {processOneAutomationExecution,processOneAutomationMatch} from '../src/automation.js';
 import {processOneHandoffSLATimer} from '../src/ai/handoff-sla.js';
+import {configuredAIRuntime} from '../src/ai/runtime-authorization.js';
 const url=process.env.TEST_DATABASE_URL;if(!url||new URL(url).pathname!=='/lead_operations_test')throw Error('Isolated test DB required');
 test('Initial contact config to actual trusted intake, durable worker, central policy, native outbox, mocked template delivery and signed customer reply',async t=>{
  process.env.APP_ORIGIN='http://127.0.0.1:5173';process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
@@ -432,5 +433,59 @@ test('Initial contact config to actual trusted intake, durable worker, central p
   assert.equal((await api('PUT','/api/automations/'+proof.rule_id,{...rule,version:1,enabled:false,reason:'Revoke follow-up approval'})).statusCode,200);
   assert.equal(await dispatch(),true);assert.equal(sends,beforeSend+1);
   assert.equal((await read(eligible.lead)).json().items[0].reason,'AUTOMATION_FOLLOWUP_APPROVAL_CHANGED');
+ });
+ await t.test('Managed customer inference and dispatch use separate current approvals and keep trusted native attempts',async()=>{
+  await db`UPDATE background_job SET status='DEAD' WHERE queue='messaging' AND status='QUEUED'`;
+  const [admin]=await db`INSERT INTO user_account(organization_id,role,name,email,password_hash)
+    VALUES(${org},'SUPER_ADMIN','Synthetic Approver','approver@initialflow.test','synthetic-only') RETURNING id`;
+  const token=randomBytes(32).toString('hex');
+  await db`INSERT INTO user_session(user_id,token_hash,expires_at) VALUES(${admin!.id},${sha256(token)},clock_timestamp()+interval '1 hour')`;
+  let modelCalls=0;
+  const adapters={OPENAI:{simulate:async()=>null,proposeCustomer:async()=>{
+    modelCalls++;
+    return {decision:'ANSWER',referenceIds:['section:prices'],questionId:null,answerValue:null,sourceQuote:null,handoffReason:null};
+  }}};
+  const managed=await buildApp(db,{logger:false,aiManagedSyntheticAdapters:adapters});
+  try{
+   const runtime=await configuredAIRuntime(db,adapters);
+   const approvals=`/api/ai/campaigns/${campaign}/runtime`;
+   const headers={origin:process.env.APP_ORIGIN!,cookie:'lop_session='+token};
+   const status=(await managed.inject({method:'GET',url:approvals,headers})).json();
+   assert.equal(status.transport,'SYNTHETIC');
+   const grant={version:0,enabled:true,contextHash:status.contextHash,expiresAt:new Date(Date.now()+3600000).toISOString(),
+     reason:'Approve synthetic scoped customer operation',requestsPerHour:10,tokensPerHour:10240,concurrency:1};
+   const approve=(capability:string,data:object=grant)=>managed.inject({method:'PUT',url:approvals+'/'+capability,headers,payload:data});
+   const inference=await approve('CUSTOMER_INFERENCE');assert.equal(inference.statusCode,200,inference.body);
+   const firstWithoutDispatch=await intake();
+   assert.equal(await processOneAIInitialContact(db,runtime),true);
+   assert.equal((await db`SELECT error_code FROM ai_initial_send_action WHERE admission_id=${firstWithoutDispatch.admission}`)[0]!.error_code,'AI_LIVE_DATA_TRANSFER_DISABLED');
+   const dispatchApproval=await approve('CUSTOMER_DISPATCH');assert.equal(dispatchApproval.statusCode,200,dispatchApproval.body);
+   const fresh=await intake();assert.equal(await processOneAIInitialContact(db,runtime),true);
+   const [attempted]=await db`SELECT message_id,conversation_id,state FROM ai_initial_send_action WHERE admission_id=${fresh.admission}`;
+   assert.equal(attempted!.state,'APPLIED');
+   const before=sends;
+   assert.equal(await processOneMessagingJob(db,{...metaWhatsAppSendAdapter},{aiRuntime:runtime}),true);
+   assert.equal(sends,before+1);
+   const [receipt]=await db`SELECT d.approval_version,a.state FROM ai_runtime_dispatch_evidence d JOIN outbound_send_attempt a ON a.id=d.attempt_id
+     WHERE a.message_id=${attempted!.message_id}`;
+   assert.deepEqual({...receipt},{approval_version:1,state:'ACKNOWLEDGED'});
+   const inbound=JSON.stringify({object:'whatsapp_business_account',entry:[{id:'123456789',changes:[{field:'messages',value:{
+    messaging_product:'whatsapp',metadata:{phone_number_id:'15550001111'},messages:[{id:'managed-reply-'+randomUUID(),from:fresh.phone.slice(1),
+      timestamp:String(Math.floor(Date.now()/1000)),type:'text',text:{body:'What is the campaign price?'}}]}}]}]});
+   const accepted=await app.inject({method:'POST',url:'/api/webhooks/messaging/meta/'+mc,payload:inbound,headers:{'content-type':'application/json',
+    'x-hub-signature-256':'sha256='+createHmac('sha256','synthetic-initial-hmac').update(inbound).digest('hex')}});
+   assert.equal(accepted.statusCode,200,accepted.body);assert.equal(await processOneInboundEvent(db),true);
+   const [proposal]=await db`SELECT id FROM ai_customer_proposal WHERE conversation_id=${attempted!.conversation_id}`;
+   for(let index=0;index<3 && modelCalls===0;index++)await processOneAICustomerProposal(db,{runtime});
+   assert.equal(modelCalls,1);
+   assert.equal((await db`SELECT state FROM ai_runtime_inference_attempt WHERE operation_id=${proposal!.id}`)[0]!.state,'COMPLETED');
+   const revoked=await approve('CUSTOMER_DISPATCH',{version:1,enabled:false,reason:'Withdraw customer delivery approval'});
+   assert.equal(revoked.statusCode,200,revoked.body);
+   for(let index=0;index<4;index++)if(!await processOneAICustomerSend(db,runtime))break;
+   const [blocked]=await db`SELECT state,error_code FROM ai_local_action_queue WHERE proposal_id=${proposal!.id} AND kind='SEND'`;
+   assert.deepEqual({...blocked},{state:'BLOCKED',error_code:'AI_RUNTIME_APPROVAL_REVOKED'});
+   assert.equal((await db`SELECT count(*)::int AS n FROM conversation_message WHERE conversation_id=${attempted!.conversation_id} AND author_type='AI'`)[0]!.n,1);
+   assert.equal(sends,before+1);
+  }finally{await managed.close();}
  });
 });

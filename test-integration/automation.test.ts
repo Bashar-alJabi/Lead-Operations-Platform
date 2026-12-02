@@ -17,6 +17,7 @@ import {processOneAIHandoffSummary} from '../src/ai/handoff-summary.js';
 import {processOneHandoffSLATimer} from '../src/ai/handoff-sla.js';
 import type {AIAdapterRegistry} from '../src/ai/providers.js';
 import type {AIInferenceRegistry} from '../src/ai/inference-provider.js';
+import {configuredAIRuntime} from '../src/ai/runtime-authorization.js';
 const url=process.env.TEST_DATABASE_URL;
 if(!url||new URL(url).pathname!=='/lead_operations_test')throw new Error('Isolated TEST_DATABASE_URL required');
 async function fixture(t:TestContext,aiConnectionAdapters?:AIAdapterRegistry){
@@ -121,13 +122,28 @@ test('Automation summaries require the approved scoped source, preserve evidence
  assert.deepEqual((await db`SELECT state,error_code FROM ai_handoff_summary WHERE conversation_id=${liveDisabled.id}`)[0],
   {state:'BLOCKED',error_code:'AI_LIVE_DATA_TRANSFER_DISABLED'});
 
+ const managed=await buildApp(db,{logger:false,aiManagedSyntheticAdapters:adapters});
+ try {
+  const path=`/api/ai/campaigns/${campaign}/runtime`,headers={cookie:users.admin!.cookie,origin:process.env.APP_ORIGIN!};
+  const scope=await managed.inject({method:'GET',url:path,headers});
+  const approval=await managed.inject({method:'PUT',url:path+'/AUTOMATION',headers,payload:{version:0,enabled:true,contextHash:scope.json().contextHash,
+    expiresAt:new Date(Date.now()+3600000).toISOString(),requestsPerHour:10,tokensPerHour:5120,concurrency:1,reason:'Approve synthetic Automation inference'}});
+  assert.equal(approval.statusCode,200,approval.body);
+  const managedConversation=await conversation();
+  await matches();await execute();
+  assert.equal(await processOneAIHandoffSummary(db,{runtime:await configuredAIRuntime(db,adapters)}),true);
+  const [proof]=await db`SELECT a.state,a.capability,a.approval_version FROM ai_runtime_inference_attempt a JOIN ai_handoff_summary s
+    ON s.id=a.operation_id WHERE s.conversation_id=${managedConversation.id}`;
+  assert.deepEqual({...proof},{state:'COMPLETED',capability:'AUTOMATION',approval_version:1});
+ } finally {await managed.close();}
+
  const pending=await conversation();
  await matches();await execute();
  await db`UPDATE user_account SET active=false WHERE id=${users.manager!.id}`;
  assert.equal(await processOneAIHandoffSummary(db,{adapters}),true);
  const [blocked]=await db`SELECT state,error_code FROM ai_handoff_summary WHERE conversation_id=${pending.id}`;
  assert.deepEqual(blocked,{state:'BLOCKED',error_code:'AUTOMATION_SUMMARY_CONTEXT_CHANGED'});
- assert.equal(calls,1);
+ assert.equal(calls,2);
  assert.equal((await db`SELECT count(*)::int AS n FROM conversation_message WHERE direction='OUTBOUND'`)[0]!.n,0);
 });
 

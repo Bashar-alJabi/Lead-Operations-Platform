@@ -15,7 +15,7 @@ export async function effectiveCampaignContext(tx:postgres.TransactionSql,organi
       const toolPolicy=await effectiveAIToolPolicy(tx,b.id,id);
       const branch=await current(tx,'BRANCH',b.id),campaign=await current(tx,'CAMPAIGN',id),{ effective,sources }=inheritAIOperationalConfig(branch.definition,campaign.definition);
       const followup=((await tx`SELECT version,definition FROM ai_followup_policy WHERE campaign_id=${id} FOR SHARE`)[0] ?? { version:0,definition:emptyAIFollowupPolicy() }) as { version:number;definition:ReturnType<typeof emptyAIFollowupPolicy> };
-      const blockers=['AI_RUNTIME_NOT_IMPLEMENTED','AI_APPROVED_TOOLS_NOT_IMPLEMENTED','AI_FOLLOWUP_RUNTIME_NOT_IMPLEMENTED','AI_ACTION_SIMULATION_NOT_IMPLEMENTED'];
+      const blockers:string[]=[];
       if(!followup.version)blockers.push('AI_FOLLOWUP_POLICY_REQUIRED');
       const behaviorBranch=await currentAIBehaviorPolicy(tx,'BRANCH',b.id),behaviorCampaign=await currentAIBehaviorPolicy(tx,'CAMPAIGN',id),behavior=inheritAIBehaviorPolicy(behaviorBranch.definition,behaviorCampaign.definition);
       if(!behavior.effective.disclosure)blockers.push('AI_DISCLOSURE_POLICY_REQUIRED');
@@ -61,3 +61,13 @@ export async function effectiveCampaignContext(tx:postgres.TransactionSql,organi
   return { ...snapshot,hash:effectiveConfigHash(snapshot),previewOnly:true,assistantReady:false,inferenceVerified:false };
 }
 export type EffectiveCampaignContext=Awaited<ReturnType<typeof effectiveCampaignContext>>;
+
+export async function scopedRuntimeContext(tx: postgres.TransactionSql, organizationId: string, branchId: string, campaignId: string) {
+  // The native customer and handoff guards can require the Branch write lock when inherited defaults are absent.
+  const [branch]=await tx`SELECT * FROM branch WHERE id=${branchId} AND organization_id=${organizationId} FOR UPDATE`;
+  if (!branch) return null;
+  const [campaign]=await tx`SELECT * FROM campaign WHERE id=${campaignId} AND organization_id=${organizationId}
+    AND branch_id=${branchId} FOR SHARE`;
+  if(!campaign) return null;
+  return effectiveCampaignContext(tx,organizationId,campaign,branch);
+}

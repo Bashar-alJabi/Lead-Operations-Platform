@@ -1,5 +1,59 @@
 import {test,expect} from '@playwright/test';
 import {configureInitialContact} from './initial-contact-fixture.js';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { login } from './returning-conversation-fixture.js';
+import { campaignRow } from './campaign-table.js';
+
+test('Scoped approval admits initial delivery independently and revocation blocks a queued send',async({page,browser})=>{
+ const name='Managed Browser initial permission';
+ const {fixtureHeaders,create}=await configureInitialContact(page,{campaignName:name,templateName:'managed_initial_test',
+  phone:'+15556667954',customerName:'Browser managed initial customer',followupEnabled:false});
+ const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
+ const adminContext=await browser.newContext({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}});
+ try{
+  const admin=await adminContext.newPage();
+  await login(admin,'admin@browser.test',password);
+  await admin.getByRole('button',{name:'Campaigns',exact:true}).click();
+  await (await campaignRow(admin,name)).getByRole('button',{name:'Details',exact:true}).click();
+  const panel=admin.locator('[data-campaign-ai-runtime]');
+  const origin=async(id:string)=> (await (await page.request.get('/api/leads/'+id+'/intake-origin')).json()).origin.initialAI;
+  const launch=async(id:string,state:'APPLIED'|'BLOCKED')=> {
+   await expect.poll(async()=>{
+    const response=await page.request.post('/__test__/ai-initial-process',{headers:fixtureHeaders,data:{managed:true}});
+    expect(response.status(),await response.text()).toBe(200);
+    return (await origin(id)).runtime?.actionState;
+   }).toBe(state);
+  };
+  const send=async(id:string,state:'SENT'|'FAILED')=>{
+   await expect.poll(async()=>{
+    const response=await page.request.post('/__test__/ai-customer-send',{headers:fixtureHeaders,data:{managed:true,dispatch:true}});
+    expect(response.status(),await response.text()).toBe(200);
+    return (await origin(id)).runtime?.deliveryState;
+   }).toBe(state);
+  };
+  const denied=await create();await launch(denied,'BLOCKED');
+  expect((await origin(denied)).runtime.errorCode).toBe('AI_LIVE_DATA_TRANSFER_DISABLED');
+  await panel.getByLabel('AI runtime approvals',{exact:true}).selectOption('CUSTOMER_DISPATCH');
+  const future=new Date(Date.now()+8*3600000);
+  const local=new Date(future.getTime()-future.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  await panel.getByLabel('Approval expires',{exact:true}).fill(local);
+  await panel.getByLabel('Decision reason',{exact:true}).fill('Approve synthetic first-message delivery');
+  await panel.getByRole('button',{name:'Approve delivery',exact:true}).click();
+  await expect(panel).toContainText('Customer message delivery · Approval current');
+  await expect(panel).toContainText('Customer conversation inference · Approval inactive');
+  const first=await create();await launch(first,'APPLIED');await send(first,'SENT');
+  expect((await origin(first)).runtime.deliveryState).toBe('SENT');
+  const pending=await create();await launch(pending,'APPLIED');
+  await panel.getByLabel('Decision reason',{exact:true}).fill('Withdraw synthetic approval before dispatch');
+  await panel.getByRole('button',{name:'Revoke approval',exact:true}).click();
+  await expect(panel).toContainText('Customer message delivery · Approval inactive');
+  await send(pending,'FAILED');
+  const result=await origin(pending);
+  expect(result.runtime.deliveryState).toBe('FAILED');
+  expect(result.runtime.errorCode).toBe('AI_RUNTIME_APPROVAL_REVOKED');
+ }finally{await adminContext.close();}
+});
 
 test('First AI contact uses managed approved template UI, fresh real intake, trusted consent and durable mocked delivery with localized history',async({page})=>{
  const {cid,headers,fixtureHeaders,create,old,errors}=await configureInitialContact(page,{campaignName:'Browser first contact flow',

@@ -1,5 +1,6 @@
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
+import { approvedCustomerAction, type AIRuntime } from './runtime-authorization.js';
 export type LocalAIActionKind = 'QUALIFICATION' | 'HANDOFF' | 'SEND';
 
 export async function lockLocalAIAction(tx: postgres.TransactionSql, kind: LocalAIActionKind, proposalId: string) {
@@ -7,7 +8,7 @@ export async function lockLocalAIAction(tx: postgres.TransactionSql, kind: Local
 }
 // A local action has no external I/O. Short row locks replace a lease; no partial Domain writes escape the savepoint.
 export async function processOneLocalAIAction(db: Database, kind: LocalAIActionKind,
-  execute: (tx: postgres.TransactionSql, proposalId: string) => Promise<unknown>): Promise<boolean> {
+  execute: (tx: postgres.TransactionSql, proposalId: string) => Promise<unknown>, runtime?:AIRuntime|null): Promise<boolean> {
   const result = await db.begin(async tx => {
     await tx`SET LOCAL lock_timeout='2s'`;
     await tx`SET LOCAL statement_timeout='10s'`;
@@ -15,7 +16,21 @@ export async function processOneLocalAIAction(db: Database, kind: LocalAIActionK
       ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT 1`)[0];
     if (!pending) return null;
     try {
-      await tx.savepoint(async step => { await execute(step, pending.proposal_id as string); await step`SET CONSTRAINTS ALL IMMEDIATE`; });
+      await tx.savepoint(async step => {
+        if (!await approvedCustomerAction(step,runtime,pending.proposal_id,kind==='SEND')) {
+          // Keep the source and put any still-current conversation into human review.
+          await step`UPDATE operational_conversation c SET state='AI_HANDOFF_REQUIRED',
+            needs_attention_reason='AI_RUNTIME_APPROVAL_REVOKED'
+            FROM ai_customer_proposal p JOIN lead l ON l.id=p.lead_id AND l.branch_id=p.branch_id AND l.campaign_id=p.campaign_id
+            WHERE p.id=${pending.proposal_id} AND c.id=p.conversation_id AND c.controller_type='AI'
+              AND c.state IN ('AI_ACTIVE','AI_WAITING_FOR_LEAD') AND c.needs_attention_reason IS NULL
+              AND p.message_id=(SELECT id FROM conversation_message WHERE conversation_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1)`;
+          await step`UPDATE ai_local_action_queue SET operation='BLOCK',version=version+1 WHERE id=${pending.id}`;
+          return;
+        }
+        await execute(step, pending.proposal_id as string);
+        await step`SET CONSTRAINTS ALL IMMEDIATE`;
+      });
       return { failed: false };
     } catch {
       const q = (await tx`UPDATE ai_local_action_queue SET operation='FAILURE',version=version+1 WHERE id=${pending.id} RETURNING id,state,failure_count`)[0]!;

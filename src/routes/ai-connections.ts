@@ -29,7 +29,7 @@ async function revision(tx:postgres.TransactionSql,c:postgres.Row,actor:Principa
   await audit(tx,c,actor,'AI_CONNECTION_CONFIGURED',{ version:c.version,status:c.status,reason,secretChanged });
 }
 function paged(rows:postgres.Row[],limit:number) { const items=rows.slice(0,limit),last=items.at(-1);return { items:items.map(({ cursor_time,...r })=>r),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null }; }
-export function registerAIConnectionRoutes(app:FastifyInstance,db:Database,adapters:AIAdapterRegistry=aiConnectionAdapters) {
+export function registerAIConnectionRoutes(app:FastifyInstance,db:Database,adapters:AIAdapterRegistry=aiConnectionAdapters,catalogAllowed=false) {
   app.get<{ Querystring:Page&{id?:string} }>('/api/ai/connections',{ schema:{ querystring:{...page,properties:{...page.properties,id:uuid}} } },async(request)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');const cursor=decodeCursor(request.query.cursor),limit=request.query.limit ?? 20;
     return paged(await db`SELECT c.id,c.name,c.provider,c.branch_id,c.status,c.version,(c.capabilities-'models') || jsonb_build_object('modelCount',COALESCE(jsonb_array_length(c.capabilities->'models'),0)) AS capabilities,c.last_success_at,c.last_failure_at,c.last_error_code,c.created_at,c.created_at::text AS cursor_time,
@@ -97,6 +97,7 @@ export function registerAIConnectionRoutes(app:FastifyInstance,db:Database,adapt
     const actor=await principalFromRequest(request,db);const claim=await db.begin(async(tx)=> {
       const c=await connection(tx,actor,request.params.id,true),sessionId=await access(tx,actor,request);if(c.version!==request.body.version)throw new HttpError(409,'AI_VERSION_CONFLICT');
       if(c.status==='DISABLED')throw new HttpError(409,'AI_CONNECTION_DISABLED');if(c.branch_id && !(await tx`SELECT 1 FROM branch WHERE id=${c.branch_id} AND active FOR SHARE`).length)throw new HttpError(409,'BRANCH_DISABLED');
+      if(!catalogAllowed)throw new HttpError(409,'AI_PROVIDER_ACCESS_DISABLED');
       await tx`UPDATE ai_connection_probe SET state='SUPERSEDED',error_code='AI_PROBE_EXPIRED',finished_at=clock_timestamp() WHERE connection_id=${c.id} AND state='RUNNING' AND expires_at<=clock_timestamp()`;
       if((await tx`SELECT 1 FROM ai_connection_probe WHERE connection_id=${c.id} AND state='RUNNING'`).length)throw new HttpError(409,'AI_TEST_IN_PROGRESS');
       const s=(await tx`SELECT * FROM connection_secret WHERE connection_id=${c.id}`)[0];if(!s)throw new HttpError(409,'AI_CREDENTIAL_REQUIRED');
