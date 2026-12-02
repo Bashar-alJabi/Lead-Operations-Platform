@@ -29,7 +29,7 @@ test('Lead search accepts campaign, branch and owner names within the current as
   const assignment=`/api/leads/${id}/assignment`;
   expect((await manager.request.post(assignment,{headers,data:{version:1,agentId:owner,reason:'Assign named search fixture'}})).status()).toBe(200);
   await agent.reload();
-  const search=agent.getByPlaceholder('Or campaign, branch or owner name',{exact:true});
+  const search=agent.locator('.lead-search-form').getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true});
   const apply=agent.getByRole('button',{name:'Apply filters',exact:true});
   const row=agent.locator(`[data-lead-row="${id}"]`);
   async function runSearch(value:string){
