@@ -12,8 +12,10 @@ import {csvRow} from './csv.js';
 
 export const exportColumns=['id','contact','campaign','branch','lifecycle','owner','source','created_at','followup'] as const;
 export type ExportColumn=typeof exportColumns[number];
-export type ExportInput={filters:LeadFilter&{sort?:'CREATED_ASC'|'CREATED_DESC'};columns:ExportColumn[];fieldIds:string[];selectedIds:string[]};
-export type ExportJob={id:string;organization_id:string;actor_id:string;actor_role:Principal['role'];branch_scope:string|null;filters:ExportInput['filters'];columns:ExportColumn[];field_ids:string[];selected_ids:string[];state:string;row_count:number;version:number;failure_count:number;error_code:string|null;cursor_text:string|null;cursor_id:string|null;created_text:string;expired:boolean};
+export const exportFormats=['CSV','XLSX'] as const;
+export type ExportFormat=typeof exportFormats[number];
+export type ExportInput={format?:ExportFormat;filters:LeadFilter&{sort?:'CREATED_ASC'|'CREATED_DESC'};columns:ExportColumn[];fieldIds:string[];selectedIds:string[]};
+export type ExportJob={id:string;organization_id:string;actor_id:string;actor_role:Principal['role'];branch_scope:string|null;format:ExportFormat;filters:ExportInput['filters'];columns:ExportColumn[];field_ids:string[];selected_ids:string[];state:string;row_count:number;version:number;failure_count:number;error_code:string|null;cursor_text:string|null;cursor_id:string|null;created_text:string;expired:boolean};
 type Field={id:string;key:string;label:string;field_type:string;calculation:{kind:CalculationKind}|null;definition_version:number;binding_version:number};
 export async function exportLimits(tx:postgres.TransactionSql){await tx`SET LOCAL statement_timeout='8s'`;await tx`SET LOCAL lock_timeout='750ms'`;}
 export async function exportSession(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest){
@@ -25,7 +27,7 @@ export async function exportActor(tx:postgres.TransactionSql,j:ExportJob):Promis
  if(!u)throw new HttpError(403,'EXPORT_AUTHORITY_REVOKED');
  return {id:u.id,organizationId:u.organization_id,branchId:u.branch_id,role:u.role,name:u.name,email:u.email};
 }
-export function exportInput(j:ExportJob):ExportInput{return {filters:j.filters,columns:j.columns,fieldIds:j.field_ids,selectedIds:j.selected_ids};}
+export function exportInput(j:ExportJob):ExportInput{return {format:j.format,filters:j.filters,columns:j.columns,fieldIds:j.field_ids,selectedIds:j.selected_ids};}
 export function validateExportInput(input:ExportInput){
  if(!input.columns.length&&!input.fieldIds.length)throw new HttpError(400,'EXPORT_COLUMNS_REQUIRED');
  if(input.fieldIds.length&&!input.filters.campaignId)throw new HttpError(400,'EXPORT_FIELDS_REQUIRE_CAMPAIGN');
@@ -81,17 +83,19 @@ export async function previewExport(tx:postgres.TransactionSql,actor:Principal,i
  return {count:Math.min(rows.length,1000),more:rows.length>1000,fields};
 }
 export async function createExport(db:Database,actor:Principal,request:FastifyRequest,input:ExportInput&{requestId:string;confirmed:true}){
- validateExportInput(input);const hash=bulkHash({filters:input.filters,columns:input.columns,fieldIds:input.fieldIds,selectedIds:input.selectedIds});
+ validateExportInput(input);const format=input.format??'CSV';
+ // Retain the identity of CSV requests made before format was explicit.
+ const hash=bulkHash({filters:input.filters,columns:input.columns,fieldIds:input.fieldIds,selectedIds:input.selectedIds,...format==='XLSX'?{format}:{}});
  return db.begin(async tx=>{
   const session=await exportSession(tx,actor,request);await tx`SELECT pg_advisory_xact_lock(hashtextextended(${actor.id+':export:'+input.requestId},0))`;
   const old=(await tx`SELECT id,request_hash FROM lead_export_job WHERE actor_id=${actor.id} AND request_key=${input.requestId}`)[0];
-  if(old){if(!Buffer.from(old.request_hash).equals(hash))throw new HttpError(409,'EXPORT_REQUEST_CONFLICT');const j=await exportJob(tx,actor,old.id);await exportVisible(tx,actor,j);return {id:j.id};}
+  if(old){if(!Buffer.from(old.request_hash).equals(hash))throw new HttpError(409,'EXPORT_REQUEST_CONFLICT');const j=await exportJob(tx,actor,old.id);await exportVisible(tx,actor,j);return {id:j.id,format:j.format};}
   await previewExport(tx,actor,input);
   const retention=Number(process.env.EXPORT_RETENTION_SECONDS??86400);if(!Number.isInteger(retention)||retention<1||retention>604800)throw Error('Invalid EXPORT_RETENTION_SECONDS');
-  const id=randomUUID();await exportAudit(tx,{id,organization_id:actor.organizationId,branch_scope:actor.branchId},'LEAD_EXPORT_REQUESTED',actor.id,{sessionId:session,columns:input.columns,fieldCount:input.fieldIds.length,selectedCount:input.selectedIds.length});
-  await tx`WITH stamp AS (SELECT clock_timestamp() AS at) INSERT INTO lead_export_job(id,organization_id,actor_id,actor_role,branch_scope,approved_session_id,request_key,request_hash,filters,columns,field_ids,selected_ids,created_at,expires_at)
-   SELECT ${id},${actor.organizationId},${actor.id},${actor.role},${actor.branchId},${session},${input.requestId},${hash},${tx.json(input.filters)},${tx.json(input.columns)},${tx.array(input.fieldIds)}::uuid[],${tx.array(input.selectedIds)}::uuid[],at,at+${retention}*interval '1 second' FROM stamp`;
-  await exportSession(tx,actor,request);return {id};
+  const id=randomUUID();await exportAudit(tx,{id,organization_id:actor.organizationId,branch_scope:actor.branchId},'LEAD_EXPORT_REQUESTED',actor.id,{sessionId:session,format,columns:input.columns,fieldCount:input.fieldIds.length,selectedCount:input.selectedIds.length});
+  await tx`WITH stamp AS (SELECT clock_timestamp() AS at) INSERT INTO lead_export_job(id,organization_id,actor_id,actor_role,branch_scope,approved_session_id,request_key,request_hash,format,filters,columns,field_ids,selected_ids,created_at,expires_at)
+   SELECT ${id},${actor.organizationId},${actor.id},${actor.role},${actor.branchId},${session},${input.requestId},${hash},${format},${tx.json(input.filters)},${tx.json(input.columns)},${tx.array(input.fieldIds)}::uuid[],${tx.array(input.selectedIds)}::uuid[],at,at+${retention}*interval '1 second' FROM stamp`;
+  await exportSession(tx,actor,request);return {id,format};
  });
 }
 export async function processOneExport(db:Database):Promise<boolean>{
@@ -128,7 +132,7 @@ export function exportCellHeader(input:ExportInput,fields:Field[]){return [...in
 export function exportHeader(input:ExportInput,fields:Field[]){return csvRow(exportCellHeader(input,fields));}
 export type ExportCursor={at:string;id:string}|null;
 // Transport-neutral projection: CSV protection belongs to its encoder, never to stored/exported values.
-export async function exportCellPage(tx:postgres.TransactionSql,actor:Principal,j:ExportJob,after:ExportCursor,fieldSnapshot:Field[]){
+export async function exportCellPage(tx:postgres.TransactionSql,actor:Principal,j:ExportJob,after:ExportCursor,fieldSnapshot:Field[],typed=false){
  const size=Number(process.env.EXPORT_DOWNLOAD_PAGE_SIZE??25);if(!Number.isInteger(size)||size<1||size>100)throw Error('Invalid EXPORT_DOWNLOAD_PAGE_SIZE');
  const fields=await exportFields(tx,actor,exportInput(j));if(!bulkHash(fields).equals(bulkHash(fieldSnapshot)))throw new HttpError(409,'EXPORT_FIELDS_CHANGED');
  const asc=j.filters.sort==='CREATED_ASC';
@@ -142,7 +146,7 @@ export async function exportCellPage(tx:postgres.TransactionSql,actor:Principal,
  const rows=await tx`SELECT l.id,l.branch_id,l.campaign_id,l.lifecycle,l.source_kind,to_char(l.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
   c.name,c.phone,c.email,ca.name AS campaign,b.name AS branch,u.name AS owner,
   (SELECT to_char(min(f.due_at) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN') AS followup,
-  (SELECT jsonb_object_agg(fv.field_id,CASE WHEN jsonb_typeof(fv.value)='string' THEN fv.value#>>'{}' WHEN fv.value='null'::jsonb THEN NULL ELSE fv.value::text END)
+  (SELECT jsonb_object_agg(fv.field_id,CASE WHEN ${typed} THEN fv.value WHEN jsonb_typeof(fv.value)='string' THEN to_jsonb(fv.value#>>'{}') WHEN fv.value='null'::jsonb THEN NULL ELSE to_jsonb(fv.value::text) END)
    FROM lead_field_value fv WHERE fv.lead_id=l.id AND fv.field_id=ANY(${tx.array(j.field_ids)}::uuid[])) AS values
   FROM lead l LEFT JOIN contact c ON c.id=l.contact_id JOIN campaign ca ON ca.id=l.campaign_id JOIN branch b ON b.id=l.branch_id LEFT JOIN user_account u ON u.id=l.assigned_agent_id
   JOIN lead_export_job j ON j.id=${j.id} WHERE l.id IN ${tx(ids)} AND lead_export_lead_visible(j,l) FOR SHARE OF l`;

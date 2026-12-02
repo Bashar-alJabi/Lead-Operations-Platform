@@ -12,15 +12,18 @@ import { CampaignAISimulation } from './CampaignAISimulation';
 import { CampaignAIRuntime } from './CampaignAIRuntime';
 import { CampaignPerformanceRouting } from './CampaignPerformanceRouting';
 import { FieldInput, type FieldRow } from './LeadFields';
+import { FieldWorkspace } from './FieldWorkspace.js';
+import { CampaignSetupGuide,campaignGuideLabels,type CampaignPaymentWorkflow,type CampaignSetupStep } from './CampaignSetupGuide.js';
 
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Locale = 'ar'|'fr'|'en';
 type Campaign = { id: string; branch_id: string; name: string; status: 'DRAFT'|'ACTIVE'|'INACTIVE'; version: number;
   source_kind: string; routing_method: string; messaging_config: { enabled?: boolean }; ai_config: { enabled?: boolean };
   conversion_config: { type?: string; fieldId?: string; value?: unknown; unavailable?: boolean };
-  branch_active: boolean; sender_override_id: string | null };
+  branch_active: boolean; sender_override_id: string | null;payment_workflow:CampaignPaymentWorkflow };
 type Agent = { agent_id: string; name: string; active: boolean; account_active: boolean; weight: number; capacity_override: number | null };
-type Detail = { campaign: Campaign; agents: Agent[]; issues: string[]; conversionField?: FieldRow | null };
+type Detail = { campaign: Campaign; agents: Agent[]; issues: string[]; conversionField?: FieldRow | null;
+  setup:{fields:boolean;automation:boolean} };
 type User = { id: string; name: string };
 type SendingWindow = { start: string; end: string } | null;
 type MessagingPolicy = { version: number; sendingWindow: SendingWindow; effectiveSendingWindow: SendingWindow;
@@ -43,10 +46,13 @@ const issueLabels: Record<string, Record<Locale, string>> = {
   SOURCE_PAGE_SUBSCRIPTION_REQUIRED: { ar:'اختبر أوأعد اشتراك Page للإعدادات الحالية',fr:'Testez ou réabonnez la Page avec la configuration actuelle',en:'Test or resubscribe the Page with current configuration' },
   MESSAGING_CONFIGURATION_NOT_READY: { ar: 'إعداد المراسلة والمرسل لم يكتمل', fr: 'Messagerie et expéditeur non prêts', en: 'Messaging and sender setup is not ready' },
   AI_CONFIGURATION_NOT_READY: { ar: 'مزود AI والمعرفة المنشورة غير جاهزين', fr: 'Fournisseur IA et connaissances publiées non prêts', en: 'AI provider and published knowledge are not ready' },
+  TEST_PAYMENT_METHOD_NOT_READY:{ar:'يلزم إعداد وسيلة دفع اختبارية مصرّح بها للحملة',fr:'Configurez un mode de paiement de test autorisé pour la campagne',en:'An authorized test payment method is required'},
+  LIVE_PAYMENT_METHOD_NOT_READY:{ar:'يلزم إعداد وسيلة دفع حية مصرّح بها للحملة',fr:'Configurez un mode de paiement réel autorisé pour la campagne',en:'An authorized live payment method is required'},
 };
 
-export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
-  id: string; locale: Locale; api: Api; onBack: () => void; onChanged: () => Promise<void>;
+export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,initialStep,onRelatedSetup }: {
+  id: string; locale: Locale; api: Api; role:string;onBack: () => void; onChanged: () => Promise<void>;
+  initialStep?:CampaignSetupStep;onRelatedSetup:(page:'paymentSetup'|'automations')=>void;
 }) {
   const t = text[locale];
   const conversionText = {
@@ -58,7 +64,9 @@ export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
       more: 'Autres champs de conversion', unavailable: 'Le champ de conversion enregistré est indisponible dans ce périmètre.', yes: 'Oui', no: 'Non' },
   }[locale];
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [form, setForm] = useState({ name: '', sourceKind: 'MANUAL', routingMethod: 'MANUAL', messagingEnabled: false, aiEnabled: false, conversion: '' });
+  const [form, setForm] = useState({ name: '', sourceKind: 'MANUAL', routingMethod: 'MANUAL', messagingEnabled: false, aiEnabled: false, conversion: '',
+    paymentWorkflow:'NONE' as CampaignPaymentWorkflow });
+  const [step,setStep]=useState<CampaignSetupStep|null>(initialStep??null);
   const [conversionFieldId, setConversionFieldId] = useState('');
   const [conversionValue, setConversionValue] = useState<unknown>(null);
   const [conversionFields, setConversionFields] = useState<{items: FieldRow[]; nextAfter: string | null}>({items:[],nextAfter:null});
@@ -92,7 +100,8 @@ export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
     setMinInterval(currentPolicy.minIntervalSeconds?.toString() ?? '');
     const c = result.campaign;
     setForm({ name: c.name, sourceKind: c.source_kind, routingMethod: c.routing_method,
-      messagingEnabled: Boolean(c.messaging_config.enabled), aiEnabled: Boolean(c.ai_config.enabled), conversion: c.conversion_config.type ?? '' });
+      messagingEnabled: Boolean(c.messaging_config.enabled), aiEnabled: Boolean(c.ai_config.enabled), conversion: c.conversion_config.type ?? '',
+      paymentWorkflow:c.payment_workflow });
     setConversionFieldId(c.conversion_config.fieldId ?? '');
     setConversionValue(c.conversion_config.value ?? null);
     setSenderOverrideId(c.sender_override_id ?? '');
@@ -138,16 +147,29 @@ export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
   const conversionField = conversionOptions.find(item => item.id === conversionFieldId);
   const keepUnavailable = form.conversion === 'FIELD_VALUE' && !conversionFieldId && campaign.conversion_config.unavailable;
   const missingConversion = form.conversion === 'FIELD_VALUE' && !keepUnavailable && (!conversionField || conversionValue == null);
+  const guide=campaignGuideLabels[locale];
+  const hasBlocker=(pattern:RegExp)=>detail.issues.some(issue=>pattern.test(issue));
+  const stepState=(needed:boolean,blocked=false)=>needed ? blocked ? 'incomplete' as const : 'ready' as const : 'optional' as const;
+  const steps={basics:stepState(true,hasBlocker(/^BRANCH_/)),fields:stepState(detail.setup.fields),
+    source:stepState(['META','GENERIC_SOURCE'].includes(campaign.source_kind),hasBlocker(/^SOURCE_/)),
+    routing:stepState(campaign.routing_method!=='MANUAL',hasBlocker(/^(NO_ELIGIBLE_AGENTS|PERFORMANCE_)/)),
+    messaging:stepState(Boolean(campaign.messaging_config.enabled),hasBlocker(/^MESSAGING_/)),
+    assistant:stepState(Boolean(campaign.ai_config.enabled),hasBlocker(/^AI_/)),
+    payment:stepState(campaign.payment_workflow!=='NONE',hasBlocker(/PAYMENT_METHOD_NOT_READY$/)),
+    automation:stepState(detail.setup.automation),review:stepState(true,detail.issues.length>0)};
+  const show=(candidate:CampaignSetupStep)=>step===null || step===candidate;
   async function reloadReadiness() {
     const { issues } = await api<{ issues: string[] }>(`/api/campaigns/${id}/readiness`);
     setDetail(current => current && { ...current, issues });
   }
   return <div className="campaign-workspace"><button className="link" onClick={onBack}>{t.back}</button><h2>{t.title}: {campaign.name}</h2>
     {error && <p role="alert" className="error">{error}</p>}
-    <section className="panel"><p>{t.status}: <strong>{campaign.status}</strong> · {t.version}: {campaign.version}</p>
+    <button className="secondary" type="button" onClick={()=>setStep(step===null?'basics':null)}>{step===null?guide.guide:guide.all}</button>
+    {step && <CampaignSetupGuide locale={locale} current={step} state={steps} onStep={setStep}/>}
+    {show('basics')&&<section className="panel"><p>{t.status}: <strong>{campaign.status}</strong> · {t.version}: {campaign.version}</p>
       <form className="campaign-form" onSubmit={(event) => { event.preventDefault(); void mutate(`/api/campaigns/${id}`, 'PATCH', {
         version: campaign.version, name: form.name, sourceKind: form.sourceKind, routingMethod: form.routingMethod,
-        messagingEnabled: form.messagingEnabled, aiEnabled: form.aiEnabled,
+        messagingEnabled: form.messagingEnabled, aiEnabled: form.aiEnabled,paymentWorkflow:form.paymentWorkflow,
         conversion: keepUnavailable ? undefined : form.conversion === 'FIELD_VALUE' ?
           { type: form.conversion, fieldId: conversionFieldId, value: conversionValue } :
           form.conversion ? { type: form.conversion } : null,
@@ -177,13 +199,19 @@ export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
         </fieldset>}
         <label className="check-row"><input type="checkbox" disabled={!editable || busy} checked={form.messagingEnabled} onChange={(e) => setForm({ ...form, messagingEnabled: e.target.checked })} />{t.messaging}</label>
         <label className="check-row"><input type="checkbox" disabled={!editable || busy} checked={form.aiEnabled} onChange={(e) => setForm({ ...form, aiEnabled: e.target.checked })} />{t.ai}</label>
+        <label>{guide.workflow}<select aria-label={guide.workflow} disabled={!editable || busy} value={form.paymentWorkflow}
+          onChange={event=>setForm({...form,paymentWorkflow:event.target.value as CampaignPaymentWorkflow})}>
+          {Object.entries(guide.modes).map(([mode,label])=><option key={mode} value={mode}>{label}</option>)}
+        </select></label>
         <button disabled={!editable || busy || missingConversion}>{t.save}</button>
       </form><p>{editable ? t.dependency : t.disabled}</p>
-    </section>
-    {(campaign.routing_method==='PERFORMANCE'||form.routingMethod==='PERFORMANCE')&&
+    </section>}
+    {step==='fields'&&<FieldWorkspace key={id} role={role} campaigns={[campaign]} initialCampaignId={id} locale={locale} api={api}
+      onBindingChanged={async()=>{const result=await api<Detail>(`/api/campaigns/${id}`);setDetail(current=>current && {...current,setup:result.setup,issues:result.issues});}} />}
+    {show('routing')&&(campaign.routing_method==='PERFORMANCE'||form.routingMethod==='PERFORMANCE')&&
       <CampaignPerformanceRouting key={'performance-routing-'+id} campaignId={id} locale={locale} api={api}
         editable={editable} onSaved={reloadReadiness}/>}
-    <section className="panel"><h3>{t.senderOverride}</h3>
+    {show('messaging')&&<section className="panel"><h3>{t.senderOverride}</h3>
       <label>{t.senderOverride}<select disabled={!editable || busy} value={senderOverrideId}
         onChange={(event) => setSenderOverrideId(event.target.value)}><option value="">{t.inheritedSender}</option>
         {senderOptions.map((sender) => <option key={sender.id} value={sender.id}
@@ -193,9 +221,9 @@ export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
       <button disabled={!editable || busy} onClick={() => void mutate(`/api/messaging/campaigns/${id}/sender-override`,
         'PUT', { version: campaign.version, senderId: senderOverrideId || null })}>{t.save}</button>
       <p>{t.effectiveSender}: {effectiveSender?.senderId ?? '—'} ({effectiveSender?.reason ?? '—'})</p><p>{t.senderPending}</p>
-    </section>
-    <CampaignTemplates campaignId={id} senderId={effectiveSender?.senderId ?? null} locale={locale} api={api} />
-    <CampaignKnowledge key={id} campaignId={id} locale={locale} api={api} />
+    </section>}
+    {show('messaging')&&<CampaignTemplates campaignId={id} senderId={effectiveSender?.senderId ?? null} locale={locale} api={api} />}
+    {show('assistant')&&<><CampaignKnowledge key={id} campaignId={id} locale={locale} api={api} />
     <CampaignQualification key={'qualification-'+id} campaignId={id} locale={locale} api={api} />
     <CampaignAIFollowupPolicy key={'ai-followup-'+id} campaignId={id} locale={locale} api={api} />
     <CampaignAIInitialMessage key={'ai-followup-message-'+id} campaignId={id} locale={locale} api={api} purpose="followup"/>
@@ -204,10 +232,10 @@ export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
     <CampaignAIConfiguration key={'ai-config-'+id} campaignId={id} branchId={campaign.branch_id} locale={locale} api={api} />
     <CampaignAITools key={'ai-tools-'+id} campaignId={id} branchId={campaign.branch_id} locale={locale} api={api} />
     <CampaignAISimulation key={'ai-simulation-'+id} campaignId={id} locale={locale} api={api} />
-    <CampaignAIRuntime key={'ai-runtime-'+id} campaignId={id} locale={locale} api={api} />
-    {['META','GENERIC_SOURCE'].includes(campaign.source_kind) && <CampaignSources key={id+campaign.source_kind} campaignId={id}
+    <CampaignAIRuntime key={'ai-runtime-'+id} campaignId={id} locale={locale} api={api} /></>}
+    {show('source')&&['META','GENERIC_SOURCE'].includes(campaign.source_kind) && <CampaignSources key={id+campaign.source_kind} campaignId={id}
       locale={locale} api={api} webhook={campaign.source_kind==='GENERIC_SOURCE'} onReadinessChanged={reloadReadiness}/>}
-    {policy && <section className="panel"><h3>{t.policy}</h3>
+    {show('messaging')&&policy && <section className="panel"><h3>{t.policy}</h3>
       <label className="check-row"><input type="checkbox" checked={policyWindow === null} disabled={busy}
         onChange={(event) => setPolicyWindow(event.target.checked ? null : { start: '09:00', end: '18:00' })} />{t.inheritWindow}</label>
       {policyWindow && <div className="actions">
@@ -230,7 +258,7 @@ export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
         ? `${policy.effectiveSendingWindow.start}–${policy.effectiveSendingWindow.end}` : t.allDay} ({policy.timezone})</p>
       <p>{t.consent}. {t.policyNote}</p>
     </section>}
-    <section className="panel"><h3>{t.agents}</h3>
+    {show('routing')&&<section className="panel"><h3>{t.agents}</h3>
       <div className="table-scroll"><table><thead><tr><th>{t.name}</th><th>{t.weight}</th><th>{t.capacity}</th><th>{t.status}</th><th></th></tr></thead><tbody>
         {detail.agents.map((agent) => <tr key={agent.agent_id}><td>{agent.name}</td><td>{agent.weight}</td><td>{agent.capacity_override ?? '—'}</td>
           <td>{agent.active && agent.account_active ? 'ACTIVE' : 'INACTIVE'}</td><td><button className="link" disabled={!agent.active || busy}
@@ -251,14 +279,18 @@ export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
           .then((result) => { setEligible((current) => [...current, ...result.items]); setEligibleCursor(result.nextCursor); })
           .catch((failure) => setError(String(failure)));
       }}>{t.more}</button>}
-    </section>
-    <section className="panel"><h3>{t.readiness}</h3>
+    </section>}
+    {step==='payment'&&<section className="panel" data-campaign-payment-readiness><p>{guide.modes[campaign.payment_workflow]}</p>
+      {detail.issues.filter(issue=>/PAYMENT_METHOD_NOT_READY$/.test(issue)).map(issue=><p key={issue}>{issueLabels[issue]?.[locale]}</p>)}
+      <button type="button" onClick={()=>onRelatedSetup('paymentSetup')}>{guide.paySetup}</button></section>}
+    {step==='automation'&&<section className="panel"><button type="button" onClick={()=>onRelatedSetup('automations')}>{guide.automationSetup}</button></section>}
+    {show('review')&&<section className="panel"><h3>{t.readiness}</h3>
       {detail.issues.length ? <ul>{detail.issues.map((issue) => <li key={issue}>{issueLabels[issue]?.[locale] ?? issue}</li>)}</ul> :
         <p>{campaign.status==='ACTIVE' ? locale==='ar' ? 'إعدادات الحملة المفعلة جاهزة' : locale==='fr' ? 'Configuration prête pour la campagne active' : 'Active campaign setup is ready' : t.ready}</p>}
       <div className="actions">{campaign.status !== 'ACTIVE' && <button disabled={busy || detail.issues.length > 0}
         onClick={() => void mutate(`/api/campaigns/${id}/activate`, 'POST')}>{t.activate}</button>}
         {campaign.status === 'ACTIVE' && <button className="secondary" disabled={busy}
           onClick={() => void mutate(`/api/campaigns/${id}/deactivate`, 'POST')}>{t.deactivate}</button>}</div>
-    </section>
+    </section>}
   </div>;
 }

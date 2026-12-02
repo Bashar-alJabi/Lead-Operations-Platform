@@ -38,6 +38,8 @@ export async function dispatchIssue(tx:postgres.TransactionSql,i:postgres.Row):P
     return 'PAYMENT_ACCESS_REVOKED';
   if(!l || l.organization_id!==i.organization_id || l.branch_id!==i.branch_id || l.campaign_id!==i.campaign_id || l.assigned_agent_id!==i.assigned_agent_id
     || (u.role!=='SUPER_ADMIN' && u.branch_id!==l.branch_id) || (u.role==='AGENT' && l.assigned_agent_id!==u.id))return 'PAYMENT_LEAD_CONTEXT_CHANGED';
+  const [campaign]=await tx`SELECT payment_workflow FROM campaign WHERE id=${i.campaign_id} FOR SHARE`;
+  if(!campaign || !['NONE',i.mode].includes(campaign.payment_workflow))return 'PAYMENT_CAMPAIGN_MODE_MISMATCH';
   if(!b?.active)return 'PAYMENT_BRANCH_DISABLED';
   if(!m?.active || m.version!==i.method_version || m.connection_id!==i.connection_id || m.branch_id!==i.branch_id
     || !m.currencies.includes(i.currency) || (m.campaign_mode==='SELECTED' && !m.campaign_ids.includes(l.campaign_id))

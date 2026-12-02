@@ -7,6 +7,7 @@ import {sha256} from '../src/security.js';
 import {processOneExport,exportActor,exportVisible,exportPage,exportCellPage,exportCellHeader,exportInput,type ExportJob} from '../src/exports/service.js';
 import {spawn} from 'node:child_process';
 import {resolve} from 'node:path';
+import {read} from 'xlsx';
 const url=process.env.TEST_DATABASE_URL;if(!url||new URL(url).pathname!=='/lead_operations_test')throw new Error('Isolated test database required');
 async function fixture(t:TestContext){
  process.env.APP_ORIGIN='http://127.0.0.1:5173';process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
@@ -70,6 +71,26 @@ test('Shared export cell projection preserves literal/long values and calculated
  });
  await db`UPDATE campaign_field SET visible_to_manager=false,editable_by_manager=false,version=version+1 WHERE field_id=${longId}`;
  await assert.rejects(db.begin(async tx=>{const j=(await tx`SELECT *,expires_at<=clock_timestamp() expired FROM lead_export_job WHERE id=${id}`)[0] as ExportJob,actor=await exportActor(tx,j);return exportCellPage(tx,actor,j,null,[]);}),/EXPORT_FIELDS_NOT_AVAILABLE/);
+});
+
+test('Native XLSX uses one scoped immutable manifest, reads current cells with types, and expires on cancellation or lost authority',async t=>{
+ const {db,api,input,create,status,fields,leads}=await fixture(t);
+ const selected={fieldIds:[fields.visible,fields.calculated],selectedIds:[leads[0]],format:'XLSX'};
+ const body=input(selected),id=await create(body,'agent');
+ assert.equal(await create(body,'agent'),id);
+ assert.equal((await api('POST','/api/lead-exports',{...body,format:'CSV'},'agent')).statusCode,409);
+ await processOneExport(db);
+ const job=await status(id,'agent');assert.equal(job.format,'XLSX');assert.equal(job.rowCount,1);
+ const file=await api('GET','/api/lead-exports/'+id+'/download',undefined,'agent');
+ assert.equal(file.statusCode,200);assert.equal(file.headers['content-type'],'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');assert.match(String(file.headers['content-disposition']),/\.xlsx"$/);
+ const sheet=read(file.rawPayload,{type:'buffer'}).Sheets.Leads!;
+ assert.equal(sheet.A2.v,'=HYPERLINK("https://invalid.test")');assert.equal(sheet.A2.f,undefined);
+ assert.equal(sheet.B2.v,'+15558889900');assert.equal(sheet.E2.v,'=CUSTOMER_FORMULA');assert.equal(sheet.F2.v,0);assert.equal(sheet.A3,undefined);
+ await assert.rejects(db`UPDATE lead_export_job SET format='CSV',version=version+1 WHERE id=${id}`,/EXPORT_ENVELOPE_IMMUTABLE/);
+ await db`UPDATE campaign_field SET visible_to_agent=false,editable_by_agent=false,version=version+1 WHERE field_id=${fields.visible!}`;
+ assert.equal((await api('GET','/api/lead-exports/'+id+'/download',undefined,'agent')).statusCode,404);
+ assert.equal((await api('POST','/api/lead-exports/'+id+'/cancel',{version:job.version},'agent')).statusCode,200);
+ assert.equal((await api('GET','/api/lead-exports/'+id+'/download',undefined,'agent')).statusCode,410);
 });
 
 test('Export denies hidden fields and foreign scope, respects current Agent ownership before processing/download/replay, and fails closed on session and role changes',async t=>{

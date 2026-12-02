@@ -132,6 +132,7 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
       WHERE l.id=${request.params.id} AND l.organization_id=${actor.organizationId} AND m.active
         AND (${actor.role==='SUPER_ADMIN'} OR (${actor.role==='MANAGER'} AND l.branch_id=${actor.branchId}) OR (${actor.role==='AGENT'} AND l.assigned_agent_id=${actor.id} AND u.branch_id=l.branch_id))
         AND (m.campaign_mode='ALL' OR m.campaign_ids ? l.campaign_id::text)
+        AND campaign_accepts_payment_mode(l.campaign_id,c.config->>'mode')
         AND (${actor.role!=='AGENT'} OR m.agent_mode='ALL' OR m.agent_ids ? ${actor.id}::text)
         AND (${request.query.currency ?? null}::text IS NULL OR m.currencies ? ${request.query.currency ?? null}::text)
         AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))

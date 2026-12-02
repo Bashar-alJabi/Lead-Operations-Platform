@@ -151,6 +151,8 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
       const method=(await tx`SELECT * FROM payment_method WHERE id=${p.methodId} FOR SHARE`)[0]!;
       const branch=(await tx`SELECT active FROM branch WHERE id=${a.branch_id} FOR SHARE`)[0]!;
       const lead=await visibleLead(tx,actor,request.params.id);const sessionId=await session(tx,actor,request);
+      if(!(await tx`SELECT campaign_accepts_payment_mode(${lead.campaign_id},${a.mode}) AS available`)[0]!.available)
+        throw new HttpError(409,'PAYMENT_CAMPAIGN_MODE_MISMATCH');
       if(a.branch_id!==lead.branch_id || !method.active || !branch.active || lead.lifecycle!=='OPEN' || method.version!==p.methodVersion
         || !a.currencies.includes(p.currency) || !method.currencies.includes(p.currency)
         || (method.campaign_mode==='SELECTED' && !method.campaign_ids.includes(lead.campaign_id))

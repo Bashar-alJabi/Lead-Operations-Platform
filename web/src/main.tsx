@@ -16,6 +16,7 @@ import { LeadQualification } from './LeadQualification.js';
 import { LeadIntakeOrigin } from './LeadIntakeOrigin.js';
 import { FieldWorkspace } from './FieldWorkspace.js';
 import { CampaignWorkspace } from './CampaignWorkspace.js';
+import { campaignGuideLabels,type CampaignSetupStep } from './CampaignSetupGuide.js';
 import { FollowupQueue, LeadWorkflow } from './LeadWorkflow.js';
 import { LeadSearch, defaultLeadColumns, type LeadColumn } from './LeadSearch.js';
 import { MessagingSetup } from './MessagingSetup.js';
@@ -140,6 +141,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [initialized, setInitialized] = useState<boolean | null>(null);
   const [page, setPage] = useState<Page>(initialGoogleId?'googleSetup':'leads');
+  const [campaignGuideStep,setCampaignGuideStep]=useState<CampaignSetupStep>();
   const [catalogTarget,setCatalogTarget]=useState<{workspace:IntegrationWorkspace;id:string}|null>(null);
   const [initialImportId,setInitialImportId]=useState<string|null>(null);
   const [hasUnreadNotifications,setHasUnreadNotifications]=useState(false),[notificationRevision,setNotificationRevision]=useState(0);
@@ -384,9 +386,11 @@ function App() {
   return <div className="app-shell"><aside className="sidebar"><div className="brand">{t.app}</div><div className="user-block"><strong>{user.name}</strong><span>{user.role.replace('_', ' ')}</span></div>
     <nav>{(['dashboard','leads','contacts','contactReviews','followups','campaigns','fields','branches','users','integrationCatalog','emailSetup','identityEmail','messagingSetup','metaSources','genericSources','paymentSetup','aiSetup','googleSetup','analytics','operationsAssistant','automations','notifications','audit','profile'] as Page[]).filter((item) =>
       item === 'emailSetup' || item === 'identityEmail' || item === 'contactReviews' || item === 'messagingSetup' || item === 'metaSources' || item === 'paymentSetup' || item === 'aiSetup' || item === 'googleSetup' || item === 'automations' ? canManage : canManage || item === 'dashboard' || item === 'leads' || item === 'contacts' || item === 'profile' || item === 'followups' || item === 'notifications' || item === 'analytics' || item==='operationsAssistant').map((item) =>
-      <button key={item} aria-label={t[item]} className={page === item ? 'selected' : ''} onClick={() => { setPage(item); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setDeactivationTarget(null); setShowForm(false); setForm({}); setNotice(''); }}>{t[item]}{item==='notifications'&&hasUnreadNotifications&&<span role="status" aria-label={locale==='ar'?'إشعارات غير مقروءة':locale==='fr'?'Notifications non lues':'Unread notifications'} style={{marginInlineStart:'.5rem'}}>●</span>}</button>)}</nav>
+      <button key={item} aria-label={t[item]} className={page === item ? 'selected' : ''} onClick={() => { setPage(item); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setCampaignGuideStep(undefined); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setDeactivationTarget(null); setShowForm(false); setForm({}); setNotice(''); }}>{t[item]}{item==='notifications'&&hasUnreadNotifications&&<span role="status" aria-label={locale==='ar'?'إشعارات غير مقروءة':locale==='fr'?'Notifications non lues':'Unread notifications'} style={{marginInlineStart:'.5rem'}}>●</span>}</button>)}</nav>
     <div className="sidebar-bottom">{language}<button onClick={() => { void api('/api/auth/logout', { method: 'POST' }).then(endSession).catch(failure => setError(String(failure))); }}>{t.logout}</button></div>
   </aside><main className="content"><header><div><small>Lead Operations</small><h1>{selectedLead ? t.details : t[page]}</h1></div><button className="secondary" onClick={() => void (page === 'identityEmail' ? refreshDeliveryJobs() : page === 'contacts' || page === 'contactReviews' || page === 'fields' ? setWorkspaceRefresh((value) => value + 1) : refresh())} disabled={busy}>{t.retry}</button></header>
+    {selectedCampaign && campaignGuideStep && (page==='paymentSetup'||page==='automations') &&
+      <button className="link" onClick={()=>setPage('campaigns')}>{campaignGuideLabels[locale].resume}</button>}
     {error && <div role="alert" className="error">{error}</div>}
     {notice && <div role="status" className="panel">{notice}</div>}
     {busy && <div className="loading">{t.loading}</div>}
@@ -457,8 +461,9 @@ function App() {
       : page === 'contacts' || page === 'contactReviews' ? <><ContactWorkspace key={`${page}-${workspaceRefresh}`} mode={page === 'contacts' ? 'contacts' : 'reviews'} locale={locale} canManage={canManage} api={api} onOpenLead={(id) => { setPage('leads'); setSelectedLead(id); setNotice(''); }} />
        {page==='contactReviews'&&canManage&&<ImportContactReviewWorkspace key={'import-reviews:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} onOpenLead={id=>{setPage('leads');setSelectedLead(id);}}/>}</>
       : page === 'fields' ? <FieldWorkspace key={`fields-${workspaceRefresh}`} locale={locale} campaigns={campaigns} role={user.role} api={api} />
-      : page === 'campaigns' && selectedCampaign ? <CampaignWorkspace id={selectedCampaign} locale={locale} api={api}
-        onBack={() => setSelectedCampaign(null)} onChanged={refresh} />
+      : page === 'campaigns' && selectedCampaign ? <CampaignWorkspace key={selectedCampaign} id={selectedCampaign} locale={locale} api={api} role={user.role}
+        initialStep={campaignGuideStep} onRelatedSetup={destination=>{setCampaignGuideStep(destination==='paymentSetup'?'payment':'automation');setPage(destination);}}
+        onBack={() => {setSelectedCampaign(null);setCampaignGuideStep(undefined);}} onChanged={refresh} />
       : page === 'followups' ? <FollowupQueue locale={locale} api={api} onOpenLead={(id) => { setPage('leads'); setSelectedLead(id); }} />
       : page === 'profile' ? <><section className="panel form-panel"><h2>{t.profile}</h2><p>{t.passwordChanged}</p>
       <form onSubmit={(event) => { event.preventDefault(); setBusy(true); setError('');

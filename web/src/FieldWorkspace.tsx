@@ -26,9 +26,10 @@ const defaultBinding: BindingForm = { active: true, position: 0, requiredStage: 
   editableByAgent: true, visibleToManager: true, editableByManager: true, showInTable: false, showInDetails: true,
   filterable: false, usableByAutomation: false, usableByAi: false };
 
-export function FieldWorkspace({ locale, campaigns, role, api }: { locale: Locale; campaigns: Campaign[]; role: string; api: Api }) {
+export function FieldWorkspace({ locale, campaigns, role, api, initialCampaignId='', onBindingChanged }:
+  { locale: Locale; campaigns: Campaign[]; role: string; api: Api; initialCampaignId?:string;onBindingChanged?:()=>Promise<void> }) {
   const t = labels[locale];
-  const [campaignId, setCampaignId] = useState('');
+  const [campaignId, setCampaignId] = useState(initialCampaignId);
   const campaign = campaigns.find((item) => item.id === campaignId);
   const [definitions, setDefinitions] = useState<Definition[]>([]);
   const [bindings, setBindings] = useState<Binding[]>([]);
@@ -104,7 +105,7 @@ export function FieldWorkspace({ locale, campaigns, role, api }: { locale: Local
     setBusy(true); setError('');
     try {
       await api(`/api/campaigns/${campaignId}/fields/${bindingField.id}`, { method: 'PUT', body: JSON.stringify(bindingForm) });
-      setBindingField(null); await reload();
+      setBindingField(null); await reload();await onBindingChanged?.();
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
   const isSelect = ['SINGLE_SELECT','MULTI_SELECT','STATUS','INTEREST','TAGS'].includes(create.fieldType);

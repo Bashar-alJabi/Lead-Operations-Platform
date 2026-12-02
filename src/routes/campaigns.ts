@@ -6,6 +6,7 @@ import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, req
 import { sourceCampaignIssues } from '../sources/readiness.js';
 import {initialCampaignIssues} from '../ai/initial-readiness.js';
 import { validateFieldValue, type FieldOption, type FieldType, type FieldValidation } from '../fields.js';
+import { campaignPaymentReady } from '../payments/readiness.js';
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const routingMethods = ['MANUAL', 'ROUND_ROBIN', 'WEIGHTED', 'PERFORMANCE'] as const;
@@ -22,18 +23,20 @@ type CampaignUpdate = {
   routingMethod: RoutingMethod;
   messagingEnabled: boolean;
   aiEnabled: boolean;
+  paymentWorkflow?:'NONE'|'TEST'|'LIVE';
   conversion?: { type: 'PAYMENT_CONFIRMED' | 'ENROLLMENT_CONFIRMED' } |
     { type: 'FIELD_VALUE'; fieldId: string; value: unknown } | null;
 };
 
-async function managedCampaign(sql: Database | postgres.TransactionSql, actor: Principal, id: string, lock = false) {
+async function managedCampaign(sql: Database | postgres.TransactionSql, actor: Principal, id: string, lock = false, activating = false) {
   requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
   if (lock) {
     const [initial]=await sql`SELECT id,branch_id,source_kind FROM campaign WHERE id=${id} AND organization_id=${actor.organizationId}`;
     if (!initial) throw new HttpError(404,'CAMPAIGN_NOT_FOUND');requireBranch(actor,initial.branch_id);
     // Source changes and intake hold Connection before Branch/Campaign; activation uses the same order.
     await sql`SELECT c.id FROM integration_connection c WHERE c.organization_id=${actor.organizationId}
-      AND EXISTS (SELECT 1 FROM source_campaign_binding b WHERE b.connection_id=c.id AND b.campaign_id=${id} AND b.active)
+      AND (EXISTS (SELECT 1 FROM source_campaign_binding b WHERE b.connection_id=c.id AND b.campaign_id=${id} AND b.active)
+        OR ${activating} AND c.kind='PAYMENT' AND (c.branch_id=${initial.branch_id} OR c.branch_id IS NULL))
       ORDER BY c.id FOR UPDATE OF c`;
     await sql`SELECT id FROM branch WHERE id=${initial.branch_id} FOR NO KEY UPDATE`;
   }
@@ -65,6 +68,7 @@ async function readiness(sql: Database | postgres.TransactionSql, campaign: post
   // The first-contact flow is implemented and verified by ai-initial-contact integration and Browser E2E.
   // Fail closed on its current scoped configuration. This never enables the separate live transport gate.
   issues.push(...await initialCampaignIssues(sql,campaign));
+  if(!await campaignPaymentReady(sql,campaign))issues.push(campaign.payment_workflow==='LIVE'?'LIVE_PAYMENT_METHOD_NOT_READY':'TEST_PAYMENT_METHOD_NOT_READY');
   return issues;
 }
 
@@ -152,7 +156,11 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
         ? { ...campaign, conversion_config: { type: 'FIELD_VALUE', unavailable: true } } : campaign;
       const agents = await tx`SELECT ca.agent_id, u.name, ca.active, ca.weight, ca.capacity_override, u.active AS account_active
         FROM campaign_agent ca JOIN user_account u ON u.id = ca.agent_id WHERE ca.campaign_id = ${campaign.id} ORDER BY u.name`;
-      return { campaign: visibleCampaign, conversionField: conversionField ?? null, agents, issues: await readiness(tx, campaign) };
+      const [setup]=await tx`SELECT EXISTS(SELECT 1 FROM campaign_field cf JOIN field_definition f ON f.id=cf.field_id
+        WHERE cf.campaign_id=${campaign.id} AND cf.active AND f.active) AS fields,
+        EXISTS(SELECT 1 FROM automation_rule r WHERE r.organization_id=${campaign.organization_id} AND r.enabled
+          AND (r.branch_id IS NULL OR r.branch_id=${campaign.branch_id}) AND (r.campaign_id IS NULL OR r.campaign_id=${campaign.id})) AS automation`;
+      return { campaign: visibleCampaign, conversionField: conversionField ?? null, agents, setup, issues: await readiness(tx, campaign) };
     });
   });
 
@@ -174,9 +182,12 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
 
   app.get<{ Params: { id: string } }>('/api/campaigns/:id/readiness', { schema: { params: idParam } }, async (request) => {
     const actor = await principalFromRequest(request, db);
-    const campaign = await managedCampaign(db, actor, request.params.id);
-    const issues = await readiness(db, campaign);
-    return { ready: issues.length === 0, issues, version: campaign.version, status: campaign.status };
+    return db.begin(async tx=>{
+      const campaign = await managedCampaign(tx, actor, request.params.id);
+      if(!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'CAMPAIGN_ACCESS_REVOKED');
+      const issues = await readiness(tx, campaign);
+      return { ready: issues.length === 0, issues, version: campaign.version, status: campaign.status };
+    });
   });
 
   const performancePath='/api/campaigns/:id/performance-routing';
@@ -260,7 +271,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
       required: ['version','name','sourceKind','routingMethod','messagingEnabled','aiEnabled'], properties: {
         version: { type: 'integer', minimum: 1 }, name: { type: 'string', minLength: 1, maxLength: 200 },
         sourceKind: { type: 'string', pattern: '^[A-Z][A-Z0-9_]{0,39}$' }, routingMethod: { enum: routingMethods },
-        messagingEnabled: { type: 'boolean' }, aiEnabled: { type: 'boolean' },
+        messagingEnabled: { type: 'boolean' }, aiEnabled: { type: 'boolean' },paymentWorkflow:{enum:['NONE','TEST','LIVE']},
         conversion: { anyOf: [{ type: 'null' }, { type: 'object', additionalProperties: false,
           required: ['type'], properties: { type: { enum: ['PAYMENT_CONFIRMED','ENROLLMENT_CONFIRMED'] } } },
           { type: 'object', additionalProperties: false, required: ['type','fieldId','value'],
@@ -288,14 +299,16 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
         conversion = { type: selection.type, fieldId: field.id, value };
       }
       if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
+      const paymentWorkflow=request.body.paymentWorkflow??campaign.payment_workflow;
       const changed = await tx`UPDATE campaign SET name = ${request.body.name.trim()}, source_kind = ${request.body.sourceKind},
         routing_method = ${request.body.routingMethod}, messaging_config = ${tx.json({ enabled: request.body.messagingEnabled })},
-        ai_config = ${tx.json({ enabled: request.body.aiEnabled })}, conversion_config = ${tx.json(conversion)},
+        ai_config = ${tx.json({ enabled: request.body.aiEnabled })}, conversion_config = ${tx.json(conversion)},payment_workflow=${paymentWorkflow},
         version = version + 1, updated_at = now() WHERE id = ${campaign.id} RETURNING version`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id, detail)
         VALUES (${actor.organizationId}, ${campaign.branch_id}, ${actor.id}, 'CAMPAIGN_UPDATED', 'CAMPAIGN', ${campaign.id},
           ${tx.json({ fromVersion: campaign.version, toVersion: changed[0]!.version,
-            conversionType: conversion?.type ?? null, conversionFieldId: conversion?.fieldId ?? null })})`;
+            conversionType: conversion?.type ?? null, conversionFieldId: conversion?.fieldId ?? null,
+            paymentWorkflow,priorPaymentWorkflow:campaign.payment_workflow })})`;
       return { version: changed[0]!.version };
     });
   });
@@ -351,7 +364,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
   app.post<{ Params: { id: string } }>('/api/campaigns/:id/activate', { schema: { params: idParam } }, async (request) => {
     const actor = await principalFromRequest(request, db);
     return db.begin(async (tx) => {
-      const campaign = await managedCampaign(tx, actor, request.params.id, true);
+      const campaign = await managedCampaign(tx, actor, request.params.id, true, true);
       const issues = await readiness(tx, campaign,true);
       if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'CAMPAIGN_ACCESS_REVOKED');
       if (issues.length) throw new HttpError(409, 'CAMPAIGN_NOT_READY', issues.join(','));

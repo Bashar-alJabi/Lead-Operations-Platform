@@ -126,6 +126,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
         WHERE m.organization_id=${actor.organizationId} AND m.branch_id=${l.branch_id} AND m.active AND c.kind='PAYMENT'
           AND c.organization_id=m.organization_id AND (c.branch_id IS NULL OR c.branch_id=m.branch_id)
           AND (m.campaign_mode='ALL' OR m.campaign_ids ? ${l.campaign_id}::text)
+          AND campaign_accepts_payment_mode(${l.campaign_id},c.config->>'mode')
           AND (${actor.role!=='AGENT'} OR m.agent_mode='ALL' OR m.agent_ids ? ${actor.id}::text)
           AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY m.created_at DESC,m.id DESC LIMIT ${limit+1}`;
@@ -186,6 +187,8 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
         || (m.campaign_mode==='SELECTED' && !m.campaign_ids.includes(l.campaign_id))
         || (actor.role==='AGENT' && m.agent_mode==='SELECTED' && !m.agent_ids.includes(actor.id)))throw new HttpError(404,'PAYMENT_METHOD_NOT_AVAILABLE');
       if(m.version!==input.methodVersion)throw new HttpError(409,'PAYMENT_METHOD_VERSION_CONFLICT');
+      if(!(await tx`SELECT campaign_accepts_payment_mode(${l.campaign_id},${c.config.mode}) AS available`)[0]!.available)
+        throw new HttpError(409,'PAYMENT_CAMPAIGN_MODE_MISMATCH');
       // The endpoint lock can wait behind a newer probe; use a fresh SQL snapshot after all waits.
       const latest=w ? (await tx`SELECT state FROM payment_webhook_probe WHERE webhook_id=${w.id} ORDER BY probe_number DESC LIMIT 1`)[0] : null;
       const readiness={ ...m,branch_active:branch?.active,connection_status:c.status,capabilities:c.capabilities,provider:c.provider,config:c.config,connection_version:c.version,webhook_ready:!!w && latest?.state==='VERIFIED',notification_ready:!!n };

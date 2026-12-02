@@ -4,9 +4,11 @@ import type {Database} from '../db.js';
 import {HttpError,principalFromRequest} from '../security.js';
 import {decodeCursor,encodeCursor} from '../pagination.js';
 import {operationalFilterProperties} from '../lead-query.js';
-import {exportColumns,exportSession,exportFieldScope,exportJob,exportVisible,exportAudit,transitionExport,previewExport,createExport,exportHeader,exportPage,type ExportInput,type ExportCursor} from '../exports/service.js';
+import {exportColumns,exportFormats,exportSession,exportFieldScope,exportJob,exportVisible,exportAudit,transitionExport,previewExport,createExport,exportCellHeader,exportCellPage,exportInput,type ExportInput,type ExportCursor} from '../exports/service.js';
+import {csvRow} from '../exports/csv.js';
+import {streamLeadWorkbook} from '../exports/xlsx.js';
 const uuid={type:'string',format:'uuid'} as const,idParam={type:'object',additionalProperties:false,required:['id'],properties:{id:uuid}} as const;
-const properties={filters:{type:'object',additionalProperties:false,properties:{...operationalFilterProperties,sort:{enum:['CREATED_ASC','CREATED_DESC']}}},
+const properties={format:{enum:exportFormats},filters:{type:'object',additionalProperties:false,properties:{...operationalFilterProperties,sort:{enum:['CREATED_ASC','CREATED_DESC']}}},
  columns:{type:'array',maxItems:12,uniqueItems:true,items:{enum:exportColumns}},fieldIds:{type:'array',maxItems:24,uniqueItems:true,items:uuid},selectedIds:{type:'array',maxItems:50,uniqueItems:true,items:uuid}} as const;
 const inputSchema={type:'object',additionalProperties:false,required:['filters','columns','fieldIds','selectedIds'],properties} as const;
 export function registerLeadExportRoutes(app:FastifyInstance,db:Database){
@@ -29,7 +31,7 @@ export function registerLeadExportRoutes(app:FastifyInstance,db:Database){
  app.get<{Querystring:{cursor?:string;limit?:number}}>('/api/lead-exports',{schema:{querystring:{type:'object',additionalProperties:false,properties:{cursor:{type:'string',maxLength:256},limit:{type:'integer',minimum:1,maximum:25}}}}},async request=>{
   const actor=await principalFromRequest(request,db),cursor=decodeCursor(request.query.cursor),limit=request.query.limit??10;
   return db.begin(async tx=>{await exportSession(tx,actor,request);
-   const rows=await tx`SELECT id,state,version,error_code,expires_at,created_at,created_at::text AS cursor_at,
+   const rows=await tx`SELECT id,format,state,version,error_code,expires_at,created_at,created_at::text AS cursor_at,
     actor_role=${actor.role} AND branch_scope IS NOT DISTINCT FROM ${actor.branchId}::uuid AND lead_export_manifest_visible(j) AS accessible
     FROM lead_export_job j WHERE actor_id=${actor.id} AND organization_id=${actor.organizationId}
      AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
@@ -39,7 +41,7 @@ export function registerLeadExportRoutes(app:FastifyInstance,db:Database){
  app.get<{Params:{id:string}}>('/api/lead-exports/:id',{schema:{params:idParam}},async request=>{
   const actor=await principalFromRequest(request,db);return db.begin(async tx=>{await exportSession(tx,actor,request);const j=await exportJob(tx,actor,request.params.id);await exportVisible(tx,actor,j);
    const history=await tx`SELECT version,state,row_count,failure_count,error_code,created_at FROM lead_export_history WHERE job_id=${j.id} ORDER BY version DESC LIMIT 26`;
-   return {id:j.id,state:j.state,version:j.version,rowCount:j.row_count,errorCode:j.error_code,history:history.slice(0,25),nextHistoryVersion:history.length>25?history[24]!.version:null};
+   return {id:j.id,format:j.format,state:j.state,version:j.version,rowCount:j.row_count,errorCode:j.error_code,history:history.slice(0,25),nextHistoryVersion:history.length>25?history[24]!.version:null};
   });
  });
  app.get<{Params:{id:string};Querystring:{before:number}}>('/api/lead-exports/:id/history',{schema:{params:idParam,querystring:{type:'object',additionalProperties:false,required:['before'],properties:{before:{type:'integer',minimum:1}}}}},async request=>{
@@ -64,20 +66,28 @@ export function registerLeadExportRoutes(app:FastifyInstance,db:Database){
  app.get<{Params:{id:string}}>('/api/lead-exports/:id/download',{schema:{params:idParam}},async(request,reply)=>{
   const actor=await principalFromRequest(request,db),snapshot=await db.begin(async tx=>{
    await exportSession(tx,actor,request);const job=await exportJob(tx,actor,request.params.id);const fields=await exportVisible(tx,actor,job);
-   if(job.state!=='DONE')throw new HttpError(409,'EXPORT_NOT_READY');await exportAudit(tx,job,'LEAD_EXPORT_DOWNLOAD_STARTED',actor.id,{count:job.row_count});
+   if(job.state!=='DONE')throw new HttpError(409,'EXPORT_NOT_READY');await exportAudit(tx,job,'LEAD_EXPORT_DOWNLOAD_STARTED',actor.id,{count:job.row_count,format:job.format});
    return {job,fields};
   });
-  let stopped=false;reply.raw.once('close',()=>{stopped=true;});
-  async function* body(){
-   yield Buffer.from('\uFEFF'+exportHeader({filters:snapshot.job.filters,columns:snapshot.job.columns,fieldIds:snapshot.job.field_ids,selectedIds:snapshot.job.selected_ids},snapshot.fields),'utf8');
+  const isExcel=snapshot.job.format==='XLSX';
+  let stopped=false;
+  async function* rows(){
+   yield exportCellHeader(exportInput(snapshot.job),snapshot.fields);
    let cursor:ExportCursor=null,count=0;
    while(!stopped){const page=await db.begin(async tx=>{
     await exportSession(tx,actor,request);const current=await exportJob(tx,actor,snapshot.job.id);
     if(current.expired||current.state!=='DONE')throw new HttpError(410,'EXPORT_UNAVAILABLE');
-    const result=await exportPage(tx,actor,current,cursor,snapshot.fields);await exportSession(tx,actor,request);return result;
-   });if(stopped)return;if(!page.count)break;count+=page.count;cursor=page.next;yield Buffer.from(page.csv,'utf8');}
+    const result=await exportCellPage(tx,actor,current,cursor,snapshot.fields,isExcel);await exportSession(tx,actor,request);return result;
+   });if(stopped)return;if(!page.count)break;count+=page.count;cursor=page.next;yield* page.cells;}
    if(!stopped&&count!==snapshot.job.row_count)throw new Error('EXPORT_DOWNLOAD_INCOMPLETE');
   }
-  return reply.header('Cache-Control','no-store').header('Content-Type','text/csv; charset=utf-8').header('Content-Disposition','attachment; filename="leads-'+snapshot.job.id+'.csv"').header('X-Content-Type-Options','nosniff').send(Readable.from(body(),{objectMode:false,highWaterMark:64*1024}));
+  async function* csv(){
+   yield '\uFEFF';
+   for await(const row of rows())yield csvRow(row);
+  }
+  const stream=isExcel?streamLeadWorkbook(rows()):Readable.from(csv(),{objectMode:false,highWaterMark:64*1024});
+  reply.raw.once('close',()=>{stopped=true;stream.destroy();});
+  const mime=isExcel?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv; charset=utf-8';
+  return reply.header('Cache-Control','no-store').header('Content-Type',mime).header('Content-Disposition','attachment; filename="leads-'+snapshot.job.id+'.'+snapshot.job.format.toLowerCase()+'"').header('X-Content-Type-Options','nosniff').send(stream);
  });
 }

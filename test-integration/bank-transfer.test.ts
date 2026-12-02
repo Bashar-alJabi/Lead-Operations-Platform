@@ -24,7 +24,7 @@ async function fixture(t:TestContext) {
   const campaign=(await db`INSERT INTO campaign(organization_id,branch_id,name) VALUES (${org},${branch},'Bank campaign') RETURNING id`)[0]!.id;
   const lead=(await db`INSERT INTO lead(organization_id,branch_id,campaign_id,assigned_agent_id,source_kind) VALUES (${org},${branch},${campaign},${users.agent!.id},'MANUAL') RETURNING id`)[0]!.id;
   const lead2=(await db`INSERT INTO lead(organization_id,branch_id,campaign_id,assigned_agent_id,source_kind) VALUES (${org},${branch},${campaign},${users.agent!.id},'MANUAL') RETURNING id`)[0]!.id;
-  const api=(method:'GET'|'POST'|'PUT',path:string,payload?:object,actor='manager')=>app.inject({ method,url:path,payload,headers:{ origin:process.env.APP_ORIGIN!,cookie:users[actor]!.cookie } });
+  const api=(method:'GET'|'POST'|'PUT'|'PATCH',path:string,payload?:object,actor='manager')=>app.inject({ method,url:path,payload,headers:{ origin:process.env.APP_ORIGIN!,cookie:users[actor]!.cookie } });
   const accountInput={ name:'Bank account',branchId:branch,mode:'TEST',beneficiary:'Synthetic company',accountIdentifier:'SYNTHETIC-ACCOUNT-A',bankName:'Synthetic bank',instructions:'Use the exact reference <img src=x onerror=alert(1)>',currencies:['EUR','JPY'],active:true,reason:'Verified configuration from independent bank records' };
   const accountResponse=await api('POST','/api/payments/bank-accounts',accountInput);assert.equal(accountResponse.statusCode,201,accountResponse.body);const accountId=accountResponse.json().id;
   const methodInput={ name:'Synthetic transfer',branchId:branch,connectionId:accountId,currencies:['EUR','JPY'],active:true,agents:{ mode:'ALL',ids:[] },campaigns:{ mode:'ALL',ids:[] },reason:'Allow bank method' };
@@ -34,6 +34,41 @@ async function fixture(t:TestContext) {
   const approval=(r:{ reference:string })=>({ transactionId:'MANUAL-'+randomUUID(),accountIdentifier:accountInput.accountIdentifier,reference:r.reference,amount:'25.00',currency:'EUR',settledAt:new Date(Date.now()-60_000).toISOString(),reason:'Reviewed settled transaction directly in bank records',bankVerified:true });
   return { db,app,org,branch,otherBranch,users,lead,lead2,api,accountId,accountInput,methodId,methodInput,requestInput,request,approval };
 }
+test('Campaign activation requires an authorized ready method only in its declared payment mode',async t=>{
+  const f=await fixture(t),{db,api,lead,otherBranch,accountId,accountInput}=f;
+  const subject=(await api('GET',`/api/leads/${lead}`)).json().lead;
+  const campaign=`/api/campaigns/${subject.campaign_id}`;
+  const other=await api('POST','/api/campaigns',{branchId:otherBranch,name:'Optional payment campaign'},'other');
+  assert.equal(other.statusCode,201,other.body);
+  assert.equal((await api('POST',`/api/campaigns/${other.json().id}/activate`,undefined,'other')).statusCode,200);
+  const read=async()=> (await api('GET',campaign)).json();
+  const configure=async(paymentWorkflow:'NONE'|'TEST'|'LIVE',actor='manager')=>{
+    const c=(await read()).campaign;
+    return api('PATCH',campaign,{version:c.version,name:c.name,sourceKind:'MANUAL',routingMethod:'MANUAL',
+      messagingEnabled:false,aiEnabled:false,paymentWorkflow},actor);
+  };
+  assert.equal((await configure('LIVE','agent')).statusCode,403);
+  assert.equal((await configure('LIVE')).statusCode,200);
+  assert.deepEqual((await api('GET',campaign+'/readiness')).json().issues,['LIVE_PAYMENT_METHOD_NOT_READY']);
+  const blocked=await api('POST',campaign+'/activate');
+  assert.equal(blocked.statusCode,409);
+  assert.equal((await read()).campaign.status,'DRAFT');
+  const wrongMode=await api('POST',`/api/leads/${lead}/bank-transfers`,f.requestInput(),'agent');
+  assert.equal(wrongMode.statusCode,409,wrongMode.body);
+  assert.equal(wrongMode.json().error,'PAYMENT_CAMPAIGN_MODE_MISMATCH');
+  assert.deepEqual((await api('GET',`/api/leads/${lead}/payment-methods`,undefined,'agent')).json().items,[]);
+  assert.equal((await configure('TEST')).statusCode,200);
+  assert.equal((await api('GET',campaign+'/readiness')).json().ready,true);
+  assert.equal((await api('POST',campaign+'/activate')).statusCode,200);
+  const methodPath=`/api/payments/bank-accounts/${accountId}`;
+  assert.equal((await api('PUT',methodPath,{name:accountInput.name,instructions:'',version:1,active:false,
+    reason:'Synthetic loss of readiness'})).statusCode,200);
+  assert.deepEqual((await api('GET',campaign+'/readiness')).json().issues,['TEST_PAYMENT_METHOD_NOT_READY']);
+  assert.equal((await api('POST',`/api/leads/${lead}/bank-transfers`,f.requestInput(),'agent')).statusCode,404);
+  assert.equal((await db`SELECT count(*)::int AS n FROM bank_transfer_request`)[0]!.n,0);
+  assert.equal((await db`SELECT count(*)::int AS n FROM audit_log WHERE action='CAMPAIGN_ACTIVATED' AND target_id=${subject.campaign_id}`)[0]!.n,1);
+});
+
 test('Trusted bank confirmation supplies distinct payment and enrollment automation sources without replay or late rule matching',async t=>{
   const f=await fixture(t),{db,api,branch,lead}=f;
   const campaign=(await db`SELECT campaign_id FROM lead WHERE id=${lead}`)[0]!.campaign_id as string;
