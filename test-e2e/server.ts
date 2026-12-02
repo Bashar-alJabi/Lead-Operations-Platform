@@ -350,6 +350,7 @@ const identityBrowserAdapter:IdentityEmailAdapter={
   },
 };
 const app = await buildApp(db, { logger:false,globalRateLimitMax:10000,mediaStorage:storage,aiReadTestAdapters:aiInferenceAdapters,emailAdapter:identityBrowserAdapter,
+  aiManagedSyntheticAdapters:{OPENAI:{simulate:async()=>{throw new Error('Unexpected managed inference in browser setup fixture');}}},
   operationalEmailAdapters:{SMTP:{verify:async(settings,password)=>{if(!settings.host.endsWith('.example.test')||!password.startsWith('BrowserSyntheticEmail_'))throw Error('Unexpected synthetic email account');operationalEmailChecks++;if(settings.host.startsWith('failed.'))throw Error('Synthetic private SMTP response must not be returned');},send:async()=>{operationalEmailSends++;throw Error('Connection setup must not send mail');}}},
   // Isolate loopback browser scenarios while retaining each route's actual limits.
   // Only this guarded test entrypoint reads this header; the production server uses request.ip.

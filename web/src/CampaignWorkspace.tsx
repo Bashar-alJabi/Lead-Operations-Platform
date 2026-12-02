@@ -9,6 +9,7 @@ import {CampaignAIInitialMessage} from './CampaignAIInitialMessage';
 import { CampaignAIConfiguration } from './CampaignAIConfiguration';
 import { CampaignAITools } from './CampaignAITools';
 import { CampaignAISimulation } from './CampaignAISimulation';
+import { CampaignAIRuntime } from './CampaignAIRuntime';
 import { CampaignPerformanceRouting } from './CampaignPerformanceRouting';
 import { FieldInput, type FieldRow } from './LeadFields';
 
@@ -203,6 +204,7 @@ export function CampaignWorkspace({ id, locale, api, onBack, onChanged }: {
     <CampaignAIConfiguration key={'ai-config-'+id} campaignId={id} branchId={campaign.branch_id} locale={locale} api={api} />
     <CampaignAITools key={'ai-tools-'+id} campaignId={id} branchId={campaign.branch_id} locale={locale} api={api} />
     <CampaignAISimulation key={'ai-simulation-'+id} campaignId={id} locale={locale} api={api} />
+    <CampaignAIRuntime key={'ai-runtime-'+id} campaignId={id} locale={locale} api={api} />
     {['META','GENERIC_SOURCE'].includes(campaign.source_kind) && <CampaignSources key={id+campaign.source_kind} campaignId={id}
       locale={locale} api={api} webhook={campaign.source_kind==='GENERIC_SOURCE'} onReadinessChanged={reloadReadiness}/>}
     {policy && <section className="panel"><h3>{t.policy}</h3>

@@ -30,7 +30,7 @@ test('A manager previews active work and disables an Agent using localized manag
   await expectResult(await page.request.post('/api/leads/'+lead+'/followups',{headers,data:{
     dueAt:new Date(Date.now()+3600000).toISOString(),ownerUserId:agent.id,
   }}),201);
-  const agentContext=await browser.newContext({baseURL:origin});
+  const agentContext=await browser.newContext({baseURL:origin,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}});
   try {
     await expectResult(await agentContext.request.post('/api/auth/login',{headers,data:{email:agentEmail,password}}));
     expect((await agentContext.request.get('/api/leads/'+lead)).status()).toBe(200);

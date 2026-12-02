@@ -10,6 +10,7 @@ import { trustedCopilotSnapshot } from '../src/ai/copilot-context.js';
 import { processOneAISimulation,processOneAICopilotSummary } from '../src/ai/simulation-worker.js';
 import { aiInferenceAdapters,AIInferenceError } from '../src/ai/inference-provider.js';
 import { assertAIReadTestTransport } from '../src/ai/read-transport.js';
+import { configuredAIRuntime } from '../src/ai/runtime-authorization.js';
 const url=process.env.TEST_DATABASE_URL;if(!url || new URL(url).pathname!=='/lead_operations_test')throw new Error('Isolated TEST_DATABASE_URL required');
 test('Human Copilot trusted read/summary enforces current scopes and native provenance, live-off transport, durable duplicate/concurrent HTTP mocks, safe attributed results and bounded failures without customer writes',async(t)=>{
   process.env.APP_ORIGIN='http://127.0.0.1:5173';process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
@@ -176,4 +177,65 @@ test('Human Copilot trusted read/summary enforces current scopes and native prov
   assert.equal((await runApi('GET',jobs,undefined,'manager')).json().items.length,0);assert.equal((await runApi('GET',jobs+'/'+first.id,undefined,'manager')).statusCode,404);assert.equal((await runApi('GET',jobs+'?before='+first.id,undefined,'manager')).statusCode,404);
   await db`UPDATE conversation SET lead_id=${lead} WHERE id=${cv}`;
   assert.equal((await db`SELECT count(*)::integer AS n FROM payment_record`)[0]!.n,0);assert.equal((await db`SELECT count(*)::integer AS n FROM enrollment`)[0]!.n,0);
+
+  await db`UPDATE conversation SET state='HUMAN_ACTIVE',controller_type='HUMAN',controller_user_id=${users.agent!.principal.id} WHERE id=${cv}`;
+  const runtimePath='/api/ai/campaigns/'+campaign+'/runtime';
+  let runtimeCalls=0,loseOutcome=false,revokeDuringCall=false;
+  const runtimeAdapters={OPENAI:{
+    simulate:async()=>{throw new Error('Unexpected simulation');},
+    summarize:async()=>{runtimeCalls++;if(loseOutcome)throw new AIInferenceError('AI_PROVIDER_UNAVAILABLE',true);
+      return {decision:'HANDOFF',referenceIds:[],reason:'LOW_CONFIDENCE'};},
+    rewrite:async(input:{data:unknown})=>{
+      runtimeCalls++;
+      assert.deepEqual(input.data,{draft:'Please view [[VALUE_1]] and reply by day [[VALUE_2]]'});
+      if(revokeDuringCall) {
+        const decision=await managed('PUT',runtimePath+'/COPILOT',{version:1,enabled:false,reason:'Withdraw synthetic inference permission'},'admin');
+        assert.equal(decision.statusCode,200,decision.body);
+      }
+      return {text:'Please review [[VALUE_1]] and reply by day [[VALUE_2]].'};
+    },
+  }};
+  const managedApp=await buildApp(db,{logger:false,globalRateLimitMax:10000,aiManagedSyntheticAdapters:runtimeAdapters});
+  t.after(()=>managedApp.close());
+  function managed(method:'GET'|'POST'|'PUT',path:string,payload?:object,actor='agent'){
+    return managedApp.inject({method,url:path,payload,headers:{origin:process.env.APP_ORIGIN!,cookie:users[actor]!.cookie}});
+  }
+  const setup=await managed('GET',runtimePath,undefined,'admin');
+  assert.equal(setup.statusCode,200,setup.body);
+  assert.equal(setup.json().transport,'SYNTHETIC');
+  assert.equal((await managed('GET',runtimePath,undefined,'other')).statusCode,404);
+  assert.equal((await managed('POST',rewritePath,rewriteBody)).json().error,'AI_LIVE_DATA_TRANSFER_DISABLED');
+  assert.equal(runtimeCalls,0);
+  const permit={version:0,enabled:true,reason:'Grant scoped synthetic Copilot inference',contextHash:setup.json().contextHash,
+    expiresAt:new Date(Date.now()+3600000).toISOString(),requestsPerHour:3,tokensPerHour:3072,concurrency:1};
+  assert.equal((await managed('PUT',runtimePath+'/COPILOT',permit,'manager')).statusCode,403);
+  assert.equal((await managed('PUT',runtimePath+'/COPILOT',{...permit,contextHash:'0'.repeat(64)},'admin')).statusCode,409);
+  const approved=await managed('PUT',runtimePath+'/COPILOT',permit,'admin');
+  assert.equal(approved.statusCode,200,approved.body);
+  assert.equal((await api('POST',rewritePath,rewriteBody,'agent')).json().error,'AI_LIVE_DATA_TRANSFER_DISABLED');
+  assert.equal((await managed('GET',root)).json().executionAvailable,true);
+  const managedResult=await managed('POST',rewritePath,rewriteBody);
+  assert.equal(managedResult.statusCode,200,managedResult.body);
+  assert.equal(managedResult.json().text,'Please review https://example.test/guide and reply by day 25.');
+  const [record]=await db`SELECT state,capability,approval_version FROM ai_runtime_inference_attempt WHERE operation_id=${managedResult.json().operationId}`;
+  assert.deepEqual({...record},{state:'COMPLETED',capability:'COPILOT',approval_version:1});
+
+  const queued=await managed('POST',jobs,{requestId:randomUUID()});
+  assert.equal(queued.statusCode,202,queued.body);
+  const runtime=await configuredAIRuntime(db,runtimeAdapters);
+  loseOutcome=true;
+  assert.equal(await processOneAICopilotSummary(db,{runtime}),true);
+  assert.equal((await db`SELECT state FROM ai_runtime_inference_attempt WHERE operation_id=${queued.json().id}`)[0]!.state,'UNKNOWN');
+  assert.equal((await managed('GET',jobs+'/'+queued.json().id)).json().state,'FAILED');
+  assert.equal(await processOneAICopilotSummary(db,{runtime}),false);
+  assert.equal(runtimeCalls,2);
+  revokeDuringCall=true;
+  const rejectLate=await managed('POST',rewritePath,rewriteBody);
+  assert.equal(rejectLate.statusCode,409,rejectLate.body);
+  assert.equal(rejectLate.json().error,'AI_RUNTIME_APPROVAL_REVOKED');
+  assert.equal(rejectLate.body.includes('Please review'),false);
+  assert.equal((await managed('POST',rewritePath,rewriteBody)).json().error,'AI_LIVE_DATA_TRANSFER_DISABLED');
+  assert.equal(runtimeCalls,3);
+  assert.equal((await db`SELECT count(*)::int AS n FROM ai_runtime_approval_history WHERE campaign_id=${campaign}`)[0]!.n,2);
+  assert.equal((await db`SELECT count(*)::int AS n FROM conversation_message WHERE direction='OUTBOUND'`)[0]!.n,0);
 });

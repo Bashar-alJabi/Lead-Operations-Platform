@@ -4,6 +4,7 @@ import { findOperationsQuestion, isOperationsTopicQuestion, operationsQuestions 
 import { operationsTopicQuestion } from '../ai/operations-topics.js';
 import { analyzeOperationsTopics } from './ai-operations-topics.js';
 import type { AIInferenceRegistry } from '../ai/inference-provider.js';
+import type { AIRuntime } from '../ai/runtime-authorization.js';
 import { analyticsCtes, analyticsMetricPredicate } from '../analytics.js';
 import { operationalFilterProperties, prepareLeadFilter, type LeadFilter } from '../lead-query.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
@@ -11,7 +12,7 @@ import { HttpError, lockCurrentSession, principalFromRequest, requireBranch } fr
 
 type Input = Pick<LeadFilter,'branchId'|'campaignId'|'from'|'to'> & { question: string; cursor?: string; afterOwner?: string };
 
-export function registerAIOperationsFactsRoutes(app: FastifyInstance, db: Database, adapters?: AIInferenceRegistry) {
+export function registerAIOperationsFactsRoutes(app: FastifyInstance, db: Database, adapters?: AIInferenceRegistry, runtime:AIRuntime|null=null) {
   app.get('/api/ai/operations/questions', async (request,reply) => {
     await principalFromRequest(request,db);
     reply.header('Cache-Control','no-store');
@@ -30,7 +31,7 @@ export function registerAIOperationsFactsRoutes(app: FastifyInstance, db: Databa
     reply.header('Cache-Control','no-store');
     if (isOperationsTopicQuestion(input.question)) {
       if (input.cursor || input.afterOwner) throw new HttpError(400,'OPERATIONS_TOPIC_CURSOR_NOT_APPLICABLE');
-      return analyzeOperationsTopics(db,actor,request,input,adapters);
+      return analyzeOperationsTopics(db,actor,request,input,adapters,runtime);
     }
     const question = findOperationsQuestion(input.question);
     if (!question) throw new HttpError(422,'OPERATIONS_QUESTION_UNSUPPORTED');

@@ -104,6 +104,8 @@ import { registerAIActionJobRoutes } from './routes/ai-action-jobs.js';
 import { registerAIToolPolicyRoutes } from './routes/ai-tool-policy.js';
 import { assertAIReadTestTransport } from './ai/read-transport.js';
 import type { AIInferenceRegistry } from './ai/inference-provider.js';
+import { configuredAIRuntime } from './ai/runtime-authorization.js';
+import { registerAIRuntimeRoutes } from './routes/ai-runtime.js';
 
 export async function buildApp(db: Database, options: { logger?: boolean; emailAdapter?: IdentityEmailAdapter;
   operationalEmailAdapters?:OperationalEmailAdapters;
@@ -115,6 +117,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
   aiConnectionAdapters?:AIAdapterRegistry;
   googleSheetsAdapter?:GoogleSheetsAdapter;
   aiReadTestAdapters?:AIInferenceRegistry;
+  aiManagedSyntheticAdapters?:AIInferenceRegistry;
   mediaStorage?: MediaStorage;
   mediaScanner?: MediaScanner;
   globalRateLimitMax?: number;
@@ -229,10 +232,12 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
   registerAIOperationalConfigRoutes(app,db);
   registerAISharedUseRoutes(app,db);
   const aiReadTestTransport=await assertAIReadTestTransport(db,options.aiReadTestAdapters);
-  registerAISimulationRoutes(app,db,aiReadTestTransport);
-  registerAICopilotContextRoutes(app,db,aiReadTestTransport);
-  registerAICopilotRoutes(app,db,aiReadTestTransport);
-  registerAICopilotRewriteRoutes(app,db,aiReadTestTransport?options.aiReadTestAdapters:undefined);
+  const aiRuntime=await configuredAIRuntime(db,options.aiManagedSyntheticAdapters);
+  registerAIRuntimeRoutes(app,db,aiRuntime);
+  registerAISimulationRoutes(app,db,aiReadTestTransport,aiRuntime);
+  registerAICopilotContextRoutes(app,db,aiReadTestTransport,aiRuntime);
+  registerAICopilotRoutes(app,db,aiReadTestTransport,aiRuntime);
+  registerAICopilotRewriteRoutes(app,db,aiReadTestTransport?options.aiReadTestAdapters:undefined,aiRuntime);
   registerAICopilotKnowledgeRoutes(app,db,options.mediaStorage);
   registerAICopilotDraftRoutes(app,db);
   registerAICustomerHistoryRoutes(app,db);
@@ -240,7 +245,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
   registerAutomationRoutes(app,db);
   registerAnalyticsRoutes(app,db);
   registerDashboardRoutes(app,db);
-  registerAIOperationsFactsRoutes(app,db,aiReadTestTransport?options.aiReadTestAdapters:undefined);
+  registerAIOperationsFactsRoutes(app,db,aiReadTestTransport?options.aiReadTestAdapters:undefined,aiRuntime);
   registerBulkFieldRoutes(app,db);
   registerBulkFollowUpRoutes(app,db);
   registerLeadExportRoutes(app,db);

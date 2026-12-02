@@ -10,7 +10,7 @@ Copilot Summarization مستقلة عن **AI Conversation Agent**. لا ترسل
 
 المستخدم أجاز تنفيذ OpenAI Responses باستخدام بيانات اصطناعية وHTTP mocks فقط، ولم يفعّل إرسال بيانات عملاء حقيقية. Production/default API ترفض إنشاء inference بـ`AI_LIVE_DATA_TRANSFER_DISABLED`،وworker الافتراضية تحوّل المهام القديمة إلىBLOCKED قبل فك credential أوتكوين provider payload. local authorized source review وhistorical read لا يحتاجانprovider HTTP.
 
-لاenv flag أوsetup toggle يفتح النقل الحي. `aiReadTestAdapters` وworker adapter injection متاحتان للاختبارات فقط بعد فحص `current_database()=lead_operations_test` و`NODE_ENV!=production`. اختباراتنا تستبدل HTTP إلى المزوّد بmocks؛لاحساب شخصي أوProduction key أوlive customer call. لا تستخدم test injection لتشغيل منتج حي. **HTTP Mock Verified / Live Verification Pending External Credential/Approval** بعد اجتياز البوابة. تفعيل حي لاحق يحتاج إعدادًا وموافقة وضوابط تقليل بيانات وتقييمًا موثقًا من داخل المنتج،لاDB override.
+تبقى `aiReadTestAdapters` وworker adapter injection محصورتين ببيئة الاختبار المعزولة. يوضح [عقد تفويض AI](ai-runtime-authorization.md) المسار المُدار الذي يتطلب إذن الحملة الحالي وفصل التشغيل الاصطناعي عن الحي. التحقق الحي معلّق بالاعتمادات والموافقة الخارجية وسياسة البيانات والتقييم.
 
 ## Approved read boundary
 

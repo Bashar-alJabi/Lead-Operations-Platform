@@ -7,9 +7,10 @@ import { aiConfigurationBranch } from '../ai/configuration-access.js';
 import { effectiveCampaignContext } from '../ai/effective-context.js';
 import { effectiveConfigHash } from '../ai/operational-config.js';
 import { simulationQuestion } from '../ai/simulation.js';
+import { currentRuntimeApproval,type AIRuntime } from '../ai/runtime-authorization.js';
 const uuid={ type:'string',format:'uuid' } as const;
 const params={ type:'object',additionalProperties:false,required:['id'],properties:{ id:uuid } } as const;
-export function registerAISimulationRoutes(app:FastifyInstance,db:Database,testTransport=false) {
+export function registerAISimulationRoutes(app:FastifyInstance,db:Database,testTransport=false,runtime:AIRuntime|null=null) {
   const root='/api/ai/campaigns/:id/simulations';
   app.post<{ Params:{ id:string };Body:{ requestId:string;expectedHash:string;question:string } }>(root,{ bodyLimit:32768,schema:{ params,body:{ type:'object',additionalProperties:false,required:['requestId','expectedHash','question'],properties:{ requestId:uuid,expectedHash:{ type:'string',pattern:'^[a-f0-9]{64}$' },question:{ type:'string',minLength:1,maxLength:4000 } } } } },async(request,reply)=> {
     const actor=await principalFromRequest(request,db),question=simulationQuestion(request.body.question);
@@ -19,8 +20,10 @@ export function registerAISimulationRoutes(app:FastifyInstance,db:Database,testT
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'ai-simulation:'+c.id+':'+actor.id},0))`;
       const duplicate=(await tx`SELECT id,kind,request_hash,state,version FROM ai_campaign_simulation WHERE campaign_id=${c.id} AND actor_id=${actor.id} AND request_id=${request.body.requestId}`)[0];
       if(duplicate){ if(duplicate.kind!=='CAMPAIGN_SIMULATION' || duplicate.request_hash!==requestHash)throw new HttpError(409,'AI_SIMULATION_IDEMPOTENCY_CONFLICT');return { id:duplicate.id,state:duplicate.state,version:duplicate.version,duplicate:true }; }
-      if(!testTransport)throw new HttpError(409,'AI_LIVE_DATA_TRANSFER_DISABLED');
+      if(!testTransport && !runtime)throw new HttpError(409,'AI_LIVE_DATA_TRANSFER_DISABLED');
       const context=await effectiveCampaignContext(tx,actor.organizationId,c,b);
+      if(!testTransport && !await currentRuntimeApproval(tx,runtime,context,'SIMULATION'))
+        throw new HttpError(409,'AI_LIVE_DATA_TRANSFER_DISABLED');
       if(context.hash!==request.body.expectedHash)throw new HttpError(409,'AI_SIMULATION_CONTEXT_CHANGED');
       if(!context.knowledge)throw new HttpError(409,'AI_PUBLISHED_KNOWLEDGE_REQUIRED');
       if(!context.profiles.CONVERSATION || !(context.profiles.CONVERSATION as { available:boolean }).available)throw new HttpError(409,'AI_CONVERSATION_PROFILE_REQUIRED');
