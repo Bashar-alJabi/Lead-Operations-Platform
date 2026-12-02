@@ -109,8 +109,13 @@ test('Actual customer AI Handoff transitions durably to Human waiting with scope
     const observed=(await(await page.request.get(slaRoot)).json()).timer;expect(observed.waiting).toBe(true);expect(observed.clock.targetMinutes).toBe(1);expect(observed.canRetry).toBe(false);
     const slaNotice=(await(await page.request.get('/api/notifications?language=en')).json()).items.find((n:any)=>n.eventType==='AI_HANDOFF_SLA_EXCEEDED'&&n.leadId===lead);expect(slaNotice).toBeTruthy();expect((await(await second.request.get('/api/notifications?language=en')).json()).items.some((n:any)=>n.id===slaNotice.id)).toBe(false);
     await manager.getByRole('button',{name:'Notifications',exact:true}).click();const managerAlert=manager.locator('[data-notification="'+slaNotice.id+'"]'),slaPreferences=manager.locator('[data-sla-notification-preferences]');await expect(managerAlert).toContainText('Human response target exceeded');await managerAlert.getByRole('button',{name:'Mark read',exact:true}).click();await managerAlert.getByRole('button',{name:'Read status history',exact:true}).click();await expect(manager.locator('[data-notification-history]')).toContainText('Version 1');
-    await slaPreferences.getByLabel('In-App SLA response alerts',{exact:true}).uncheck();await slaPreferences.getByRole('button',{name:'Save SLA alert preference',exact:true}).click();await expect(managerAlert).toHaveCount(0);expect((await(await page.request.get('/api/notifications?language=en')).json()).items.some((n:any)=>n.id===slaNotice.id)).toBe(true);
-    await slaPreferences.getByLabel('In-App SLA response alerts',{exact:true}).check();await slaPreferences.getByRole('button',{name:'Save SLA alert preference',exact:true}).click();await expect(managerAlert).toBeVisible();
+    await expect(slaPreferences.getByLabel('In-App SLA response alerts',{exact:true})).toBeChecked();
+    await expect(slaPreferences.getByLabel('In-App SLA response alerts',{exact:true})).toBeDisabled();
+    const mute=await manager.request.put('/api/notification-preferences/AI_HANDOFF_SLA_EXCEEDED',{
+      headers:{origin},data:{version:0,enabled:false},
+    });
+    expect(mute.status()).toBe(409);expect((await mute.json()).error).toBe('NOTIFICATION_MANDATORY_IN_APP');
+    await expect(managerAlert).toBeVisible();
     await page.route('**'+slaRoot,route=>route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'HANDOFF_SLA_ACCESS_REVOKED'})}));await sla.getByRole('button',{name:'Review response timer',exact:true}).click();await expect(sla.getByRole('alert')).toBeVisible();await expect(sla.locator('[data-handoff-sla-value]')).toHaveCount(0);await page.unroute('**'+slaRoot);
     expect(await review.locator('img').count()).toBe(0); expect(await page.evaluate(() => Object.hasOwn(window, '__handoffXss'))).toBe(false);
     expect((await second.request.get(reviewRoot)).status()).toBe(404); expect((await second.request.get(root)).status()).toBe(404);

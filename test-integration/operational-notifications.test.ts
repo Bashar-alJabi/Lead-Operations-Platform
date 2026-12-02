@@ -130,7 +130,15 @@ test('Verified unmatched inbound alerts share the notification feed, current ACL
  await db`UPDATE integration_connection SET status='CONNECTED' WHERE id=${connection}`;
  assert.equal((await list()).every((item:{operational:{current:boolean}})=>!item.operational.current),true);
  assert.equal((await api('PUT','/api/notification-preferences/INTEGRATION_ALERT','manager',{version:0,enabled:false})).statusCode,200);
- assert.equal((await list()).length,1);
+ await db`UPDATE integration_connection SET status='WARNING' WHERE id=${connection}`;
+ await publish();
+ const stillVisible=await list();
+ assert.equal(stillVisible.length,2);
+ assert.equal(stillVisible.find((item:{eventType:string})=>item.eventType==='INTEGRATION_ALERT').mandatory,true);
+ assert.equal(stillVisible.some((item:{operational:{condition:string}})=>item.operational.condition==='WARNING'),false);
+ assert.equal((await api('GET','/api/notifications/indicator')).json().hasUnread,true);
+ const critical=stillVisible.find((item:{eventType:string})=>item.eventType==='INTEGRATION_ALERT');
+ assert.equal((await api('PUT','/api/notifications/'+critical.id+'/state','manager',{version:0,isRead:true})).statusCode,200);
  assert.equal((await api('GET','/api/notifications/indicator')).json().hasUnread,false);
 });
 

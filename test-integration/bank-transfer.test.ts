@@ -6,6 +6,7 @@ import { createDatabase } from '../src/db.js';
 import { sha256 } from '../src/security.js';
 import { processOneBankSettlement } from '../src/payments/bank-worker.js';
 import { processOneAutomationExecution, processOneAutomationMatch } from '../src/automation.js';
+import { processOneOperationalNotification } from '../src/operational-notifications.js';
 const url=process.env.TEST_DATABASE_URL;if(!url || new URL(url).pathname!=='/lead_operations_test')throw new Error('Isolated TEST_DATABASE_URL required');
 async function fixture(t:TestContext) {
   process.env.APP_ORIGIN='http://127.0.0.1:5173';process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
@@ -373,6 +374,13 @@ test('Final bank non-settlement permits transfer with original history and quara
   const [job]=await db`SELECT * FROM bank_settlement_job`;
   assert.equal(job!.error_code,'BANK_NON_SETTLEMENT_CONFLICT');
   assert.equal(job!.state,'NEEDS_ATTENTION');
+  assert.equal((await api('PUT','/api/notification-preferences/INTEGRATION_ALERT',{version:0,enabled:false},'admin')).statusCode,200);
+  const fired=await Promise.all([processOneOperationalNotification(db),processOneOperationalNotification(db)]);
+  assert.equal(fired.filter(Boolean).length,1);
+  const alerts=async(actor:string)=>(await api('GET','/api/notifications?language=en',undefined,actor)).json().items
+    .filter((item:{operational?:{condition:string}})=>item.operational?.condition==='BANK_SETTLEMENT_CONFLICT');
+  const [alert]=await alerts('admin');assert.equal(alert.mandatory,true);assert.equal(alert.operational.financialReviewLeadId,lead);
+  for(const actor of ['manager','other','agent','foreign'])assert.deepEqual(await alerts(actor),[]);
   assert.equal((await api('POST',`/api/payments/bank-accounts/${accountId}/events/${job!.event_id}/retry`,
     {version:job!.version,reason:'A conflict needs review instead of another match'},'admin')).statusCode,409);
   const manual={...f.approval(r),settledAt:new Date().toISOString()};
@@ -380,6 +388,8 @@ test('Final bank non-settlement permits transfer with original history and quara
   const conflict=await api('POST',path+'/confirm',manual,'admin');
   assert.equal(conflict.statusCode,202,conflict.body);
   assert.equal((await api('POST',path+'/confirm',manual,'admin')).json().duplicate,true);
+  assert.equal(await processOneOperationalNotification(db),false);
+  assert.equal((await alerts('admin')).length,1);
   const first=(await api('GET',path+'/conflicts?limit=1',undefined,'admin')).json();
   assert.equal(first.items[0].source,'AUTHORIZED_MANUAL');assert.ok(first.nextCursor);
   const next=(await api('GET',path+'/conflicts?limit=1&cursor='+first.nextCursor,undefined,'admin')).json();

@@ -68,10 +68,17 @@ export async function verifyHandoffSLATimers(db:Database,app:FastifyInstance,f:{
   assert.equal((await db`SELECT next_run_at='infinity' AS terminal FROM ai_handoff_sla_queue WHERE action_id=${action}`)[0]!.terminal,true);
   const feed='/api/notifications?language=en',notice=(await api('GET',feed,undefined,'agent')).json().items.find((n:any)=>n.eventType===slaEvent&&n.leadId===lead);assert.ok(notice);assert.match(notice.title,/^SLA /);assert.match(notice.body,/<img literal>/);assert.equal(notice.templateSource,'CAMPAIGN');
   assert.equal((await api('GET',feed)).json().items.some((n:any)=>n.id===notice.id),true);for(const who of['second','other','foreign']){assert.equal((await api('GET',feed,undefined,who)).json().items.some((n:any)=>n.id===notice.id),false);assert.equal((await api('PUT','/api/notifications/'+notice.id+'/state',{version:0,isRead:true},who)).statusCode,404);}
-  const primaryPref=(await api('GET','/api/notification-preferences',undefined,'agent')).json(),prefRace=await Promise.all(Array.from({length:8},()=>api('PUT',slaPref,{version:0,enabled:false},'agent')));assert.equal(prefRace.filter(r=>r.statusCode===200).length,1);assert.equal(prefRace.filter(r=>r.statusCode===409).length,7);
-  assert.equal((await api('GET',feed,undefined,'agent')).json().items.some((n:any)=>n.id===notice.id),false);assert.equal((await api('GET',feed)).json().items.some((n:any)=>n.id===notice.id),true);assert.deepEqual((await api('GET','/api/notification-preferences',undefined,'agent')).json(),primaryPref);
-  assert.equal((await db`SELECT count(*)::int AS n FROM notification_user_history WHERE user_id=${users.agent!.id} AND kind='PREFERENCE' AND version=1`)[0]!.n,2);
-  assert.equal((await api('PUT',slaPref,{version:1,enabled:true},'agent')).statusCode,200);const states=await Promise.all(Array.from({length:8},()=>api('PUT','/api/notifications/'+notice.id+'/state',{version:0,isRead:true},'agent')));assert.equal(states.filter(r=>r.statusCode===200).length,1);assert.equal(states.filter(r=>r.statusCode===409).length,7);
+  const primaryPref=(await api('GET','/api/notification-preferences',undefined,'agent')).json();
+  const prefRace=await Promise.all(Array.from({length:8},()=>api('PUT',slaPref,{version:0,enabled:false},'agent')));
+  for(const response of prefRace){assert.equal(response.statusCode,409);assert.equal(response.json().error,'NOTIFICATION_MANDATORY_IN_APP');}
+  assert.deepEqual((await api('GET',slaPref,undefined,'agent')).json(),{
+    eventType:slaEvent,channel:'IN_APP',enabled:true,version:0,mandatory:true,
+  });
+  assert.equal((await api('GET',feed,undefined,'agent')).json().items.find((n:any)=>n.id===notice.id).mandatory,true);
+  assert.equal((await api('GET',feed)).json().items.some((n:any)=>n.id===notice.id),true);
+  assert.deepEqual((await api('GET','/api/notification-preferences',undefined,'agent')).json(),primaryPref);
+  assert.equal((await db`SELECT count(*)::int AS n FROM notification_preference WHERE user_id=${users.agent!.id} AND event_type=${slaEvent}`)[0]!.n,0);
+  const states=await Promise.all(Array.from({length:8},()=>api('PUT','/api/notifications/'+notice.id+'/state',{version:0,isRead:true},'agent')));assert.equal(states.filter(r=>r.statusCode===200).length,1);assert.equal(states.filter(r=>r.statusCode===409).length,7);
   assert.equal((await api('GET','/api/notifications/'+notice.id+'/history',undefined,'agent')).json().items[0].is_read,true);assert.equal((await api('GET',feed)).json().items.find((n:any)=>n.id===notice.id).isRead,false);
   await assert.rejects(db`INSERT INTO notification_event(event_type,source_id) VALUES(${slaEvent},${action})`,/FRESH_SLA_BREACH_REQUIRED/);
   assert.equal((await db`SELECT count(*)::int AS n FROM notification_event WHERE source_id=${action} AND event_type=${slaEvent}`)[0]!.n,1);

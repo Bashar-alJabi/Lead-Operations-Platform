@@ -30,7 +30,9 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     LEFT JOIN notification_preference p ON p.user_id=${actor.id} AND p.event_type=e.event_type AND p.channel='IN_APP'
     LEFT JOIN notification_state ns ON ns.user_id=${actor.id} AND ns.event_id=e.id
     WHERE e.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR e.branch_id=${actor.branchId})
-     AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) AND notification_access(e.id,${actor.id}) AND COALESCE(p.enabled,true) AND NOT COALESCE(ns.is_read,false)) AS has_unread`)[0]!;
+     AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) AND notification_access(e.id,${actor.id})
+     AND (COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
+     AND NOT COALESCE(ns.is_read,false)) AS has_unread`)[0]!;
    return {hasUnread:row.has_unread};
   });
  });
@@ -43,7 +45,8 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     LEFT JOIN notification_preference p ON p.user_id=${actor.id} AND p.event_type=e.event_type AND p.channel='IN_APP'
     LEFT JOIN notification_state ns ON ns.user_id=${actor.id} AND ns.event_id=e.id
     WHERE e.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR e.branch_id=${actor.branchId})
-     AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) AND notification_access(e.id,${actor.id}) AND COALESCE(p.enabled,true)
+     AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) AND notification_access(e.id,${actor.id})
+     AND (COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
      AND (${!request.query.unreadOnly} OR NOT COALESCE(ns.is_read,false))
      AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (e.created_at,e.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY e.created_at DESC,e.id DESC LIMIT ${limit+1}`;
@@ -58,7 +61,8 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
    const rows=candidates.length ? await tx`SELECT e.id,e.event_type,e.branch_id,e.campaign_id,e.lead_id,e.conversation_id,e.payment_id,e.enrollment_id,e.follow_up_id,o.due_at AS observed_due_at,f.due_at AS current_due_at,f.status AS follow_up_status,
     COALESCE(attention.id,la.id) AS attention_id,COALESCE(attention.reason_code,la.reason_code) AS attention_reason,
     ops.condition AS operational_condition,ops.connection_id AS operational_connection_id,
-    ops.inbound_event_id,ic.kind AS integration_kind,ic.name AS integration_name,
+    ops.inbound_event_id,ic.kind AS integration_kind,ic.name AS integration_name,b.lead_id AS financial_review_lead_id,
+    mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id) AS mandatory,
     CASE WHEN ops.id IS NOT NULL THEN operational_notification_current(ops.id) END AS operational_current,
     ae.id AS automation_id,ae.rule_id,ae.rule_version,av.snapshot->>'name' AS automation_name,av.snapshot->>'note' AS automation_note,
     (attention.id IS NOT NULL AND cv.state<>'CLOSED' AND cv.needs_attention_reason IS NOT NULL AND NOT EXISTS(SELECT 1 FROM conversation_attention_transition newer WHERE newer.conversation_id=cv.id AND newer.ordinal>attention.ordinal)
@@ -72,6 +76,7 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     FROM notification_event e LEFT JOIN lead l ON l.id=e.lead_id AND l.organization_id=e.organization_id AND l.branch_id=e.branch_id AND l.campaign_id=e.campaign_id
     LEFT JOIN campaign c ON c.id=e.campaign_id AND c.branch_id=e.branch_id AND c.organization_id=e.organization_id
     LEFT JOIN operational_notification_source ops ON ops.id=e.operational_source_id
+    LEFT JOIN bank_transfer_request b ON b.id=ops.bank_request_id
     LEFT JOIN integration_connection ic ON ic.id=ops.connection_id
     LEFT JOIN operational_conversation cv ON cv.id=e.conversation_id AND cv.lead_id=l.id
     LEFT JOIN conversation_attention_transition attention ON attention.id=e.conversation_attention_id AND attention.conversation_id=cv.id
@@ -86,7 +91,9 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     LEFT JOIN notification_state ns ON ns.user_id=${actor.id} AND ns.event_id=e.id
     WHERE (e.conversation_id IS NULL OR cv.id IS NOT NULL) AND e.id IN ${tx(candidates.map(r=>r.id))} AND e.organization_id=${actor.organizationId}
      AND (${actor.role==='SUPER_ADMIN'} OR e.branch_id=${actor.branchId}) AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id})
-     AND notification_access(e.id,${actor.id}) AND COALESCE(p.enabled,true) AND (${!request.query.unreadOnly} OR NOT COALESCE(ns.is_read,false)) ORDER BY e.created_at DESC,e.id DESC` : [];
+     AND notification_access(e.id,${actor.id})
+     AND (COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
+     AND (${!request.query.unreadOnly} OR NOT COALESCE(ns.is_read,false)) ORDER BY e.created_at DESC,e.id DESC` : [];
    const page=rows.slice(0,limit),last=page.at(-1);
    const templates=page.length ? await tx`SELECT scope,resource_id,branch_id,title,body,version,active,event_type FROM notification_template
     WHERE organization_id=${actor.organizationId} AND language=${language} AND event_type IN ${tx(notificationEvents as readonly string[])} AND channel='IN_APP'
@@ -94,10 +101,11 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
       OR scope='CAMPAIGN' AND resource_id IN ${tx([...new Set(page.map(r=>r.campaign_id))])})` : [];
    const items=page.map(r=>{
     const tpl=effectiveNotificationTemplate(templates as NotificationTemplate[],actor.organizationId,r.branch_id,r.campaign_id,language,r.event_type as NotificationEventType),values={campaign:(r.campaign_name??'') as string,owner:(r.owner_name??notificationDefaults[language].owner) as string};
-    return {id:r.id,eventType:r.event_type,channel:'IN_APP',leadId:r.lead_id,conversationId:r.conversation_id,createdAt:r.created_at,version:r.version,isRead:r.is_read,waiting:Boolean(r.waiting),
+    return {id:r.id,eventType:r.event_type,channel:'IN_APP',leadId:r.lead_id,conversationId:r.conversation_id,createdAt:r.created_at,version:r.version,isRead:r.is_read,waiting:Boolean(r.waiting),mandatory:r.mandatory,
      attention:r.attention_id?{id:r.attention_id,reasonCode:r.attention_reason,currentlyNeedsAttention:Boolean(r.attention_current)}:null,
      operational:r.operational_condition?{condition:r.operational_condition,current:r.operational_current,
-      connectionId:r.operational_connection_id,inboundEventId:r.inbound_event_id,integrationKind:r.integration_kind,integrationName:r.integration_name}:null,
+      connectionId:r.operational_connection_id,inboundEventId:r.inbound_event_id,integrationKind:r.integration_kind,integrationName:r.integration_name,
+      ...(r.financial_review_lead_id ? {financialReviewLeadId:r.financial_review_lead_id} : {})}:null,
      automation:r.automation_id?{id:r.automation_id,ruleId:r.rule_id,ruleVersion:r.rule_version,name:r.automation_name,note:r.automation_note}:null,
      paymentId:r.payment_id,enrollmentId:r.enrollment_id,followUp:r.follow_up_id?{id:r.follow_up_id,observedDueAt:r.observed_due_at,currentDueAt:r.current_due_at,status:r.follow_up_status,currentlyDue:Boolean(r.currently_due)}:null,
      title:renderNotification(tpl.title,values),body:renderNotification(tpl.body,values),templateSource:tpl.source,templateVersion:tpl.version};
@@ -133,8 +141,9 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
   if(actor.role==='AGENT'&&isOperationalNotification(event))throw new HttpError(403,'NOTIFICATION_ACCESS_DENIED');
   return db.begin(async tx=>{
    if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'NOTIFICATION_ACCESS_REVOKED');
-   const p=(await tx`SELECT enabled,version FROM notification_preference WHERE user_id=${actor.id} AND event_type=${event as string} AND channel='IN_APP'`)[0];
-   return {eventType:event,channel:'IN_APP',enabled:p?.enabled??true,version:p?.version??0,mandatory:false};
+   const [p]=await tx`SELECT COALESCE(p.enabled,true) AS enabled,COALESCE(p.version,0) AS version,mandatory_in_app_type(${event}) AS mandatory
+     FROM (SELECT 1) base LEFT JOIN notification_preference p ON p.user_id=${actor.id} AND p.event_type=${event} AND p.channel='IN_APP'`;
+   return {eventType:event,channel:'IN_APP',enabled:p!.mandatory || p!.enabled,version:p!.version,mandatory:p!.mandatory};
   });
  });
  app.put<{Body:{enabled:boolean;version:number}}>(preferenceRoot,{preValidation:async r=>requireNotificationBodyTypes(r.body,'enabled'),schema:{body:{type:'object',additionalProperties:false,required:['enabled','version'],properties:{enabled:{type:'boolean'},version:{type:'integer',minimum:0}}}}},async request=>{
@@ -143,6 +152,8 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
   return db.begin(async tx=>{
    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${actor.id+':notification-preference:'+event},0))`;
    const session=await currentPaymentSession(tx,actor,request);if(!session)throw new HttpError(403,'NOTIFICATION_ACCESS_REVOKED');
+   if(!request.body.enabled && (await tx`SELECT mandatory_in_app_type(${event}) AS mandatory`)[0]!.mandatory)
+    throw new HttpError(409,'NOTIFICATION_MANDATORY_IN_APP');
    const p=(await tx`SELECT version FROM notification_preference WHERE user_id=${actor.id} AND event_type=${event as string} AND channel='IN_APP' FOR UPDATE`)[0];
    if((p?.version??0)!==request.body.version)throw new HttpError(409,'NOTIFICATION_VERSION_CONFLICT');
    if(p)await tx`UPDATE notification_preference SET version=version+1,enabled=${request.body.enabled},session_id=${session} WHERE user_id=${actor.id} AND event_type=${event as string} AND channel='IN_APP'`;

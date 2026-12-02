@@ -51,7 +51,8 @@ export function registerOperationalNotificationRoutes(app: FastifyInstance, db: 
         FROM operational_notification_queue q JOIN operational_notification_source s ON s.id=q.source_id
         WHERE q.state='DEAD_LETTER' AND s.organization_id=${actor.organizationId}
           AND (${actor.role==='SUPER_ADMIN'} OR s.branch_id=${actor.branchId})
-          AND operational_notification_scope(s.id) ORDER BY q.changed_at DESC,q.source_id LIMIT 25`;
+          AND operational_notification_scope(s.id) AND operational_notification_financial_scope(s.id,${actor.role==='SUPER_ADMIN'})
+        ORDER BY q.changed_at DESC,q.source_id LIMIT 25`;
       return { items };
     });
   });
@@ -71,7 +72,8 @@ export function registerOperationalNotificationRoutes(app: FastifyInstance, db: 
           AND (${actor.role==='SUPER_ADMIN'} OR s.branch_id=${actor.branchId})`;
       if (!source) throw new HttpError(404, 'OPERATIONAL_NOTIFICATION_NOT_FOUND');
       await lockScope(tx, source);
-      const [job] = await tx`SELECT state,version,operational_notification_scope(source_id) AS allowed
+      const [job] = await tx`SELECT state,version,operational_notification_scope(source_id)
+        AND operational_notification_financial_scope(source_id,${actor.role==='SUPER_ADMIN'}) AS allowed
         FROM operational_notification_queue WHERE source_id=${id} FOR UPDATE`;
       const session = await currentPaymentSession(tx, actor, request);
       if (!session) throw new HttpError(403, 'NOTIFICATION_ACCESS_REVOKED');

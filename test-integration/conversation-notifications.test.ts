@@ -39,7 +39,7 @@ async function fixture(){
  let calls=0;
  const unknown=async()=>{const r=await api('POST',`/api/conversations/${cv}/messages`,{body:'Synthetic outbound',idempotencyKey:randomUUID()},'agent');assert.equal(r.statusCode,202,r.body);
   assert.equal(await processOneMessagingJob(db,{sendText:async()=>{calls++;throw new ProviderSendError('UNKNOWN','SEND_OUTCOME_UNKNOWN');}}),true);return r.json().id as string;};
- const feed=async(who='manager')=>{const r=await api('GET','/api/notifications?language=en&limit=50',undefined,who);assert.equal(r.statusCode,200,r.body);return r.json().items.filter((n:any)=>n.eventType==='CONVERSATION_NEEDS_ATTENTION') as {id:string;attention:{id:string;reasonCode:string;currentlyNeedsAttention:boolean};title:string;body:string}[];};
+ const feed=async(who='manager')=>{const r=await api('GET','/api/notifications?language=en&limit=50',undefined,who);assert.equal(r.statusCode,200,r.body);return r.json().items.filter((n:any)=>n.eventType==='CONVERSATION_NEEDS_ATTENTION') as {id:string;mandatory:boolean;attention:{id:string;reasonCode:string;currentlyNeedsAttention:boolean};title:string;body:string}[];};
  const status=async(who='manager')=>{const r=await api('GET',`/api/conversations/${cv}/notification-delivery`,undefined,who);assert.equal(r.statusCode,200,r.body);return r.json();};
  return {db,app,org,branch,campaign,users,lead,cv,api,unknown,feed,status,calls:()=>calls,close:async()=>{await app.close();await db.end();}};
 }
@@ -55,7 +55,8 @@ test('Conversation attention notifications observe actual UNKNOWN, preserve immu
  }
  const reads=await Promise.all(Array.from({length:8},()=>api('PUT','/api/notifications/'+notice.id+'/state',{version:0,isRead:true},'agent')));
  assert.equal(reads.filter(r=>r.statusCode===200).length,1);assert.equal(reads.filter(r=>r.statusCode===409).length,7);assert.equal((await api('GET','/api/notifications/'+notice.id+'/history',undefined,'agent')).json().items.length,1);
- const pref='/api/notification-preferences/CONVERSATION_NEEDS_ATTENTION';assert.equal((await api('PUT',pref,{version:0,enabled:false},'agent')).statusCode,200);assert.equal((await f.feed('agent')).length,0);assert.equal((await f.feed()).length,1);
+ const pref='/api/notification-preferences/CONVERSATION_NEEDS_ATTENTION';assert.equal((await api('PUT',pref,{version:0,enabled:false},'agent')).statusCode,200);
+ assert.equal((await f.feed('agent')).find(item=>item.id===notice.id)!.mandatory,true);assert.equal((await f.feed()).length,1);
  assert.equal((await api('PUT',pref,{version:1,enabled:true},'agent')).statusCode,200);
  const wording='/api/notification-templates/CONVERSATION_NEEDS_ATTENTION/BRANCH/'+branch+'/en',body={version:0,title:'Review {{campaign}}',body:'Owner {{owner}} <img literal>',active:true,reason:'Approved operational wording'};
  assert.equal((await api('PUT',wording,body,'agent')).statusCode,403);assert.equal((await api('PUT',wording,body,'other')).statusCode,404);assert.equal((await api('PUT',wording,body)).statusCode,200);assert.equal((await api('GET',wording+'/history')).json().items.length,1);

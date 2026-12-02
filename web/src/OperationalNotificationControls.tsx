@@ -8,9 +8,9 @@ export const operationalEventLabels={
  fr:{INBOUND_REVIEW_REQUIRED:'Révision entrante',INTEGRATION_ALERT:'Alerte d’intégration',SYSTEM_ALERT:'Alerte système'},
 };
 export const operationalConditionLabels={
- ar:{UNRESOLVED:'رسالة تحتاج مراجعة',ERROR:'خطأ في الاتصال',WARNING:'تحذير في الاتصال',DISCONNECTED:'الاتصال منقطع',AUTH_EXPIRED:'انتهت صلاحية المصادقة',LEAD_NOTIFICATION_FAILED:'تعذّر تجهيز تنبيه فرصة'},
- en:{UNRESOLVED:'Message needs review',ERROR:'Connection error',WARNING:'Connection warning',DISCONNECTED:'Disconnected',AUTH_EXPIRED:'Authorization expired',LEAD_NOTIFICATION_FAILED:'Lead alert preparation failed'},
- fr:{UNRESOLVED:'Message à examiner',ERROR:'Erreur de connexion',WARNING:'Avertissement de connexion',DISCONNECTED:'Connexion interrompue',AUTH_EXPIRED:'Autorisation expirée',LEAD_NOTIFICATION_FAILED:'Échec de la préparation d’une alerte prospect'},
+ ar:{UNRESOLVED:'رسالة تحتاج مراجعة',ERROR:'خطأ في الاتصال',WARNING:'تحذير في الاتصال',DISCONNECTED:'الاتصال منقطع',AUTH_EXPIRED:'انتهت صلاحية المصادقة',LEAD_NOTIFICATION_FAILED:'تعذّر تجهيز تنبيه فرصة',BANK_SETTLEMENT_CONFLICT:'تسوية مصرفية متعارضة تستدعي المراجعة'},
+ en:{UNRESOLVED:'Message needs review',ERROR:'Connection error',WARNING:'Connection warning',DISCONNECTED:'Disconnected',AUTH_EXPIRED:'Authorization expired',LEAD_NOTIFICATION_FAILED:'Lead alert preparation failed',BANK_SETTLEMENT_CONFLICT:'Conflicting bank settlement needs review'},
+ fr:{UNRESOLVED:'Message à examiner',ERROR:'Erreur de connexion',WARNING:'Avertissement de connexion',DISCONNECTED:'Connexion interrompue',AUTH_EXPIRED:'Autorisation expirée',LEAD_NOTIFICATION_FAILED:'Échec de la préparation d’une alerte prospect',BANK_SETTLEMENT_CONFLICT:'Règlement bancaire contradictoire à examiner'},
 };
 const words={
  ar:{title:'تفضيلات التنبيهات التشغيلية',event:'نوع التنبيه التشغيلي',enable:'تفعيل التنبيه داخل المنصة',save:'حفظ التفضيل التشغيلي',failures:'التنبيهات التشغيلية المتعثرة',retry:'إعادة تجهيز التنبيه التشغيلي',reload:'تحديث التنبيهات المتعثرة'},
@@ -18,7 +18,7 @@ const words={
  fr:{title:'Préférences des alertes opérationnelles',event:'Type d’alerte opérationnelle',enable:'Activer l’alerte dans la plateforme',save:'Enregistrer la préférence',failures:'Alertes opérationnelles en échec',retry:'Relancer la publication',reload:'Actualiser les alertes en échec'},
 };
 type EventType=typeof operationalEventTypes[number];
-type Preference={version:number;enabled:boolean};
+type Preference={version:number;enabled:boolean;mandatory:boolean};
 type Failure={id:string;eventType:EventType;version:number;changedAt:string};
 const failuresPath='/api/notifications/operational/failures';
 
@@ -46,7 +46,7 @@ export function OperationalNotificationControls({locale,api,onChanged}:{
   return()=>{active=false;};
  },[]);
  async function save() {
-  if(!value)return;
+  if(!value || value.mandatory)return;
   await run(async()=>{
    await api(path,{method:'PUT',body:JSON.stringify({version:value.version,enabled:value.enabled})});
    setPreference({event,value:await api<Preference>(path)});
@@ -71,9 +71,10 @@ export function OperationalNotificationControls({locale,api,onChanged}:{
     {operationalEventTypes.map(type=><option key={type} value={type}>{operationalEventLabels[locale][type]}</option>)}
    </select></label>
    {value&&<>
-    <label><input type="checkbox" checked={value.enabled} disabled={busy}
+    <label><input type="checkbox" checked={value.enabled} disabled={busy || value.mandatory}
      onChange={e=>setPreference({event,value:{...value,enabled:e.target.checked}})}/>{t.enable}</label>
-    <button disabled={busy} onClick={()=>void save()}>{t.save}</button>
+    {!value.mandatory && <button disabled={busy} onClick={()=>void save()}>{t.save}</button>}
+    {(event==='INTEGRATION_ALERT' || value.mandatory) && <p>{{ar:'تبقى التنبيهات الحرجة مفعّلة داخل المنصة.',en:'Critical in-app alerts stay enabled.',fr:'Les alertes critiques restent actives dans la plateforme.'}[locale]}</p>}
    </>}
   </fieldset>
   {error&&<p role="alert">{error}</p>}

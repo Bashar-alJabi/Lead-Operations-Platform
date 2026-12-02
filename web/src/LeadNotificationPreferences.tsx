@@ -29,6 +29,7 @@ export function LeadNotificationPreferences({api,locale,userId,onChanged,financi
  async function save(){if(!value)return;const n=++epoch.current;setBusy(true);setError('');try{await api(root,{method:'PUT',body:JSON.stringify({version:value.version,enabled:value.enabled})});const r=await api<Preference>(root);if(n===epoch.current){setValue(r);onChanged();}}catch(e){if(n===epoch.current){setValue(null);setError(String(e));}}finally{if(n===epoch.current)setBusy(false);}}
  return <fieldset {...(financial?{'data-financial-notification-preferences':true}:{'data-lead-notification-preferences':true})} style={{minWidth:0}}><legend>{t.title}</legend><p>{t.note}</p>
   <label>{t.event}<select aria-label={t.event} disabled={busy} value={event} onChange={e=>setEvent(e.target.value as LeadNotificationEvent|FinancialNotificationEvent)}>{events.map(k=><option key={k} value={k}>{labels[k]}</option>)}</select></label>
+  {(event==='LEAD_NEEDS_ATTENTION' || event==='CONVERSATION_NEEDS_ATTENTION') && <p>{{ar:'تبقى التنبيهات الحرجة مفعّلة داخل المنصة.',en:'Critical in-app alerts stay enabled.',fr:'Les alertes critiques restent actives dans la plateforme.'}[locale]}</p>}
   <button disabled={busy} onClick={()=>void read()}>{t.reload}</button>{error&&<p role="alert">{error}</p>}{value&&<>
    <label><input type="checkbox" aria-label={t.enabled} disabled={busy} checked={value.enabled} onChange={e=>setValue({...value,enabled:e.target.checked})}/>{t.enabled}</label>
    <button disabled={busy} onClick={()=>void save()}>{t.save}</button></>}
