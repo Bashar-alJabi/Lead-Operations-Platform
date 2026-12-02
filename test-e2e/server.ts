@@ -407,9 +407,10 @@ const app = await buildApp(db, { logger:false,globalRateLimitMax:10000,mediaStor
       catalog.push(template);return template;
     },
   } });
-app.post('/__test__/identity-delivery',async request=>{
+app.post<{Body:{lostResponse?:boolean}}>('/__test__/identity-delivery',async request=>{
   if(typeof request.headers.authorization!=='string'||!safeTokenEqual(request.headers.authorization,'Bearer '+testToken))throw new HttpError(403,'TEST_CONTROL_DENIED');
-  await processOneIdentityEmailJob(db,identityBrowserAdapter);
+  const adapter=request.body?.lostResponse?{...identityBrowserAdapter,send:async()=>{throw new Error('Synthetic loss of SMTP response');}}:identityBrowserAdapter;
+  await processOneIdentityEmailJob(db,adapter);
   return {message:identityTestMail.shift()??null};
 });
 app.post<{Body:{reject?:boolean;unavailable?:boolean}}>('/__test__/import-files',{schema:{body:{type:'object',additionalProperties:false,properties:{reject:{type:'boolean'},unavailable:{type:'boolean'}}}}},async request=>{

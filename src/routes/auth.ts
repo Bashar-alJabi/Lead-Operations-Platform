@@ -110,6 +110,7 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
       if (!rows[0] || !await passwordVerify(rows[0].password_hash, request.body.currentPassword)) {
         throw new HttpError(401, 'INVALID_CREDENTIALS');
       }
+      if (!await lockCurrentSession(tx,actor,request)) throw new HttpError(403,'PASSWORD_CHANGE_ACCESS_REVOKED');
       await tx`UPDATE user_account SET password_hash = ${newHash}, updated_at = now() WHERE id = ${actor.id}`;
       await tx`UPDATE user_session SET revoked_at = now() WHERE user_id = ${actor.id} AND revoked_at IS NULL`;
       await tx`UPDATE credential_token SET used_at = now() WHERE user_id = ${actor.id} AND used_at IS NULL`;

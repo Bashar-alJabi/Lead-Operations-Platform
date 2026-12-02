@@ -8,6 +8,7 @@ import { decodeCursor, encodeCursor } from '../pagination.js';
 import { approvedSmtpHost } from '../smtp-destination.js';
 
 const emailPattern = '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$';
+const retryableDeliveryCodes=['EMAIL_DELIVERY_FAILED','EMAIL_CONNECTION_UNAVAILABLE','EMAIL_DELIVERY_CLAIM_EXPIRED'];
 
 export function registerIdentityEmailRoutes(app: FastifyInstance, db: Database, adapter: IdentityEmailAdapter): void {
   const synthetic = adapter !== smtpEmailAdapter;
@@ -20,13 +21,23 @@ export function registerIdentityEmailRoutes(app: FastifyInstance, db: Database, 
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     const cursor = decodeCursor(request.query.cursor);
     const limit = request.query.limit ?? 50;
-    const rows = await db`SELECT j.id, j.kind, j.status, j.attempts, j.max_attempts, j.last_error_code,
-      j.run_after, j.created_at, u.email, u.name
+    const rows = await db.begin(async tx=>{
+      if(!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'EMAIL_ACCESS_REVOKED');
+      return tx`SELECT j.id,j.kind,CASE WHEN j.last_error_code='EMAIL_DELIVERY_UNKNOWN' THEN 'UNKNOWN'
+       WHEN j.last_error_code='TOKEN_SUPERSEDED' THEN 'SUPPRESSED'
+       WHEN a.state='ACCEPTED' THEN 'ACCEPTED' ELSE j.status END AS status,j.attempts,j.max_attempts,j.last_error_code,
+      (j.status='DEAD' AND j.last_error_code=ANY(${tx.array(retryableDeliveryCodes)}::text[]) AND u.active
+       AND u.email=(j.payload->>'recipient') AND t.used_at IS NULL AND t.expires_at>clock_timestamp()
+       AND u.credential_state=CASE WHEN j.kind='INVITATION' THEN 'INVITED' ELSE 'READY' END) AS retryable,
+      j.run_after,j.created_at,u.email,u.name
       FROM background_job j JOIN user_account u ON u.id::text = (j.payload ->> 'userId')
+      LEFT JOIN credential_token t ON t.id::text=(j.payload->>'tokenId') AND t.user_id=u.id AND t.purpose=j.kind
+      LEFT JOIN LATERAL (SELECT state FROM identity_email_attempt WHERE job_id=j.id ORDER BY claimed_at DESC,id DESC LIMIT 1) a ON true
       WHERE j.queue = 'identity_email' AND u.organization_id = ${actor.organizationId}
         AND (${actor.role === 'SUPER_ADMIN'} OR u.branch_id = ${actor.branchId})
         AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (j.created_at, j.id) < (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
       ORDER BY j.created_at DESC, j.id DESC LIMIT ${limit + 1}`;
+    });
     const items = rows.slice(0, limit);
     const last = items.at(-1);
     return { items, nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
@@ -38,20 +49,23 @@ export function registerIdentityEmailRoutes(app: FastifyInstance, db: Database, 
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     await db.begin(async (tx) => {
-      const rows = await tx`SELECT j.id, j.status, u.id AS user_id, u.branch_id,
-        t.used_at, t.expires_at <= now() AS expired
-        FROM background_job j JOIN user_account u ON u.id::text = (j.payload ->> 'userId')
-        JOIN credential_token t ON t.id::text = (j.payload ->> 'tokenId')
-        WHERE j.id = ${request.params.id} AND j.queue = 'identity_email'
-          AND u.organization_id = ${actor.organizationId} FOR UPDATE OF j`;
-      const job = rows[0];
+      const [job] = await tx`SELECT j.id,j.status,j.last_error_code,j.kind,j.payload
+       FROM background_job j JOIN user_account u ON u.id::text=(j.payload->>'userId')
+       WHERE j.id=${request.params.id} AND j.queue='identity_email' AND u.organization_id=${actor.organizationId} FOR UPDATE OF j`;
       if (!job) throw new HttpError(404, 'DELIVERY_NOT_FOUND');
-      if (actor.role === 'MANAGER' && job.branch_id !== actor.branchId) throw new HttpError(403, 'FORBIDDEN');
-      if (job.status !== 'DEAD' || job.used_at || job.expired) throw new HttpError(409, 'DELIVERY_NOT_RETRYABLE');
+      const [user]=await tx`SELECT id,branch_id,email,active,credential_state FROM user_account WHERE id=${job.payload.userId}
+        AND organization_id=${actor.organizationId} FOR SHARE`;
+      if (!user || actor.role==='MANAGER' && user.branch_id!==actor.branchId) throw new HttpError(403,'FORBIDDEN');
+      const [token]=await tx`SELECT used_at,expires_at<=clock_timestamp() AS expired FROM credential_token
+        WHERE id=${job.payload.tokenId} AND user_id=${user.id} AND purpose=${job.kind} FOR SHARE`;
+      if (!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'EMAIL_ACCESS_REVOKED');
+      if (job.status!=='DEAD'||!retryableDeliveryCodes.includes(job.last_error_code)||!token||token.used_at||token.expired
+       ||!user.active||user.email!==job.payload.recipient||user.credential_state!==(job.kind==='INVITATION'?'INVITED':'READY'))
+        throw new HttpError(409,'DELIVERY_NOT_RETRYABLE');
       await tx`UPDATE background_job SET status = 'QUEUED', attempts = 0, run_after = now(),
         locked_until = NULL, last_error_code = NULL, updated_at = now() WHERE id = ${job.id}`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
-        VALUES (${actor.organizationId}, ${job.branch_id}, ${actor.id}, 'IDENTITY_DELIVERY_RETRIED', 'JOB', ${job.id})`;
+        VALUES (${actor.organizationId}, ${user.branch_id}, ${actor.id}, 'IDENTITY_DELIVERY_RETRIED', 'JOB', ${job.id})`;
     });
     return { status: 'QUEUED' };
   });

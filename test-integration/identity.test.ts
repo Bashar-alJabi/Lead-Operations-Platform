@@ -21,7 +21,7 @@ test('identity invitation and recovery enforce scope, one-time tokens, and retry
   const fakeEmail: IdentityEmailAdapter = {
     async verify() { if (failNextVerify) { failNextVerify = false; throw new Error('sandbox credential rejected'); } },
     async send(_settings, _password, message) {
-      if (failNextSend) { failNextSend = false; throw new Error('sandbox SMTP unavailable'); }
+      if (failNextSend) { failNextSend = false; throw Object.assign(new Error('sandbox SMTP rejected the envelope'),{command:'RCPT TO',responseCode:450}); }
       delivered.push({ to: message.to, text: message.text });
     },
   };

@@ -60,6 +60,28 @@ test('Super Admin queues a reset link for the registered staff address and the r
       expect((await recovery.request.post('/api/auth/login',{headers,data:{email,password:newPassword}})).status()).toBe(200);
     } finally { await recovery.close(); }
   } finally { await staff.close(); }
+  const uncertainEmail='uncertain-'+randomUUID()+'@browser.test';
+  const uncertainInvite=await page.request.post('/api/users',{headers,data:{branchId,role:'AGENT',name:'Synthetic uncertain invitation',email:uncertainEmail}});
+  expect(uncertainInvite.status()).toBe(201);
+  const lost=await page.request.post('/__test__/identity-delivery',{headers:{...headers,authorization:'Bearer '+testToken},data:{lostResponse:true}});
+  expect(lost.ok()).toBeTruthy();expect((await lost.json()).message).toBeNull();
+  await page.getByRole('button',{name:'Account email',exact:true}).click();
+  const unknown=page.getByRole('row').filter({has:page.getByRole('cell',{name:uncertainEmail,exact:true})});
+  await expect(unknown).toContainText('Delivery is uncertain. Issue a new invitation');
+  await expect(unknown.getByRole('button',{name:'Retry delivery',exact:true})).toHaveCount(0);
+  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('fr');
+  await expect(unknown).toContainText('Livraison incertaine.');
+  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
+  expect((await page.request.post('/api/identity/email/test',{headers})).status()).toBe(200);
+  await page.getByRole('button',{name:'Users',exact:true}).click();
+  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  const uncertainStaff=page.getByRole('row').filter({has:page.getByRole('cell',{name:uncertainEmail,exact:true})});
+  const replace=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/invitation'));
+  await uncertainStaff.getByRole('button',{name:'Resend invitation',exact:true}).click();
+  expect((await replace).status()).toBe(200);
+  const fresh=await page.request.post('/__test__/identity-delivery',{headers:{...headers,authorization:'Bearer '+testToken}});
+  expect(fresh.ok()).toBeTruthy();expect((await fresh.json()).message.to).toBe(uncertainEmail);
+
   await page.getByRole('button',{name:'Sign out',exact:true}).click();
   await page.getByLabel('Email',{exact:true}).fill('admin@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);

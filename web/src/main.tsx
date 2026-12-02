@@ -63,7 +63,12 @@ function leadListUrl(filters: string, fieldColumns: string[] | null, cursor?: st
 }
 type ManagedUser = { id: string; branch_id: string | null; role: Role; name: string; email: string; active: boolean; credential_state: 'INVITED'|'READY' };
 type EmailConnection = { configured: boolean; id?: string; name?: string; status?: string; hasCredential?: boolean; settings?: { host: string; port: number; secure: boolean; username: string; fromAddress: string } };
-type DeliveryJob = { id: string; kind: string; status: string; attempts: number; max_attempts: number; last_error_code: string | null; email: string; name: string; created_at: string };
+type DeliveryJob = { id: string; kind: string; status: string; retryable: boolean; attempts: number; max_attempts: number; last_error_code: string | null; email: string; name: string; created_at: string };
+const identityDeliveryRecovery={
+ ar:{INVITATION:'نتيجة الإرسال غير مؤكدة. أصدر دعوة جديدة من صفحة المستخدمين لإبطال الرابط السابق.',RESET:'نتيجة الإرسال غير مؤكدة. اطلب رابط استعادة جديدًا من مسار استعادة كلمة المرور.'},
+ en:{INVITATION:'Delivery is uncertain. Issue a new invitation from Users to invalidate the previous link.',RESET:'Delivery is uncertain. Use password recovery to request a new reset link.'},
+ fr:{INVITATION:'Livraison incertaine. Émettez une nouvelle invitation depuis Utilisateurs pour invalider le lien précédent.',RESET:'Livraison incertaine. Demandez un nouveau lien de réinitialisation via la récupération du compte.'},
+} as const;
 type Locale = 'ar' | 'fr' | 'en';
 type Page = 'dashboard' | 'leads' | 'contacts' | 'contactReviews' | 'fields' | 'campaigns' | 'branches' | 'users' | 'profile' | 'integrationCatalog' | 'emailSetup' | 'identityEmail' | 'followups' | 'messagingSetup' | 'metaSources' | 'genericSources' | 'paymentSetup' | 'aiSetup' | 'googleSetup' | 'notifications' | 'automations' | 'analytics' | 'operationsAssistant' | 'audit';
 const catalogPages:Record<IntegrationWorkspace,Page>={...integrationPages,GENERIC_SOURCE:'genericSources',IDENTITY_EMAIL:'identityEmail',BANK_TRANSFER:'paymentSetup'};
@@ -433,7 +438,7 @@ function App() {
       <button className="secondary" disabled={busy || !emailConnection?.configured} onClick={() => void testIdentityEmail()}>{t.testConnection}</button>
       </>}
       <h3>{t.deliveries}</h3><div className="table-scroll"><table><thead><tr><th>{t.name}</th><th>{t.email}</th><th>{t.status}</th><th>{t.attempts}</th><th>{t.actions}</th></tr></thead><tbody>
-        {deliveryJobs.map((job) => <tr key={job.id}><td>{job.name}</td><td>{job.email}</td><td>{job.status}{job.last_error_code && <small>{job.last_error_code}</small>}</td><td>{job.attempts}/{job.max_attempts}</td><td>{job.status === 'DEAD' && <button className="link" disabled={busy} onClick={() => { setBusy(true); setError('');
+        {deliveryJobs.map((job) => <tr key={job.id}><td>{job.name}</td><td>{job.email}</td><td>{job.status}{job.last_error_code && <small>{job.last_error_code}</small>}{job.status==='UNKNOWN'&&<small>{identityDeliveryRecovery[locale][job.kind==='INVITATION'?'INVITATION':'RESET']}</small>}</td><td>{job.attempts}/{job.max_attempts}</td><td>{job.retryable && <button className="link" disabled={busy} onClick={() => { setBusy(true); setError('');
           void api(`/api/identity/deliveries/${job.id}/retry`, { method: 'POST' }).then(() => refreshDeliveryJobs()).catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{t.retryDelivery}</button>}</td></tr>)}
       </tbody></table></div>{deliveryJobs.length === 0 && <p>{t.noData}</p>}
       {nextDeliveryCursor && <button className="secondary" disabled={busy} onClick={() => { setBusy(true);
