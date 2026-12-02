@@ -13,6 +13,14 @@
 
 ## عقد feed
 
+### حسم موثوق دون تسوية
+
+يُدخل Manager الفرع الأصلي أو Super Admin في تحويلات Lead مصدر الإثبات (`BANK_PORTAL` أو `BANK_ISSUED_DOCUMENT`) ومرجع الدليل ووقته وسبب الحسم، ويقر بمطابقة الطلب المحدد ومراجعة الدليل المستقل الذي يثبت عدم التسوية واستحالة التسوية اللاحقة ضمن المسار المعتمد. يسجل `POST /api/leads/:id/bank-transfers/:transferId/resolve-unpaid` الحالة النهائية `NOT_SETTLED_FINAL`، ويحفظها مع Audit وجلسة المسؤول. ترفض 265 الحسم إذا كانت تسوية مطابقة موثوقة وصلت إلى Inbox ولو لم يعالجها العامل بعد، أو إذا تأكد دفع الطلب. لا تُنشأ بيانات مالية في هذا المسار.
+
+يحفظ الاستقبال الموقّع أي تسوية متعارضة تصل بعد الحسم. يضع العامل الحدث في `NEEDS_ATTENTION` برمز `BANK_NON_SETTLEMENT_CONFLICT` ويوقف إعادة المعالجة. يمكن للمسؤول المخوّل تسجيل دليل تسوية يدوي متعارض من تفاصيل الطلب، ويعيد API حالة HTTP 202 للمراجعة. تظهر الأدلة للمخوّلين عبر مسار `conflicts`، ويبقى القرار الأصلي محفوظًا. بعد نقل الفرصة، يُحجب إثبات الحسم والمراجعة وأحداث الحساب المرتبطة به عن جميع الأدوار عدا Super Admin. يمكن للوكيل الحالي رؤية الحالة النهائية للطلب ضمن نطاقه الحالي قبل النقل.
+
+### استقبال التسويات المصرفية
+
 POST إلى callback المعروضة في إعداد الحساب. Header `x-bank-signature` هو `t=<Unix seconds>,v1=<64 hex>`، وHMAC على `<t>.<raw JSON UTF-8>`. JSON صارمة: `eventId`, `transactionId`, `mode`, `accountIdentifier`, `reference`, `amount`, `currency`, `settledAt`, `status: SETTLED`. لا قبول authorization/pending/receipt images. لا تسوية مستقبلية؛ سماح دقيقة واحدة لاختلاف الساعات. event ID مع payload مختلفة تعارض، ونفس bank transaction لا يؤكد طلبين. money تمثل decimal strings exact وفق precision العملة، لا float.
 
 قبول التوقيع يحفظ الحدث وjob ذرية، ولا يعني Payment Confirmed. unmatched/incorrect evidence تصبح Needs Attention مع السبب، ولا يتم التخمين أو تغيير المبلغ. transient DB failures تُعاد بمحاولات محدودة وlease recovery؛ history محفوظة. UI توفر inbox/history وretry مدققة حين تسمح الميزانية.

@@ -66,6 +66,10 @@ export function linkIntentDto(row:postgres.Row) {
     createdAt:row.created_at,state:row.dispatch_state ?? 'QUEUED',errorCode:row.dispatch_error ?? null,customerUrl,
     expiresAt:row.checkout_expires_at ?? null,paymentState:row.payment_state ?? null,paymentReference:row.payment_ref ?? null,
     confirmedAt:row.confirmed_at ?? null,enrollmentId:row.enrollment_id ?? null,enrolledAt:row.enrolled_at ?? null,
+    enrollmentConfirmation:row.enrollment_id ? {
+      source:row.independent_confirmation_id ? 'INDEPENDENT_PROVIDER_READ' : 'SIGNED_PROVIDER_EVENT',
+      reference:row.independent_confirmation_id ?? row.confirmation_event_id,verifiedAt:row.confirmed_at,
+    } : null,
     provider:row.provider,plan:row.selected_plan ?? null,linkSource:customerUrl ? row.independent_ciphertext ? 'INDEPENDENT_READ' : 'CREATION_ACK' : null,
     verificationState:row.read_state ?? null,verificationError:row.read_error ?? null,captureState:row.capture_state ?? null,captureError:row.capture_error ?? null,
     archived:!!row.source_branch_id,originBranch:row.origin_branch ?? null,
@@ -82,7 +86,8 @@ export async function linkIntentRows(tx:postgres.TransactionSql,leadId:string,li
       AND NOT EXISTS(SELECT 1 FROM payment_independent_read_confirmation f WHERE f.intent_id=i.id AND f.session_status<>'OPEN') AS url_available,
     r.proof_id AS independent_proof_id,r.ciphertext AS independent_ciphertext,r.nonce AS independent_nonce,r.auth_tag AS independent_auth_tag,r.key_version AS independent_key_version,
     j.state AS read_state,j.error_code AS read_error,
-    p.state AS payment_state,p.payment_ref,p.confirmed_at,e.id AS enrollment_id,e.enrolled_at,cj.state AS capture_state,cj.error_code AS capture_error,
+    p.state AS payment_state,p.payment_ref,p.confirmed_at,p.confirmation_event_id,p.independent_confirmation_id,
+    e.id AS enrollment_id,e.enrolled_at,cj.state AS capture_state,cj.error_code AS capture_error,
     h.source_branch_id,ob.name AS origin_branch
     FROM payment_link_intent i JOIN payment_dispatch d ON d.intent_id=i.id LEFT JOIN payment_checkout_ack a ON a.intent_id=i.id
     LEFT JOIN payment_record p ON p.intent_id=i.id LEFT JOIN enrollment e ON e.payment_id=p.id LEFT JOIN payment_capture_job cj ON cj.intent_id=i.id

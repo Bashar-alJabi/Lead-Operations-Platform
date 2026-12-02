@@ -17,6 +17,8 @@ const transferParams={ ...idParams,required:['id','transferId'],properties:{ id:
 type Page={ limit?:number;cursor?:string };
 type AccountInput={ name:string;branchId:string;mode:'TEST'|'LIVE';beneficiary:string;accountIdentifier:string;bankName:string;instructions:string;currencies:string[];active:boolean;reason:string };
 type Approval={ transactionId:string;accountIdentifier:string;reference:string;amount:string;currency:string;settledAt:string;reason:string;bankVerified:true };
+type NonSettlement={ requestReference:string;evidenceSource:'BANK_PORTAL'|'BANK_ISSUED_DOCUMENT';evidenceReference:string;
+  evidenceAt:string;reason:string;bankVerified:true;settlementUnavailable:true };
 async function session(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest) {
   const id=await currentPaymentSession(tx,actor,request);if(!id)throw new HttpError(403,'BANK_ACCESS_REVOKED');return id;
 }
@@ -29,7 +31,8 @@ async function managedAccount(tx:postgres.TransactionSql,actor:Principal,id:stri
 }
 async function visibleLead(tx:postgres.TransactionSql,actor:Principal,id:string) {
   const lead=(await tx`SELECT * FROM lead WHERE id=${id} AND organization_id=${actor.organizationId}
-    AND (${actor.role==='SUPER_ADMIN'} OR (${actor.role==='MANAGER'} AND branch_id=${actor.branchId}) OR (${actor.role==='AGENT'} AND assigned_agent_id=${actor.id})) FOR SHARE`)[0];
+    AND (${actor.role==='SUPER_ADMIN'} OR (${actor.role==='MANAGER'} AND branch_id=${actor.branchId})
+      OR (${actor.role==='AGENT'} AND assigned_agent_id=${actor.id} AND branch_id=${actor.branchId})) FOR SHARE`)[0];
   if(!lead)throw new HttpError(404,'LEAD_NOT_FOUND');return lead;
 }
 async function audit(tx:postgres.TransactionSql,row:postgres.Row,actor:Principal,action:string,detail:postgres.JSONValue={}) {
@@ -43,21 +46,35 @@ function callback(id:string) {
     || (url.protocol==='http:' && (process.env.NODE_ENV==='production' || !['127.0.0.1','localhost','[::1]'].includes(url.hostname))))throw new HttpError(503,'BANK_CALLBACK_ORIGIN_INVALID');
   return url.origin+'/api/webhooks/bank-settlements/'+id;
 }
-async function transferRows(tx:postgres.TransactionSql,leadId:string,query:Page={},onlyId:string|null=null,includeArchived=false) {
+async function transferRows(tx:postgres.TransactionSql,leadId:string,query:Page={},onlyId:string|null=null,role:Principal['role']='AGENT') {
   const cursor=decodeCursor(query.cursor);const limit=query.limit ?? 20;
   const rows=await tx`SELECT r.id,r.reference,r.method_name,r.amount,r.currency,r.mode,r.beneficiary,r.account_identifier,r.bank_name,r.instructions,
     r.created_at,r.created_at::text AS cursor_time,p.id AS payment_id,p.state AS payment_state,p.confirmed_at,e.id AS enrollment_id,e.enrolled_at,
     f.source AS confirmation_source,f.transaction_id,f.reason,f.actor_id,f.settled_at,
-    h.payment_id IS NOT NULL AS archived,ob.name AS origin_branch
+    f.id AS confirmation_id,
+    COALESCE(p.state,n.state,'AWAITING_SETTLEMENT') AS settlement_state,
+    CASE WHEN n.request_id IS NOT NULL AND ${role!=='AGENT'} THEN
+      jsonb_build_object('source',n.evidence_source,'reference',n.evidence_reference,'evidenceAt',n.evidence_at,
+        'verifiedAt',n.verified_at,'actorId',n.actor_id,'reason',n.reason) END AS non_settlement_evidence,
+    CASE WHEN n.request_id IS NOT NULL AND ${role!=='AGENT'} THEN
+      EXISTS(SELECT 1 FROM bank_transfer_manual_conflict m WHERE m.request_id=r.id) OR EXISTS(
+        SELECT 1 FROM bank_settlement_event x JOIN bank_settlement_job j ON j.event_id=x.id
+        WHERE (x.account_id,x.mode,x.reference)=(r.account_id,r.mode,r.reference) AND j.error_code='BANK_NON_SETTLEMENT_CONFLICT')
+      ELSE false END AS requires_financial_review,
+    (h.payment_id IS NOT NULL OR a.request_id IS NOT NULL) AS archived,ob.name AS origin_branch
     FROM bank_transfer_request r LEFT JOIN payment_record p ON p.bank_request_id=r.id LEFT JOIN enrollment e ON e.payment_id=p.id
     LEFT JOIN bank_transfer_confirmation f ON f.id=p.bank_confirmation_id
-    LEFT JOIN transferred_financial_history h ON h.payment_id=p.id LEFT JOIN branch ob ON ob.id=h.source_branch_id
+    LEFT JOIN bank_transfer_non_settlement n ON n.request_id=r.id
+    LEFT JOIN transferred_bank_non_settlement a ON a.request_id=r.id
+    LEFT JOIN transferred_financial_history h ON h.payment_id=p.id LEFT JOIN branch ob ON ob.id=COALESCE(h.source_branch_id,a.branch_id)
     WHERE r.lead_id=${leadId} AND (${onlyId}::uuid IS NULL OR r.id=${onlyId}::uuid)
-      AND (${includeArchived} OR h.payment_id IS NULL)
+      AND (${role==='SUPER_ADMIN'} OR h.payment_id IS NULL AND a.request_id IS NULL)
       AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (r.created_at,r.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
     ORDER BY r.created_at DESC,r.id DESC LIMIT ${limit+1}`;
   const items=rows.slice(0,limit);const last=items.at(-1);
-  return { items:items.map(({ cursor_time,...row })=>row),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null };
+  return { items:items.map(({ cursor_time,confirmation_id,...row })=>({ ...row,
+    enrollmentConfirmation:row.enrollment_id ? {source:row.confirmation_source,reference:confirmation_id,verifiedAt:row.confirmed_at} : null,
+  })),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null };
 }
 export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
   app.get<{ Querystring:Page&{id?:string} }>('/api/payments/bank-accounts',{ schema:{ querystring:{...page,properties:{...page.properties,id:uuid}} } },async(request)=> {
@@ -111,7 +128,7 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
     });
   });
   app.get<{ Params:{ id:string };Querystring:Page }>('/api/leads/:id/bank-transfers',{ schema:{ params:idParams,querystring:page } },async(request)=> {
-    const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> { await visibleLead(tx,actor,request.params.id);await session(tx,actor,request);return transferRows(tx,request.params.id,request.query,null,actor.role==='SUPER_ADMIN'); });
+    const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> { await visibleLead(tx,actor,request.params.id);await session(tx,actor,request);return transferRows(tx,request.params.id,request.query,null,actor.role); });
   });
   app.post<{ Params:{ id:string };Body:{ requestId:string;methodId:string;methodVersion:number;amount:string;currency:string } }>('/api/leads/:id/bank-transfers',{
     schema:{ params:idParams,body:{ type:'object',additionalProperties:false,required:['requestId','methodId','methodVersion','amount','currency'],properties:{ requestId:uuid,methodId:uuid,methodVersion:{ type:'integer',minimum:1 },amount:text(1,32),currency:{ type:'string',enum:Intl.supportedValuesOf('currency') } } } },
@@ -123,7 +140,7 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
       if(original) {
         await visibleLead(tx,actor,request.params.id);await session(tx,actor,request);
         if(original.requester_id!==actor.id || original.method_id!==p.methodId.toLowerCase() || original.method_version!==p.methodVersion || original.amount!==money.amount || original.currency!==money.currency)throw new HttpError(409,'BANK_REQUEST_CONFLICT');
-        const [current]=(await transferRows(tx,request.params.id,{},original.id)).items;
+        const [current]=(await transferRows(tx,request.params.id,{},original.id,actor.role)).items;
         if(!current)throw new HttpError(409,'BANK_REQUEST_CONFLICT');
         return { duplicate:true,...current };
       }
@@ -148,35 +165,112 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
       return { duplicate:false,...(await transferRows(tx,lead.id,{},id)).items[0] };
     });reply.code(result.duplicate ? 200 : 201);return result;
   });
+  app.post<{ Params:{ id:string;transferId:string };Body:NonSettlement }>('/api/leads/:id/bank-transfers/:transferId/resolve-unpaid',{
+    schema:{params:transferParams,body:{type:'object',additionalProperties:false,
+      required:['requestReference','evidenceSource','evidenceReference','evidenceAt','reason','bankVerified','settlementUnavailable'],
+      properties:{requestReference:text(3,100),evidenceSource:{enum:['BANK_PORTAL','BANK_ISSUED_DOCUMENT']},
+        evidenceReference:text(3,200),evidenceAt:{type:'string',format:'date-time'},reason:text(10,500),
+        bankVerified:{const:true},settlementUnavailable:{const:true}}}},
+  },async(request)=> {
+    const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');
+    const p=request.body,reference=bankText(p.evidenceReference,3,200),reason=bankText(p.reason,10,500);
+    try { return await db.begin(async(tx)=> {
+      const [r]=await tx`SELECT id,branch_id,reference FROM bank_transfer_request WHERE id=${request.params.transferId}
+        AND lead_id=${request.params.id} AND organization_id=${actor.organizationId}
+        AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${actor.branchId})`;
+      if(!r)throw new HttpError(404,'BANK_REQUEST_NOT_FOUND');
+      await tx`SELECT lock_bank_request_settlement(${r.id})`;
+      const lead=await visibleLead(tx,actor,request.params.id),sessionId=await session(tx,actor,request);
+      if(lead.branch_id!==r.branch_id || (await tx`SELECT 1 FROM transferred_bank_non_settlement WHERE request_id=${r.id}`).length)
+        throw new HttpError(404,'BANK_REQUEST_NOT_FOUND');
+      if(r.reference!==p.requestReference)throw new HttpError(409,'BANK_NON_SETTLEMENT_EVIDENCE_INVALID');
+      const [old]=await tx`SELECT (evidence_source,evidence_reference,evidence_at,reason)
+        =(${p.evidenceSource},${reference},${p.evidenceAt}::timestamptz,${reason}) AS identical
+        FROM bank_transfer_non_settlement WHERE request_id=${r.id}`;
+      if(old && !old.identical)throw new HttpError(409,'BANK_NON_SETTLEMENT_ALREADY_RESOLVED');
+      if(!old)await tx`INSERT INTO bank_transfer_non_settlement(request_id,request_reference,evidence_source,evidence_reference,
+        evidence_at,reason,bank_verified,settlement_unavailable,actor_id,session_id)
+        VALUES(${r.id},${r.reference},${p.evidenceSource},${reference},${p.evidenceAt},${reason},${p.bankVerified},
+          ${p.settlementUnavailable},${actor.id},${sessionId})`;
+      return {duplicate:!!old,...(await transferRows(tx,request.params.id,{},r.id,actor.role)).items[0]};
+    }); } catch(error) {
+      const code=error instanceof Error ? error.message : '';
+      if(code==='BANK_NON_SETTLEMENT_ACCESS_DENIED')throw new HttpError(403,code);
+      if(['BANK_NON_SETTLEMENT_UNAVAILABLE','BANK_NON_SETTLEMENT_EVIDENCE_INVALID','BANK_SETTLEMENT_EVIDENCE_EXISTS'].includes(code))
+        throw new HttpError(409,code);
+      throw error;
+    }
+  });
+  app.get<{ Params:{ id:string;transferId:string };Querystring:Page }>('/api/leads/:id/bank-transfers/:transferId/conflicts',{
+    schema:{params:transferParams,querystring:page},
+  },async(request)=> {
+    const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');
+    const cursor=decodeCursor(request.query.cursor),limit=request.query.limit??20;
+    return db.begin(async(tx)=> {
+      await visibleLead(tx,actor,request.params.id);await session(tx,actor,request);
+      const [r]=await tx`SELECT r.id,r.account_id,r.mode,r.reference FROM bank_transfer_request r
+        JOIN bank_transfer_non_settlement n ON n.request_id=r.id
+        WHERE r.id=${request.params.transferId} AND r.lead_id=${request.params.id} AND r.organization_id=${actor.organizationId}
+        AND (${actor.role==='SUPER_ADMIN'} OR r.branch_id=${actor.branchId} AND NOT EXISTS(
+          SELECT 1 FROM transferred_bank_non_settlement a WHERE a.request_id=r.id))`;
+      if(!r)throw new HttpError(404,'BANK_REQUEST_NOT_FOUND');
+      const rows=await tx`WITH evidence AS (
+        SELECT e.id AS key,'TRUSTED_FEED' AS source,e.transaction_id,e.settled_at,e.received_at AS created_at,NULL::text AS reason
+        FROM bank_settlement_event e JOIN bank_settlement_job j ON j.event_id=e.id
+        WHERE (e.account_id,e.mode,e.reference)=(${r.account_id}::uuid,${r.mode},${r.reference}) AND j.error_code='BANK_NON_SETTLEMENT_CONFLICT'
+        UNION ALL
+        SELECT id,'AUTHORIZED_MANUAL',transaction_id,settled_at,created_at,reason
+        FROM bank_transfer_manual_conflict WHERE request_id=${r.id}
+      ) SELECT *,created_at::text AS cursor_at FROM evidence
+        WHERE (${cursor?.timestamp??null}::timestamptz IS NULL OR (created_at,key)<(${cursor?.timestamp??null}::timestamptz,${cursor?.id??null}::uuid))
+        ORDER BY created_at DESC,key DESC LIMIT ${limit+1}`;
+      const items=rows.slice(0,limit),last=items.at(-1);
+      return {items:items.map(({cursor_at,...evidence})=>evidence),nextCursor:rows.length>limit && last
+        ? encodeCursor({timestamp:last.cursor_at,id:last.key}) : null};
+    });
+  });
   app.post<{ Params:{ id:string;transferId:string };Body:Approval }>('/api/leads/:id/bank-transfers/:transferId/confirm',{
     schema:{ params:transferParams,body:{ type:'object',additionalProperties:false,required:['transactionId','accountIdentifier','reference','amount','currency','settledAt','reason','bankVerified'],properties:{
       transactionId:text(1,200),accountIdentifier:text(3,200),reference:text(3,100),amount:text(1,32),currency:{ type:'string',enum:Intl.supportedValuesOf('currency') },
       settledAt:{ type:'string',format:'date-time' },reason:text(3,500),bankVerified:{ const:true } } } },
-  },async(request)=> {
+  },async(request,reply)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');const p=request.body;const money=bankMoney(p.amount,p.currency);
     if(Date.parse(p.settledAt)>Date.now()+60_000)throw new HttpError(400,'BANK_SETTLEMENT_TIME_INVALID');
     return db.begin(async(tx)=> {
       const r0=(await tx`SELECT * FROM bank_transfer_request WHERE id=${request.params.transferId} AND lead_id=${request.params.id}`)[0];if(!r0)throw new HttpError(404,'BANK_REQUEST_NOT_FOUND');
       const a=await managedAccount(tx,actor,r0.account_id);
       const branch=(await tx`SELECT active FROM branch WHERE id=${r0.branch_id} FOR SHARE`)[0];
+      await tx`SELECT lock_bank_request_settlement(${r0.id})`;
       await visibleLead(tx,actor,request.params.id);const sessionId=await session(tx,actor,request);
       if((await tx`SELECT 1 FROM transferred_financial_history WHERE bank_request_id=${r0.id}`).length)
         throw new HttpError(404,'BANK_REQUEST_NOT_FOUND');
-      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'bank-confirmation:'+r0.id},0))`;
+      if(r0.amount!==money.amount || r0.currency!==money.currency || r0.account_identifier!==bankText(p.accountIdentifier,3,200) || r0.reference!==bankText(p.reference))throw new HttpError(409,'BANK_CONFIRMATION_MISMATCH');
+      const transactionId=bankText(p.transactionId),reason=bankText(p.reason,3,500);
+      if((await tx`SELECT 1 FROM bank_transfer_non_settlement WHERE request_id=${r0.id}`).length) {
+        if(actor.role!=='SUPER_ADMIN' && (await tx`SELECT 1 FROM transferred_bank_non_settlement WHERE request_id=${r0.id}`).length)
+          throw new HttpError(404,'BANK_REQUEST_NOT_FOUND');
+        if(Date.parse(p.settledAt)<r0.created_at.getTime())throw new HttpError(409,'BANK_NON_SETTLEMENT_EVIDENCE_INVALID');
+        const [oldConflict]=await tx`SELECT settled_at=${p.settledAt}::timestamptz AND reason=${reason} AS identical
+          FROM bank_transfer_manual_conflict WHERE request_id=${r0.id} AND transaction_id=${transactionId}`;
+        if(oldConflict && !oldConflict.identical)throw new HttpError(409,'BANK_CONFLICT_EVIDENCE_MISMATCH');
+        if(!oldConflict)await tx`INSERT INTO bank_transfer_manual_conflict(request_id,transaction_id,settled_at,reason,bank_verified,actor_id,session_id)
+          VALUES(${r0.id},${transactionId},${p.settledAt},${reason},${p.bankVerified},${actor.id},${sessionId})`;
+        reply.code(202);
+        return {duplicate:!!oldConflict,...(await transferRows(tx,request.params.id,{},r0.id,actor.role)).items[0]};
+      }
       if(!a.active || a.connection_status!=='CONNECTED')throw new HttpError(409,'BANK_ACCOUNT_DISABLED');
       if(!branch?.active)throw new HttpError(409,'BRANCH_DISABLED');
-      if(r0.amount!==money.amount || r0.currency!==money.currency || r0.account_identifier!==bankText(p.accountIdentifier,3,200) || r0.reference!==bankText(p.reference))throw new HttpError(409,'BANK_CONFIRMATION_MISMATCH');
-      const transactionId=bankText(p.transactionId);await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'bank-transaction:'+a.id+':'+transactionId},0))`;
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'bank-transaction:'+a.id+':'+transactionId},0))`;
       const old=(await tx`SELECT * FROM bank_transfer_confirmation WHERE account_id=${a.id} AND mode=${r0.mode} AND transaction_id=${transactionId}`)[0];
       if(old && old.request_id!==r0.id)throw new HttpError(409,'BANK_TRANSACTION_ALREADY_USED');
       const confirmed=(await tx`SELECT * FROM bank_transfer_confirmation WHERE request_id=${r0.id}`)[0];
       if(confirmed && (!old || old.id!==confirmed.id))throw new HttpError(409,'BANK_REQUEST_ALREADY_CONFIRMED');
       if(!old) {
         const f=(await tx`INSERT INTO bank_transfer_confirmation(request_id,source,transaction_id,account_id,mode,account_identifier,reference,amount,minor,currency,settled_at,actor_id,session_id,reason,bank_verified)
-          VALUES (${r0.id},'AUTHORIZED_MANUAL',${transactionId},${a.id},${r0.mode},${r0.account_identifier},${r0.reference},${money.amount},${money.minor},${money.currency},${p.settledAt},${actor.id},${sessionId},${bankText(p.reason,3,500)},true) RETURNING id`)[0]!;
+          VALUES (${r0.id},'AUTHORIZED_MANUAL',${transactionId},${a.id},${r0.mode},${r0.account_identifier},${r0.reference},${money.amount},${money.minor},${money.currency},${p.settledAt},${actor.id},${sessionId},${reason},true) RETURNING id`)[0]!;
         await persistBankPaymentState(tx,r0,f.id);
       }
-      return { duplicate:!!old,...(await transferRows(tx,request.params.id,{},r0.id)).items[0] };
+      return { duplicate:!!old,...(await transferRows(tx,request.params.id,{},r0.id,actor.role)).items[0] };
     });
   });
   app.get<{ Params:{ id:string };Querystring:Page }>('/api/payments/bank-accounts/:id/sources',{ schema:{ params:idParams,querystring:page } },async(request)=> {
@@ -235,7 +329,9 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
       const j=(await tx`SELECT j.* FROM bank_settlement_job j JOIN bank_settlement_event e ON e.id=j.event_id
         WHERE e.id=${request.params.transferId} AND e.account_id=${a.id}
         AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_bank_reference(e.account_id,e.mode,e.reference)) FOR UPDATE OF j`)[0];
-      if(!j)throw new HttpError(404,'BANK_EVENT_NOT_FOUND');if(j.version!==request.body.version || j.state!=='NEEDS_ATTENTION' || j.attempts>=5)throw new HttpError(409,'BANK_RETRY_NOT_ALLOWED');
+      if(!j)throw new HttpError(404,'BANK_EVENT_NOT_FOUND');
+      if(j.version!==request.body.version || j.state!=='NEEDS_ATTENTION' || j.attempts>=5 || j.error_code==='BANK_NON_SETTLEMENT_CONFLICT')
+        throw new HttpError(409,'BANK_RETRY_NOT_ALLOWED');
       await tx`UPDATE bank_settlement_job SET state='RETRY',version=version+1,error_code=NULL,run_after=clock_timestamp() WHERE event_id=${j.event_id}`;
       await audit(tx,a,actor,'BANK_RECONCILIATION_RETRY',{ eventId:j.event_id,reason:bankText(request.body.reason,3,500) });return { queued:true };
     });

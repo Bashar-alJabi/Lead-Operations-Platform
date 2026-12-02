@@ -194,6 +194,7 @@ test('Alma durable one-write and independent native proof enforce concurrency, c
   assert.equal((await db`SELECT count(*)::int n FROM audit_log WHERE action='PAYMENT_INDEPENDENT_READ_VERIFIED' AND target_id=${accepted}`)[0]!.n,2);
   assert.equal((await db`SELECT count(*)::int n FROM lead_activity WHERE lead_id=${lead} AND event_type='ENROLLMENT_CONFIRMED'`)[0]!.n,1);
   const paidDto=(await agentApi('GET',requests+'/'+accepted)).json();assert.equal(paidDto.customerUrl,null);assert.equal(paidDto.paymentState,'CONFIRMED');assert.ok(paidDto.enrollmentId);
+  assert.deepEqual(paidDto.enrollmentConfirmation,{source:'INDEPENDENT_PROVIDER_READ',reference:paidProof!.proofId,verifiedAt:paidDto.confirmedAt});
   const financial=await agentApi('GET',requests+'/'+accepted+'/financial-history?limit=1');assert.equal(financial.statusCode,200);assert.equal(financial.json().items[0].payment_status,'PAID');assert.ok(financial.json().nextCursor);
   const earlier=(await agentApi('GET',requests+'/'+accepted+'/financial-history?limit=1&cursor='+financial.json().nextCursor)).json();assert.equal(earlier.items[0].payment_status,'UNPAID');assert.equal(earlier.nextCursor,null);
   for(const hidden of ['account_ref','ciphertext','provider_evidence',credentials.apiKey,'credential_repair_id'])assert.equal(financial.body.includes(hidden),false);
@@ -234,7 +235,7 @@ test('Alma durable one-write and independent native proof enforce concurrency, c
   assert.equal((await app.inject({ method:'GET',url:'/api/webhooks/payments/alma/'+endpoint.id+'?pid='+unknownResource,remoteAddress:'127.0.42.3' })).statusCode,200);
   const unknownNotification=(await db`SELECT id FROM payment_untrusted_notification WHERE resource_id=${unknownResource}`)[0]!.id;
   assert.equal(await processOneIndependentPaymentRead(db),true);
-  const recoveredLink=(await agentApi('GET',requests+'/'+unknown)).json();assert.equal(recoveredLink.linkSource,'INDEPENDENT_READ');assert.equal(recoveredLink.customerUrl,'https://pay.sandbox.getalma.eu/'+unknownResource);assert.equal(recoveredLink.state,'NEEDS_ATTENTION');assert.equal(recoveredLink.paymentState,'PENDING');assert.equal(recoveredLink.enrollmentId,null);
+  const recoveredLink=(await agentApi('GET',requests+'/'+unknown)).json();assert.equal(recoveredLink.linkSource,'INDEPENDENT_READ');assert.equal(recoveredLink.customerUrl,'https://pay.sandbox.getalma.eu/'+unknownResource);assert.equal(recoveredLink.state,'NEEDS_ATTENTION');assert.equal(recoveredLink.paymentState,'PENDING');assert.equal(recoveredLink.enrollmentId,null);assert.equal(recoveredLink.enrollmentConfirmation,null);
   assert.equal((await db`SELECT count(*)::int n FROM payment_checkout_ack WHERE intent_id=${unknown}`)[0]!.n,0);assert.equal(writes(),beforeLost+1);
   await db.begin(async(tx)=> { await tx`ALTER TABLE payment_independent_read_job DISABLE TRIGGER payment_independent_read_job_guard`;await tx`UPDATE payment_independent_read_job SET run_after=clock_timestamp() WHERE notification_id=${unknownNotification}`;await tx`ALTER TABLE payment_independent_read_job ENABLE TRIGGER payment_independent_read_job_guard`; });
   captured=true;await db`UPDATE integration_connection SET status='DISABLED' WHERE id=${connection}`;

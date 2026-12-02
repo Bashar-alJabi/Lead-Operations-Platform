@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { EnrollmentEvidence, type EnrollmentConfirmation } from './EnrollmentEvidence.js';
 type Locale='ar'|'en'|'fr';type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Plan={ installments:number;deferredMonths:number;deferredDays:number };
 type Method={ id:string;name:string;version:number;currencies:string[];provider:string;plans:(Plan&{ minMinor:string;maxMinor:string })[];preparationAvailable:boolean;issues:string[] };
 type Intent={ id:string;methodName:string;methodVersion:number;amount:string;currency:string;createdAt:string;state:string;customerUrl:string|null;
   errorCode:string|null;expiresAt:string|null;paymentState:string|null;paymentReference:string|null;confirmedAt:string|null;enrollmentId:string|null;enrolledAt:string|null;
   provider:string;plan:Plan|null;linkSource:string|null;verificationState:string|null;verificationError:string|null;captureState:string|null;captureError:string|null;captureAvailable:boolean;
-  archived?:boolean;originBranch?:string|null };
+  archived?:boolean;originBranch?:string|null;enrollmentConfirmation:EnrollmentConfirmation|null };
 type FinancialHistory={ id:string;session_id:string;session_status:string;payment_status:string;verified_at:string };
 const almaLabels={
   ar:{ plan:'خطة طلب Alma',count:'أقساط',months:'شهور تأجيل',days:'أيام تأجيل',note:'اختر خطة صراحة؛ يُعاد فحص أهليتها للمبلغ قبل الإصدار. إشعار Alma غير الموقّع وعودة العميل لا يثبتان الدفع. القراءة المالية المستقلة المطابقة وحالة captured هما المطلوبان قبل تأكيد الاشتراك.',read:'حالة الفحص المستقل',history:'تاريخ الفحص المالي الموثوق',more:'فحوص مالية أقدم',recovered:'رابط مستعاد من قراءة مستقلة؛ لم يُنشأ دفع جديد.',review:'تحتاج المراجعة إلى Manager أوSuper Admin من إعداد الدفع؛ لا تعِد إنشاء الطلب عند نتيجة UNKNOWN.' },
@@ -105,6 +106,7 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage }: { lo
       })}>{captureLabels[locale].history}</button>}
       {item.paymentReference && <p>{financeLabels[locale].reference}: <bdi>{item.paymentReference}</bdi></p>}
       {item.enrollmentId && item.enrolledAt && <p>{financeLabels[locale].enrolled}: {new Date(item.enrolledAt).toLocaleString(locale)}</p>}
+      {item.enrollmentConfirmation && <EnrollmentEvidence confirmation={item.enrollmentConfirmation} locale={locale} />}
       <button className="secondary" disabled={busy} onClick={()=>void action(async()=>{ setAttempts((await api<{ items:typeof attempts }>(root+'/payment-link-requests/'+item.id+'/attempts')).items); })}>{financeLabels[locale].history}</button>
     </li>)}</ul>{copied && <p role="status">{financeLabels[locale].copied}</p>}
     {!!attempts.length && <ol>{attempts.map((attempt)=><li key={attempt.number}><bdi>{attempt.number}: {attempt.state} {attempt.error_code}</bdi></li>)}</ol>}

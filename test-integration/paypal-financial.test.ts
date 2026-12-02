@@ -106,10 +106,12 @@ test('PayPal actual adapter completes scoped durable issuance/capture/trusted fi
     }finally { release();await running;transport.setGate(null); }
     assert.equal(transport.captureKeys.at(-1),'lop-capture:'+o.intentId);assert.equal((await get(o)).captureState,'ACCEPTED');assert.equal((await get(o)).paymentState,null);
     assert.equal((await get(o)).customerUrl,null);assert.equal(await countEnrollment(),0);
+    assert.equal((await get(o)).enrollmentConfirmation,null);
     const policy=(await db`SELECT policy FROM payment_capture_job WHERE intent_id=${o.intentId}`)[0]!.policy;assert.equal(policy.retentionMs,21600000);assert.equal(policy.dispatchBudgetMs,30000);
     const eventId='WH-CONCURRENT-FINANCIAL123';const deliveries=await Promise.all(Array.from({ length:8 },()=>signed(o,undefined,eventId)));for(const r of deliveries)assert.equal(r.statusCode,200,r.body);assert.equal(deliveries.filter((r)=>!r.json().duplicate).length,1);
     await Promise.all(Array.from({ length:6 },()=>processOnePaymentReceipt(db)));assert.equal((await get(o)).paymentState,'CONFIRMED');assert.equal(await countEnrollment(),1);
     const p=(await db`SELECT f.* FROM payment_confirmation f JOIN payment_webhook_event e ON e.id=f.event_id WHERE e.external_event_id=${eventId}`)[0]!;
+    assert.deepEqual((await get(o)).enrollmentConfirmation,{source:'SIGNED_PROVIDER_EVENT',reference:p.event_id,verifiedAt:p.verified_at.toISOString()});
     assert.equal(p.session_id,o.id);assert.equal(p.provider_evidence.captureId,o.captureId);assert.equal(p.minor,'2500');assert.equal(p.payment_ref,o.captureId);
     assert.equal((await db`SELECT lifecycle FROM lead WHERE id=${lead}`)[0]!.lifecycle,'OPEN');
     o.captureStatus='PENDING';await signed(o,'PAYMENT.CAPTURE.PENDING');await drain();assert.equal((await get(o)).paymentState,'CONFIRMED');assert.equal(await countEnrollment(),1);

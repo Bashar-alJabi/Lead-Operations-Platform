@@ -22,13 +22,19 @@ export async function processOneBankSettlement(db:Database):Promise<boolean> {
       const r=(await tx`SELECT * FROM bank_transfer_request WHERE account_id=${e.account_id} AND reference=${e.reference}`)[0];
       let error:string|null=!r ? 'BANK_REQUEST_NOT_FOUND' : null;
       if(r) {
-        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'bank-confirmation:'+r.id},0))`;
+        await tx`SELECT lock_bank_request_settlement(${r.id})`;
         await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'bank-transaction:'+r.account_id+':'+e.transaction_id},0))`;
         if(r.mode!==e.mode || r.account_identifier!==e.account_identifier || r.amount!==e.amount || r.currency!==e.currency)error='BANK_CONFIRMATION_MISMATCH';
         const old=(await tx`SELECT * FROM bank_transfer_confirmation WHERE account_id=${e.account_id} AND mode=${e.mode} AND transaction_id=${e.transaction_id}`)[0];
         if(old && old.request_id!==r.id)error='BANK_TRANSACTION_ALREADY_USED';
         const current=(await tx`SELECT * FROM bank_transfer_confirmation WHERE request_id=${r.id}`)[0];
         if(current && current.transaction_id!==e.transaction_id)error='BANK_REQUEST_ALREADY_CONFIRMED';
+        if(!error && (await tx`SELECT 1 FROM bank_transfer_non_settlement WHERE request_id=${r.id}`).length) {
+          error='BANK_NON_SETTLEMENT_CONFLICT';
+          await tx`INSERT INTO audit_log(organization_id,branch_id,action,target_type,target_id,detail)
+            VALUES(${r.organization_id},${r.branch_id},'BANK_SETTLEMENT_CONFLICT_REQUIRES_REVIEW','BANK_TRANSFER',${r.id},
+              ${tx.json({source:'TRUSTED_FEED',eventId:e.id})})`;
+        }
         if(!error) {
           const f=old ?? (await tx`INSERT INTO bank_transfer_confirmation(request_id,source,transaction_id,account_id,mode,account_identifier,reference,amount,minor,currency,settled_at,event_id,lease_token)
             VALUES (${r.id},'TRUSTED_FEED',${e.transaction_id},${e.account_id},${e.mode},${e.account_identifier},${e.reference},${r.amount},${r.minor},${r.currency},${e.exact_settled_at},${e.id},${claim.token}) RETURNING id`)[0]!;

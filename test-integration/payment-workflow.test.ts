@@ -116,6 +116,7 @@ test('Durable payment issuance and trusted confirmation preserve authorization, 
     const proofAudit=(await db`SELECT detail FROM audit_log WHERE action='PAYMENT_RECEIPT_VERIFIED' AND detail->>'eventId'=${receiptId}`)[0]!.detail;
     assert.equal(proofAudit.receiptProfile,'stripe-v1-checkout');assert.equal(proofAudit.receiptSchemaVersion,1);
     const confirmed=(await api('GET',requests,undefined,'agent')).json().items.find((row:{ id:string })=>row.id===id);assert.equal(confirmed.customerUrl,null);assert.ok(confirmed.enrollmentId);assert.ok(confirmed.confirmedAt);
+    assert.deepEqual(confirmed.enrollmentConfirmation,{source:'SIGNED_PROVIDER_EVENT',reference:receiptId,verifiedAt:confirmed.confirmedAt});
     snapshots.get(id)!.status='EXPIRED';snapshots.get(id)!.paymentStatus='UNPAID';snapshots.get(id)!.paymentRef=null;
     await send(id,ack.session_id,'checkout.session.expired');await drain();assert.equal((await db`SELECT state FROM payment_record WHERE intent_id=${id}`)[0]!.state,'CONFIRMED');assert.equal(await countEnrollment(),1);
     assert.equal((await db`SELECT lifecycle FROM lead WHERE id=${lead}`)[0]!.lifecycle,'OPEN');
@@ -162,6 +163,7 @@ test('Durable payment issuance and trusted confirmation preserve authorization, 
     assert.equal(admin.originBranch,'A');
     assert.equal(admin.customerUrl,null);
     assert.equal(admin.enrollmentId,null);
+    assert.equal(admin.enrollmentConfirmation,null);
     assert.equal((await api('GET',root+'/'+intent+'/attempts',undefined,'other')).statusCode,404);
     assert.deepEqual((await api('GET',root,undefined,'other')).json().items,[]);
     const eventPath=cr+'/webhook-events';
