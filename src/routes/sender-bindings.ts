@@ -83,6 +83,7 @@ export function registerSenderBindingRoutes(app: FastifyInstance, db: Database):
           FOR UPDATE OF s`)[0];
         if (!sender || (actor.role !== 'SUPER_ADMIN' && sender.branch_id !== actor.branchId))
           throw new HttpError(404, 'SENDER_NOT_FOUND');
+        if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'SENDER_ACCESS_REVOKED');
         if (sender.staff_only) throw new HttpError(409, 'STAFF_SENDER_CUSTOMER_USE');
         if (sender.version !== request.body.version) throw new HttpError(409, 'SENDER_VERSION_CONFLICT');
         const row = (await tx`UPDATE messaging_sender SET operator_enabled = ${request.body.operatorEnabled},
@@ -104,24 +105,22 @@ export function registerSenderBindingRoutes(app: FastifyInstance, db: Database):
     requireRole(actor, 'SUPER_ADMIN');
     if (!request.body.bound && request.body.allowSharedFallback) throw new HttpError(400, 'INVALID_BINDING');
     return db.begin(async (tx) => {
+      const branch = await tx`SELECT id FROM branch WHERE id = ${request.params.branchId}
+        AND organization_id = ${actor.organizationId} FOR SHARE`;
+      if (!branch.length) throw new HttpError(404, 'BRANCH_NOT_FOUND');
       const sender = (await tx`SELECT s.id, s.version, c.branch_id FROM messaging_sender s
         JOIN integration_connection c ON c.id = s.connection_id WHERE s.id = ${request.params.id}
           AND s.organization_id = ${actor.organizationId} AND c.kind = 'MESSAGING' FOR UPDATE OF s`)[0];
       if (!sender) throw new HttpError(404, 'SENDER_NOT_FOUND');
       if (sender.branch_id !== null) throw new HttpError(400, 'BINDING_REQUIRES_ORGANIZATION_SENDER');
+      if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'SENDER_ACCESS_REVOKED');
       if (sender.version !== request.body.version) throw new HttpError(409, 'SENDER_VERSION_CONFLICT');
-      const branch = await tx`SELECT 1 FROM branch WHERE id = ${request.params.branchId}
-        AND organization_id = ${actor.organizationId}`;
-      if (!branch.length) throw new HttpError(404, 'BRANCH_NOT_FOUND');
       if (request.body.bound) {
         await tx`INSERT INTO sender_branch_binding (sender_id, branch_id, allow_shared_fallback)
           VALUES (${sender.id}, ${request.params.branchId}, ${request.body.allowSharedFallback})
           ON CONFLICT (sender_id, branch_id) DO UPDATE SET allow_shared_fallback = EXCLUDED.allow_shared_fallback`;
       } else {
-        const used = await tx`SELECT 1 FROM branch WHERE id = ${request.params.branchId} AND default_sender_id = ${sender.id}
-          UNION ALL SELECT 1 FROM campaign WHERE branch_id = ${request.params.branchId}
-            AND sender_override_id = ${sender.id} LIMIT 1`;
-        if (used.length) throw new HttpError(409, 'SENDER_IN_USE');
+        // Explicit defaults, overrides and conversation pins must still identify the revoked sender.
         await tx`DELETE FROM sender_branch_binding WHERE sender_id = ${sender.id} AND branch_id = ${request.params.branchId}`;
       }
       const changed = (await tx`UPDATE messaging_sender SET version = version + 1 WHERE id = ${sender.id}
@@ -196,6 +195,7 @@ export function registerSenderBindingRoutes(app: FastifyInstance, db: Database):
                   AND b.branch_id = ${request.params.id}))) FOR SHARE OF s`;
           if (!candidate.length) throw new HttpError(400, 'SENDER_NOT_AVAILABLE_FOR_BRANCH');
         }
+        if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'SENDER_ACCESS_REVOKED');
         const row = (await tx`UPDATE branch SET default_sender_id = ${request.body.senderId},
           sender_version = sender_version + 1, updated_at = now() WHERE id = ${request.params.id}
           RETURNING sender_version, default_sender_id`)[0]!;
@@ -232,6 +232,7 @@ export function registerSenderBindingRoutes(app: FastifyInstance, db: Database):
                   AND b.branch_id = ${campaign.branch_id}))) FOR SHARE OF s`;
           if (!candidate.length) throw new HttpError(400, 'SENDER_NOT_AVAILABLE_FOR_BRANCH');
         }
+        if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'SENDER_ACCESS_REVOKED');
         const row = (await tx`UPDATE campaign SET sender_override_id = ${request.body.senderId},
           version = version + 1, updated_at = now() WHERE id = ${campaign.id} RETURNING version, sender_override_id`)[0]!;
         await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id,

@@ -21,6 +21,18 @@ test('pinned sender never silently moves and cross-branch sender is denied', () 
   assert.equal(resolveSender({ branchId: 'a', campaignOverrideId: 'b', branchDefaultId: 'a', senders: [a, sender('b', ['b'])] }).reason, 'SENDER_OUT_OF_SCOPE');
 });
 
+test('invalid explicit senders stop resolution even with a healthy lower-priority sender', () => {
+  const branch = sender('branch');
+  const disabled = { ...sender('disabled'), active: false };
+  const fallback = { ...sender('shared'), sharedFallbackBranchIds: ['a'] };
+  const senders = [branch, disabled, fallback];
+  assert.deepEqual(resolveSender({ branchId: 'a', campaignOverrideId: 'disabled', branchDefaultId: 'branch', senders }),
+    { sender: null, reason: 'SENDER_DISABLED' });
+  assert.deepEqual(resolveSender({ branchId: 'a', branchDefaultId: 'missing', senders }),
+    { sender: null, reason: 'CONFIGURED_SENDER_MISSING' });
+  assert.equal(resolveSender({ branchId: 'a', campaignOverrideId: null, branchDefaultId: null, senders }).sender?.id, 'shared');
+});
+
 test('policy blocks DNC, template, frequency and AI during human control', () => {
   const base = { author: 'HUMAN' as const, actorUserId: 'u', controllerType: 'HUMAN' as const, controllerUserId: 'u',
     conversationState: 'HUMAN_ACTIVE', consentStatus: 'GRANTED' as const, doNotContact: false, consentRequired: true,

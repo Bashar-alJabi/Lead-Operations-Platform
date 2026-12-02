@@ -186,13 +186,13 @@ Conversation Resolved/Pinned Sender
 يتم حل الـSender بالترتيب:
 
 ```text
-1. Campaign Sender Override إن وجد وكان صالحًا
-2. Branch Default Sender
-3. Organization Shared Fallback إذا كان مسموحًا صراحة
-4. إذا لم يوجد Sender صالح → BLOCK / NEEDS ATTENTION
+1. Campaign Sender Override عند وجوده
+2. Branch Default Sender عند غياب Override
+3. Organization Shared Fallback المسموح صراحة عند غياب الإعدادَين
+4. إعداد صريح غير صالح، أو غياب Sender متاح بعد الوراثة → BLOCK / NEEDS ATTENTION
 ```
 
-ممنوع اختيار Sender عشوائي.
+يحافظ قرار `MSG-01` على الإعداد الصريح والـpin عند سحب الإتاحة. يمكن للمستخدم المخوّل إصلاح الإعداد، ويعيد عامل الإرسال تقييم المرسل والاتصال ونطاقه قبل الاتصال بالمزوّد. عند تعليق طابور مرسل غير جاهز، تُظهر واجهة التسليم سبب الحجب الحالي للحسابات المخوّلة مع إبقاء سجل المحاولات السابق.
 
 إذا كان الـSender:
 

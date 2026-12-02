@@ -150,7 +150,7 @@ export function MessagingSetup({ locale, role, branchId, branches, api, initialI
         const binding = sender.bindings.find((item) => item.branchId === targetBranchId);
         await api(`/api/messaging/senders/${sender.id}/bindings/${targetBranchId}`, { method: 'PUT', body: JSON.stringify({
           version: sender.version, bound: operation !== 'unbind',
-          allowSharedFallback: operation === 'fallback' ? !binding?.allowSharedFallback : Boolean(binding?.allowSharedFallback),
+          allowSharedFallback: operation === 'fallback' && !binding?.allowSharedFallback,
         }) });
       }
       await choose(selected); await load(); await loadDefault(setupBranchId);

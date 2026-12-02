@@ -85,6 +85,27 @@ test('real browser composes, recovers a confirmed failure, shows history and enf
   await panel.getByRole('button',{ name:'Queue message',exact:true }).click();
   const message=()=>panel.locator('li').filter({ has:page.getByText(body,{ exact:true }) });
   await expect(message()).toContainText('QUEUED');
+  const senderSettings = await browser.newContext({ extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });
+  try {
+    const settingsPage = await senderSettings.newPage();
+    await login(settingsPage,'manager');
+    const conversation = (await (await settingsPage.request.get(`/api/conversations/${fixture.conversationId}`)).json()).conversation;
+    const {items} = await (await settingsPage.request.get(`/api/messaging/connections/${conversation.connection_id}/senders`)).json();
+    const pinned = items.find((item:{id:string}) => item.id===conversation.sender_id);
+    const path = `/api/messaging/senders/${pinned.id}`;
+    const headers = { origin:'http://127.0.0.1:4100' };
+    const disabled = await settingsPage.request.patch(path,{headers,data:{version:pinned.version,operatorEnabled:false}});
+    expect(disabled.status(),await disabled.text()).toBe(200);
+    try {
+      await message().getByRole('button',{name:'Send details and attempts',exact:true}).click();
+      await expect(message()).toContainText('PINNED_SENDER_DISABLED');
+      expect((await control(page,{process:true,mode:'accept'})).providerCalls).toBe(0);
+    } finally {
+      const {version} = await disabled.json();
+      const enabled = await settingsPage.request.patch(path,{headers,data:{version,operatorEnabled:true}});
+      expect(enabled.status(),await enabled.text()).toBe(200);
+    }
+  } finally { await senderSettings.close(); }
   const failed=await control(page,{ process:true,mode:'reject' });
   expect(failed.providerCalls).toBe(1); expect(failed.messages.filter((m:{conversation_id:string})=>m.conversation_id===fixture.conversationId)).toHaveLength(1);
   await panel.getByRole('button',{ name:'View messages',exact:true }).click();

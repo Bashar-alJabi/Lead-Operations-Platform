@@ -18,6 +18,7 @@ function withMediaRules(row:Record<string,unknown>) {
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'],
   properties: { id: { type: 'string', format: 'uuid' } } } as const;
+const senderAttentionReason = 'MESSAGING_SENDER_REVIEW_REQUIRED';
 
 function recheckableAttention(reason: string | null): boolean {
   return Boolean(reason?.startsWith('PINNED_') || reason === 'PARTICIPANT_CHANGED'
@@ -77,6 +78,8 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
         branchId: lead.branch_id, campaignId: lead.campaign_id, pinnedSenderId: current?.sender_id });
       if (!selection.sender) {
         if (current) await tx`UPDATE operational_conversation SET needs_attention_reason = ${selection.reason} WHERE id = ${current.id}`;
+        else await tx`UPDATE lead SET needs_attention_reason = ${senderAttentionReason}
+          WHERE id = ${lead.id} AND needs_attention_reason IS NULL`;
         return { blocked: selection.reason } as const;
       }
       if (current && current.connection_id !== selection.sender.connectionId) {
@@ -93,6 +96,8 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
           participant_ref, controller_type, controller_user_id, state)
         VALUES (${lead.id}, ${selection.sender.connectionId}, ${selection.sender.id}, 'WHATSAPP',
           ${lead.phone_normalized}, 'HUMAN', ${actor.id}, 'HUMAN_ACTIVE') RETURNING id`)[0]!;
+      await tx`UPDATE lead SET needs_attention_reason = NULL
+        WHERE id = ${lead.id} AND needs_attention_reason = ${senderAttentionReason}`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id,
         detail) VALUES (${actor.organizationId}, ${lead.branch_id}, ${actor.id}, 'CONVERSATION_OPENED',
           'CONVERSATION', ${created.id}, ${tx.json({ leadId: lead.id, senderId: selection.sender.id })})`;

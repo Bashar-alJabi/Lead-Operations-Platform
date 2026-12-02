@@ -315,9 +315,13 @@ test('Messaging setup encrypts credentials, scopes connections, and discovers se
   assert.equal(defaultA.json().sender_version, 2);
   assert.equal((await send('PUT', `/api/messaging/branches/${branchA}/default-sender`,
     { version: 1, senderId: branchSender }, managerA)).statusCode, 409);
-  const inUse = await send('PUT', `/api/messaging/senders/${sharedSender}/bindings/${branchA}`,
+  const sharedBranchPath = `/api/messaging/senders/${sharedSender}/bindings/${branchA}`;
+  const revokedDefault = await send('PUT', sharedBranchPath,
     { version: 3, bound: false, allowSharedFallback: false }, admin);
-  assert.equal(inUse.statusCode, 409, inUse.body);
+  assert.equal(revokedDefault.statusCode, 200, revokedDefault.body);
+  assert.equal((await db`SELECT default_sender_id FROM branch WHERE id=${branchA}`)[0]!.default_sender_id, sharedSender);
+  assert.equal((await send('PUT', sharedBranchPath,
+    { version: 4, bound: true, allowSharedFallback: false }, admin)).statusCode, 200);
   const defaultRace = await Promise.all([1,2].map(() => send('PUT',
     `/api/messaging/branches/${branchA}/default-sender`, { version: 2, senderId: sharedSender }, managerA)));
   assert.deepEqual(defaultRace.map((response) => response.statusCode).sort(), [200,409]);
@@ -364,12 +368,16 @@ test('Messaging setup encrypts credentials, scopes connections, and discovers se
   assert.equal((await send('GET', `/api/messaging/campaigns/${campaignId}/effective-sender`, undefined, managerA))
     .json().senderId, branchSender);
   await db`UPDATE messaging_sender SET operator_enabled = true WHERE id = ${sharedSender}`;
+  await db`UPDATE messaging_sender SET health = 'UNHEALTHY' WHERE id = ${branchSender}`;
+  const invalidOverride = await send('GET', `/api/messaging/campaigns/${campaignId}/effective-sender`, undefined, managerA);
+  assert.deepEqual(invalidOverride.json(), { senderId: null, reason: 'SENDER_UNHEALTHY' });
+  await db`UPDATE messaging_sender SET health = 'HEALTHY' WHERE id = ${branchSender}`;
   assert.equal((await send('PUT', `/api/messaging/campaigns/${campaignId}/sender-override`,
     { version: 4, senderId: null }, managerA)).statusCode, 200);
   assert.equal((await send('PUT', `/api/messaging/branches/${branchA}/default-sender`,
     { version: 3, senderId: null }, managerA)).statusCode, 200);
-  const fallback = await send('PUT', `/api/messaging/senders/${sharedSender}/bindings/${branchA}`,
-    { version: 3, bound: true, allowSharedFallback: true }, admin);
+  const fallback = await send('PUT', sharedBranchPath,
+    { version: 5, bound: true, allowSharedFallback: true }, admin);
   assert.equal(fallback.statusCode, 200, fallback.body);
   assert.equal((await send('GET', `/api/messaging/campaigns/${campaignId}/effective-sender`, undefined, managerA))
     .json().reason, 'SHARED_FALLBACK');
@@ -380,9 +388,22 @@ test('Messaging setup encrypts credentials, scopes connections, and discovers se
     VALUES (${organizationId}, ${branchA}, ${campaignId}, ${contactId}, 'MANUAL') RETURNING id`)[0]!.id as string;
   assert.equal((await send('POST', `/api/leads/${leadId}/conversations`, undefined, agent)).statusCode, 404);
   assert.equal((await send('POST', `/api/leads/${leadId}/conversations`, undefined, managerB)).statusCode, 404);
+  assert.equal((await send('PUT', `/api/messaging/branches/${branchA}/default-sender`,
+    { version: 4, senderId: branchSender }, managerA)).statusCode, 200);
+  await db`UPDATE messaging_sender SET health = 'UNHEALTHY' WHERE id = ${branchSender}`;
+  const blockedNew = await send('POST', `/api/leads/${leadId}/conversations`, undefined, managerA);
+  assert.equal(blockedNew.statusCode, 409, blockedNew.body);
+  assert.equal(blockedNew.json().error, 'SENDER_UNHEALTHY');
+  assert.equal((await db`SELECT needs_attention_reason FROM lead WHERE id=${leadId}`)[0]!.needs_attention_reason,
+    'MESSAGING_SENDER_REVIEW_REQUIRED');
+  assert.equal((await db`SELECT id FROM conversation WHERE lead_id=${leadId}`).length, 0);
+  await db`UPDATE messaging_sender SET health = 'HEALTHY' WHERE id = ${branchSender}`;
+  assert.equal((await send('PUT', `/api/messaging/branches/${branchA}/default-sender`,
+    { version: 5, senderId: null }, managerA)).statusCode, 200);
   const opened = await send('POST', `/api/leads/${leadId}/conversations`, undefined, managerA);
   assert.equal(opened.statusCode, 201, opened.body);
   assert.equal(opened.json().senderId, sharedSender);
+  assert.equal((await db`SELECT needs_attention_reason FROM lead WHERE id=${leadId}`)[0]!.needs_attention_reason, null);
   const conversationId = opened.json().id as string;
   assert.equal((await send('POST', `/api/leads/${leadId}/conversations`, undefined, managerA)).json().id,
     conversationId);
@@ -649,6 +670,11 @@ test('Messaging setup encrypts credentials, scopes connections, and discovers se
     WHERE id = ${orgConnection.json().id}`;
   await db`UPDATE messaging_sender SET cooldown_until = now() - interval '1 second'
     WHERE id = ${sharedSender}`;
+  const pausedPath = `${messagePath}/${secondMessageId}/delivery`;
+  assert.equal((await send('GET', pausedPath, undefined, managerB)).statusCode, 404);
+  const paused = await send('GET', pausedPath, undefined, managerA);
+  assert.equal(paused.statusCode, 200, paused.body);
+  assert.equal(paused.json().queue.currentSenderBlock, 'PINNED_CONNECTION_NOT_READY');
   assert.equal(await processOneMessagingJob(db, acceptedAdapter), false);
   assert.equal((await db`SELECT status, attempts FROM background_job WHERE id =
     (SELECT job_id FROM outbound_delivery_job WHERE message_id = ${secondMessageId})`)[0]!.attempts, 1);
@@ -914,6 +940,23 @@ test('Messaging setup encrypts credentials, scopes connections, and discovers se
   assert.equal(await processOneMessagingJob(db, templateSendAdapter), true);
   assert.equal((await db`SELECT delivery_state FROM conversation_message WHERE id = ${authPending.json().id}`)[0]!
     .delivery_state, 'SENT');
+  const beforeRevocation = await send('POST', templateMessagePath,
+    { templateId: orgTemplateId, idempotencyKey: 'template-binding-revoked' }, agent);
+  assert.equal(beforeRevocation.statusCode, 202, beforeRevocation.body);
+  const version = (await db`SELECT version FROM messaging_sender WHERE id=${sharedSender}`)[0]!.version;
+  const rebinding = await send('PUT', sharedBranchPath,
+    { version, bound: false, allowSharedFallback: false }, admin);
+  assert.equal(rebinding.statusCode, 200, rebinding.body);
+  const callsBeforeRevocation = templateProviderCalls;
+  assert.equal(await processOneMessagingJob(db, templateSendAdapter), true);
+  assert.equal(templateProviderCalls, callsBeforeRevocation);
+  const revokedDelivery = await send('GET', `${templateMessagePath}/${beforeRevocation.json().id}/delivery`, undefined, agent);
+  assert.equal(revokedDelivery.statusCode, 200, revokedDelivery.body);
+  assert.equal(revokedDelivery.json().errorCode, 'PINNED_SENDER_OUT_OF_SCOPE');
+  assert.equal((await db`SELECT sender_id FROM conversation WHERE id=${secondConversationId}`)[0]!.sender_id, sharedSender);
+  assert.equal((await send('PUT', sharedBranchPath,
+    { version: rebinding.json().version, bound: true, allowSharedFallback: true }, admin)).statusCode, 200);
+  assert.equal((await send('POST', `/api/leads/${secondLeadId}/conversations`, undefined, agent)).json().senderId, sharedSender);
   const flood = await Promise.all(Array.from({ length: 12 }, () => send('POST',
     `/api/messaging/connections/${id}/test`, undefined, managerA)));
   assert.ok(flood.some((response) => response.statusCode === 429 && response.json().error === 'RATE_LIMITED'));

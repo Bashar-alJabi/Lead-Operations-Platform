@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
-import { HttpError, principalFromRequest, type Principal } from '../security.js';
+import { HttpError, lockCurrentSession, principalFromRequest, type Principal } from '../security.js';
 import { messageRecoveryBlock, recoverOutboundMessage, type RecoveryFacts } from '../messaging/message-recovery.js';
+import { resolveConfiguredSender } from '../messaging/sender-resolution.js';
 
 const params = { type: 'object', additionalProperties: false, required: ['id', 'messageId'], properties: {
   id: { type: 'string', format: 'uuid' }, messageId: { type: 'string', format: 'uuid' },
@@ -17,12 +18,13 @@ type Query = { limit?: number; before?: string };
 async function authorize(tx: postgres.TransactionSql, actor: Principal, ids: Params) {
   // Keep assignment stable until the bounded read finishes; no payload or integration secret is selected.
   const row = (await tx`SELECT cv.controller_type, cv.controller_user_id, cv.state, cv.needs_attention_reason,
+      cv.sender_id, l.branch_id, l.campaign_id,
       cv.archived_transfer_version IS NOT NULL AS archived,
       m.created_at <= cv.closed_at AS predates_closure
     FROM conversation_message m JOIN conversation cv ON cv.id = m.conversation_id JOIN lead l ON l.id = cv.lead_id
     WHERE m.id = ${ids.messageId} AND cv.id = ${ids.id} AND l.organization_id = ${actor.organizationId}
       AND (${actor.role === 'SUPER_ADMIN'} OR (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId})
-        OR (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id}))
+        OR (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id} AND l.branch_id = ${actor.branchId}))
       AND (${actor.role === 'SUPER_ADMIN'} OR cv.archived_transfer_version IS NULL) FOR SHARE OF l,cv`)[0];
   if (!row) throw new HttpError(404, 'MESSAGE_NOT_FOUND');
   return row;
@@ -34,6 +36,7 @@ export function registerMessageDeliveryRoutes(app: FastifyInstance, db: Database
     const actor = await principalFromRequest(request, db);
     return db.begin(async (tx) => {
       const cv = await authorize(tx, actor, request.params);
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'MESSAGE_ACCESS_REVOKED');
       const row = (await tx`SELECT m.direction, m.author_type, m.author_user_id, m.delivery_state,
           m.provider_message_id, m.delivery_rank, m.sent_at, m.delivery_provider_at, m.last_error_code,
           j.status AS job_status, j.attempts, j.max_attempts, j.run_after, j.locked_until,
@@ -47,10 +50,14 @@ export function registerMessageDeliveryRoutes(app: FastifyInstance, db: Database
         ?? (cv.state === 'CLOSED' || cv.predates_closure ? 'CONVERSATION_CLOSED' : null)
         ?? (cv.controller_type !== 'HUMAN' || cv.controller_user_id !== actor.id ? 'HUMAN_CONTROLLER_REQUIRED' : null)
         ?? cv.needs_attention_reason;
+      const selection = !cv.archived && row.delivery_state === 'QUEUED' && row.job_status === 'QUEUED'
+        ? await resolveConfiguredSender(tx, {organizationId: actor.organizationId, branchId: cv.branch_id,
+          campaignId: cv.campaign_id, pinnedSenderId: cv.sender_id}) : null;
       return { deliveryState: row.delivery_state, errorCode: row.last_error_code,
         providerMessageId: row.provider_message_id, sentAt: row.sent_at, providerUpdatedAt: row.delivery_provider_at,
         queue: row.job_status ? { state: row.job_status, attempts: row.attempts, maxAttempts: row.max_attempts,
-          availableAt: row.run_after, lockedUntil: row.locked_until, errorCode: row.queue_error_code } : null,
+          availableAt: row.run_after, lockedUntil: row.locked_until, errorCode: row.queue_error_code,
+          currentSenderBlock: selection && !selection.sender ? selection.reason : null } : null,
         recoveryVersion: row.recovery_version, canRequestRecovery: block === null, recoveryBlock: block };
     });
   });
@@ -60,6 +67,7 @@ export function registerMessageDeliveryRoutes(app: FastifyInstance, db: Database
         const actor = await principalFromRequest(request, db);
         return db.begin(async (tx) => {
           await authorize(tx, actor, request.params);
+          if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'MESSAGE_ACCESS_REVOKED');
           const limit = request.query.limit ?? 20;
           const before = request.query.before ?? null;
           const rows = kind === 'attempts' ? await tx`SELECT id, attempt_number, state,

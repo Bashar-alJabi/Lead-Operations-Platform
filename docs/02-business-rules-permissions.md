@@ -711,7 +711,8 @@ Handoff مطلوب عندما:
 الـOutbound Sender resolution:
 
 - Conversation قائمة مع Pinned Sender/Thread تستخدمه إذا كان صالحاً؛ إذا لم يعد صالحاً يتم Block/Needs Attention أو Explicit migration workflow، ولا يتم fallback تلقائياً إلى رقم آخر.
-- Conversation جديدة بلا Pinned Sender تستخدم: Campaign Sender Override → Branch Default Sender → Organization Shared Fallback المسموح صراحة → وإلا Block/Needs Attention.
+- Conversation جديدة بلا Pinned Sender تبحث أولًا عن إعداد Campaign Sender Override ثم Branch Default Sender ثم Organization Shared Fallback المصرّح به. تستمر الوراثة عند غياب الإعداد في المستوى الحالي. وجود إعداد صريح غير صالح يحجب الإرسال ويؤدي إلى Needs Attention. هذا هو القرار المعتمد لـ`MSG-01`.
+- يسحب Super Admin إتاحة المرسل المشترك للفرع دون حذف الإعدادات الصريحة أو الـpin أو تغيير التاريخ. يرى المستخدم المخوّل سبب الحجب، ويعيد عامل الإرسال فحص الإتاحة وصحة الاتصال وسياسة الرسائل عند التنفيذ.
 
 Inbound resolution يستخدم Connection/Sender/provider thread + Contact + active Conversation/Lead + Campaign/external references. عند ambiguity يحفظ Provider/Integration Event في Needs Attention ولا يتم التخمين.
 

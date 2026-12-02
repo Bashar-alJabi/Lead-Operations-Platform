@@ -431,7 +431,7 @@ Conversation Resolved/Pinned Sender
 
 - لا يجب افتراض Number واحدة للنظام كله.
 - Branch يمكن أن يحدد Default Sender.
-- Campaign ترث Branch Default ما لم تحدد Override صالحاً.
+- Campaign ترث Branch Default عندما لا تحدد Override. يؤدي Override الصريح غير الصالح إلى الحجب وظهور سبب المراجعة.
 - Dedicated Number لكل Campaign اختيارية وليست شرطاً.
 - Shared Organization Sender يحتاج Binding صريح للـBranches المسموحة.
 - Existing Conversation لا تنتقل عشوائياً إلى Sender آخر.
@@ -562,7 +562,7 @@ Track delivery callbacks
 Sender resolution:
 
 - Existing Conversation ذات Pinned Sender/Thread تستخدمه إذا كان صالحاً. إذا أصبح غير صالح، يتم Block/Needs Attention أو Explicit migration workflow؛ لا يتم التحويل تلقائياً إلى Sender آخر.
-- New Conversation بلا Pinned Sender تستخدم: Campaign Sender Override → Branch Default Sender → Organization Shared Fallback المسموح صراحة → وإلا Block/Needs Attention.
+- New Conversation بلا Pinned Sender ترث من Campaign إلى Branch إلى Organization Shared Fallback المصرّح به عندما يغيب الإعداد الصريح في المستوى السابق. توقف التهيئة الصريحة غير الصالحة الإرسال وتظهر للمستخدم المخوّل في إعدادات الحملة أو تفاصيل المحادثة والتسليم.
 
 Central Messaging Policy تتحقق من Consent/DNC وTemplates وSending hours/timezone وCampaign max attempts/frequency وSender scope/health وProvider constraints وCurrent Controller وIdempotency.
 

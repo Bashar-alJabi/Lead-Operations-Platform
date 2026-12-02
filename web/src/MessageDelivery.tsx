@@ -4,7 +4,7 @@ type Detail = { deliveryState: string; errorCode: string | null; providerMessage
   sentAt: string | null; providerUpdatedAt: string | null; recoveryVersion: number;
   canRequestRecovery: boolean; recoveryBlock: string | null;
   queue: { state: string; attempts: number; maxAttempts: number; availableAt: string;
-    lockedUntil: string | null; errorCode: string | null } | null };
+    lockedUntil: string | null; errorCode: string | null; currentSenderBlock: string | null } | null };
 type Attempt = { id: string; attempt_number: number; state: string; provider_message_id: string | null;
   error_code: string | null; started_at: string; finished_at: string | null };
 type DeliveryEvent = { id: string; status: string; provider_timestamp: string; received_at: string };
@@ -92,7 +92,7 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
         {' '}{new Date(detail.sentAt).toLocaleString(locale)}</p>}
       {detail.providerUpdatedAt && <p>{locale === 'ar' ? 'آخر تحديث للمزود' : locale === 'fr' ? 'Mise à jour fournisseur' : 'Provider update'}:
         {' '}{new Date(detail.providerUpdatedAt).toLocaleString(locale)}</p>}
-      {detail.queue && <p>{t.queue}: {detail.queue.state} · {detail.queue.errorCode ?? '—'}<br />
+      {detail.queue && <p>{t.queue}: {detail.queue.state} · {detail.queue.currentSenderBlock ?? detail.queue.errorCode ?? '—'}<br />
         {t.count}: {detail.queue.attempts} / {detail.queue.maxAttempts}<br />
         {t.next}: {new Date(detail.queue.availableAt).toLocaleString(locale)}</p>}
       <h5>{t.attempts}</h5><p>{t.dispatch}</p>
