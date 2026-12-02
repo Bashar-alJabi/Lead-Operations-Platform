@@ -138,6 +138,7 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
    const actor=await principalFromRequest(request,db),q=request.query,cursor=decodeCursor(q.cursor),limit=q.limit??30,ascending=q.sort==='CREATED_ASC';
    return db.begin(async tx=>{
     if(q.tableFields && q.campaignId) await tx`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`;
+    if(q.q?.trim()) await tx`SET LOCAL statement_timeout='8s'`;
     if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'LEAD_QUERY_ACCESS_REVOKED');const field=await prepareLeadFilter(tx,actor,q);
     const rows=await tx`SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.assigned_agent_id,l.lifecycle,l.version,l.source_kind,l.needs_attention_reason,l.created_at,l.created_at::text AS cursor_at,
      automation_review_pending(l.id,l.branch_id,l.campaign_id) AS automation_review_pending,

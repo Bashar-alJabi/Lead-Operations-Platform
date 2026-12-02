@@ -1,6 +1,6 @@
 import type postgres from 'postgres';
 import {HttpError,requireBranch,type Principal} from './security.js';
-import {calculatedFilterType,validateFieldValue,type CalculationKind,type FieldType,type FieldOption,type FieldValidation} from './fields.js';
+import {calculationKinds,calculatedFilterType,validateFieldValue,type CalculationKind,type FieldType,type FieldOption,type FieldValidation} from './fields.js';
 
 export type LeadFilter={q?:string;branchId?:string;campaignId?:string;contactId?:string;assignedAgentId?:string;lifecycle?:string;sourceKind?:string;
  from?:string;to?:string;followup?:'NONE'|'OVERDUE'|'UPCOMING';fieldId?:string;fieldValue?:string;
@@ -53,9 +53,7 @@ function fieldPredicate(tx:postgres.TransactionSql,actor:Principal,q:LeadFilter,
  const value=tx.json(field.value);
  const calculation=field.calculationKind;
  const definition=tx`FROM campaign_field cf JOIN field_definition fd ON fd.id=cf.field_id
-   WHERE cf.campaign_id=l.campaign_id AND cf.field_id=${q.fieldId} AND cf.active AND cf.filterable AND fd.active
-    AND fd.organization_id=l.organization_id AND (fd.branch_id IS NULL OR fd.branch_id=l.branch_id) AND (fd.campaign_id IS NULL OR fd.campaign_id=l.campaign_id)
-    AND (${actor.role==='SUPER_ADMIN'} OR ${actor.role==='MANAGER'} AND cf.visible_to_manager OR ${actor.role==='AGENT'} AND cf.visible_to_agent)`;
+   WHERE ${currentLeadFieldScope(tx)} AND cf.field_id=${q.fieldId} AND cf.filterable AND ${currentLeadFieldVisibility(tx,actor)}`;
  if(calculation)return tx`EXISTS(SELECT 1 ${definition}
    AND l.organization_id=${actor.organizationId} AND l.campaign_id=${q.campaignId!}
    AND (${actor.role==='SUPER_ADMIN'} OR l.branch_id=${actor.branchId}
@@ -66,6 +64,60 @@ function fieldPredicate(tx:postgres.TransactionSql,actor:Principal,q:LeadFilter,
  return tx`EXISTS(SELECT 1 ${definition} AND fd.value_mode<>'CALCULATED'
    AND EXISTS(SELECT 1 FROM lead_field_value fv WHERE fv.lead_id=l.id AND fv.field_id=fd.id
     AND md5(fv.value::text)=md5((${value}::jsonb)::text) AND fv.value=${value}::jsonb))`;
+}
+
+// Used with the current Lead (l), Campaign binding (cf), and Field definition (fd) in the same statement.
+export function currentLeadFieldScope(tx:postgres.TransactionSql){
+ return tx`cf.campaign_id=l.campaign_id AND cf.active AND fd.active AND fd.organization_id=l.organization_id
+   AND (fd.branch_id IS NULL OR fd.branch_id=l.branch_id) AND (fd.campaign_id IS NULL OR fd.campaign_id=l.campaign_id)`;
+}
+
+export function currentLeadFieldVisibility(tx:postgres.TransactionSql,actor:Principal){
+ return tx`(${actor.role==='SUPER_ADMIN'} OR ${actor.role==='MANAGER'} AND cf.visible_to_manager OR ${actor.role==='AGENT'} AND cf.visible_to_agent)`;
+}
+
+function searchCurrentLeadFields(tx:postgres.TransactionSql,actor:Principal,search:string,phone:string,asOf?:string){
+ if(!search)return tx`false`;
+ const numeric=search.length<=32 && /^[-+]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(search) ? search : null;
+ const datePrefix=/^\d{4}-\d{2}(?:-\d{2}(?:t[0-9:.z+-]*)?)?$/.test(search) ? search : null;
+ const searchableCalculations=calculationKinds.filter(kind=>calculatedFilterType(kind)==='NUMBER' ? numeric!==null : datePrefix!==null);
+ const scope=tx`${currentLeadFieldScope(tx)} AND ${currentLeadFieldVisibility(tx,actor)}
+   AND (${actor.role==='SUPER_ADMIN'} OR cf.show_in_details OR cf.show_in_table)`;
+ const stored=tx`EXISTS(SELECT 1 FROM lead_field_value fv JOIN field_definition fd ON fd.id=fv.field_id
+   JOIN campaign_field cf ON cf.field_id=fd.id AND cf.campaign_id=l.campaign_id
+   WHERE fv.lead_id=l.id AND ${scope} AND fd.value_mode<>'CALCULATED' AND (
+    CASE jsonb_typeof(fv.value)
+    WHEN 'string' THEN CASE fd.field_type
+     WHEN 'PHONE' THEN ${phone!==''} AND starts_with(fv.value#>>'{}',${phone})
+     WHEN 'DATE' THEN starts_with(fv.value#>>'{}',${search})
+     WHEN 'TIME' THEN starts_with(fv.value#>>'{}',${search})
+     WHEN 'DATETIME' THEN starts_with(lower(fv.value#>>'{}'),${search})
+     ELSE strpos(lower(normalize(fv.value#>>'{}',NFKC)),${search})>0 END
+    WHEN 'number' THEN (fv.value#>>'{}')::numeric=${numeric}::numeric
+    WHEN 'boolean' THEN fv.value#>>'{}'=${search}
+    WHEN 'array' THEN EXISTS(SELECT 1 FROM jsonb_array_elements_text(fv.value) v(value)
+     WHERE strpos(lower(normalize(v.value,NFKC)),${search})>0)
+    WHEN 'object' THEN fd.field_type='CURRENCY' AND (
+     lower(fv.value->>'currency')=${search} OR
+     CASE WHEN jsonb_typeof(fv.value->'amount')='number' THEN (fv.value->>'amount')::numeric=${numeric}::numeric ELSE false END
+    ) ELSE false END
+    OR EXISTS(SELECT 1 FROM jsonb_array_elements(fd.options) opt(value)
+     WHERE ((jsonb_typeof(fv.value)='string' AND fv.value#>>'{}'=opt.value->>'value')
+       OR (jsonb_typeof(fv.value)='array' AND fv.value ? (opt.value->>'value')))
+       AND strpos(lower(normalize(opt.value->>'label',NFKC)),${search})>0)))`;
+ const calculated=searchableCalculations.length ? tx`EXISTS(
+  SELECT 1 FROM (
+   SELECT array_agg(DISTINCT fd.calculation->>'kind') AS kinds
+   FROM campaign_field cf JOIN field_definition fd ON fd.id=cf.field_id
+   WHERE ${scope} AND fd.value_mode='CALCULATED' AND fd.calculation->>'kind'=ANY(${tx.array(searchableCalculations)}::text[])
+   HAVING count(*)>0
+  ) selected CROSS JOIN LATERAL jsonb_each(lead_calculated_field_values(l.id,l.created_at,selected.kinds,
+   COALESCE(${asOf??null}::text::timestamptz,statement_timestamp()))) result(kind,value)
+  WHERE CASE jsonb_typeof(result.value)
+   WHEN 'number' THEN (result.value#>>'{}')::numeric=${numeric}::numeric
+   WHEN 'string' THEN starts_with(lower(result.value#>>'{}'),${datePrefix})
+   ELSE false END)` : tx`false`;
+ return tx`(${stored} OR ${calculated})`;
 }
 
 // Aliases l/c refer to Lead/Contact. Both the ordinary list and Analytics use exactly this predicate.
@@ -87,7 +139,8 @@ export function leadPredicate(tx:postgres.TransactionSql,actor:Principal,q:LeadF
        AND starts_with(lower(normalize(matching_branch.name,NFKC)),${search}))
     OR EXISTS(SELECT 1 FROM user_account matching_owner
       WHERE (matching_owner.id,matching_owner.organization_id,matching_owner.branch_id)=(l.assigned_agent_id,l.organization_id,l.branch_id)
-       AND starts_with(lower(normalize(matching_owner.name,NFKC)),${search})))
+       AND starts_with(lower(normalize(matching_owner.name,NFKC)),${search}))
+    OR ${searchCurrentLeadFields(tx,actor,search,phone,asOf)})
   AND (${q.from??null}::text::timestamptz IS NULL OR l.created_at>=${q.from??null}::text::timestamptz) AND (${q.to??null}::text::timestamptz IS NULL OR l.created_at<=${q.to??null}::text::timestamptz)
   AND (${q.followup??null}::text IS NULL OR ${q.followup==='NONE'} AND NOT EXISTS(SELECT 1 FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN')
    OR ${q.followup==='OVERDUE'} AND EXISTS(SELECT 1 FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN' AND f.due_at<statement_timestamp())

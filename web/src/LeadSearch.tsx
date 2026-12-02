@@ -46,7 +46,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
   const checkedFieldColumns=fieldColumns??choices?.items.slice(0,maxCampaignColumns).map(field=>field.id)??[];
   const tableWords={ar:{columns:'أعمدة الحملة',more:'المزيد من حقول الحملة'},en:{columns:'Campaign columns',more:'More campaign fields'},
     fr:{columns:'Colonnes de campagne',more:'Autres champs de campagne'}}[locale];
-  const searchExample={ar:'أو اسم الحملة أو الفرع أو المسؤول',en:'Or campaign, branch or owner name',fr:'Ou nom de la campagne, de l’agence ou du responsable'}[locale];
+  const searchExample={ar:'أو اسم الحملة أو الفرع أو المسؤول أو قيمة حقل ظاهر',en:'Or campaign, branch, owner, or a visible field value',fr:'Ou campagne, agence, responsable ou valeur d’un champ visible'}[locale];
   const columnOptions: { value: LeadColumn; label: string }[] = [
     { value: 'contact', label: t.contact }, { value: 'campaign', label: t.campaign },
     { value: 'branch', label: t.branch }, { value: 'lifecycle', label: t.lifecycle },

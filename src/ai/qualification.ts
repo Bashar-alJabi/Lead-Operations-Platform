@@ -24,10 +24,10 @@ export function normalizeQualification(value:unknown):QualificationDefinition {
   if(completion.mode==='ALL_REQUIRED' && (completion.conditions.length>0 || completion.match!=='ALL') || input.enabled && (questions.length===0 || completion.mode==='ALL_REQUIRED' && !questions.some((q)=>q.required) || completion.mode==='CONDITIONS' && !completion.conditions.length))return invalid();
   const result={ enabled:input.enabled,questions,completion,handoff };if(Buffer.byteLength(JSON.stringify(result,null,1))>65536)return invalid();return result;
 }
-const answered=(v:unknown)=>v!==null && v!==undefined && v!=='' && (!Array.isArray(v) || v.length>0);
+export const qualificationAnswerPresent=(v:unknown)=>v!==null && v!==undefined && v!=='' && (!Array.isArray(v) || v.length>0);
 export function evaluateQualification(definition:QualificationDefinition,answers:Record<string,unknown>) {
-  const match=(conditions:QualificationCondition[],mode:'ALL'|'ANY')=>conditions.length>0 && (mode==='ALL' ? conditions.every : conditions.some).call(conditions,(c)=>answered(answers[c.questionId]) && (c.operator==='ANSWERED' || isDeepStrictEqual(c.value,answers[c.questionId])));
-  const missing=definition.questions.filter((q)=>q.required && !answered(answers[q.id])).map((q)=>q.id);
+  const match=(conditions:QualificationCondition[],mode:'ALL'|'ANY')=>conditions.length>0 && (mode==='ALL' ? conditions.every : conditions.some).call(conditions,(c)=>qualificationAnswerPresent(answers[c.questionId]) && (c.operator==='ANSWERED' || isDeepStrictEqual(c.value,answers[c.questionId])));
+  const missing=definition.questions.filter((q)=>q.required && !qualificationAnswerPresent(answers[q.id])).map((q)=>q.id);
   const complete=definition.enabled && missing.length===0 && (definition.completion.mode==='ALL_REQUIRED' ? definition.questions.some((q)=>q.required) : match(definition.completion.conditions,definition.completion.match));
   return { enabled:definition.enabled,complete,missingQuestionIds:missing,handoff:definition.enabled && (definition.handoff.onCompletion && complete || match(definition.handoff.conditions,definition.handoff.match)),previewOnly:true };
 }

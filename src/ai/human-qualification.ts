@@ -87,7 +87,7 @@ export async function readHumanQualificationState(tx: postgres.TransactionSql, a
     catch { blockers.add('QUALIFICATION_FIELD_UNAVAILABLE'); }
   }
   const { previewOnly: _, ...result } = evaluateQualification(definition, answers);
-  return { version, enabled: definition.enabled, questions, result: blockers.size ? null : result, blockers: [...blockers], definition, byId, formAnswers };
+  return { version, enabled: definition.enabled, questions, result: blockers.size ? null : result, blockers: [...blockers], definition, byId, formAnswers, answers };
 }
 
 export function humanQualificationDTO(s: Awaited<ReturnType<typeof readHumanQualificationState>>) {

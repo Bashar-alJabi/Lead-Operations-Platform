@@ -3,6 +3,8 @@ import type { Database } from '../db.js';
 import { findOperationsQuestion, isOperationsTopicQuestion, operationsQuestions } from '../ai/operations-questions.js';
 import { operationsTopicQuestion } from '../ai/operations-topics.js';
 import { analyzeOperationsTopics } from './ai-operations-topics.js';
+import { readOperationsMissingData } from '../ai/operations-missing-data.js';
+import { isOperationsMissingDataQuestion,missingDataQuestion } from '../ai/operations-missing-question.js';
 import type { AIInferenceRegistry } from '../ai/inference-provider.js';
 import type { AIRuntime } from '../ai/runtime-authorization.js';
 import { analyticsCtes, analyticsMetricPredicate } from '../analytics.js';
@@ -10,13 +12,13 @@ import { operationalFilterProperties, prepareLeadFilter, type LeadFilter } from 
 import { decodeCursor, encodeCursor } from '../pagination.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireBranch } from '../security.js';
 
-type Input = Pick<LeadFilter,'branchId'|'campaignId'|'from'|'to'> & { question: string; cursor?: string; afterOwner?: string };
+type Input = Pick<LeadFilter,'branchId'|'campaignId'|'from'|'to'> & { question: string; cursor?: string; afterOwner?: string; leadId?:string };
 
 export function registerAIOperationsFactsRoutes(app: FastifyInstance, db: Database, adapters?: AIInferenceRegistry, runtime:AIRuntime|null=null) {
   app.get('/api/ai/operations/questions', async (request,reply) => {
     await principalFromRequest(request,db);
     reply.header('Cache-Control','no-store');
-    return { items: [...operationsQuestions.map(({key,ar,en,fr})=>({key,ar,en,fr})),operationsTopicQuestion] };
+    return { items: [...operationsQuestions.map(({key,ar,en,fr})=>({key,ar,en,fr})),operationsTopicQuestion,missingDataQuestion] };
   });
 
   app.post<{ Body: Input }>('/api/ai/operations/facts',{ schema: { body: { type: 'object', additionalProperties: false,
@@ -26,9 +28,17 @@ export function registerAIOperationsFactsRoutes(app: FastifyInstance, db: Databa
       from: operationalFilterProperties.from, to: operationalFilterProperties.to,
       cursor: { type: 'string', maxLength: 256 },
       afterOwner: { type: 'string', format: 'uuid' },
+      leadId: { type: 'string', format: 'uuid' },
     } } } }, async (request,reply) => {
     const actor = await principalFromRequest(request,db), input = request.body;
     reply.header('Cache-Control','no-store');
+    if(isOperationsMissingDataQuestion(input.question)) {
+      if(!input.leadId)throw new HttpError(400,'OPERATIONS_LEAD_REQUIRED');
+      if(input.from || input.to || input.cursor || input.afterOwner)throw new HttpError(400,'OPERATIONS_LEAD_FILTER_NOT_APPLICABLE');
+      if(input.branchId)requireBranch(actor,input.branchId);
+      return readOperationsMissingData(db,actor,request,{...input,leadId:input.leadId});
+    }
+    if(input.leadId)throw new HttpError(400,'OPERATIONS_LEAD_NOT_APPLICABLE');
     if (isOperationsTopicQuestion(input.question)) {
       if (input.cursor || input.afterOwner) throw new HttpError(400,'OPERATIONS_TOPIC_CURSOR_NOT_APPLICABLE');
       return analyzeOperationsTopics(db,actor,request,input,adapters,runtime);

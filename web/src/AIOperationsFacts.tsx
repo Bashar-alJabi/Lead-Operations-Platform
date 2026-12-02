@@ -1,10 +1,11 @@
 import { useEffect,useState } from 'react';
+import { isOperationsMissingDataQuestion } from '../../src/ai/operations-missing-question.js';
 
 type Locale = 'ar'|'en'|'fr';
 type Api = <T>(path: string, options?: RequestInit)=>Promise<T>;
 type Campaign = { id:string;name:string };
 type Question = { key:string } & Record<Locale,string>;
-type Filters = { question:string;branchId?:string;campaignId?:string;from?:string;to?:string;cursor?:string;afterOwner?:string };
+type Filters = { question:string;branchId?:string;campaignId?:string;from?:string;to?:string;cursor?:string;afterOwner?:string;leadId?:string };
 type Lead = { id:string;campaign_name:string;branch_name:string;contact_name:string|null;created_at:string };
 type Performance = { aiContacted:string;humanContacted:string;customerResponded:string;converted:string;conversionConfigured:string;
   aiAttempts:string;humanAttempts:string };
@@ -12,6 +13,20 @@ type Answer = { source:'PLATFORM_ANALYTICS';key:string;count:string;timezone:str
   owners:{id:string;name:string;overdueTasks:string}[];nextOwner:string|null };
 type TopicAnswer = {source:'CONVERSATION_ANALYSIS';analyzed:number;inspected:number;limited:boolean;
   topics:{topic:keyof typeof topicLabels.en;count:number;leads:{id:string;name:string|null}[]}[]};
+type MissingAnswer = {source:'PLATFORM_LEAD';leadId:string;restricted:boolean;
+  missingFields:{id:string;label:string;stage:'LEAD_CREATION'|'CLOSE'|'ENROLLMENT';applicableNow:boolean}[];
+  missingQuestions:{id:string;label:string}[]};
+const missingCopy={
+  en:{id:'Lead ID',heading:'Missing lead data',restricted:'Your permissions prevent assessing some requirements.',
+    empty:'No missing data among the requirements you can view.',qualification:'Qualification',required:'Required now',
+    stages:{LEAD_CREATION:'Lead creation',CLOSE:'Closing',ENROLLMENT:'Enrollment'},notFound:'No lead is available with that ID in your current scope.'},
+  ar:{id:'معرّف الفرصة',heading:'البيانات الناقصة في الفرصة',restricted:'صلاحياتك لا تتيح تقييم بعض المتطلبات.',
+    empty:'لا توجد بيانات ناقصة ضمن المتطلبات التي يمكنك الاطلاع عليها.',qualification:'التأهيل',required:'مطلوب حاليًا',
+    stages:{LEAD_CREATION:'إنشاء الفرصة',CLOSE:'إغلاق الفرصة',ENROLLMENT:'التسجيل'},notFound:'لا توجد فرصة متاحة بهذا المعرّف في نطاقك الحالي.'},
+  fr:{id:'Identifiant du prospect',heading:'Données manquantes du prospect',restricted:'Vos droits limitent l’évaluation de certaines exigences.',
+    empty:'Aucune donnée manquante parmi les exigences auxquelles vous avez accès.',qualification:'Qualification',required:'Requis maintenant',
+    stages:{LEAD_CREATION:'Création du prospect',CLOSE:'Clôture',ENROLLMENT:'Inscription'},notFound:'Aucun prospect ne correspond à cet identifiant dans votre périmètre actuel.'},
+} as const;
 const topicLabels={
   en:{PRICING_QUESTION:'Pricing questions',SCHEDULE_QUESTION:'Schedule questions',ENROLLMENT_QUESTION:'Enrollment questions',INFORMATION_QUESTION:'Information requests',PRICE_OBJECTION:'Price objections',SCHEDULE_OBJECTION:'Scheduling objections',OTHER_CONCERN:'Other concerns',OTHER:'Other'},
   ar:{PRICING_QUESTION:'أسئلة الأسعار',SCHEDULE_QUESTION:'أسئلة المواعيد',ENROLLMENT_QUESTION:'أسئلة التسجيل',INFORMATION_QUESTION:'طلبات المعلومات',PRICE_OBJECTION:'اعتراضات السعر',SCHEDULE_OBJECTION:'اعتراضات المواعيد',OTHER_CONCERN:'مخاوف أخرى',OTHER:'أخرى'},
@@ -56,7 +71,7 @@ const labels = {
 export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   locale:Locale;api:Api;branches:Array<{id:string;name:string}>;onOpenLead:(id:string)=>void;
 }) {
-  const t=labels[locale],analysis=topicCopy[locale];
+  const t=labels[locale],analysis=topicCopy[locale],missing=missingCopy[locale];
   const [questions,setQuestions]=useState<Question[]>([]);
   const [campaigns,setCampaigns]=useState<Campaign[]>([]);
   const [campaignCursor,setCampaignCursor]=useState<string|null>(null);
@@ -67,6 +82,8 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   const [to,setTo]=useState('');
   const [answer,setAnswer]=useState<Answer|null>(null);
   const [topicAnswer,setTopicAnswer]=useState<TopicAnswer|null>(null);
+  const [leadId,setLeadId]=useState('');
+  const [missingAnswer,setMissingAnswer]=useState<MissingAnswer|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
 
@@ -85,17 +102,22 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
     return ()=>controller.abort();
   },[api,branchId]);
 
-  function clearAnswer(){setAnswer(null);setTopicAnswer(null);setError('');}
+  const missingData=isOperationsMissingDataQuestion(question);
+  function clearAnswer(){setAnswer(null);setTopicAnswer(null);setMissingAnswer(null);setError('');}
   async function ask(cursor?:string,afterOwner?:string) {
     setBusy(true);setError('');
     const filters:Filters={question,branchId:branchId||undefined,campaignId:campaignId||undefined,cursor,afterOwner};
     try {
-      if (from) filters.from=new Date(from).toISOString();
-      if (to) filters.to=new Date(to).toISOString();
-      const result=await api<Answer|TopicAnswer>('/api/ai/operations/facts',{method:'POST',body:JSON.stringify(filters)});
+      if(missingData)filters.leadId=leadId.trim();
+      else {
+        if (from) filters.from=new Date(from).toISOString();
+        if (to) filters.to=new Date(to).toISOString();
+      }
+      const result=await api<Answer|TopicAnswer|MissingAnswer>('/api/ai/operations/facts',{method:'POST',body:JSON.stringify(filters)});
       setAnswer(result.source==='PLATFORM_ANALYTICS'?result:null);
       setTopicAnswer(result.source==='CONVERSATION_ANALYSIS'?result:null);
-    } catch (failure) {setAnswer(null);setTopicAnswer(null);setError((failure as Error).message);}
+      setMissingAnswer(result.source==='PLATFORM_LEAD'?result:null);
+    } catch (failure) {clearAnswer();setError((failure as Error).message);}
     finally {setBusy(false);}
   }
   async function moreCampaigns(cursor:string){
@@ -111,7 +133,7 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   const number=(value:string)=>new Intl.NumberFormat(locale).format(BigInt(value));
   const localizedError:Record<string,string>={ OPERATIONS_QUESTION_UNSUPPORTED:t.unsupported,AI_LIVE_DATA_TRANSFER_DISABLED:analysis.disabled,
     AI_ANALYSIS_PROFILE_REQUIRED:analysis.profile,
-    OPERATIONS_CAMPAIGN_REQUIRED:t.chooseCampaign,OPERATIONS_DATE_CONFLICT:t.dateConflict };
+    OPERATIONS_CAMPAIGN_REQUIRED:t.chooseCampaign,OPERATIONS_DATE_CONFLICT:t.dateConflict,LEAD_NOT_FOUND:missing.notFound };
   return <section className="panel" data-operations-facts><h2>{t.title}</h2>
     {error&&<p className="error" role="alert">{localizedError[error]??error}</p>}
     <form className="workflow-form" onSubmit={event=>{event.preventDefault();void ask();}}>
@@ -126,11 +148,25 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
       }}><option value="">{t.all}</option>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
       <label>{t.campaign}<select value={campaignId} disabled={busy} onChange={event=>{setCampaignId(event.target.value);clearAnswer();}}>
         <option value="">{t.all}</option>{campaigns.map(campaign=><option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
-      <label>{t.from}<input type="datetime-local" value={from} disabled={busy} onChange={event=>{setFrom(event.target.value);clearAnswer();}} /></label>
-      <label>{t.to}<input type="datetime-local" value={to} disabled={busy} onChange={event=>{setTo(event.target.value);clearAnswer();}} /></label>
+      {missingData ? <label>{missing.id}<input value={leadId} dir="ltr" maxLength={36} required disabled={busy}
+        pattern="[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}" onChange={event=>{setLeadId(event.target.value);clearAnswer();}} /></label> : <>
+        <label>{t.from}<input type="datetime-local" value={from} disabled={busy} onChange={event=>{setFrom(event.target.value);clearAnswer();}} /></label>
+        <label>{t.to}<input type="datetime-local" value={to} disabled={busy} onChange={event=>{setTo(event.target.value);clearAnswer();}} /></label>
+      </>}
       <button disabled={busy||question.trim().length<3}>{t.ask}</button>
     </form>
     {campaignCursor&&<button className="secondary" disabled={busy} onClick={()=>void moreCampaigns(campaignCursor)}>{t.moreCampaigns}</button>}
+    {missingAnswer&&<section data-operations-missing-data aria-live="polite">
+      <h3>{missing.heading}</h3>
+      {missingAnswer.restricted&&<p>{missing.restricted}</p>}
+      {!missingAnswer.missingFields.length&&!missingAnswer.missingQuestions.length&&<p>{missing.empty}</p>}
+      <ul>{missingAnswer.missingFields.map(field=><li key={field.id}><bdi>{field.label}</bdi> · {missing.stages[field.stage]}
+        {field.applicableNow&&` · ${missing.required}`}</li>)}</ul>
+      {missingAnswer.missingQuestions.length>0&&<><h4>{missing.qualification}</h4><ul>
+        {missingAnswer.missingQuestions.map(question=><li key={question.id}><bdi>{question.label}</bdi></li>)}
+      </ul></>}
+      <button type="button" className="link" onClick={()=>onOpenLead(missingAnswer.leadId)}>{t.lead}</button>
+    </section>}
     {topicAnswer&&<section data-operations-topics aria-live="polite">
       <h3>{analysis.heading}</h3><p>{analysis.sample(number(String(topicAnswer.analyzed)),number(String(topicAnswer.inspected)))}</p>
       {topicAnswer.limited&&<p>{analysis.limited}</p>}
