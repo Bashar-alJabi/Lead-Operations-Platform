@@ -79,6 +79,11 @@ test('Arabic typography loads locally and the top bar closes its upper edges whi
   });
   expect(font.loaded).toBe(true);
   expect(font.family).toContain('IBM Plex Sans Arabic');
+  await expect(page.locator('main h1')).toHaveCSS('font-family',/^Alexandria,/);
+  expect(await page.evaluate(async()=>{
+    const faces=await document.fonts.load('700 28px Alexandria','إدارة الفرص');
+    return faces.some(face=>face.status==='loaded');
+  })).toBe(true);
 
   const topbar=page.locator('.workspace-topbar');
   await expect(topbar).toHaveAttribute('data-stuck','false');
@@ -92,6 +97,49 @@ test('Arabic typography loads locally and the top bar closes its upper edges whi
   await page.setViewportSize({width:320,height:740});
   await expect(page.getByRole('button',{name:'قائمة التنقل'})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});
+
+test('V5 shares spacing and Light action contrast across forms, menus and navigation',async({page})=>{
+  const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
+  await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+  await page.setViewportSize({width:1440,height:890});
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+  await login(page,'admin@browser.test',password);
+  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('fr');
+
+  const nav=page.locator('.sidebar nav');
+  const leads=nav.getByRole('button',{name:'Prospects',exact:true});
+  await leads.click();
+  await expect(leads).toHaveCSS('color','rgb(255, 255, 255)');
+  await leads.hover();
+  await expect(leads).toHaveCSS('color','rgb(255, 255, 255)');
+  await expect(page.getByRole('button',{name:'Nouveau prospect',exact:true})).toHaveCSS('color','rgb(255, 255, 255)');
+  await expect(page.locator('main h1')).toHaveCSS('font-family',/^"Plus Jakarta Sans",/);
+  await expect(page.locator('.lead-search-form label').first()).toHaveCSS('font-family',/^Manrope,/);
+  await expect(page.locator('.lead-search-form label').first()).toHaveCSS('gap','8px');
+  expect(await page.evaluate(async()=>{
+    const faces=await document.fonts.load('700 28px "Plus Jakarta Sans"','Œuvre et échéance');
+    return faces.some(face=>face.status==='loaded');
+  })).toBe(true);
+
+  const group=nav.locator('.nav-group+.nav-group').first();
+  await expect(group).toHaveCSS('border-block-start-width','1px');
+  await expect(group.locator('p')).toBeVisible();
+  await page.locator('.desktop-collapse').click();
+  await expect(group.locator('p')).toBeHidden();
+  await expect(group).toHaveCSS('border-block-start-width','1px');
+
+  const appearance=page.locator('.workspace-controls .appearance-trigger');
+  await appearance.click();
+  const menu=page.getByRole('menu',{name:'Apparence'});
+  await expect(menu).toHaveCSS('gap','4px');
+  const selected=menu.getByRole('menuitemradio',{checked:true});
+  await expect(selected).toHaveCSS('color','rgb(255, 255, 255)');
+  await expect(selected.locator('.ui-icon')).toHaveCSS('color','rgb(255, 255, 255)');
+  await menu.getByRole('menuitemradio',{name:'Sombre',exact:true}).click();
+  await expect(leads).toHaveCSS('color','rgb(36, 16, 68)');
+  await nav.getByRole('button',{name:'Automatisations',exact:true}).click();
+  await expect(page.locator('[data-automation-processing]>label+button')).toHaveCSS('margin-block-start','12px');
 });
 
 test('Accessible quick navigation follows role scope and remains usable in Arabic on mobile',async({page})=>{
