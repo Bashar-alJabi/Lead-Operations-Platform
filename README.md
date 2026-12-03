@@ -1,5 +1,7 @@
 # Lead Operations & Sales Management Platform
 
+لتشغيل **Preview** أو **Development** محليًا على Windows، افتح ملفات التشغيل والإيقاف الأربعة في جذر المشروع. [الإعداد والتشخيص والصيانة](docs/runbook.md#تشغيل-المنصة-محليًا-بضغطة-واحدة)
+
 ## 1. About the Project
 
 منصة ويب مركزية Production-ready لإدارة الـLeads والعمليات البيعية من مكان واحد.
