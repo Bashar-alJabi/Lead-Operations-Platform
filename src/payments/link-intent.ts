@@ -2,10 +2,11 @@ import type postgres from 'postgres';
 import { HttpError } from '../security.js';
 import { paymentMoney, type CurrencyPrecision } from './money.js';
 import { openOpaque } from '../credentials.js';
-import type { CheckoutSnapshot } from './checkout-provider.js';
-import { paymentIssuanceOptions } from './issuance-profile.js';
-import { normalizePaymentPlan,type PaymentPlanSelection } from './eligibility.js';
+import { paymentCheckoutAdapters,type CheckoutSnapshot,type PaymentCheckoutAdapter } from './checkout-provider.js';
+import { eligiblePaymentCurrencies,paymentIssuanceOptions } from './issuance-profile.js';
+import { almaMaximumMinor,normalizePaymentPlan,type PaymentPlanSelection } from './eligibility.js';
 import { normalizePaymentMerchantOffers } from './merchant-offers.js';
+import { PaymentProviderError } from './provider-errors.js';
 
 export type PaymentLinkRequest = { requestId:string;methodId:string;methodVersion:number;amount:string;currency:string;plan?:PaymentPlanSelection };
 export function normalizedLinkRequest(input:PaymentLinkRequest, precision:CurrencyPrecision) {
@@ -17,7 +18,7 @@ export function availablePaymentPlans(row:postgres.Row) {
   if(row.provider!=='ALMA' || row.capabilities.merchantOffersVersion!==row.connection_version)return [];
   try { const offers=normalizePaymentMerchantOffers(row.capabilities.merchantOffers);
     if(offers.accountRef!==row.capabilities.authentication?.accountRef || offers.mode!==row.config.mode)return [];
-    return offers.plans.filter((p)=>p.allowed);
+    return offers.plans.filter(p=>p.allowed && BigInt(p.maxMinor)>0n && BigInt(p.minMinor)<=almaMaximumMinor);
   }catch { return []; }
 }
 
@@ -30,28 +31,55 @@ export function paymentReturnTargets() {
   return { successUrl:url.origin+'/?paymentReturn=success',cancelUrl:url.origin+'/?paymentReturn=cancel' };
 }
 
-export function preparationIssues(row:postgres.Row):string[] {
+export function paymentPreparation(row:postgres.Row,adapters:Readonly<Record<string,PaymentCheckoutAdapter>>=paymentCheckoutAdapters) {
   const issues:string[]=[];
+  const precisions=new Map<string,CurrencyPrecision>();
+  let options:ReturnType<typeof paymentIssuanceOptions>|null=null;
   if(!row.active)issues.push('PAYMENT_METHOD_INACTIVE');
   if(!row.branch_active)issues.push('BRANCH_DISABLED');
   if(row.provider==='BANK_TRANSFER') {
-    if(row.connection_status!=='CONNECTED' || row.capabilities.bankAccountConfigured!==true)issues.push('BANK_ACCOUNT_NOT_READY');
-    return issues;
+    let currencies:string[]=[];
+    if(row.connection_status!=='CONNECTED' || !row.bank_account_currencies)issues.push('BANK_ACCOUNT_NOT_READY');
+    else {
+      currencies=eligiblePaymentCurrencies(row.currencies,row.bank_account_currencies);
+      if(!currencies.length)issues.push('PAYMENT_CURRENCY_NOT_OFFERED');
+    }
+    return { issues,currencies,options,precisions };
   }
+  const adapter=adapters[row.provider];
+  let currencyIssue:string|null=null;
   if(row.connection_status==='DISABLED')issues.push('CONNECTION_DISABLED');
   else if(!['CONNECTED','WARNING'].includes(row.connection_status) || row.capabilities.authenticationVerified!==true)issues.push('PAYMENT_AUTHENTICATION_REQUIRED');
+  try {
+    options=paymentIssuanceOptions(row.provider,row.config,row.capabilities,row.connection_version);
+  }catch(error) {
+    if(error instanceof HttpError)issues.push(error.code);
+    else if(error instanceof PaymentProviderError)issues.push('PAYMENT_OPTIONS_REQUIRED');
+    else throw error;
+  }
+  if(options) {
+    const offered=eligiblePaymentCurrencies(row.currencies,options.currencies);
+    if('chargesEnabled' in options && !options.chargesEnabled)issues.push('PAYMENT_ACCOUNT_NOT_READY');
+    // Preserve PayPal's existing requirement that the entire configured list fit the Orders contract.
+    if(!offered.length || (row.provider==='PAYPAL' && offered.length!==row.currencies.length))
+      currencyIssue='PAYMENT_CURRENCY_NOT_OFFERED';
+    if(adapter) {
+      for(const currency of offered) {
+        try { precisions.set(currency,adapter.currencyPrecision(currency)); }
+        catch(error) { if(!(error instanceof HttpError))throw error; }
+      }
+      if(offered.length && !precisions.size && !currencyIssue)currencyIssue='PAYMENT_CURRENCY_PROFILE_UNSUPPORTED';
+    }
+  }
+  if(row.provider==='PAYPAL' && currencyIssue)issues.push(currencyIssue);
   if(row.provider==='ALMA') {
-    try { paymentIssuanceOptions(row.provider,row.config,row.capabilities,row.connection_version); }catch { issues.push('PAYMENT_AUTHENTICATION_REQUIRED'); }
     if(!availablePaymentPlans(row).length)issues.push('PAYMENT_MERCHANT_OFFERS_REQUIRED');
     if(!row.notification_ready)issues.push('PAYMENT_NOTIFICATION_SETUP_REQUIRED');
-  }else if(row.provider==='PAYPAL') {
-    try { const options=paymentIssuanceOptions(row.provider,row.config,row.capabilities,row.connection_version);
-      if(Array.isArray(row.currencies) && row.currencies.some((code:string)=>!options.currencies.includes(code)))issues.push('PAYMENT_CURRENCY_NOT_OFFERED');
-    }catch { issues.push('PAYMENT_BENEFICIARY_REQUIRED'); }
-  }else if(row.capabilities.paymentOptionsVersion!==row.connection_version || !row.capabilities.paymentOptions)issues.push('PAYMENT_OPTIONS_REQUIRED');
-  else if(row.capabilities.paymentOptions.chargesEnabled!==true)issues.push('PAYMENT_ACCOUNT_NOT_READY');
-  if(row.provider!=='ALMA' && !row.webhook_ready)issues.push('PAYMENT_WEBHOOK_VERIFICATION_REQUIRED');
-  return issues;
+  }else if(!row.webhook_ready)issues.push('PAYMENT_WEBHOOK_VERIFICATION_REQUIRED');
+  if(!row.credentials_configured)issues.push('PAYMENT_CREDENTIALS_REQUIRED');
+  if(!adapter)issues.push('PAYMENT_CHECKOUT_UNSUPPORTED');
+  if(row.provider!=='PAYPAL' && currencyIssue)issues.push(currencyIssue);
+  return { issues:[...new Set(issues)],currencies:[...precisions.keys()],options,precisions };
 }
 
 export function linkIntentDto(row:postgres.Row) {

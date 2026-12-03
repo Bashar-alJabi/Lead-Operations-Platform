@@ -23,6 +23,10 @@ Mollie ليست Requirement حالية. الكود الخاص بها لم يُف
 
 ## القواعد المشتركة
 
+يستند فحص أهلية التفعيل وإعداد طلب الدفع إلى الأدلة الحالية لكل مزود. يستخدم Stripe قائمة العملات المثبتة على نسخة الاتصال الحالية وحالة التحصيل وWebhook الموثق. يستخدم PayPal نطاق عملات Orders الكامل المطلوب للوسيلة، والـmerchant المتوقع وWebhook الموثق. يستخدم Alma تمثيل EUR والـmerchant المثبت وIPN النشطة وخطة مسموحة يتقاطع نطاقها مع المبالغ المقبولة في عقد Alma. يستخدم التحويل البنكي العملات المسجلة في الحساب النشط ضمن الفرع والوضع المحددين. تُطبق حدود تمثيل المبلغ في Checkout فوق تقاطع العملات. وتبقى الشروط الخاصة بالطلب مثل مبلغ Alma وخطته المحددة خاضعة للتحقق عند استخدامه.
+
+تتسلسل نتيجة تحديث الاتصال وتفعيل الحملة عبر قفل صف الاتصال نفسه. تُحسب الجاهزية من الإثبات المحفوظ بعد انتظار القفل، ويُعاد فحص العملة عند طلب الدفع. يستمر العامل في فحص أهلية الطلب قبل الكتابة الخارجية. عند فقد أهلية جميع الوسائل المطلوبة تظهر المشكلة في المعالج، وتبقى حالة الحملة المفعّلة والسجلات التاريخية محفوظة.
+
 - Provider-independent Connection/checkout/receipt contracts تبقى؛ financial Domain لا يستخدم provider-specific raw payload لتقرير Paid.
 - Current authorization وBranch/Lead/Method isolation، encrypted credentials، immutable original merchant/config/request/attempt evidence وbounded retries لا تتغير.
 - success page وcustomer claim وauthorization غير مكتملة ليست trusted confirmation. Callback تحتاج authenticity/replay/idempotency والتحقق من الهوية والمال حسب المزود.

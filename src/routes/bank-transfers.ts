@@ -6,6 +6,7 @@ import { HttpError,principalFromRequest,requireRole,type Principal } from '../se
 import { openOpaque,sealOpaque } from '../credentials.js';
 import { currentPaymentSession } from '../payments/access.js';
 import { bankMoney,bankText,parseBankSettlement } from '../payments/bank-transfer.js';
+import { eligiblePaymentCurrencies } from '../payments/issuance-profile.js';
 import { persistBankPaymentState } from '../payments/payment-state.js';
 import { decodeCursor,encodeCursor } from '../pagination.js';
 
@@ -146,6 +147,8 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
       }
       const a=(await tx`SELECT a.* FROM bank_transfer_account a JOIN payment_method m ON m.connection_id=a.id JOIN integration_connection c ON c.id=a.id
         WHERE m.id=${p.methodId} AND m.organization_id=${actor.organizationId} AND a.active AND c.status='CONNECTED'
+        AND a.organization_id=m.organization_id AND a.branch_id=m.branch_id
+        AND c.kind='PAYMENT' AND c.provider='BANK_TRANSFER' AND c.config->>'mode'=a.mode
         AND (${actor.role==='SUPER_ADMIN'} OR a.branch_id=${actor.branchId}) FOR SHARE OF a,c`)[0];
       if(!a)throw new HttpError(404,'BANK_METHOD_NOT_FOUND');
       const method=(await tx`SELECT * FROM payment_method WHERE id=${p.methodId} FOR SHARE`)[0]!;
@@ -153,8 +156,8 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
       const lead=await visibleLead(tx,actor,request.params.id);const sessionId=await session(tx,actor,request);
       if(!(await tx`SELECT campaign_accepts_payment_mode(${lead.campaign_id},${a.mode}) AS available`)[0]!.available)
         throw new HttpError(409,'PAYMENT_CAMPAIGN_MODE_MISMATCH');
-      if(a.branch_id!==lead.branch_id || !method.active || !branch.active || lead.lifecycle!=='OPEN' || method.version!==p.methodVersion
-        || !a.currencies.includes(p.currency) || !method.currencies.includes(p.currency)
+      if(a.branch_id!==lead.branch_id || method.connection_id!==a.id || !method.active || !branch.active || lead.lifecycle!=='OPEN' || method.version!==p.methodVersion
+        || !eligiblePaymentCurrencies(method.currencies,a.currencies).includes(p.currency)
         || (method.campaign_mode==='SELECTED' && !method.campaign_ids.includes(lead.campaign_id))
         || (actor.role==='AGENT' && method.agent_mode==='SELECTED' && !method.agent_ids.includes(actor.id)))throw new HttpError(409,'BANK_METHOD_NOT_AVAILABLE');
       const id=randomUUID();const reference='BT-'+id.replaceAll('-','').toUpperCase();

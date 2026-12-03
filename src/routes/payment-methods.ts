@@ -4,7 +4,8 @@ import type { Database } from '../db.js';
 import { HttpError,principalFromRequest,requireBranch,requireLead,requireRole,type Principal } from '../security.js';
 import { decodeCursor,encodeCursor } from '../pagination.js';
 import { currentPaymentActor } from '../payments/access.js';
-import { normalizePaymentMethod,paymentCurrencies,paymentMethodIssues,type PaymentMethodInput } from '../payments/methods.js';
+import { normalizePaymentMethod,paymentCurrencies,type PaymentMethodInput } from '../payments/methods.js';
+import { paymentPreparation } from '../payments/link-intent.js';
 import { paymentMethodReadinessSql } from '../payments/readiness.js';
 import { paypalCurrencies } from '../payments/issuance-profile.js';
 
@@ -20,7 +21,7 @@ const body={ type:'object',additionalProperties:false,required:['name','branchId
 const pageSchema={ type:'object',additionalProperties:false,properties:{ limit:{ type:'integer',minimum:1,maximum:100 },cursor:{ type:'string',maxLength:256 },branchId:uuid } } as const;
 type Page={ limit?:number;cursor?:string;branchId?:string };
 function dto(row:postgres.Row) {
-  const issues=paymentMethodIssues(row as Parameters<typeof paymentMethodIssues>[0]);
+  const {issues}=paymentPreparation(row);
   return { id:row.id,name:row.name,branch_id:row.branch_id,connection_id:row.connection_id,connection_name:row.connection_name,
     connection_status:row.connection_status,provider:row.provider,version:row.version,active:row.active,currencies:row.currencies,
     agents:{ mode:row.agent_mode,ids:row.agent_ids },campaigns:{ mode:row.campaign_mode,ids:row.campaign_ids },created_at:row.created_at,
@@ -138,7 +139,9 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
         AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY m.created_at DESC,m.id DESC LIMIT ${limit+1}`;
     const items=rows.slice(0,limit);const last=items.at(-1);return { items:items.map((row)=> {
-      const issues=paymentMethodIssues(row as Parameters<typeof paymentMethodIssues>[0]);return { id:row.id,name:row.name,currencies:row.currencies,version:row.version,provider:row.provider,available:issues.length===0,preparationAvailable:issues.length===0,issues };
+      const {issues,currencies}=paymentPreparation(row);
+      if(!issues.length && request.query.currency && !currencies.includes(request.query.currency))issues.push('PAYMENT_CURRENCY_NOT_OFFERED');
+      return { id:row.id,name:row.name,currencies,version:row.version,provider:row.provider,available:issues.length===0,preparationAvailable:issues.length===0,issues };
     }),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
   });
 }

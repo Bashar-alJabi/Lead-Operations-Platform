@@ -31,7 +31,7 @@ test('Alma durable one-write and independent native proof enforce concurrency, c
       VALUES (${id},${sha256(token)},clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour') RETURNING id`)[0]!.id;
     users[name]={ id,session,cookie:'lop_session='+token };
   }
-  const campaign=(await db`INSERT INTO campaign(organization_id,branch_id,name) VALUES (${org},${branch},'Alma campaign') RETURNING id`)[0]!.id;
+  const campaign=(await db`INSERT INTO campaign(organization_id,branch_id,name,payment_workflow) VALUES (${org},${branch},'Alma campaign','TEST') RETURNING id`)[0]!.id;
   const lead=(await db`INSERT INTO lead(organization_id,branch_id,campaign_id,assigned_agent_id,source_kind)
     VALUES (${org},${branch},${campaign},${users.agent!.id},'MANUAL') RETURNING id`)[0]!.id;
   const merchant='merchant_DurableSynthetic123';const credentials={ apiKey:'AlmaDurableSyntheticKeyOnly_123456789' };
@@ -39,10 +39,11 @@ test('Alma durable one-write and independent native proof enforce concurrency, c
     headers:{ origin:process.env.APP_ORIGIN!,cookie:users.manager!.cookie },remoteAddress:`127.0.41.${ip++}` });
   const calls:string[]=[];const payments=new Map<string,string>();let expectedKey=credentials.apiKey;let eligible=true;let lost=false;let captured=false;let readFailure=false;let afterPreflight:(()=>Promise<void>)|null=null;
   let afterWrite:(()=>Promise<void>)|null=null;let afterRead:(()=>Promise<void>)|null=null;
+  let offerBounds={ min_purchase_amount:2147483648,max_purchase_amount:3000000000 };
   t.mock.method(globalThis,'fetch',async(target:string,init:RequestInit)=> {
     calls.push(target);assert.equal(init.redirect,'error');assert.equal(new Headers(init.headers).get('authorization'),'Alma-Auth '+expectedKey);
     if(target.endsWith('/extended-data'))return new Response(JSON.stringify({ id:merchant }));
-    if(target.includes('/fee-plans'))return new Response(JSON.stringify([{ kind:'general',installments_count:3,deferred_months:0,deferred_days:0,allowed:true,min_purchase_amount:10000,max_purchase_amount:300000 }]));
+    if(target.includes('/fee-plans'))return new Response(JSON.stringify([{ kind:'general',installments_count:3,deferred_months:0,deferred_days:0,allowed:true,...offerBounds }]));
     if(target.endsWith('/eligibility')) {
       const request=JSON.parse(init.body as string);assert.equal(request.purchase_amount,10000);
       if(afterPreflight)await afterPreflight();return new Response(JSON.stringify([{ ...request.queries[0],eligible }]));
@@ -95,8 +96,15 @@ test('Alma durable one-write and independent native proof enforce concurrency, c
   const requests='/api/leads/'+lead+'/payment-link-requests';
   const agentApi=(method:'GET'|'POST',path:string,payload?:object)=>app.inject({ method,url:path,payload,headers:{ origin:process.env.APP_ORIGIN!,cookie:users.agent!.cookie },remoteAddress:`127.0.43.${ip++}` });
   assert.equal((await agentApi('GET','/api/leads/'+lead+'/payment-link-options')).json().items[0].preparationAvailable,false);
+  assert.deepEqual((await api('GET',`/api/campaigns/${campaign}/readiness`)).json().issues,['TEST_PAYMENT_METHOD_NOT_READY']);
+  assert.equal((await api('POST',root+'/test',{ version:1,inspectOffers:true })).statusCode,200);
+  assert.deepEqual((await api('GET',`/api/campaigns/${campaign}/readiness`)).json().issues,['TEST_PAYMENT_METHOD_NOT_READY']);
+  assert.deepEqual((await agentApi('GET','/api/leads/'+lead+'/payment-link-options')).json().items[0].issues,['PAYMENT_MERCHANT_OFFERS_REQUIRED']);
+  offerBounds={ min_purchase_amount:10000,max_purchase_amount:300000 };
   assert.equal((await api('POST',root+'/test',{ version:1,inspectOffers:true })).statusCode,200);
   const choices=(await agentApi('GET','/api/leads/'+lead+'/payment-link-options')).json().items[0];assert.equal(choices.preparationAvailable,true);assert.equal(choices.provider,'ALMA');assert.equal(choices.plans.length,1);
+  assert.deepEqual(choices.currencies,['EUR']);
+  assert.equal((await api('GET',`/api/campaigns/${campaign}/readiness`)).json().ready,true);
   for(const hidden of ['apiKey','accountRef','merchantId','connectionId','callbackUrl'])assert.equal(JSON.stringify(choices).includes(hidden),false);
   const requestBody={ requestId:randomUUID(),methodId:method,methodVersion:1,amount:'100',currency:'EUR',plan:{ installments:3,deferredMonths:0,deferredDays:0 } };
   for(const patch of [{ plan:undefined },{ plan:{ installments:1,deferredMonths:0,deferredDays:0 } },{ amount:'99' },{ amount:'100.001' },{ currency:'USD' },{ paid:true },{ plan:{ ...requestBody.plan,claim:'eligible' } }])assert.equal((await agentApi('POST',requests,{ ...requestBody,...patch })).statusCode,400);

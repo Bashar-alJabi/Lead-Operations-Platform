@@ -9,10 +9,9 @@ import { decodeCursor, encodeCursor } from '../pagination.js';
 import { currentPaymentActor } from '../payments/access.js';
 import { paymentCheckoutAdapters, type PaymentCheckoutAdapter } from '../payments/checkout-provider.js';
 import { validatePaymentCredentials, type PaymentConfig, type PaymentCredentials } from '../payments/providers.js';
-import { paymentIssuanceOptions } from '../payments/issuance-profile.js';
 import { captureActorIntent } from '../payments/capture-worker.js';
 import { dispatchIssue } from '../payments/dispatch-worker.js';
-import { availablePaymentPlans,linkIntentDto, linkIntentRows, normalizedLinkRequest, paymentReturnTargets, preparationIssues, type PaymentLinkRequest } from '../payments/link-intent.js';
+import { availablePaymentPlans,linkIntentDto, linkIntentRows, normalizedLinkRequest, paymentReturnTargets, paymentPreparation, type PaymentLinkRequest } from '../payments/link-intent.js';
 import { paymentMethodReadinessSql } from '../payments/readiness.js';
 import { almaEligibilityMoney,normalizePaymentPlan } from '../payments/eligibility.js';
 
@@ -132,8 +131,9 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
         ORDER BY m.created_at DESC,m.id DESC LIMIT ${limit+1}`;
       if(!await currentPaymentActor(tx,actor,request))throw new HttpError(403,'PAYMENT_ACCESS_REVOKED');
       return pageResult(rows,limit,(row)=> {
-        const issues=preparationIssues(row);if(!adapters[row.provider])issues.push('PAYMENT_CHECKOUT_UNSUPPORTED');
-        return { id:row.id,name:row.name,version:row.version,currencies:row.currencies,provider:row.provider,plans:availablePaymentPlans(row),preparationAvailable:issues.length===0,issues };
+        const {issues,currencies}=paymentPreparation(row,adapters);
+        if(row.provider==='BANK_TRANSFER')issues.push('PAYMENT_CHECKOUT_UNSUPPORTED');
+        return { id:row.id,name:row.name,version:row.version,currencies,provider:row.provider,plans:availablePaymentPlans(row),preparationAvailable:issues.length===0,issues };
       });
     });
   });
@@ -191,15 +191,21 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
         throw new HttpError(409,'PAYMENT_CAMPAIGN_MODE_MISMATCH');
       // The endpoint lock can wait behind a newer probe; use a fresh SQL snapshot after all waits.
       const latest=w ? (await tx`SELECT state FROM payment_webhook_probe WHERE webhook_id=${w.id} ORDER BY probe_number DESC LIMIT 1`)[0] : null;
-      const readiness={ ...m,branch_active:branch?.active,connection_status:c.status,capabilities:c.capabilities,provider:c.provider,config:c.config,connection_version:c.version,webhook_ready:!!w && latest?.state==='VERIFIED',notification_ready:!!n };
-      const issues=preparationIssues(readiness);
-      if(issues.length)throw new HttpError(409,issues[0]!);
+      if(c.provider==='BANK_TRANSFER')throw new HttpError(409,'PAYMENT_CHECKOUT_UNSUPPORTED');
+      const currentSecret=(await tx`SELECT * FROM connection_secret WHERE connection_id=${c.id} FOR SHARE`)[0];
+      const readiness={ ...m,branch_active:branch?.active,connection_status:c.status,capabilities:c.capabilities,provider:c.provider,config:c.config,
+        connection_version:c.version,webhook_ready:!!w && latest?.state==='VERIFIED',notification_ready:!!n,credentials_configured:!!currentSecret };
+      const {issues,options,precisions}=paymentPreparation(readiness,adapters);
+      const issue=issues[0];
+      if(issue)throw new HttpError(issue==='PAYMENT_CURRENCY_PROFILE_UNSUPPORTED' || (issue==='PAYMENT_CURRENCY_NOT_OFFERED' && c.provider!=='PAYPAL') ? 400 : 409,issue);
       const adapter=adapters[c.provider];if(!adapter)throw new HttpError(409,'PAYMENT_CHECKOUT_UNSUPPORTED');
       const config:PaymentConfig=c.provider==='PAYPAL' ? { mode:c.config.mode,expectedMerchantId:c.config.expectedMerchantId } : { mode:c.config.mode };
-      const options=paymentIssuanceOptions(c.provider,config,c.capabilities,c.version);
       if(!['TEST','LIVE'].includes(config.mode))throw new HttpError(409,'PAYMENT_CONFIG_INVALID');
-      if(!m.currencies.includes(input.currency) || !options.currencies.includes(input.currency))throw new HttpError(400,'PAYMENT_CURRENCY_NOT_OFFERED');
-      const normalized=normalizedLinkRequest(input,adapter.currencyPrecision(input.currency));
+      if(!options)throw new HttpError(409,'PAYMENT_OPTIONS_REQUIRED');
+      const precision=precisions.get(input.currency);
+      if(!precision)throw new HttpError(400,m.currencies.includes(input.currency) && options.currencies.includes(input.currency)
+        ? 'PAYMENT_CURRENCY_PROFILE_UNSUPPORTED' : 'PAYMENT_CURRENCY_NOT_OFFERED');
+      const normalized=normalizedLinkRequest(input,precision);
       if(c.provider==='ALMA') {
         if(!normalized.plan)throw new HttpError(400,'PAYMENT_PLAN_REQUIRED');
         almaEligibilityMoney(input.amount,input.currency);
@@ -207,7 +213,6 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
         if(!offer)throw new HttpError(400,'PAYMENT_PLAN_NOT_OFFERED');
         if(BigInt(normalized.money.minor)<BigInt(offer.minMinor) || BigInt(normalized.money.minor)>BigInt(offer.maxMinor))throw new HttpError(400,'PAYMENT_AMOUNT_NOT_OFFERED');
       }else if(normalized.plan)throw new HttpError(400,'PAYMENT_PLAN_UNSUPPORTED');
-      const currentSecret=(await tx`SELECT * FROM connection_secret WHERE connection_id=${c.id} FOR SHARE`)[0];
       if(!currentSecret)throw new HttpError(409,'PAYMENT_CREDENTIALS_REQUIRED');
       const credentials=JSON.parse(openSecret(c.id,{ ciphertext:currentSecret.ciphertext,nonce:currentSecret.nonce,authTag:currentSecret.auth_tag,keyVersion:currentSecret.key_version })) as PaymentCredentials;
       validatePaymentCredentials(config,credentials,c.provider);

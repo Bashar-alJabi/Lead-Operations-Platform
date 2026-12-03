@@ -1,7 +1,4 @@
 import { HttpError } from '../security.js';
-import type postgres from 'postgres';
-import { preparationIssues } from './link-intent.js';
-import { paymentCheckoutAdapters } from './checkout-provider.js';
 
 export const paymentCurrencies=Intl.supportedValuesOf('currency');
 const knownCurrencies=new Set(paymentCurrencies);
@@ -23,9 +20,4 @@ export function normalizePaymentMethod(input:PaymentMethodInput):PaymentMethodIn
     return { mode:rule.mode,ids:rule.ids.map((id)=>id.toLowerCase()).sort() };
   };
   return { ...input,name,reason,currencies:[...input.currencies].sort(),agents:normalize(input.agents),campaigns:normalize(input.campaigns) };
-}
-export function paymentMethodIssues(row:postgres.Row):string[] {
-  const issues=preparationIssues(row);
-  if(row.provider!=='BANK_TRANSFER' && !paymentCheckoutAdapters[row.provider])issues.push('PAYMENT_CHECKOUT_UNSUPPORTED');
-  return issues;
 }

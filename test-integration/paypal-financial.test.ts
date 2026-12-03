@@ -34,7 +34,7 @@ test('PayPal actual adapter completes scoped durable issuance/capture/trusted fi
     const token=randomBytes(32).toString('hex');const session=(await db`INSERT INTO user_session(user_id,token_hash,created_at,expires_at)
       VALUES (${id},${sha256(token)},clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour') RETURNING id`)[0]!.id;users[name]={ id,session,cookie:'lop_session='+token };
   }
-  const campaign=(await db`INSERT INTO campaign(organization_id,branch_id,name) VALUES (${org},${branch},'PayPal enrollment') RETURNING id`)[0]!.id;
+  const campaign=(await db`INSERT INTO campaign(organization_id,branch_id,name,payment_workflow) VALUES (${org},${branch},'PayPal enrollment','TEST') RETURNING id`)[0]!.id;
   const lead=(await db`INSERT INTO lead(organization_id,branch_id,campaign_id,source_kind,assigned_agent_id) VALUES (${org},${branch},${campaign},'MANUAL',${users.agent!.id}) RETURNING id`)[0]!.id;
   let ip=1;const api=(method:'GET'|'POST'|'PUT',path:string,payload?:object,actor='manager')=>app.inject({ method,url:path,payload,
     headers:{ origin:process.env.APP_ORIGIN!,cookie:users[actor]!.cookie },remoteAddress:'127.0.31.'+(ip++%230+1) });
@@ -57,6 +57,7 @@ test('PayPal actual adapter completes scoped durable issuance/capture/trusted fi
   assert.equal((await signed(unrelated)).statusCode,200);await drain();
   const methodResponse=await api('POST','/api/payments/methods',{ name:'PayPal tuition <img literal>',branchId:branch,connectionId:conn,currencies:['USD','JPY'],active:true,
     agents:{ mode:'ALL',ids:[] },campaigns:{ mode:'ALL',ids:[] },reason:'Allowed financial method' });assert.equal(methodResponse.statusCode,201,methodResponse.body);const method=methodResponse.json().id;
+  assert.equal((await api('GET',`/api/campaigns/${campaign}/readiness`)).json().ready,true);
   const requests='/api/leads/'+lead+'/payment-link-requests';
   const unsupported=await api('POST','/api/payments/methods',{ name:'Unsupported PayPal currency',branchId:branch,connectionId:conn,currencies:['AFN'],active:true,
     agents:{ mode:'ALL',ids:[] },campaigns:{ mode:'ALL',ids:[] },reason:'Reject unsupported protocol currency' });assert.equal(unsupported.statusCode,400);assert.equal(unsupported.json().error,'PAYMENT_CURRENCY_NOT_OFFERED');

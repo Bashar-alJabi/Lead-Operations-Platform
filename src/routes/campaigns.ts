@@ -6,7 +6,7 @@ import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, req
 import { sourceCampaignIssues } from '../sources/readiness.js';
 import {initialCampaignIssues} from '../ai/initial-readiness.js';
 import { validateFieldValue, type FieldOption, type FieldType, type FieldValidation } from '../fields.js';
-import { campaignPaymentReady } from '../payments/readiness.js';
+import { campaignPaymentIssues } from '../payments/readiness.js';
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const routingMethods = ['MANUAL', 'ROUND_ROBIN', 'WEIGHTED', 'PERFORMANCE'] as const;
@@ -68,7 +68,7 @@ async function readiness(sql: Database | postgres.TransactionSql, campaign: post
   // The first-contact flow is implemented and verified by ai-initial-contact integration and Browser E2E.
   // Fail closed on its current scoped configuration. This never enables the separate live transport gate.
   issues.push(...await initialCampaignIssues(sql,campaign));
-  if(!await campaignPaymentReady(sql,campaign))issues.push(campaign.payment_workflow==='LIVE'?'LIVE_PAYMENT_METHOD_NOT_READY':'TEST_PAYMENT_METHOD_NOT_READY');
+  issues.push(...await campaignPaymentIssues(sql,campaign));
   return issues;
 }
 

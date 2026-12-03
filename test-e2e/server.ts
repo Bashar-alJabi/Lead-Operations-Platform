@@ -323,6 +323,7 @@ let sourceFailure=false;let sourceCatalogCalls=0;
 let sourceSubscribed=false;let sourceSubscriptionFailure=false;
 let sourceRetrievalFailure=false;let sourceRetrievalCalls=0;
 let paymentFailure=false;let paymentCalls=0;let paymentChargesEnabled=false;
+let paymentCurrencies=['USD','EUR'];
 const paymentSessions=new Map<string,CheckoutSnapshot>();
 let paymentReceiptAuthFailure=false;
 const checkoutAdapter:PaymentCheckoutAdapter={ currencyPrecision:stripeCurrencyPrecision,idempotencyRetentionMs:86400000,
@@ -366,8 +367,8 @@ const app = await buildApp(db, { logger:false,globalRateLimitMax:10000,mediaStor
       if(!w)throw new PaymentProviderError('PAYMENT_PROVIDER_RESPONSE_INVALID');
       return { mode:config.mode,endpointId:id,url:w.callback_url,enabled:true,enabledEvents:[...paypalPaymentEvents] }; } },
     STRIPE:{ verify:async(config)=>{ paymentCalls++;if(paymentFailure)throw new PaymentProviderError('PAYMENT_PROVIDER_AUTH_FAILED');return { mode:config.mode }; },
-    inspect:async(config)=>{ paymentCalls++;if(paymentFailure)throw new PaymentProviderError('PAYMENT_PROVIDER_UNAVAILABLE');return { mode:config.mode,options:{ accountRef:'acct_BrowserSynthetic123',country:'US',defaultCurrency:'USD',
-      currencies:['USD','EUR'],paymentMethods:['card','ach'],chargesEnabled:paymentChargesEnabled,cardPayments:paymentChargesEnabled ? 'ACTIVE' : 'PENDING' } }; },
+    inspect:async(config)=>{ paymentCalls++;if(paymentFailure)throw new PaymentProviderError('PAYMENT_PROVIDER_UNAVAILABLE');return { mode:config.mode,options:{ accountRef:'acct_BrowserSynthetic123',country:'US',defaultCurrency:paymentCurrencies[0]!,
+      currencies:paymentCurrencies,paymentMethods:['card','ach'],chargesEnabled:paymentChargesEnabled,cardPayments:paymentChargesEnabled ? 'ACTIVE' : 'PENDING' } }; },
     inspectWebhook:async(config,_credentials,id)=>{ paymentCalls++;if(paymentFailure)throw new PaymentProviderError('PAYMENT_PROVIDER_AUTH_FAILED');
       const w=(await db`SELECT callback_url FROM payment_webhook WHERE external_endpoint_id=${id} ORDER BY created_at DESC LIMIT 1`)[0];
       if(!w)throw new PaymentProviderError('PAYMENT_PROVIDER_RESPONSE_INVALID');
@@ -764,7 +765,7 @@ app.get<{ Params:{ name:string } }>('/assets/:name',async (request,reply)=> {
   const type = request.params.name.endsWith('.js') ? 'text/javascript' : 'text/css';
   return reply.type(type).send(await readFile(resolve('dist-web/assets',request.params.name)));
 });
-app.post<{ Body:{ processKnowledgeAsset?:boolean;rejectKnowledgeAsset?:boolean;process?:boolean; mode?:'accept'|'reject'|'unknown'; dnc?:boolean; assigned?:'agent'|'second'; approveTemplates?:boolean;replyTo?:string;replyIndex?:number;processSample?:boolean;rejectSample?:boolean;sourceFailure?:boolean;sourceSubscriptionFailure?:boolean;sourceNotification?:string;retrieveSource?:boolean;sourceRetrievalFailure?:boolean;historicalPreview?:boolean;historicalImport?:boolean;historicalFailure?:boolean;sourceReferenceFixture?:boolean;sourceReferral?:'KNOWN'|'UNKNOWN'|'INVALID';paymentFailure?:boolean;paymentChargesEnabled?:boolean;paymentDispatch?:boolean;paymentReceipts?:boolean;paymentIndependentReads?:boolean;bankSettlements?:boolean;paymentPaid?:string;paymentReceiptAuthFailure?:boolean;paypalApprove?:string;paypalCapture?:boolean;paypalPending?:string;paypalComplete?:string;paypalReadFailure?:boolean;almaLoseResponse?:boolean;almaReadFailure?:boolean;almaCaptured?:string } }>(
+app.post<{ Body:{ processKnowledgeAsset?:boolean;rejectKnowledgeAsset?:boolean;process?:boolean; mode?:'accept'|'reject'|'unknown'; dnc?:boolean; assigned?:'agent'|'second'; approveTemplates?:boolean;replyTo?:string;replyIndex?:number;processSample?:boolean;rejectSample?:boolean;sourceFailure?:boolean;sourceSubscriptionFailure?:boolean;sourceNotification?:string;retrieveSource?:boolean;sourceRetrievalFailure?:boolean;historicalPreview?:boolean;historicalImport?:boolean;historicalFailure?:boolean;sourceReferenceFixture?:boolean;sourceReferral?:'KNOWN'|'UNKNOWN'|'INVALID';paymentFailure?:boolean;paymentChargesEnabled?:boolean;paymentCurrencies?:string[];paymentDispatch?:boolean;paymentReceipts?:boolean;paymentIndependentReads?:boolean;bankSettlements?:boolean;paymentPaid?:string;paymentReceiptAuthFailure?:boolean;paypalApprove?:string;paypalCapture?:boolean;paypalPending?:string;paypalComplete?:string;paypalReadFailure?:boolean;almaLoseResponse?:boolean;almaReadFailure?:boolean;almaCaptured?:string } }>(
   '/__test__/control', { schema: { body:{ type:'object',additionalProperties:false,properties: {
     processKnowledgeAsset:{ type:'boolean' },rejectKnowledgeAsset:{ type:'boolean' },process:{ type:'boolean' },mode:{ type:'string',enum:['accept','reject','unknown'] },
     dnc:{ type:'boolean' },assigned:{ type:'string',enum:['agent','second'] },
@@ -775,7 +776,7 @@ app.post<{ Body:{ processKnowledgeAsset?:boolean;rejectKnowledgeAsset?:boolean;p
     retrieveSource:{ type:'boolean' },sourceRetrievalFailure:{ type:'boolean' },evaluateSource:{ type:'boolean' },intakeSource:{ type:'boolean' },prepareSourceMatchFixture:{ type:'boolean' },
     historicalPreview:{ type:'boolean' },historicalImport:{ type:'boolean' },historicalFailure:{ type:'boolean' },
     sourceReferenceFixture:{ type:'boolean' },sourceReferral:{ type:'string',enum:['KNOWN','UNKNOWN','INVALID'] },
-    paymentFailure:{ type:'boolean' },
+    paymentFailure:{ type:'boolean' },paymentCurrencies:{ type:'array',items:{ enum:['USD','EUR'] },minItems:1,maxItems:2,uniqueItems:true },
     paymentChargesEnabled:{ type:'boolean' },paymentDispatch:{ type:'boolean' },paymentReceipts:{ type:'boolean' },paymentIndependentReads:{ type:'boolean' },bankSettlements:{ type:'boolean' },paymentPaid:{ type:'string',format:'uuid' },paymentReceiptAuthFailure:{ type:'boolean' },
     almaLoseResponse:{ type:'boolean' },almaReadFailure:{ type:'boolean' },almaCaptured:{ type:'string',format:'uuid' },paypalReadFailure:{ type:'boolean' },paypalApprove:{ type:'string',format:'uuid' },paypalCapture:{ type:'boolean' },paypalPending:{ type:'string',format:'uuid' },paypalComplete:{ type:'string',format:'uuid' },
     replyTo:{ type:'string',format:'uuid' },replyIndex:{ type:'integer',minimum:0,maximum:2 },
@@ -786,6 +787,7 @@ app.post<{ Body:{ processKnowledgeAsset?:boolean;rejectKnowledgeAsset?:boolean;p
     if (request.body.mode) mode=request.body.mode;
     if(typeof request.body.paymentFailure==='boolean')paymentFailure=request.body.paymentFailure;
     if(typeof request.body.paymentChargesEnabled==='boolean')paymentChargesEnabled=request.body.paymentChargesEnabled;
+    if(request.body.paymentCurrencies)paymentCurrencies=request.body.paymentCurrencies;
     if(typeof request.body.paymentReceiptAuthFailure==='boolean')paymentReceiptAuthFailure=request.body.paymentReceiptAuthFailure;
     if(typeof request.body.paypalReadFailure==='boolean')paypalTransport.setReadFailure(request.body.paypalReadFailure);
     if(request.body.paypalApprove)paypalTransport.orders.get(request.body.paypalApprove)!.status='APPROVED';

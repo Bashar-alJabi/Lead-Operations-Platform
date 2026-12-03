@@ -11,10 +11,11 @@ export function normalizePaymentPlan(value:unknown):PaymentPlanSelection {
   return { installments:value.installments as number,deferredMonths:value.deferredMonths as number,deferredDays:value.deferredDays as number };
 }
 // Current Alma V2 eligibility explicitly uses int32 EUR cents, not inferred account currencies.
+export const almaMaximumMinor=2147483647n;
 export function almaEligibilityMoney(amount:string,currency:string):PaymentMoney {
   if(currency!=='EUR')throw new HttpError(400,'PAYMENT_CURRENCY_PROFILE_UNSUPPORTED');
   const money=paymentMoney(amount,currency,{ scale:2,quantum:'1' });
-  if(BigInt(money.minor)>2147483647n)throw new HttpError(400,'PAYMENT_AMOUNT_INVALID');return money;
+  if(BigInt(money.minor)>almaMaximumMinor)throw new HttpError(400,'PAYMENT_AMOUNT_INVALID');return money;
 }
 export function normalizeEligibilityRequest(value:unknown):PaymentEligibilityRequest {
   if(!exact(value,'money,plan') || !exact(value.money,'amount,currency,minor,quantum,scale'))throw new HttpError(400,'PAYMENT_ELIGIBILITY_REQUEST_INVALID');

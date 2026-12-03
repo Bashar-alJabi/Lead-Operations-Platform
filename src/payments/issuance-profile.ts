@@ -2,6 +2,9 @@ import { HttpError } from '../security.js';
 import { normalizePaymentProviderOptions } from './providers.js';
 import type { PaymentConfig } from './providers.js';
 export const paypalCurrencies=['AUD','BRL','CAD','CHF','CNY','CZK','DKK','EUR','GBP','HKD','HUF','ILS','JPY','MXN','MYR','NOK','NZD','PHP','PLN','RUB','SEK','SGD','THB','TWD','USD'];
+export function eligiblePaymentCurrencies(configured:readonly string[],supported:readonly string[]) {
+  return configured.filter(currency=>supported.includes(currency));
+}
 // A configured beneficiary and protocol currency representation are not merchant capability verification.
 type Capabilities={ paymentOptionsVersion?:number;paymentOptions?:unknown;authenticationVerified?:boolean;authenticationVersion?:number;authentication?:{ accountRef?:string;mode?:string } };
 export function paymentIssuanceOptions(provider:string,config:PaymentConfig,capabilities:Capabilities,version:number) {

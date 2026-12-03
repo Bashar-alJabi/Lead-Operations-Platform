@@ -48,6 +48,8 @@ const issueLabels: Record<string, Record<Locale, string>> = {
   AI_CONFIGURATION_NOT_READY: { ar: 'مزود AI والمعرفة المنشورة غير جاهزين', fr: 'Fournisseur IA et connaissances publiées non prêts', en: 'AI provider and published knowledge are not ready' },
   TEST_PAYMENT_METHOD_NOT_READY:{ar:'يلزم إعداد وسيلة دفع اختبارية مصرّح بها للحملة',fr:'Configurez un mode de paiement de test autorisé pour la campagne',en:'An authorized test payment method is required'},
   LIVE_PAYMENT_METHOD_NOT_READY:{ar:'يلزم إعداد وسيلة دفع حية مصرّح بها للحملة',fr:'Configurez un mode de paiement réel autorisé pour la campagne',en:'An authorized live payment method is required'},
+  PAYMENT_CURRENCY_NOT_OFFERED:{ar:'العملات المضبوطة لوسيلة الدفع غير متوافقة مع العملات التي يدعمها المزوّد حاليًا',fr:'Les devises configurées sont incompatibles avec celles actuellement prises en charge par le prestataire',en:'Configured payment currencies are incompatible with current provider options'},
+  PAYMENT_CURRENCY_PROFILE_UNSUPPORTED:{ar:'لا تدعم آلية الدفع صيغة المبالغ لأي من العملات المضبوطة',fr:'Le paiement ne prend en charge le format de montant d’aucune des devises configurées',en:'Checkout cannot process amounts in any of the configured currencies'},
 };
 
 export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,initialStep,onRelatedSetup }: {
@@ -137,7 +139,10 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
     try {
       await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
       await load(); await onChanged();
-    } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
+    } catch (failure) {
+      setError(String(failure));
+      if(path===`/api/campaigns/${id}/activate`)await reloadReadiness().catch(()=>{});
+    } finally { setBusy(false); }
   }
   if (!detail) return <section className="panel"><button className="link" onClick={onBack}>{t.back}</button>{error && <p role="alert" className="error">{error}</p>}</section>;
   const campaign = detail.campaign;
@@ -159,13 +164,16 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
     automation:stepState(detail.setup.automation),review:stepState(true,detail.issues.length>0)};
   const show=(candidate:CampaignSetupStep)=>step===null || step===candidate;
   async function reloadReadiness() {
-    const { issues } = await api<{ issues: string[] }>(`/api/campaigns/${id}/readiness`);
-    setDetail(current => current && { ...current, issues });
+    const { issues,version } = await api<{ issues: string[];version:number }>(`/api/campaigns/${id}/readiness`);
+    setDetail(current => current?.campaign.id===id && current.campaign.version===version ? { ...current, issues } : current);
   }
   return <div className="campaign-workspace"><button className="link" onClick={onBack}>{t.back}</button><h2>{t.title}: {campaign.name}</h2>
     {error && <p role="alert" className="error">{error}</p>}
     <button className="secondary" type="button" onClick={()=>setStep(step===null?'basics':null)}>{step===null?guide.guide:guide.all}</button>
-    {step && <CampaignSetupGuide locale={locale} current={step} state={steps} onStep={setStep}/>}
+    {step && <CampaignSetupGuide locale={locale} current={step} state={steps} onStep={next=>{
+      setStep(next);
+      if(next==='payment' || next==='review')void reloadReadiness().catch(failure=>setError(String(failure)));
+    }}/>}
     {show('basics')&&<section className="panel"><p>{t.status}: <strong>{campaign.status}</strong> · {t.version}: {campaign.version}</p>
       <form className="campaign-form" onSubmit={(event) => { event.preventDefault(); void mutate(`/api/campaigns/${id}`, 'PATCH', {
         version: campaign.version, name: form.name, sourceKind: form.sourceKind, routingMethod: form.routingMethod,
@@ -281,7 +289,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
       }}>{t.more}</button>}
     </section>}
     {step==='payment'&&<section className="panel" data-campaign-payment-readiness><p>{guide.modes[campaign.payment_workflow]}</p>
-      {detail.issues.filter(issue=>/PAYMENT_METHOD_NOT_READY$/.test(issue)).map(issue=><p key={issue}>{issueLabels[issue]?.[locale]}</p>)}
+      {detail.issues.filter(issue=>/PAYMENT_METHOD_NOT_READY$|^PAYMENT_CURRENCY_/.test(issue)).map(issue=><p key={issue}>{issueLabels[issue]?.[locale]}</p>)}
       <button type="button" onClick={()=>onRelatedSetup('paymentSetup')}>{guide.paySetup}</button></section>}
     {step==='automation'&&<section className="panel"><button type="button" onClick={()=>onRelatedSetup('automations')}>{guide.automationSetup}</button></section>}
     {show('review')&&<section className="panel"><h3>{t.readiness}</h3>
