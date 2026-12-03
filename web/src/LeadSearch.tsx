@@ -152,6 +152,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
   const moreFilters={ar:'مرشحات إضافية',en:'More filters',fr:'Autres filtres'}[locale];
+  const viewEditor={ar:'حفظ العرض الحالي',en:'Save current view',fr:'Enregistrer la vue actuelle'}[locale];
   return <section className="panel lead-query-panel"><form className="lead-search-form" onSubmit={(event) => { event.preventDefault(); void submit(form); }}>
     <label>{t.search}<input value={form.q} maxLength={200} placeholder={searchExample} onChange={(event) => set('q', event.target.value)} /></label>
     {select('branchId', t.branch, branches.map((item) => ({ value: item.id, label: item.name })))}
@@ -176,7 +177,8 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     <label>{t.from}<input type="datetime-local" value={form.from} onChange={(event) => set('from', event.target.value)} /></label>
     <label>{t.to}<input type="datetime-local" value={form.to} onChange={(event) => set('to', event.target.value)} /></label>
     </div></details>
-    <fieldset className="lead-column-options"><legend>{t.columns}</legend>{columnOptions.map((option) =>
+    <details className="lead-extra-filters lead-columns"><summary>{t.columns}</summary>
+    <fieldset className="lead-column-options" aria-label={t.columns}>{columnOptions.map((option) =>
       <label key={option.value}><input type="checkbox" checked={columns.includes(option.value)}
         disabled={columns.length === 1 && columns.includes(option.value)}
         onChange={(event) => onColumns(event.target.checked ? [...columns, option.value] : columns.filter((value) => value !== option.value))} />{option.label}</label>)}</fieldset>
@@ -186,19 +188,23 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
         onChange={event=>setFieldColumns(event.target.checked?[...checkedFieldColumns,field.id]:checkedFieldColumns.filter(id=>id!==field.id))}/>{field.label}</label>)}
       {choices.nextAfter&&<button className="secondary" type="button" disabled={busy} onClick={()=>void moreTableChoices()}>{tableWords.more}</button>}
     </fieldset>}
-    <button disabled={busy}>{t.apply}</button><button className="secondary" type="button" disabled={busy}
-      onClick={() => { setForm(empty); setFieldColumns(null); onColumns(defaultLeadColumns); void submit(empty); }}>{t.reset}</button>
-  </form><div className="saved-view-controls"><h3>{t.views}</h3><div className="actions">
+    </details>
+    <div className="actions lead-filter-actions"><button disabled={busy}>{t.apply}</button><button className="secondary" type="button" disabled={busy}
+      onClick={() => { setForm(empty); setFieldColumns(null); onColumns(defaultLeadColumns); void submit(empty); }}>{t.reset}</button></div>
+  </form><div className="saved-view-controls">
+  {views.length>0&&<div className="actions"><strong>{t.views}</strong>
     {views.map((view) => <span key={view.id} className="saved-view-item"><button className="secondary" type="button" disabled={busy}
       onClick={() => void applyView(view.id)}>{view.name}</button>{view.owner_user_id === currentUser.id && <button className="link"
       disabled={busy} onClick={() => { setBusy(true); void api(`/api/lead-views/${view.id}`, { method: 'DELETE' })
         .then(() => loadViews()).catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{t.removeView}</button>}</span>)}
     {viewCursor && <button className="secondary" onClick={() => void loadViews(viewCursor).catch((failure) => setError(String(failure)))}>{t.more}</button>}
-  </div><form className="lead-search-form" onSubmit={(event) => { event.preventDefault(); void saveView(); }}>
+  </div>}
+  <details className="lead-extra-filters saved-view-editor"><summary>{viewEditor}</summary>
+  <form className="lead-search-form" onSubmit={(event) => { event.preventDefault(); void saveView(); }}>
     <label>{t.viewName}<input required maxLength={100} value={viewName} onChange={(event) => setViewName(event.target.value)} /></label>
     <label>{t.scope}<select value={viewScope} onChange={(event) => setViewScope(event.target.value as typeof viewScope)}>
       <option value="PERSONAL">{t.personal}</option>{currentUser.role !== 'AGENT' && <option value="BRANCH">{t.sharedBranch}</option>}
       {currentUser.role === 'SUPER_ADMIN' && <option value="ORGANIZATION">{t.sharedOrg}</option>}</select></label>
     <button disabled={busy}>{t.saveView}</button>
-  </form></div>{error && <p role="alert" className="error">{error}</p>}</section>;
+  </form></details></div>{error && <p role="alert" className="error">{error}</p>}</section>;
 }

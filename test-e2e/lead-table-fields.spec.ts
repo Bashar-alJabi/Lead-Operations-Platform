@@ -48,7 +48,9 @@ test('Campaign lead columns show current permitted field values and clear after 
     await expect(cell.locator('img')).toHaveCount(0);
 
     const fieldChoice=agent.locator(`[data-campaign-field-column="${fieldId}"]`);
+    await agent.locator('.lead-columns > summary').click();
     await expect(fieldChoice).toBeChecked();
+    await agent.locator('.saved-view-editor > summary').click();
     await agent.getByLabel('View name',{exact:true}).fill('Campaign field saved');
     await agent.getByRole('button',{name:'Save view',exact:true}).click();
     await expect(agent.getByRole('button',{name:'Campaign field saved',exact:true})).toBeVisible();

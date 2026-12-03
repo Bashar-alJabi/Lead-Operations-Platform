@@ -32,9 +32,13 @@ export function CampaignSetupGuide({locale,current,state,onStep}: {
   const previous=setupSteps[index-1],next=setupSteps[index+1];
   return <section className="panel" data-campaign-guide>
     <h3>{t.steps[current]}</h3>
-    <ol className="campaign-steps">{setupSteps.map(step=><li key={step} data-step-state={state[step]} data-current={current===step}>
-      <button type="button" className="link" aria-current={current===step ? 'step' : undefined} onClick={()=>onStep(step)}>{t.steps[step]}</button>
-      <span>{t[state[step]]}</span>
+    <progress className="campaign-guide-progress" aria-label={t.guide} max={setupSteps.length}
+      value={setupSteps.filter(step=>state[step]!=='incomplete').length}/>
+    <ol className="campaign-steps">{setupSteps.map((step,position)=><li key={step} data-step-state={state[step]} data-current={current===step}>
+      <button type="button" className="link" aria-current={current===step ? 'step' : undefined} onClick={()=>onStep(step)}>
+        <span className="campaign-step-number" aria-hidden="true">{(position+1).toLocaleString(locale)}</span>{t.steps[step]}
+      </button>
+      <span className="campaign-step-status">{t[state[step]]}</span>
     </li>)}</ol>
     <div className="actions">
       {previous && <button className="secondary" type="button" onClick={()=>onStep(previous)}>{t.back}</button>}

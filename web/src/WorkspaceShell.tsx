@@ -23,13 +23,13 @@ type Group = keyof typeof groups;
 const words = {
   ar:{work:'العمل اليومي',manage:'الإدارة',intelligence:'التحليل والذكاء',connections:'الربط',account:'الحساب والأمان',
     workspace:'التنقل في المنصة', menu:'قائمة التنقل', compact:'عرض مختصر للقائمة', find:'انتقال سريع', noMatches:'لا توجد وجهة مطابقة', close:'إغلاق',
-    skip:'انتقل إلى المحتوى', unread:'إشعارات غير مقروءة', SUPER_ADMIN:'المسؤول العام', MANAGER:'مدير الفرع', AGENT:'وكيل مبيعات', organization:'المؤسسة', branch:'نطاق الفرع'},
+    skip:'انتقل إلى المحتوى', unread:'إشعارات غير مقروءة', openNotifications:'فتح مركز الإشعارات', SUPER_ADMIN:'المسؤول العام', MANAGER:'مدير الفرع', AGENT:'وكيل مبيعات', organization:'المؤسسة', branch:'نطاق الفرع'},
   en:{work:'Daily work',manage:'Management',intelligence:'Intelligence',connections:'Connections',account:'Account & security',
     workspace:'Workspace navigation', menu:'Navigation menu', compact:'Compact sidebar', find:'Jump to a workspace', noMatches:'No matching destination', close:'Close',
-    skip:'Skip to content', unread:'Unread notifications', SUPER_ADMIN:'Super Admin', MANAGER:'Branch Manager', AGENT:'Sales Agent', organization:'Organization', branch:'Branch scope'},
+    skip:'Skip to content', unread:'Unread notifications', openNotifications:'Open notification center', SUPER_ADMIN:'Super Admin', MANAGER:'Branch Manager', AGENT:'Sales Agent', organization:'Organization', branch:'Branch scope'},
   fr:{work:'Travail quotidien',manage:'Gestion',intelligence:'Intelligence',connections:'Connexions',account:'Compte et sécurité',
     workspace:'Navigation principale', menu:'Menu de navigation', compact:'Menu compact', find:'Accès rapide', noMatches:'Aucune destination correspondante', close:'Fermer',
-    skip:'Aller au contenu', unread:'Notifications non lues', SUPER_ADMIN:'Super administrateur', MANAGER:'Responsable d’agence', AGENT:'Commercial', organization:'Organisation', branch:'Périmètre de l’agence'},
+    skip:'Aller au contenu', unread:'Notifications non lues', openNotifications:'Ouvrir le centre de notifications', SUPER_ADMIN:'Super administrateur', MANAGER:'Responsable d’agence', AGENT:'Commercial', organization:'Organisation', branch:'Périmètre de l’agence'},
 };
 const agents = new Set<WorkspacePage>(['dashboard','leads','contacts','profile','followups','notifications','analytics','operationsAssistant']);
 
@@ -120,17 +120,24 @@ export function WorkspaceShell({locale, user, branchName, page, title, labels, l
           aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(value=>!value)}>
           <Icon name={mobileNav?'close':'menu'}/>
         </button>
-        <div className="workspace-location">{currentGroup&&<><span>{t[currentGroup]}</span><Icon name="arrow" directional/></>}<strong>{labels[page]}</strong></div>
+        <div className="workspace-location">{currentGroup&&<><span>{t[currentGroup]}</span><Icon name="chevron" directional/></>}<strong>{labels[page]}</strong></div>
         <div className="workspace-controls">
           <button className="command-trigger" type="button" onClick={openCommand} aria-label={t.find}>
             <Icon name="search"/><span>{t.find}</span><kbd dir="ltr">Ctrl K</kbd>
           </button>
-          <Appearance key={locale} locale={locale}/>{language}
+          <Appearance key={locale} locale={locale}/>
+          <button type="button" className="icon-button workspace-notifications" aria-label={t.openNotifications} title={t.openNotifications} onClick={()=>visit('notifications')}>
+            <Icon name="bell"/>{unread&&<span className="unread-dot" aria-hidden="true"/>}
+          </button>
+          {language}
           <button type="button" className="icon-button mobile-signout" onClick={onSignOut} aria-label={labels.logout} title={labels.logout}><Icon name="exit"/></button>
         </div>
       </div>
       <main className="content" id="workspace-content" tabIndex={-1}>
-        <header className="workspace-header"><h1 ref={heading} tabIndex={-1}>{title}</h1>
+        <header className="workspace-header"><div>
+          {currentGroup&&<small className="workspace-eyebrow">{t[currentGroup]}</small>}
+          <h1 ref={heading} tabIndex={-1}>{title}</h1>
+        </div>
           <button className="secondary" type="button" onClick={onRefresh} disabled={busy}><Icon name="refresh"/>{labels.retry}</button>
         </header>
         {children}

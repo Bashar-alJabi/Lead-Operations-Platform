@@ -46,6 +46,7 @@ test('Saved search and Operations Assistant recheck permissions for current camp
     await search.getByLabel('Name, phone, email or lead ID',{exact:true}).fill('atelier du nord');
     await search.getByRole('button',{name:'Apply filters',exact:true}).click();
     await expect(row).toContainText('Current field customer');
+    await agent.locator('.saved-view-editor > summary').click();
     await search.getByLabel('View name',{exact:true}).fill('Venue value search');
     await search.getByRole('button',{name:'Save view',exact:true}).click();
     const saved=agent.locator('.saved-view-controls').getByRole('button',{name:'Venue value search',exact:true});

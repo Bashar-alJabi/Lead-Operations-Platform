@@ -170,10 +170,12 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
   return <div className="campaign-workspace"><button className="link" onClick={onBack}>{t.back}</button><h2>{t.title}: {campaign.name}</h2>
     {error && <p role="alert" className="error">{error}</p>}
     <button className="secondary" type="button" onClick={()=>setStep(step===null?'basics':null)}>{step===null?guide.guide:guide.all}</button>
+    <div className="campaign-studio" data-guided={step!==null}>
     {step && <CampaignSetupGuide locale={locale} current={step} state={steps} onStep={next=>{
       setStep(next);
       if(next==='payment' || next==='review')void reloadReadiness().catch(failure=>setError(String(failure)));
     }}/>}
+    <div className="campaign-stage-content">
     {show('basics')&&<section className="panel"><p>{t.status}: <strong>{campaign.status}</strong> · {t.version}: {campaign.version}</p>
       <form className="campaign-form" onSubmit={(event) => { event.preventDefault(); void mutate(`/api/campaigns/${id}`, 'PATCH', {
         version: campaign.version, name: form.name, sourceKind: form.sourceKind, routingMethod: form.routingMethod,
@@ -300,5 +302,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
         {campaign.status === 'ACTIVE' && <button className="secondary" disabled={busy}
           onClick={() => void mutate(`/api/campaigns/${id}/deactivate`, 'POST')}>{t.deactivate}</button>}</div>
     </section>}
+    </div>
+    </div>
   </div>;
 }

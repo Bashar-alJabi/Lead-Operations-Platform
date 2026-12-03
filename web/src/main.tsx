@@ -27,6 +27,7 @@ import {Dashboard} from './Dashboard.js';
 import {Appearance} from './Appearance.js';
 import {Brand,WorkspaceShell,type WorkspacePage as Page} from './WorkspaceShell.js';
 import {DiscardDialog} from './DiscardDialog.js';
+import {Icon,WorkflowMotif} from './WorkspaceIcons.js';
 
 const EmailSetup = lazy(() => import('./EmailSetup.js').then(module => ({default:module.EmailSetup})));
 const ImportWorkspace = lazy(() => import('./ImportWorkspace.js').then(module => ({default:module.ImportWorkspace})));
@@ -378,7 +379,7 @@ function App() {
 
   if (initialized === null) return <main className="center">{t.loading}</main>;
   if (!user) return <main className="auth-shell">
-    <div className="auth-visual" aria-hidden="true"><div className="aurora-orbits"><i/><i/><i/><i/></div></div>
+    <div className="auth-visual"><WorkflowMotif locale={locale}/></div>
     <div className="auth-content"><div className="auth-toolbar"><Appearance locale={locale}/>{language}</div>
     <div className="auth-card"><Brand label={t.app}/>
     <h1>{!initialized ? t.setup : authMode === 'login' ? t.login : t[authMode]}</h1>{!initialized && <p>{t.initialSetup}</p>}
@@ -398,10 +399,15 @@ function App() {
     created_at: { ar: 'تاريخ الإنشاء', fr: 'Créé le', en: 'Created' }[locale], followup: t.followups };
   const leadCell = (lead: Lead, column: LeadColumn) => {
     switch (column) {
-      case 'contact': return <><strong>{contactLabel(lead,locale)}</strong><small>{lead.phone || lead.email}</small></>;
+      case 'contact': {
+        const name=contactLabel(lead,locale);
+        const initials=name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('');
+        return <span className="lead-identity"><span className="account-avatar" aria-hidden="true">{initials.toLocaleUpperCase(locale)}</span>
+          <span><strong dir="auto">{name}</strong><small dir="auto">{lead.phone || lead.email}</small></span></span>;
+      }
       case 'campaign': return lead.campaign_name || campaigns.find((item) => item.id === lead.campaign_id)?.name || lead.campaign_id;
       case 'branch': return branches.find((item) => item.id === lead.branch_id)?.name || '—';
-      case 'lifecycle': return <><span className="badge">{lead.lifecycle}</span>{(lead.needs_attention_reason || lead.automation_review_pending) && <small className="attention">{t.attention}</small>}</>;
+      case 'lifecycle': return <><span className="badge" data-tone={lead.lifecycle==='OPEN'?'positive':'neutral'}>{lead.lifecycle}</span>{(lead.needs_attention_reason || lead.automation_review_pending) && <small className="attention">{t.attention}</small>}</>;
       case 'owner': return users.find((item) => item.id === lead.assigned_agent_id)?.name ||
         (lead.assigned_agent_id === user.id ? user.name : lead.assigned_agent_id) || '—';
       case 'source': return lead.source_kind;
@@ -517,7 +523,7 @@ function App() {
         api={api} onSearch={searchLeads} onClearResults={clearLeadSearchResults} columns={leadColumns} onColumns={setLeadColumns} />}
       <div className="toolbar">{canManage && (page !== 'branches' || isAdmin) && <button
         aria-expanded={showForm} onClick={()=>guardCreation(()=>{setShowForm(!showForm);setForm({});setLeadFieldValues({});})}>
-        {page === 'leads' ? t.newLead : page === 'campaigns' ? t.newCampaign : page === 'branches' ? t.newBranch : t.newUser}
+        <Icon name="plus"/>{page === 'leads' ? t.newLead : page === 'campaigns' ? t.newCampaign : page === 'branches' ? t.newBranch : t.newUser}
       </button>}</div>
       {showForm && <section className="panel form-panel"><h2>{page === 'leads' ? t.newLead : page === 'campaigns' ? t.newCampaign : page === 'branches' ? t.newBranch : t.newUser}</h2>
         <form onSubmit={(event) => { event.preventDefault(); if (page === 'branches') void submit('/api/branches', { name: form.name, timezone: form.timezone });
@@ -531,18 +537,24 @@ function App() {
              {form.campaignId && <LeadCreationFields campaignId={form.campaignId} locale={locale} api={api} values={leadFieldValues} onChange={setLeadFieldValues} />}</>}
           {page === 'users' && <>{field('name', t.name)}{field('email', t.email, 'email')}{select('role', t.role, (isAdmin ? ['SUPER_ADMIN','MANAGER','AGENT'] : ['AGENT']).map((value) => ({ value, text: value })))}{form.role !== 'SUPER_ADMIN' && select('branchId', t.branch, branchOptions)}</>}
           <button disabled={busy}>{t.save}</button></form></section>}
-      <section className="panel table-panel"><div className="table-scroll"><table><thead><tr>{page === 'leads' ? <><th>{locale === 'ar' ? 'تحديد' : locale === 'fr' ? 'Choisir' : 'Select'}</th>{leadColumns.map((column) =>
+      <section className={page==='campaigns' ? 'campaign-catalog' : 'panel table-panel'}><div className={page==='campaigns' ? undefined : 'table-scroll'}><table role="table"><thead role="rowgroup"><tr role="row">{page === 'leads' ? <><th>{locale === 'ar' ? 'تحديد' : locale === 'fr' ? 'Choisir' : 'Select'}</th>{leadColumns.map((column) =>
         <th key={column}>{leadColumnLabels[column]}</th>)}{campaignTableFields.map(field =>
         <th key={field.id} data-lead-table-field={field.id}>{field.label}</th>)}<th>{t.actions}</th></> :
         page === 'campaigns' ? <><th>{t.name}</th><th>{t.branch}</th><th>{t.status}</th><th>{t.routing}</th><th>{t.actions}</th></> :
         page === 'branches' ? <><th>{t.name}</th><th>{t.timezone}</th><th>{t.status}</th></> :
-        <><th>{t.name}</th><th>{t.email}</th><th>{t.role}</th><th>{t.branch}</th><th>{t.status}</th><th>{t.actions}</th></>}</tr></thead><tbody>
+        <><th>{t.name}</th><th>{t.email}</th><th>{t.role}</th><th>{t.branch}</th><th>{t.status}</th><th>{t.actions}</th></>}</tr></thead><tbody role="rowgroup">
         {page === 'leads' && leads.map((lead) => <tr key={lead.id} data-lead-row={lead.id}><td><input type="checkbox" aria-label={`${t.contact}: ${contactLabel(lead,locale)}`}
           checked={selectedLeadIds.includes(lead.id)} disabled={selectedLeadIds.length >= 50 && !selectedLeadIds.includes(lead.id)}
           onChange={(event) => setSelectedLeadIds((current) => event.target.checked ? [...current, lead.id] : current.filter((id) => id !== lead.id))} /></td>{leadColumns.map((column) =>
           <td key={column}>{leadCell(lead, column)}</td>)}{campaignTableFields.map(field =>
-          <td key={field.id} data-lead-table-field={field.id}>{formatValue(lead.tableValues?.[field.id])}</td>)}<td><button className="link" onClick={() => setSelectedLead(lead.id)}>{t.details}</button></td></tr>)}
-        {page === 'campaigns' && campaigns.map((campaign) => <tr key={campaign.id}><td><strong>{campaign.name}</strong></td><td>{branches.find((item) => item.id === campaign.branch_id)?.name || '—'}</td><td><span className="badge">{campaign.status}</span></td><td>{campaign.routing_method}<small>{campaign.agents?.map((agent) => agent.name).join(', ') || '—'}</small></td><td>{canManage && <button className="link" onClick={() => setSelectedCampaign(campaign.id)}>{t.details}</button>}</td></tr>)}
+          <td key={field.id} data-lead-table-field={field.id}>{formatValue(lead.tableValues?.[field.id])}</td>)}<td><button className="link" onClick={() => setSelectedLead(lead.id)}>{t.details}<Icon name="chevron" directional/></button></td></tr>)}
+        {page === 'campaigns' && campaigns.map((campaign) => <tr key={campaign.id} role="row">
+          <td role="cell" className="campaign-card-name"><span className="campaign-card-icon"><Icon name="campaign"/></span><strong dir="auto">{campaign.name}</strong></td>
+          <td role="cell" className="campaign-card-branch"><small aria-hidden="true">{t.branch}</small><bdi>{branches.find((item) => item.id === campaign.branch_id)?.name || '—'}</bdi></td>
+          <td role="cell" className="campaign-card-status"><span className="badge" data-tone={campaign.status==='ACTIVE' ? 'positive' : 'neutral'}>{campaign.status}</span></td>
+          <td role="cell" className="campaign-card-routing"><small aria-hidden="true">{t.routing}</small>{campaign.routing_method}<small>{campaign.agents?.map((agent) => agent.name).join(', ') || '—'}</small></td>
+          <td role="cell" className="campaign-card-action">{canManage && <button className="link" onClick={() => setSelectedCampaign(campaign.id)}>{t.details}<Icon name="chevron" directional/></button>}</td>
+        </tr>)}
         {page === 'branches' && branches.map((branch) => <tr key={branch.id}><td><strong>{branch.name}</strong></td><td>{branch.timezone}</td><td>{branch.active ? t.active : t.inactive}<button className="link" data-hours-open={branch.id} onClick={()=>setHoursResource({scope:'BRANCH',id:branch.id,name:branch.name})}>{locale==='ar'?'إعداد ساعات العمل':locale==='fr'?'Configurer les horaires':'Configure working hours'}</button></td></tr>)}
         {page === 'users' && users.map((item) => <tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.email}</td><td>{item.role}</td><td>{branches.find((branch) => branch.id === item.branch_id)?.name || '—'}</td><td>{item.credential_state === 'INVITED' ? t.invited : item.active ? t.active : t.inactive}</td><td>{item.id !== user.id && (isAdmin || (item.role === 'AGENT' && item.branch_id === user.branchId)) && <div className="actions">
           {isAdmin && item.role!=='SUPER_ADMIN' && <button className="link" disabled={busy} onClick={()=>{setScopeTarget({id:item.id,operatorId:user.id});

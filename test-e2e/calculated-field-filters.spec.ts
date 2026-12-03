@@ -47,6 +47,7 @@ test('A calculated filter matches the campaign table, persists in a saved view a
     await input.fill('0');
     await apply.click();
     await expect(cell).toHaveText('0');
+    await agent.locator('.saved-view-editor > summary').click();
     await agent.getByLabel('View name',{exact:true}).fill('Zero human attempts');
     await agent.getByRole('button',{name:'Save view',exact:true}).click();
     const saved=agent.getByRole('button',{name:'Zero human attempts',exact:true});

@@ -1,5 +1,5 @@
 const paths = {
-  mark: 'M3 15.5 8 6l4 7 4-7 5 9.5M5 19h14',
+  mark: 'M3 12 12 3l9 9-9 9zM7 12l5-5 5 5-5 5z',
   dashboard: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   leads: 'M3 6h18v13H3zM3 10h18M7 14h4m3 0h3M7 3v3m10-3v3',
   people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-4-12a4 4 0 0 1 0 8M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
@@ -26,6 +26,8 @@ const paths = {
   sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
   screen: 'M3 4h18v13H3zm9 13v4m-4 0h8',
   arrow: 'M4 12h15m-6-6 6 6-6 6',
+  chevron: 'm9 6 6 6-6 6',
+  plus: 'M12 5v14M5 12h14',
   refresh: 'M20 10a8 8 0 1 0 .2 5M20 4v6h-6',
   exit: 'M10 4H4v16h6m4-12 4 4-4 4m-6-4h12',
   close: 'm6 6 12 12M6 18 18 6',
@@ -38,4 +40,17 @@ export function Icon({name, directional=false}: {name:IconName;directional?:bool
     stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={paths[name]} />
   </svg>;
+}
+
+const workflowStages = [
+  {icon:'source', ar:'استقبال الفرص', en:'Lead intake', fr:'Réception'},
+  {icon:'people', ar:'الإسناد', en:'Assignment', fr:'Attribution'},
+  {icon:'clock', ar:'المتابعة', en:'Follow-up', fr:'Suivi'},
+] as const;
+
+export function WorkflowMotif({locale}: {locale:'ar'|'en'|'fr'}) {
+  return <ol className="workflow-motif">{workflowStages.map((stage,index)=><li key={stage.icon}>
+    {index>0&&<span className="workflow-connector"><Icon name="chevron" directional/></span>}
+    <Icon name={stage.icon}/><span>{stage[locale]}</span>
+  </li>)}</ol>;
 }

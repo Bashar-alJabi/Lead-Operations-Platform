@@ -12,6 +12,7 @@ test('Appearance is applied before sign-in, persists, and follows the system whe
   const background=()=>page.locator('html').evaluate(element=>getComputedStyle(element).backgroundColor);
   await expect(appearance).toHaveAccessibleName('Appearance: System');
   const light=await background();
+  expect(light).toBe('rgb(234, 234, 244)');
   await appearance.press('ArrowDown');
   await expect(options.getByRole('menuitemradio',{name:'System'})).toBeFocused();
   await options.getByRole('menuitemradio',{name:'System'}).press('End');
@@ -23,6 +24,7 @@ test('Appearance is applied before sign-in, persists, and follows the system whe
   await expect(page.locator('html')).toHaveAttribute('data-appearance','dark');
   await expect.poll(background).not.toEqual(light);
   const dark=await background();
+  expect(dark).toBe('rgb(16, 13, 28)');
   await page.reload();
   await expect(appearance).toHaveAccessibleName('Appearance: Dark');
   await expect.poll(background).toBe(dark);
@@ -36,6 +38,30 @@ test('Appearance is applied before sign-in, persists, and follows the system whe
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
   await expect.poll(background).toBe(dark);
   await expect(page.locator('.auth-card').getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
+});
+
+test('V5 frame and operational dashboard retain their light and dark visual structure',async({page})=>{
+  const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
+  await page.setViewportSize({width:1440,height:1000});
+  await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+  await login(page,'agent@browser.test',password);
+  await page.locator('.sidebar').getByRole('button',{name:'Dashboard',exact:true}).click();
+  const appearance=page.getByRole('button',{name:/^Appearance:/});
+  const variants=[
+    {name:'Light',canvas:'rgb(248, 248, 252)',sidebar:'rgb(247, 246, 251)'},
+    {name:'Dark',canvas:'rgb(23, 20, 35)',sidebar:'rgb(20, 16, 33)'},
+  ];
+  for(const variant of variants){
+    await appearance.click();
+    await page.getByRole('menuitemradio',{name:variant.name,exact:true}).click();
+    await expect(page.locator('.workspace-frame')).toHaveCSS('background-color',variant.canvas);
+    await expect(page.locator('.sidebar')).toHaveCSS('background-color',variant.sidebar);
+    await expect(page.locator('.sidebar')).toHaveCSS('width','226px');
+    await expect(page.locator('.dashboard-headline [data-dashboard-metric]')).toHaveCount(4);
+    await expect(page.locator('.dashboard-focus .workflow-motif li')).toHaveCount(3);
+  }
+  await page.getByRole('button',{name:'Open notification center',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Notifications',level:1})).toBeVisible();
 });
 
 test('Accessible quick navigation follows role scope and remains usable in Arabic on mobile',async({page})=>{
