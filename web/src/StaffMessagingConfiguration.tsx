@@ -236,7 +236,7 @@ function StaffMessagingActivity({api,locale}:Props) {
 
 export function StaffMessagingConfiguration(props:Props) {
  const [open,setOpen]=useState(false);
- return <details onToggle={event=>setOpen(event.currentTarget.open)}><summary>{labels[props.locale].title}</summary>
+ return <details className="workspace-disclosure" onToggle={event=>setOpen(event.currentTarget.open)}><summary>{labels[props.locale].title}</summary>
   {open&&props.user.role!=='AGENT'&&<BranchBinding {...props}/>}
   {open&&props.user.role!=='SUPER_ADMIN'&&<><PersonalPreference {...props}/><StaffMessagingActivity {...props}/></>}
  </details>;

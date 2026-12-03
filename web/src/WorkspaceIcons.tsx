@@ -32,6 +32,7 @@ const paths = {
   exit: 'M10 4H4v16h6m4-12 4 4-4 4m-6-4h12',
   close: 'm6 6 12 12M6 18 18 6',
   check: 'm4 12 5 5L20 6',
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4m-4 4v2',
 } as const;
 
 export type IconName = keyof typeof paths;
@@ -43,14 +44,21 @@ export function Icon({name, directional=false}: {name:IconName;directional?:bool
 }
 
 const workflowStages = [
-  {icon:'source', ar:'استقبال الفرص', en:'Lead intake', fr:'Réception'},
-  {icon:'people', ar:'الإسناد', en:'Assignment', fr:'Attribution'},
-  {icon:'clock', ar:'المتابعة', en:'Follow-up', fr:'Suivi'},
+  {icon:'source', name:{ar:'استقبال الفرص', en:'Lead intake', fr:'Réception'}, note:{
+    ar:'اجمع الفرص في سياق حملاتها.',en:'Bring leads into the right campaign.',fr:'Rattachez chaque prospect à sa campagne.'}},
+  {icon:'people', name:{ar:'الإسناد', en:'Assignment', fr:'Attribution'}, note:{
+    ar:'حدّد المسؤول عن الخطوة التالية.',en:'Give each opportunity a clear owner.',fr:'Identifiez le responsable de chaque opportunité.'}},
+  {icon:'clock', name:{ar:'المتابعة', en:'Follow-up', fr:'Suivi'}, note:{
+    ar:'تابع المحادثات والمواعيد في مكانها.',en:'Keep conversations and next steps together.',fr:'Gardez les échanges et les prochaines étapes au même endroit.'}},
 ] as const;
 
-export function WorkflowMotif({locale}: {locale:'ar'|'en'|'fr'}) {
+export function WorkflowMotif({locale,expanded=false}: {locale:'ar'|'en'|'fr';expanded?:boolean}) {
+  if(expanded)return <ol className="auth-workflow">{workflowStages.map(stage=><li key={stage.icon}>
+    <span className="auth-workflow-icon"><Icon name={stage.icon}/></span>
+    <div><strong>{stage.name[locale]}</strong><p>{stage.note[locale]}</p></div>
+  </li>)}</ol>;
   return <ol className="workflow-motif">{workflowStages.map((stage,index)=><li key={stage.icon}>
     {index>0&&<span className="workflow-connector"><Icon name="chevron" directional/></span>}
-    <Icon name={stage.icon}/><span>{stage[locale]}</span>
+    <Icon name={stage.icon}/><span>{stage.name[locale]}</span>
   </li>)}</ol>;
 }

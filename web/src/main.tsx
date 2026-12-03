@@ -2,6 +2,8 @@ import {BulkFollowupsWorkspace} from './BulkFollowupsWorkspace.js';
 import {BulkFieldsWorkspace} from './BulkFieldsWorkspace.js';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ApiError, createApi } from './api.js';
+import { useNotificationIndicator } from './useNotificationIndicator.js';
 import './style.css';
 import './workspaces.css';
 import { ContactWorkspace } from './ContactWorkspace.js';
@@ -132,16 +134,8 @@ type LabelKey = keyof typeof labels.en | keyof typeof profileLabels.en | keyof t
   keyof typeof identityLabels.en | keyof typeof deliveryLabels.en | keyof typeof contactLabels.en |
   keyof typeof fieldLabels.en | keyof typeof workflowLabels.en;
 
-async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const headers = new Headers(options?.headers);
-  if (typeof options?.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  const response = await fetch(path, { credentials: 'same-origin', ...options, headers });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.message || body.error || `HTTP ${response.status}`);
-  return body as T;
-}
-
 function App() {
+  const [api] = useState(createApi);
   const [locale, setLocale] = useState<Locale>(() => (localStorage.getItem('lop-locale') as Locale) || 'ar');
   const t: Record<LabelKey, string> = { ...labels[locale], ...profileLabels[locale], ...managementLabels[locale],
     ...identityLabels[locale], ...deliveryLabels[locale], ...contactLabels[locale], ...fieldLabels[locale], ...workflowLabels[locale] };
@@ -150,17 +144,21 @@ function App() {
   const [authToken] = useState(initialLinkToken);
   const [notice, setNotice] = useState('');
   const [initialized, setInitialized] = useState<boolean | null>(null);
+  const [sessionFailure,setSessionFailure] = useState<unknown>();
+  const [sessionWaiting,setSessionWaiting] = useState(false);
+  const [sessionSource,setSessionSource] = useState<'initial'|'signed-in'>('initial');
+  const sessionProbe = useRef(0);
+  const linkLogout = useRef<Promise<unknown> | null>(null);
   const [page, setPage] = useState<Page>(initialGoogleId?'googleSetup':'leads');
   const [campaignGuideStep,setCampaignGuideStep]=useState<CampaignSetupStep>();
   const [catalogTarget,setCatalogTarget]=useState<{workspace:IntegrationWorkspace;id:string}|null>(null);
   const [initialImportId,setInitialImportId]=useState<string|null>(null);
-  const [hasUnreadNotifications,setHasUnreadNotifications]=useState(false),[notificationRevision,setNotificationRevision]=useState(0);
+  const [notificationRevision,setNotificationRevision]=useState(0);
+  const currentDetailScope = user ? `${user.id}:${user.role}:${user.branchId ?? ''}` : '';
+  const hasUnreadNotifications = useNotificationIndicator(api,currentDetailScope,notificationRevision);
   useEffect(()=>{
-    let alive=true,sequence=0;setHasUnreadNotifications(false);
-    async function check(){const n=++sequence;try{const value=await api<{hasUnread:boolean}>('/api/notifications/indicator');if(alive&&n===sequence)setHasUnreadNotifications(value.hasUnread);}catch{if(alive&&n===sequence)setHasUnreadNotifications(false);}}
-    if(user){void check();const timer=window.setInterval(()=>void check(),30000);return()=>{alive=false;window.clearInterval(timer);};}
-    return()=>{alive=false;};
-  },[user?.id,user?.role,user?.branchId,page,notificationRevision]);
+    if (page === 'notifications' && currentDetailScope) setNotificationRevision(revision=>revision+1);
+  },[page,currentDetailScope]);
   const [hoursResource,setHoursResource] = useState<{scope:'BRANCH'|'USER';id:string;name:string}|null>(null);
   const [agentProfile,setAgentProfile] = useState<string|null>(null);
   const [resetTarget,setResetTarget] = useState<{id:string;email:string;operatorId:string}|null>(null);
@@ -188,7 +186,6 @@ function App() {
   const [nextUserCursor, setNextUserCursor] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ lead: Lead; activities: { id: number; event_type: string; created_at: string }[] } | null>(null);
   const [detailScope, setDetailScope] = useState('');
-  const currentDetailScope = user ? `${user.id}:${user.role}:${user.branchId ?? ''}` : '';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState<Record<string, string>>({});
@@ -224,11 +221,43 @@ function App() {
     localStorage.setItem('lop-locale', locale);
   }, [locale]);
 
+  async function verifySession(source:typeof sessionSource) {
+    const attempt = ++sessionProbe.current;
+    setSessionFailure(undefined);
+    try {
+      let current:User|null = null;
+      if (source === 'initial' && initialLinkToken) {
+        linkLogout.current ??= api('/api/auth/logout',{method:'POST'}).catch(failure => {
+          linkLogout.current = null;
+          throw failure;
+        });
+        await linkLogout.current;
+      } else {
+        try { current = await api<User>('/api/auth/me'); }
+        catch (failure) {
+          if (!(failure instanceof ApiError) || failure.status !== 401 || failure.code !== 'AUTH_REQUIRED') throw failure;
+        }
+      }
+      if (attempt !== sessionProbe.current) return;
+      const setup = current ? {initialized:true} : await api<{initialized:boolean}>('/api/setup/status');
+      if (attempt !== sessionProbe.current) return;
+      setUser(current);
+      setInitialized(setup.initialized);
+    } catch (failure) {
+      if (attempt === sessionProbe.current) {
+        setSessionWaiting(failure instanceof ApiError && failure.status === 429 && failure.retryAfter !== null);
+        setSessionFailure(failure);
+      }
+    }
+  }
   useEffect(() => {
-    const sessionRequest = initialLinkToken ? api('/api/auth/logout', { method: 'POST' }).then(() => null) : api<User>('/api/auth/me').catch(() => null);
-    void Promise.all([api<{ initialized: boolean }>('/api/setup/status'), sessionRequest])
-      .then(([setup, current]) => { setInitialized(setup.initialized); setUser(current); })
-      .catch((failure) => { setInitialized(true); setError(String(failure)); });
+    if (!(sessionFailure instanceof ApiError) || sessionFailure.status !== 429 || sessionFailure.retryAfter === null) return;
+    const timer = window.setTimeout(()=>setSessionWaiting(false),sessionFailure.retryAfter * 1000);
+    return ()=>window.clearTimeout(timer);
+  },[sessionFailure]);
+  useEffect(() => {
+    void verifySession('initial');
+    return () => { sessionProbe.current++; };
   }, []);
 
   async function refresh() {
@@ -242,13 +271,25 @@ function App() {
         user.role === 'AGENT' ? Promise.resolve({ items: [] as ManagedUser[], nextCursor: null }) : api<{ items: ManagedUser[]; nextCursor: string | null }>('/api/users'),
       ]);
       if (sequence !== refreshSequence.current) return;
-      setBranches(branchResult.status === 'fulfilled' ? branchResult.value.items : []);
-      setCampaigns(campaignResult.status === 'fulfilled' ? campaignResult.value.items : []); setNextCampaignCursor(campaignResult.status === 'fulfilled' ? campaignResult.value.nextCursor : null);
-      setLeads(leadResult.status === 'fulfilled' ? leadResult.value.items : []); setNextLeadCursor(leadResult.status === 'fulfilled' ? leadResult.value.nextCursor : null);
-      setCampaignTableFields(leadResult.status === 'fulfilled' ? leadResult.value.tableFields ?? [] : []);
-      setUsers(userResult.status === 'fulfilled' ? userResult.value.items : []); setNextUserCursor(userResult.status === 'fulfilled' ? userResult.value.nextCursor : null); setSelectedLeadIds([]);
+      const limited = (result:PromiseSettledResult<unknown>) =>
+        result.status === 'rejected' && result.reason instanceof ApiError && result.reason.status === 429;
+      if (!limited(branchResult)) setBranches(branchResult.status === 'fulfilled' ? branchResult.value.items : []);
+      if (!limited(campaignResult)) {
+        setCampaigns(campaignResult.status === 'fulfilled' ? campaignResult.value.items : []);
+        setNextCampaignCursor(campaignResult.status === 'fulfilled' ? campaignResult.value.nextCursor : null);
+      }
+      if (!limited(leadResult)) {
+        setLeads(leadResult.status === 'fulfilled' ? leadResult.value.items : []);
+        setNextLeadCursor(leadResult.status === 'fulfilled' ? leadResult.value.nextCursor : null);
+        setCampaignTableFields(leadResult.status === 'fulfilled' ? leadResult.value.tableFields ?? [] : []);
+        setSelectedLeadIds([]);
+      }
+      if (!limited(userResult)) {
+        setUsers(userResult.status === 'fulfilled' ? userResult.value.items : []);
+        setNextUserCursor(userResult.status === 'fulfilled' ? userResult.value.nextCursor : null);
+      }
       const failures = [branchResult, campaignResult, leadResult, userResult].filter(result => result.status === 'rejected');
-      if (failures.length) setError(failures.map(result => String(result.reason)).join(' · '));
+      if (failures.length) setError([...new Set(failures.map(result => String(result.reason)))].join(' · '));
     } catch (failure) { if (sequence === refreshSequence.current) setError(String(failure)); } finally { if (sequence === refreshSequence.current) setBusy(false); }
   }
   useEffect(() => {
@@ -331,6 +372,7 @@ function App() {
     try {
       if (!initialized) {
         await api('/api/setup/bootstrap', { method: 'POST', body: JSON.stringify({ token: form.token, organizationName: form.organizationName, name: form.name, email: form.email, password: form.password }) });
+        setInitialized(true);
         await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: form.email, password: form.password }) });
       } else if (authMode === 'forgot') {
         await api('/api/auth/forgot', { method: 'POST', body: JSON.stringify({ email: form.email }) });
@@ -343,8 +385,10 @@ function App() {
       } else {
         await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: form.email, password: form.password }) });
       }
-      const current = await api<User>('/api/auth/me');
-      setUser(current); setInitialized(true); setForm({});
+      setForm({});
+      setInitialized(null);
+      setSessionSource('signed-in');
+      await verifySession('signed-in');
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
 
@@ -376,20 +420,42 @@ function App() {
   const branchOptions = branches.map((branch) => ({ value: branch.id, text: branch.name }));
   const campaignOptions = campaigns.filter((campaign) => campaign.status === 'ACTIVE' && (!form.branchId || campaign.branch_id === form.branchId)).map((campaign) => ({ value: campaign.id, text: campaign.name }));
   const language = <select aria-label="Language" value={locale} onChange={(event) => setLocale(event.target.value as Locale)}><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>;
+  const authCopy = {
+    ar:{story:'من استقبال الفرصة إلى خطوتها التالية',login:'ادخل ببريد عملك للوصول إلى مساحة فريقك.',forgot:'أدخل بريد حسابك لتلقي رابط الاستعادة.',reset:'اختر كلمة مرور جديدة لحسابك.',invite:'عيّن كلمة مرور لقبول دعوة الانضمام.'},
+    en:{story:'From lead intake to the next conversation',login:'Use your work email to access your team workspace.',forgot:'Enter your account email to request a reset link.',reset:'Choose a new password for your account.',invite:'Set a password to accept your team invitation.'},
+    fr:{story:'De la réception du prospect au prochain échange',login:'Utilisez votre adresse professionnelle pour accéder à votre espace d’équipe.',forgot:'Saisissez l’adresse du compte pour demander un lien de réinitialisation.',reset:'Choisissez un nouveau mot de passe pour votre compte.',invite:'Créez un mot de passe pour accepter votre invitation.'},
+  }[locale];
+  const credentialField = (key:'email'|'password',type:'email'|'password',autoComplete:string) =>
+    <label>{t[key]}<span className="auth-input"><Icon name={key==='email'?'mail':'lock'}/>
+      <input required type={type} autoComplete={autoComplete} value={form[key] ?? ''}
+        onChange={event=>setForm({...form,[key]:event.target.value})}/></span></label>;
 
-  if (initialized === null) return <main className="center">{t.loading}</main>;
+  if (initialized === null) return <main className="center">
+    {sessionFailure ? <section className="panel session-recovery"><Brand label={t.app}/>
+      <h1>{{ar:'تعذّر التحقق من الجلسة',en:'Could not verify your session',fr:'Impossible de vérifier votre session'}[locale]}</h1>
+      <p role="alert" className="error">{String(sessionFailure)}</p>
+      <button type="button" disabled={sessionWaiting} onClick={()=>void verifySession(sessionSource)}>{t.retry}</button>
+    </section> : <p role="status" className="loading">{t.loading}</p>}
+  </main>;
   if (!user) return <main className="auth-shell">
-    <div className="auth-visual"><WorkflowMotif locale={locale}/></div>
+    <aside className="auth-visual"><div className="auth-story">
+      <span className="workspace-mark"><Icon name="mark"/></span>
+      <h2>{authCopy.story}</h2>
+      <WorkflowMotif locale={locale} expanded/>
+    </div></aside>
     <div className="auth-content"><div className="auth-toolbar"><Appearance locale={locale}/>{language}</div>
     <div className="auth-card"><Brand label={t.app}/>
-    <h1>{!initialized ? t.setup : authMode === 'login' ? t.login : t[authMode]}</h1>{!initialized && <p>{t.initialSetup}</p>}
+    <header className="auth-heading">
+      <h1>{!initialized ? t.setup : authMode === 'login' ? t.login : t[authMode]}</h1>
+      <p>{initialized ? authCopy[authMode] : t.initialSetup}</p>
+    </header>
     {error && <div role="alert" className="error">{error}</div>}
     {notice && <div role="status" className="panel">{notice}</div>}
     <form onSubmit={(event) => { event.preventDefault(); void submitAuthentication(); }}>
       {!initialized && <>{field('token', t.token, 'password')}{field('organizationName', t.organization)}{field('name', t.name)}</>}
-      {(!initialized || authMode === 'login' || authMode === 'forgot') && field('email', t.email, 'email')}
-      {(!initialized || authMode !== 'forgot') && field('password', t.password, 'password')}
-      <button disabled={busy}>{busy ? t.loading : !initialized ? t.create : authMode === 'forgot' ? t.sendReset : authMode === 'login' ? t.enter : t.save}</button>
+      {(!initialized || authMode === 'login' || authMode === 'forgot') && credentialField('email','email','username')}
+      {(!initialized || authMode !== 'forgot') && credentialField('password','password',initialized&&authMode==='login'?'current-password':'new-password')}
+      <button className="auth-submit" disabled={busy}>{busy ? t.loading : !initialized ? t.create : authMode === 'forgot' ? t.sendReset : authMode === 'login' ? t.enter : t.save}<Icon name="arrow" directional/></button>
     </form>{initialized && <button className="link" onClick={() => { setAuthMode(authMode === 'login' ? 'forgot' : 'login'); setError(''); setNotice(''); setForm({}); }}>{authMode === 'login' ? t.forgot : t.backToLogin}</button>}</div></div></main>;
 
   const isAdmin = user.role === 'SUPER_ADMIN';

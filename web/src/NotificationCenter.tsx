@@ -27,6 +27,8 @@ type IntegrationKind=keyof typeof integrationPages;
 export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIntegration,onChanged}:{locale:NotificationLocale;api:NotificationApi;user:{id:string;role:'SUPER_ADMIN'|'MANAGER'|'AGENT';organizationId:string;branchId:string|null};branches:{id:string;name:string}[];onOpenLead:(id:string)=>void;onOpenIntegration:(kind:IntegrationKind)=>void;onChanged:()=>void}) {
  const t=words[locale],[feed,setFeed]=useState<Feed|null>(null),[pref,setPref]=useState<Preference|null>(null),[unreadOnly,setUnreadOnly]=useState(false),[history,setHistory]=useState<History|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),epoch=useRef(0);
  const [review,setReview]=useState<string|null>(null);
+ const [emailSettingsOpened,setEmailSettingsOpened]=useState(false);
+ const emailSettingsTitle={ar:'إعدادات الإشعارات بالبريد',en:'Email notification settings',fr:'Paramètres des notifications par e-mail'}[locale];
  const operationalWords={
   ar:{current:'تحتاج مراجعة',historical:'تنبيه سابق',review:'فتح مراجعة الرسالة',integration:'فتح إعدادات الاتصال',recover:'عرض تنبيهات الفرص المتعثرة'},
   en:{current:'Needs attention',historical:'Historical alert',review:'Open inbound review',integration:'Open integration settings',recover:'Show failed Lead alerts'},
@@ -88,7 +90,12 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
   <LeadNotificationPreferences financial locale={locale} api={api} userId={user.id} onChanged={()=>{onChanged();void read();}}/>
   {user.role!=='AGENT'&&<LeadAttentionFailures locale={locale} api={api} userId={user.id} openLead={onOpenLead}/>}
   {user.role!=='AGENT'&&<OperationalNotificationControls locale={locale} api={api} onChanged={()=>{onChanged();void read();}}/>}
-  <EmailNotificationSettings locale={locale} api={api} user={user} branches={branches}/>
+  <details className="workspace-disclosure" data-email-settings-disclosure onToggle={event=>{
+    if(event.currentTarget.open)setEmailSettingsOpened(true);
+  }}>
+    <summary>{emailSettingsTitle}</summary>
+    {emailSettingsOpened&&<EmailNotificationSettings locale={locale} api={api} user={user} branches={branches}/>}
+  </details>
   <StaffMessagingConfiguration locale={locale} api={api} user={user} branches={branches}/>
  </section>;
 }

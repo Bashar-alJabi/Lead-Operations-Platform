@@ -55,6 +55,17 @@ export function WorkspaceShell({locale, user, branchName, page, title, labels, l
   const t=words[locale];
   const [compact,setCompact]=useState(false);
   const [mobileNav,setMobileNav]=useState(false);
+  const [barStuck,setBarStuck]=useState(false);
+  const frameStart=useRef<HTMLSpanElement>(null);
+  useEffect(()=>{
+    const marker=frameStart.current;
+    if(!marker)return;
+    const observer=new IntersectionObserver(([entry])=>{
+      if (entry) setBarStuck(!entry.isIntersecting&&entry.boundingClientRect.top<0);
+    });
+    observer.observe(marker);
+    return ()=>observer.disconnect();
+  },[]);
   useEffect(()=>{setMobileNav(false);window.scrollTo(0,0);},[page]);
   const [query,setQuery]=useState('');
   const dialog=useRef<HTMLDialogElement>(null);
@@ -115,7 +126,8 @@ export function WorkspaceShell({locale, user, branchName, page, title, labels, l
       </div>
     </aside>
     <div className="workspace-frame">
-      <div className="workspace-topbar">
+      <span className="workspace-frame-start" aria-hidden="true" ref={frameStart}/>
+      <div className="workspace-topbar" data-stuck={barStuck}>
         <button ref={mobileToggle} className="icon-button mobile-nav-toggle" type="button" aria-label={t.menu}
           aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(value=>!value)}>
           <Icon name={mobileNav?'close':'menu'}/>

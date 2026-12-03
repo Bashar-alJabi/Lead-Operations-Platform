@@ -64,6 +64,36 @@ test('V5 frame and operational dashboard retain their light and dark visual stru
   await expect(page.getByRole('heading',{name:'Notifications',level:1})).toBeVisible();
 });
 
+test('Arabic typography loads locally and the top bar closes its upper edges while scrolling',async({page})=>{
+  const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
+  await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+  await page.setViewportSize({width:1440,height:676});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await login(page,'admin@browser.test',password);
+  const language=page.getByRole('combobox',{name:'Language',exact:true});
+  await language.selectOption('ar');
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  const font=await page.evaluate(async()=>{
+    const faces=await document.fonts.load('600 16px "IBM Plex Sans Arabic"','إدارة الفرص');
+    return {loaded:faces.some(face=>face.status==='loaded'),family:getComputedStyle(document.body).fontFamily};
+  });
+  expect(font.loaded).toBe(true);
+  expect(font.family).toContain('IBM Plex Sans Arabic');
+
+  const topbar=page.locator('.workspace-topbar');
+  await expect(topbar).toHaveAttribute('data-stuck','false');
+  await page.evaluate(()=>window.scrollTo(0,420));
+  await expect(topbar).toHaveAttribute('data-stuck','true');
+  await expect(topbar).toHaveCSS('border-top-right-radius','0px');
+  expect((await topbar.boundingBox())?.y).toBe(0);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await expect(topbar).toHaveAttribute('data-stuck','false');
+
+  await page.setViewportSize({width:320,height:740});
+  await expect(page.getByRole('button',{name:'قائمة التنقل'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});
+
 test('Accessible quick navigation follows role scope and remains usable in Arabic on mobile',async({page})=>{
   const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
   await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});

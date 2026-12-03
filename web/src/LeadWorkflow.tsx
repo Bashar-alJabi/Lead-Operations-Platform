@@ -179,13 +179,19 @@ export function FollowupQueue({ locale, api, onOpenLead }: { locale: Locale; api
     setCursor(page.nextCursor as string | null);
   }
   useEffect(() => { void load().catch((failure) => setError(String(failure))).finally(()=>setLoading(false)); }, []);
-  return <section className="panel"><h2>{t.followups}</h2>{error && <p role="alert" className="error">{error}</p>}
+  return <section className="panel followup-workspace"><h2>{t.followups}</h2>{error && <p role="alert" className="error">{error}</p>}
     {loading && <p className="loading" role="status">{queueText.loading}</p>}
     {!loading && !error && items.length===0 && <p className="empty">{queueText.empty}</p>}
     {items.length>0&&<div className="table-scroll"><table><thead><tr><th>{queueText.lead}</th><th>{t.due}</th><th>{t.priority}</th><th aria-label={queueText.open}></th></tr></thead><tbody>
-      {items.map((item) => <tr key={item.id}><td><bdi>{item.contact_name || `${queueText.lead} ${item.lead_id}`}</bdi></td><td><time dateTime={item.due_at}>{new Date(item.due_at).toLocaleString(locale)}</time>
-        <small>{new Date(item.due_at) < new Date() ? t.overdue : t.upcoming}</small></td><td>{item.priority}</td>
-        <td><button className="link" onClick={() => onOpenLead(item.lead_id)}>{t.edit}</button></td></tr>)}</tbody></table></div>
+      {items.map((item) => {
+        const due = new Date(item.due_at);
+        const overdue = due < new Date();
+        return <tr key={item.id}><td><bdi>{item.contact_name || `${queueText.lead} ${item.lead_id}`}</bdi></td>
+          <td><time dateTime={item.due_at}>{due.toLocaleString(locale)}</time><br/>
+            <small className="badge" data-tone={overdue?'attention':'neutral'}>{overdue?t.overdue:t.upcoming}</small></td>
+          <td><span className="badge" data-tone={item.priority==='HIGH'?'attention':'neutral'}>{item.priority}</span></td>
+          <td><button className="link" onClick={() => onOpenLead(item.lead_id)}>{t.edit}</button></td></tr>;
+      })}</tbody></table></div>
     }
     {cursor && <button className="secondary" onClick={() => { void load(cursor).catch((failure) => setError(String(failure))); }}>{t.more}</button>}
   </section>;
