@@ -128,7 +128,7 @@ docs/06-final-completeness-and-acceptance.md
 
 # 4. لغة التوثيق داخل المشروع
 
-كل Product/Requirements documentation وأي `technical-architecture.md` أو `implementation-plan.md` أو `codex-progress.md` أو Completion/Review report تنشئه داخل الـRepository يجب أن يكون بالعربية، مع استخدام المصطلحات التقنية وأسماء الـAPIs والـClasses والـIdentifiers بالإنجليزية عندما يكون ذلك أوضح.
+كل Product/Requirements documentation وأي `technical-architecture.md` أو `implementation-plan.md` أو `codex-progress.md` أو Completion/Review report تنشئه داخل الـRepository يجب أن يكون بالعربية، مع استخدام المصطلحات التقنية بالإنجليزية حيث تكون أوضح. اتبع قاعدة الأسماء الإنجليزية للملفات والمجلدات والمعرّفات ودعم اللغات في الواجهة كما هي موثّقة في [AGENTS.md](AGENTS.md#33-documentation).
 
 لا تترجم أسماء الكود أو المكتبات أو البروتوكولات بشكل يضر بالدقة التقنية.
 

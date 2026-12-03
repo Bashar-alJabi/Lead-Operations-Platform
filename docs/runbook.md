@@ -6,8 +6,8 @@
 
 | البيئة | تشغيل | إيقاف | الواجهة |
 |---|---|---|---|
-| Preview المعزولة | [تشغيل المعاينة.cmd](../تشغيل%20المعاينة.cmd) | [إيقاف المعاينة.cmd](../إيقاف%20المعاينة.cmd) | [localhost:5174](http://localhost:5174) |
-| Development | [تشغيل التطوير.cmd](../تشغيل%20التطوير.cmd) | [إيقاف التطوير.cmd](../إيقاف%20التطوير.cmd) | [127.0.0.1:5173](http://127.0.0.1:5173) |
+| Preview المعزولة | [start-preview.cmd](../start-preview.cmd) | [stop-preview.cmd](../stop-preview.cmd) | [localhost:5174](http://localhost:5174) |
+| Development | [start-development.cmd](../start-development.cmd) | [stop-development.cmd](../stop-development.cmd) | [127.0.0.1:5173](http://127.0.0.1:5173) |
 
 **المعاينة.** سجّل الدخول بالحساب `preview.admin@example.test` وافتح `.local/preview/login.json` محليًا لقراءة كلمة المرور. يلزم إبقاء ملفات `.local/preview/` ووحدة `lop-visual-preview_preview_pgdata` الموجودة. تُقرأ إعدادات Docker من `docker.env` ورابط القاعدة ومفتاحها الأصلي من `config.json` دون طباعتها. إذا فقدت هذه الملفات أو الـvolume، استعد النسخة المعتمدة قبل التشغيل. الـAPI على `3300` وقاعدة المعاينة على `55432` على loopback.
 
