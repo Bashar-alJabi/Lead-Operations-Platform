@@ -32,9 +32,9 @@ export function CampaignSetupGuide({locale,current,state,onStep}: {
   const previous=setupSteps[index-1],next=setupSteps[index+1];
   return <section className="panel" data-campaign-guide>
     <h3>{t.steps[current]}</h3>
-    <ol>{setupSteps.map(step=><li key={step}>
+    <ol className="campaign-steps">{setupSteps.map(step=><li key={step} data-step-state={state[step]} data-current={current===step}>
       <button type="button" className="link" aria-current={current===step ? 'step' : undefined} onClick={()=>onStep(step)}>{t.steps[step]}</button>
-      {' · '}{t[state[step]]}
+      <span>{t[state[step]]}</span>
     </li>)}</ol>
     <div className="actions">
       {previous && <button className="secondary" type="button" onClick={()=>onStep(previous)}>{t.back}</button>}

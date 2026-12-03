@@ -48,10 +48,12 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
   try{const h=await api<History>('/api/notifications/'+id+'/history');if(n===epoch.current)setHistory(h);}
   catch(e){if(n===epoch.current){setFeed(null);setPref(null);setHistory(null);setError(String(e));}}finally{if(n===epoch.current)setBusy(false);}
  }
- return <section className="panel" data-notification-center><h2>{t.title}</h2><button disabled={busy} onClick={()=>void read()}>{t.refresh}</button>
-  <label><input type="checkbox" checked={unreadOnly} disabled={busy} onChange={e=>setUnreadOnly(e.target.checked)}/>{t.unread}</label>
-  {error&&<p role="alert">{error}</p>}{feed&&<>{!feed.items.length&&<p>{t.empty}</p>}{feed.items.map(item=><article className="panel" key={item.id} data-notification={item.id} style={{minWidth:0,overflowWrap:'anywhere'}}>
-   <h3 dir="auto">{item.title}</h3><p dir="auto" style={{whiteSpace:'pre-wrap'}}>{item.body}</p><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(locale)}</time>
+ return <section className="panel" data-notification-center><h2>{t.title}</h2>
+  <div className="notification-toolbar actions"><label><input type="checkbox" checked={unreadOnly} disabled={busy} onChange={e=>setUnreadOnly(e.target.checked)}/>{t.unread}</label>
+   <button className="secondary" disabled={busy} onClick={()=>void read()}>{t.refresh}</button></div>
+  {error&&<p className="error" role="alert">{error}</p>}{feed&&<>{!feed.items.length&&<p className="empty">{t.empty}</p>}{feed.items.map(item=><article className="panel notification-item" key={item.id} data-notification={item.id} data-unread={!item.isRead} data-critical={item.mandatory}>
+   <header><h3 dir="auto">{item.title}</h3><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(locale)}</time></header>
+   <p className="notification-body" dir="auto">{item.body}</p>
    {item.operational&&<div data-operational-alert>
     <p>{item.operational.current?operationalWords.current:operationalWords.historical} · {operationalConditionLabels[locale][item.operational.condition]} {item.operational.integrationName&&<>· <bdi>{item.operational.integrationName}</bdi></>}</p>
     {item.operational.current&&item.operational.inboundEventId&&item.operational.connectionId&&
@@ -73,8 +75,8 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
    {item.mandatory&&<p>{{ar:'تنبيه تشغيلي حرج',en:'Critical operational alert',fr:'Alerte opérationnelle critique'}[locale]}</p>}
    {item.automation&&<p data-automation-notice>{item.automation.name} · {t.version} {item.automation.ruleVersion}<br/>{item.automation.note}</p>}
    {item.followUp&&<p>{{ar:'الموعد المرصود',en:'Observed due time',fr:'Échéance observée'}[locale]}: {new Date(item.followUp.observedDueAt).toLocaleString(locale)} · {{ar:'الموعد الحالي',en:'Current due time',fr:'Échéance actuelle'}[locale]}: {new Date(item.followUp.currentDueAt).toLocaleString(locale)} · {{OPEN:{ar:'مفتوحة',en:'Open',fr:'Ouverte'},COMPLETED:{ar:'مكتملة',en:'Completed',fr:'Terminée'},CANCELLED:{ar:'ملغاة',en:'Cancelled',fr:'Annulée'}}[item.followUp.status]?.[locale]}</p>}
-   <button disabled={busy} onClick={()=>void change('/api/notifications/'+item.id+'/state',{version:item.version,isRead:!item.isRead})}>{item.isRead?t.markUnread:t.read}</button>
-   {(item.leadId || item.operational?.financialReviewLeadId)&&<button disabled={busy} onClick={()=>onOpenLead((item.leadId ?? item.operational?.financialReviewLeadId)!)}>{t.open}</button>}<button disabled={busy} onClick={()=>void readHistory(item.id)}>{t.history}</button>
+   <div className="actions"><button className="secondary" disabled={busy} onClick={()=>void change('/api/notifications/'+item.id+'/state',{version:item.version,isRead:!item.isRead})}>{item.isRead?t.markUnread:t.read}</button>
+    {(item.leadId || item.operational?.financialReviewLeadId)&&<button disabled={busy} onClick={()=>onOpenLead((item.leadId ?? item.operational?.financialReviewLeadId)!)}>{t.open}</button>}<button className="link" disabled={busy} onClick={()=>void readHistory(item.id)}>{t.history}</button></div>
   </article>)}{feed.nextCursor&&<button disabled={busy} onClick={()=>void read(feed.nextCursor!)}>{t.more}</button>}</>}
   {history&&<section data-notification-history><h3>{t.history}</h3>{history.items.map(h=><p key={h.version}>{t.version} {h.version} · {h.is_read?t.readStatus:t.unreadStatus} · {new Date(h.created_at).toLocaleString(locale)}</p>)}</section>}
   {pref&&<fieldset data-notification-preferences style={{minWidth:0}}><legend>{t.preferences}</legend><p>{t.note}</p><label><input type="checkbox" disabled={busy} checked={pref.enabled} onChange={e=>setPref({...pref,enabled:e.target.checked})}/>{t.enabled}</label>

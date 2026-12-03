@@ -163,21 +163,30 @@ export function LeadWorkflow({ lead, role, locale, api, onChanged, activityRevis
 
 export function FollowupQueue({ locale, api, onOpenLead }: { locale: Locale; api: Api; onOpenLead: (id: string) => void }) {
   const t = labels[locale];
+  const queueText = {
+    ar: { lead:'الفرصة',open:'فتح الفرصة',loading:'جارٍ تحميل المتابعات',empty:'لا توجد متابعات في نطاقك' },
+    en: { lead:'Lead',open:'Open lead',loading:'Loading follow-ups',empty:'No follow-ups in your scope' },
+    fr: { lead:'Prospect',open:'Ouvrir le prospect',loading:'Chargement des suivis',empty:'Aucun suivi dans votre périmètre' }
+  }[locale];
   const [items, setItems] = useState<Array<Followup & { lead_id: string; contact_name: string|null }>>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [loading,setLoading] = useState(true);
   async function load(next?: string) {
     const page = await api<Page<Followup & { lead_id: string; contact_name: string|null }>>(
       `/api/followups${next ? '?cursor=' + encodeURIComponent(next) : ''}`);
     setItems((current) => next ? [...current, ...page.items] : page.items);
     setCursor(page.nextCursor as string | null);
   }
-  useEffect(() => { void load().catch((failure) => setError(String(failure))); }, []);
+  useEffect(() => { void load().catch((failure) => setError(String(failure))).finally(()=>setLoading(false)); }, []);
   return <section className="panel"><h2>{t.followups}</h2>{error && <p role="alert" className="error">{error}</p>}
-    <div className="table-scroll"><table><thead><tr><th>{t.current}</th><th>{t.due}</th><th>{t.priority}</th><th></th></tr></thead><tbody>
-      {items.map((item) => <tr key={item.id}><td>{item.contact_name || `Lead ${item.lead_id}`}</td><td>{new Date(item.due_at).toLocaleString(locale)}
+    {loading && <p className="loading" role="status">{queueText.loading}</p>}
+    {!loading && !error && items.length===0 && <p className="empty">{queueText.empty}</p>}
+    {items.length>0&&<div className="table-scroll"><table><thead><tr><th>{queueText.lead}</th><th>{t.due}</th><th>{t.priority}</th><th aria-label={queueText.open}></th></tr></thead><tbody>
+      {items.map((item) => <tr key={item.id}><td><bdi>{item.contact_name || `${queueText.lead} ${item.lead_id}`}</bdi></td><td><time dateTime={item.due_at}>{new Date(item.due_at).toLocaleString(locale)}</time>
         <small>{new Date(item.due_at) < new Date() ? t.overdue : t.upcoming}</small></td><td>{item.priority}</td>
         <td><button className="link" onClick={() => onOpenLead(item.lead_id)}>{t.edit}</button></td></tr>)}</tbody></table></div>
+    }
     {cursor && <button className="secondary" onClick={() => { void load(cursor).catch((failure) => setError(String(failure))); }}>{t.more}</button>}
   </section>;
 }

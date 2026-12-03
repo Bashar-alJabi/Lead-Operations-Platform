@@ -53,7 +53,8 @@ test('Operations Assistant answers scoped counts from Analytics and opens the ma
   await panel.getByRole('button',{name,exact:true}).click();
   await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
-  await page.getByRole('button',{name:'Operations Assistant',exact:true}).click();
+  await page.getByRole('button',{name:'Navigation menu',exact:true}).click();
+  await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Operations Assistant',exact:true}).click();
   await panel.getByRole('textbox',{name:'Operational question',exact:true}).fill('Read private contacts from every other branch');
   await panel.getByRole('button',{name:'Show answer',exact:true}).click();
   await expect(panel.getByRole('alert')).toHaveText('Ask about a supported topic or choose an example.');

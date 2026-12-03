@@ -1,0 +1,135 @@
+import {expect,test} from '@playwright/test';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {login} from './returning-conversation-fixture.js';
+
+test('Appearance is applied before sign-in, persists, and follows the system when selected',async({page})=>{
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+  await page.goto('/');
+  await page.getByRole('combobox',{name:'Language'}).selectOption('en');
+  const appearance=page.getByRole('button',{name:/^Appearance:/});
+  const options=page.getByRole('menu',{name:'Appearance'});
+  const background=()=>page.locator('html').evaluate(element=>getComputedStyle(element).backgroundColor);
+  await expect(appearance).toHaveAccessibleName('Appearance: System');
+  const light=await background();
+  await appearance.press('ArrowDown');
+  await expect(options.getByRole('menuitemradio',{name:'System'})).toBeFocused();
+  await options.getByRole('menuitemradio',{name:'System'}).press('End');
+  const darkChoice=options.getByRole('menuitemradio',{name:'Dark'});
+  await expect(darkChoice).toBeFocused();
+  await darkChoice.press('Enter');
+  await expect(options).not.toBeVisible();
+  await expect(appearance).toBeFocused();
+  await expect(page.locator('html')).toHaveAttribute('data-appearance','dark');
+  await expect.poll(background).not.toEqual(light);
+  const dark=await background();
+  await page.reload();
+  await expect(appearance).toHaveAccessibleName('Appearance: Dark');
+  await expect.poll(background).toBe(dark);
+  await appearance.click();
+  await expect(darkChoice).toHaveAttribute('aria-checked','true');
+  await darkChoice.press('Escape');
+  await expect(appearance).toBeFocused();
+  await appearance.click();
+  await options.getByRole('menuitemradio',{name:'System'}).click();
+  await expect.poll(background).toBe(light);
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  await expect.poll(background).toBe(dark);
+  await expect(page.locator('.auth-card').getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
+});
+
+test('Accessible quick navigation follows role scope and remains usable in Arabic on mobile',async({page})=>{
+  const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
+  await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+  await login(page,'agent@browser.test',password);
+  const menu=page.getByRole('button',{name:'Jump to a workspace',exact:true});
+  await menu.click();
+  const dialog=page.getByRole('dialog',{name:'Jump to a workspace'});
+  const search=dialog.getByRole('searchbox',{name:'Jump to a workspace'});
+  await expect(search).toBeFocused();
+  await expect(dialog.getByRole('button',{name:/Payment setup|Audit|Users/})).toHaveCount(0);
+  await search.fill('Dashboard');
+  await search.press('ArrowDown');
+  const dashboard=dialog.getByRole('button',{name:/Dashboard/});
+  await expect(dashboard).toBeFocused();
+  await dashboard.press('Enter');
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('heading',{name:'Dashboard',exact:true})).toBeFocused();
+  await expect(page.locator('[data-dashboard-metric="active"]')).toBeVisible();
+  await menu.click();
+  await search.press('Escape');
+  await expect(menu).toBeFocused();
+
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+  await page.getByRole('combobox',{name:'Language'}).selectOption('ar');
+  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
+  const mobile=page.getByRole('button',{name:'قائمة التنقل'});
+  await expect(mobile).toHaveAttribute('aria-expanded','false');
+  await mobile.click();
+  await expect(mobile).toHaveAttribute('aria-expanded','true');
+  const nav=page.getByRole('navigation',{name:'التنقل في المنصة'});
+  await nav.getByRole('button',{name:'الفرص',exact:true}).click();
+  await expect(mobile).toHaveAttribute('aria-expanded','false');
+  await expect(page.locator('main h1')).toHaveText('الفرص');
+  await page.getByRole('combobox',{name:'Language'}).selectOption('fr');
+  await expect(page.locator('html')).toHaveAttribute('dir','ltr');
+  await expect(page.locator('main h1')).toHaveText('Prospects');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  const appearance=page.getByRole('button',{name:/^Apparence:/});
+  await appearance.click();
+  const options=page.getByRole('menu',{name:'Apparence'});
+  await expect(options).toBeVisible();
+  const rectangle=await options.boundingBox();
+  expect(rectangle?.x).toBeGreaterThanOrEqual(0);
+  expect(rectangle!.x+rectangle!.width).toBeLessThanOrEqual(390);
+});
+
+test('An unsaved lead form keeps its values until the manager confirms leaving',async({page})=>{
+  const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
+  await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+  await login(page,'manager@browser.test',password);
+  await page.getByRole('button',{name:'New lead',exact:true}).click();
+  const contact=page.locator('.form-panel').getByLabel('Contact',{exact:true});
+  await contact.fill('Synthetic unsaved contact');
+  const dashboard=page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Dashboard',exact:true});
+  await dashboard.click();
+  const dialog=page.getByRole('dialog',{name:'Unsaved changes'});
+  await expect(dialog.getByRole('button',{name:'Keep editing',exact:true})).toBeFocused();
+  await dialog.getByRole('button',{name:'Keep editing',exact:true}).click();
+  await expect(contact).toHaveValue('Synthetic unsaved contact');
+  await expect(dashboard).toBeFocused();
+  await dashboard.click();
+  await dialog.getByRole('button',{name:'Discard changes',exact:true}).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.locator('[data-dashboard]')).toBeVisible();
+  await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Leads',exact:true}).click();
+  await page.getByRole('button',{name:'New lead',exact:true}).click();
+  await expect(contact).toHaveValue('');
+});
+
+test('Follow-up workspace distinguishes loading, an empty queue and a failed read',async({page})=>{
+  const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
+  await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+  await login(page,'agent@browser.test',password);
+  const nav=page.getByRole('navigation',{name:'Workspace navigation'});
+  const path='**/api/followups';
+  let respond!:()=>void;
+  const pending=new Promise<void>(ready=>{respond=ready;});
+  await page.route(path,async route=>{
+    await pending;
+    await route.fulfill({json:{items:[],nextCursor:null}});
+  });
+  await nav.getByRole('button',{name:'Follow-ups',exact:true}).click();
+  try{
+    await expect(page.getByRole('status',{name:'',exact:true}).filter({hasText:'Loading follow-ups'})).toBeVisible();
+    await expect(page.getByText('No follow-ups in your scope', {exact:true})).not.toBeVisible();
+  }finally{respond();}
+  await expect(page.getByText('No follow-ups in your scope',{exact:true})).toBeVisible();
+  await page.unroute(path);
+  await page.route(path,route=>route.fulfill({status:503,json:{error:'SYNTHETIC_READ_FAILURE'}}));
+  await nav.getByRole('button',{name:'Dashboard',exact:true}).click();
+  await nav.getByRole('button',{name:'Follow-ups',exact:true}).click();
+  await expect(page.locator('main').getByRole('alert')).toBeVisible();
+  await expect(page.getByText('No follow-ups in your scope',{exact:true})).not.toBeVisible();
+});

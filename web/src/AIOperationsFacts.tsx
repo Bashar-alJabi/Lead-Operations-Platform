@@ -136,8 +136,8 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
     OPERATIONS_CAMPAIGN_REQUIRED:t.chooseCampaign,OPERATIONS_DATE_CONFLICT:t.dateConflict,LEAD_NOT_FOUND:missing.notFound };
   return <section className="panel" data-operations-facts><h2>{t.title}</h2>
     {error&&<p className="error" role="alert">{localizedError[error]??error}</p>}
-    <form className="workflow-form" onSubmit={event=>{event.preventDefault();void ask();}}>
-      <label>{t.question}<input value={question} maxLength={240} required disabled={busy}
+    <form className="workflow-form operations-query" onSubmit={event=>{event.preventDefault();void ask();}}>
+      <label className="operations-question">{t.question}<input value={question} maxLength={240} required disabled={busy}
         onChange={event=>{setQuestion(event.target.value);clearAnswer();}} /></label>
       <label>{t.examples}<select value="" disabled={busy} onChange={event=>{
         const example=questions.find(item=>item.key===event.target.value);
@@ -156,7 +156,7 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
       <button disabled={busy||question.trim().length<3}>{t.ask}</button>
     </form>
     {campaignCursor&&<button className="secondary" disabled={busy} onClick={()=>void moreCampaigns(campaignCursor)}>{t.moreCampaigns}</button>}
-    {missingAnswer&&<section data-operations-missing-data aria-live="polite">
+    {missingAnswer&&<section className="operations-result" data-operations-missing-data aria-live="polite">
       <h3>{missing.heading}</h3>
       {missingAnswer.restricted&&<p>{missing.restricted}</p>}
       {!missingAnswer.missingFields.length&&!missingAnswer.missingQuestions.length&&<p>{missing.empty}</p>}
@@ -167,7 +167,7 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
       </ul></>}
       <button type="button" className="link" onClick={()=>onOpenLead(missingAnswer.leadId)}>{t.lead}</button>
     </section>}
-    {topicAnswer&&<section data-operations-topics aria-live="polite">
+    {topicAnswer&&<section className="operations-result" data-operations-topics aria-live="polite">
       <h3>{analysis.heading}</h3><p>{analysis.sample(number(String(topicAnswer.analyzed)),number(String(topicAnswer.inspected)))}</p>
       {topicAnswer.limited&&<p>{analysis.limited}</p>}
       {topicAnswer.topics.length===0&&<p>{analysis.empty}</p>}
@@ -176,7 +176,7 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
           {topic.leads.map(lead=><button type="button" className="link" key={lead.id} onClick={()=>onOpenLead(lead.id)}>{lead.name||t.lead}</button>)}</span>
       </li>)}</ul>
     </section>}
-    {answer&&<div aria-live="polite">
+    {answer&&<div className="operations-result" aria-live="polite">
       <h3>{t.matching} · {number(answer.count)}</h3>
       <p>{t.source}</p>
       <p>{questions.find(item=>item.key===answer.key)?.[locale]}</p>

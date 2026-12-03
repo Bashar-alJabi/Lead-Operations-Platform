@@ -345,7 +345,8 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
         <td>{item.state}</td><td>{item.needs_attention_reason ?? '—'}</td><td><button className="link"
           onClick={() => void chooseConversation(item.id).catch((failure) => setError(String(failure)))}>{t.showMessages}</button></td></tr>)}</tbody></table></div>
     {cursor && <button className="secondary" onClick={() => void load(cursor).catch((failure) => setError(String(failure)))}>{t.more}</button>}
-    {selectedId && <div className="panel"><h4>{t.messages}</h4>
+    {selectedId && <div className="panel conversation-workspace"><header className="conversation-heading"><h4>{t.messages}</h4>
+      {selected&&<span className="badge">{selected.controller_type} · {selected.state}</span>}</header>
       {archived ? <p>{archiveLabel} · {selected?.origin_branch} / {selected?.origin_campaign}</p> :
         <ConversationNotificationDelivery key={'notice-'+selectedId} conversationId={selectedId} locale={locale} api={api} role={role}/>}
       {reviewable && <div className="panel"><h5>{locale === 'ar' ? 'مراجعة سبب المنع' : locale === 'fr' ? 'Examen du blocage' : 'Review attention'}</h5>
@@ -383,22 +384,15 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           <button className="secondary" disabled={busy||closeReason.trim().length<3}
             onClick={()=>void closeConversation()}>{closeLabels.action}</button>
         </div>}
+      <div className="conversation-layout" data-archived={archived}>
+      <div className="conversation-thread">
       {!messages.length && <p>{t.noMessages}</p>}
-      {!archived && <><ConversationSummarySource key={selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} revision={messages.map(m=>m.id+':'+m.delivery_state).join(',')} />
-      <ConversationCampaignKnowledge key={'knowledge-'+selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} />
-      </>}
-      {canCompose && selected && <ConversationCopilotDrafts key={'drafts-'+selectedId} conversationId={selectedId}
-        conversationVersion={selected.version} locale={locale} api={api}
-        canApply={sendMode==='TEXT' && !busy && !submitted && !draft.trim()}
-        onApply={text=>{if(selectedRef.current===selectedId)setDraft(current=>current.trim()?current:text);}} />}
-      {!archived && <><ConversationAIHistory key={'ai-history-'+selectedId} conversationId={selectedId} locale={locale} api={api} revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} />
-      <ConversationAIHandoffs key={'ai-handoffs-'+selectedId} conversationId={selectedId} locale={locale} api={api}
-        revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} /></>}
-      <ul className="conversation-messages">{messages.map((message) => <li key={message.id} id={'message-'+message.id}>
+      <ul className="conversation-messages">{messages.map((message) => <li key={message.id} id={'message-'+message.id} data-direction={message.direction} data-author={message.author_type}>
+        <div className="message-meta">
         <strong>{message.direction === 'INBOUND' ? t.customer : message.author_type}</strong>
         {' · '}{message.message_kind}{' · '}{message.delivery_state}{message.last_error_code && ` · ${message.last_error_code}`}
-        {' · '}<time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString(locale)}</time>
-        <p style={{ whiteSpace: 'pre-wrap' }}>{message.body}</p>
+        {' · '}<time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString(locale)}</time></div>
+        <p className="message-body" dir="auto">{message.body}</p>
         <MessageSourceReference reference={message.source_reference} locale={locale} />
         {message.templateButtons?.length ? <TemplateButtons buttons={message.templateButtons} /> : null}
         {message.reply_to_message_id && <small><a href={'#message-'+message.reply_to_message_id}>
@@ -414,7 +408,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       </li>)}</ul>
       {messageCursor && <button className="secondary" disabled={busy}
         onClick={() => void loadMessages(selectedId, messageCursor).catch((failure) => setError(String(failure)))}>{t.more}</button>}
-      {canCompose && <form className="workflow-form" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
+      {canCompose && <form className="workflow-form conversation-composer" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
         <label>{t.mode}<select aria-label={t.mode} value={sendMode} disabled={busy} onChange={(event) => {
           setSendMode(event.target.value as 'TEXT'|'TEMPLATE'|'ATTACHMENT'); setDraft(''); setSendKey(crypto.randomUUID()); setSubmitted(false);
           setUploadFile(null);setUploadedAttachment(null);setUploadKey(crypto.randomUUID());
@@ -494,7 +488,20 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
         <button disabled={busy || (sendMode === 'TEXT' ? !draft.trim() : sendMode === 'ATTACHMENT' ? !uploadedAttachment
           : !templateId || missingTemplateParameter) || lifecycle !== 'OPEN' || selected?.state !== 'HUMAN_ACTIVE'
           || Boolean(selected.needs_attention_reason)}>{t.send}</button>
-      </form>}<p>{t.queued} {t.sendBlocked}</p>
+      </form>}<p className="conversation-footnote">{t.queued} {t.sendBlocked}</p>
+      </div>
+      {!archived&&<aside className="conversation-context" aria-label={locale==='ar'?'المساعد وسجل المحادثة':locale==='fr'?'Copilote et historique':'Copilot and conversation history'}>
+        <ConversationSummarySource key={selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} revision={messages.map(m=>m.id+':'+m.delivery_state).join(',')} />
+        <ConversationCampaignKnowledge key={'knowledge-'+selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} />
+        {canCompose && selected && <ConversationCopilotDrafts key={'drafts-'+selectedId} conversationId={selectedId}
+          conversationVersion={selected.version} locale={locale} api={api}
+          canApply={sendMode==='TEXT' && !busy && !submitted && !draft.trim()}
+          onApply={text=>{if(selectedRef.current===selectedId)setDraft(current=>current.trim()?current:text);}} />}
+        <ConversationAIHistory key={'ai-history-'+selectedId} conversationId={selectedId} locale={locale} api={api} revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} />
+        <ConversationAIHandoffs key={'ai-handoffs-'+selectedId} conversationId={selectedId} locale={locale} api={api}
+          revision={[selected?.version,selected?.state,selected?.controller_type,...messages.map(m=>m.id+':'+m.delivery_state)].join(',')} />
+      </aside>}
+      </div>
     </div>}
     {consent && <div className="panel"><h4>{t.consent}</h4>
       <p>{consent.status} · {t.dnc}: {consent.do_not_contact ? '✓' : '—'} · {t.updated}: {consent.updated_at ?? '—'}</p>

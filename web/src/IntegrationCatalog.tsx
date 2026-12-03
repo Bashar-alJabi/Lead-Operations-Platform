@@ -112,7 +112,7 @@ export function IntegrationCatalog({locale,api,branches,organizationAccess,onOpe
  },[branchId,kind,api]);
 
  return <section className="panel" data-integration-catalog>
-  <div className="actions">
+  <div className="integration-toolbar"><div className="actions">
    <label>{t.types}<select value={kind} onChange={event=>setKind(event.target.value)}>
     <option value="">{t.all}</option>{choices.filter(workspace=>workspace!=='IDENTITY_EMAIL'&&workspace!=='BANK_TRANSFER').map(workspace=>
      <option key={workspace} value={workspace}>{workspaces[workspace][locale]}</option>)}
@@ -127,7 +127,7 @@ export function IntegrationCatalog({locale,api,branches,organizationAccess,onOpe
     <option value="">{t.choose}</option>{choices.map(workspace=><option key={workspace} value={workspace}>{workspaces[workspace][locale]}</option>)}
    </select></label>
    <button disabled={!addKind} onClick={()=>{if(addKind)onOpen(addKind);}}>{t.add}</button>
-  </div>
+  </div></div>
   {error&&<p role="alert" className="error">{error}</p>}
   {(busy||historyBusy)&&<p role="status">{t.loading}</p>}
   {catalog&&(!catalog.items.length?<p>{t.empty}</p>:<div className="table-scroll"><table>
@@ -135,7 +135,8 @@ export function IntegrationCatalog({locale,api,branches,organizationAccess,onOpe
    <tbody>{catalog.items.map(connection=><tr key={connection.id} data-integration={connection.id}>
     <td><strong>{connection.name}</strong><small>{workspaces[connection.workspace][locale]}</small></td>
     <td>{connection.provider}</td><td>{connection.branchName??t.organization}</td>
-    <td>{state(connection.status)}</td><td>{state(connection.health)}</td>
+    <td><span className="badge integration-status" data-status={connection.status}>{state(connection.status)}</span></td>
+    <td><span className="badge integration-status" data-status={connection.health}>{state(connection.health)}</span></td>
     <td>{formats(connection.lastActivityAt)}</td><td>{formats(connection.lastSyncAt)}</td><td>{connection.lastErrorCode??'—'}</td>
     <td>{state(connection.requiredAction)}</td>
     <td><button className="link" onClick={()=>onOpen(connection.workspace,connection.id)}>{t.manage}</button>

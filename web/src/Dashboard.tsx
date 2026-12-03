@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './WorkspaceIcons';
 
 type Locale = 'ar' | 'en' | 'fr';
 type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
@@ -46,6 +47,9 @@ const words = {
     leads: 'Ouvrir les prospects', followups: 'Ouvrir les suivis', analytics: 'Voir les analyses et les performances', notifications: 'Ouvrir les notifications',
     integrationCatalog: 'Ouvrir les intégrations', anonymous: 'Prospect sans nom de contact', LOW: 'Basse', NORMAL: 'Normale', HIGH: 'Haute' },
 };
+const priorityTitle={ar:'أولويات العمل',en:'Operational priorities',fr:'Priorités opérationnelles'};
+const snapshotTitle={ar:'حالة العمل',en:'Workload snapshot',fr:'Aperçu de l’activité'};
+const financialTitle={ar:'الدفع والتسجيل',en:'Payments and enrollments',fr:'Paiements et inscriptions'};
 
 export function Dashboard({ locale, role, api, onNavigate, onOpenLead }: {
   locale: Locale; role: Role; api: Api; onNavigate: (destination: Destination) => void; onOpenLead: (id: string) => void;
@@ -79,60 +83,75 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead }: {
 
   const number = (value: string) => new Intl.NumberFormat(locale).format(BigInt(value));
   const time = (value: string) => new Date(value).toLocaleString(locale, { timeZone: data?.timezone });
-  const destinations: Destination[] = ['leads', 'followups', 'notifications', 'analytics'];
+  const destinations: Destination[] = ['leads', 'notifications', 'analytics'];
   if (!personal) destinations.push('integrationCatalog');
   const metrics: (keyof Snapshot['counts'])[] = personal
-    ? ['active', 'newToday', 'awaitingReply', 'handoffs', 'dueToday', 'overdue', 'pendingPayment']
-    : ['total', 'active', 'newToday', 'unassigned', 'awaitingReply', 'handoffs', 'dueToday', 'overdue', 'pendingPayment', 'confirmedPayments', 'enrollments', 'integrationAlerts'];
+    ? ['active', 'newToday', 'dueToday']
+    : ['total', 'active', 'newToday', 'unassigned', 'dueToday', 'integrationAlerts'];
+  const financial: (keyof Snapshot['counts'])[] = personal ? ['pendingPayment'] : ['pendingPayment','confirmedPayments','enrollments'];
   const openLead = (id: string, name: string | null, campaign: string) => <>
     <button className="link" onClick={() => onOpenLead(id)}>{name ?? t.anonymous}</button><small>{campaign}</small>
   </>;
 
+  const metric=(name:keyof Snapshot['counts'])=><div key={name} data-dashboard-metric={name}>
+    <small>{personal&&name==='newToday'?t.assignedToday:t[name]}</small>
+    <strong>{number(data?.counts[name]??'0')}</strong>
+  </div>;
   return <section data-dashboard>
-    <div className="panel">
+    <div className="dashboard-controls">
+      {data&&<span>{t.asOf} <time dateTime={data.asOf}>{time(data.asOf)}</time> · <bdi>{data.timezone}</bdi></span>}
       <div className="actions">
         <label>{t.mode}<select aria-label={t.mode} value={mode} onChange={event => setMode(event.target.value as PaymentMode)}>
           <option value="LIVE">{t.live}</option><option value="TEST">{t.test}</option>
         </select></label>
         <button className="secondary" disabled={busy} onClick={() => void load(mode)}>{t.refresh}</button>
       </div>
-      {busy && <p role="status">{t.loading}</p>}
-      {failed && <p role="alert" className="error">{t.error}</p>}
-      {data && <>
-        <p>{t.asOf} <time dateTime={data.asOf}>{time(data.asOf)}</time> · {data.timezone}</p>
-        <div className="facts">{metrics.map(metric => <div key={metric} data-dashboard-metric={metric}>
-          <small>{personal && metric === 'newToday' ? t.assignedToday : t[metric]}</small>
-          <strong>{number(data.counts[metric] ?? '0')}</strong>
-        </div>)}</div>
-      </>}
-      <div className="actions">{destinations.map(destination => <button className="link" key={destination}
-        onClick={() => onNavigate(destination)}>{t[destination]}</button>)}</div>
     </div>
+    {busy && <p role="status" className="loading">{t.loading}</p>}
+    {failed && <p role="alert" className="error">{t.error}</p>}
+    <section className="dashboard-focus">
+      <div className="aurora-orbits" aria-hidden="true"><i/><i/><i/><i/></div>
+      <div className="dashboard-focus-body">
+        <h2><Icon name="spark"/>{priorityTitle[locale]}</h2>
+        {data&&<div className="dashboard-priorities">{(['awaitingReply','handoffs','overdue'] as const).map(metric)}</div>}
+        <button className="dashboard-action" onClick={()=>onNavigate('followups')}>{t.followups}<Icon name="arrow" directional/></button>
+      </div>
+    </section>
+    <div className="dashboard-links">{destinations.map(destination=><button className="link" key={destination}
+      onClick={()=>onNavigate(destination)}>{t[destination]}<Icon name="arrow" directional/></button>)}</div>
     {data && <>
-      <section className="panel"><h2>{t.conversations}</h2>
+      <div className="dashboard-lanes">
+      <section className="panel dashboard-data"><h2><Icon name="chart"/>{snapshotTitle[locale]}</h2><div className="dashboard-metrics">{metrics.map(metric)}</div></section>
+      <section className="panel dashboard-data"><h2><Icon name="money"/>{financialTitle[locale]}</h2><div className="dashboard-metrics">{financial.map(metric)}</div></section>
+      </div>
+      <div className="dashboard-lanes">
+      <section className="panel dashboard-data"><h2><Icon name="chat"/>{t.conversations}</h2>
         {data.needsHuman.length ? <div className="table-scroll"><table><thead><tr><th scope="col">{t.lead}</th><th scope="col">{t.conversations}</th></tr></thead>
           <tbody>{data.needsHuman.map(lead => <tr key={lead.id} data-dashboard-conversation={lead.id}>
             <td>{openLead(lead.id, lead.contactName, lead.campaignName)}</td>
             <td>{[lead.handoff && t.handoffs, lead.needsReply && t.reply].filter(Boolean).join(' · ')}</td>
           </tr>)}</tbody></table></div> : <p>{t.empty}</p>}
       </section>
-      <section className="panel"><h2>{t.tasks}</h2>
+      <section className="panel dashboard-data"><h2><Icon name="clock"/>{t.tasks}</h2>
         {data.nextTasks.length ? <div className="table-scroll"><table><thead><tr><th scope="col">{t.lead}</th><th scope="col">{t.time}</th><th scope="col">{t.priority}</th></tr></thead>
           <tbody>{data.nextTasks.map(task => <tr key={task.id} data-dashboard-task={task.id}>
             <td>{openLead(task.leadId, task.contactName, task.campaignName)}</td>
             <td><time dateTime={task.dueAt}>{time(task.dueAt)}</time></td><td>{t[task.priority as 'LOW' | 'NORMAL' | 'HIGH']}</td>
           </tr>)}</tbody></table></div> : <p>{t.empty}</p>}
       </section>
-      <section className="panel"><h2>{t.recent}</h2>
+      </div>
+      <div className="dashboard-lanes">
+      <section className="panel dashboard-data"><h2><Icon name="leads"/>{t.recent}</h2>
         {data.recent.length ? <div className="table-scroll"><table><thead><tr><th scope="col">{t.lead}</th><th scope="col">{t.time}</th></tr></thead>
           <tbody>{data.recent.map(lead => <tr key={lead.id} data-dashboard-lead={lead.id}>
             <td>{openLead(lead.id, lead.contactName, lead.campaignName)}</td><td><time dateTime={lead.updatedAt}>{time(lead.updatedAt)}</time></td>
           </tr>)}</tbody></table></div> : <p>{t.empty}</p>}
       </section>
-      {!personal && <section className="panel"><h2>{t.workload}</h2>{data.workload.length
-        ? <ul>{data.workload.map(agent => <li key={agent.id}>{agent.name} · {number(agent.openLeads)}</li>)}</ul> : <p>{t.empty}</p>}</section>}
-      {role === 'SUPER_ADMIN' && <section className="panel"><h2>{t.branches}</h2>{data.branches.length
-        ? <ul>{data.branches.map(branch => <li key={branch.id}>{branch.name} · {number(branch.leads)}</li>)}</ul> : <p>{t.empty}</p>}</section>}
+      {!personal && <section className="panel dashboard-data"><h2><Icon name="people"/>{t.workload}</h2>{data.workload.length
+        ? <ul className="dashboard-count-list">{data.workload.map(agent => <li key={agent.id}><bdi>{agent.name}</bdi><strong>{number(agent.openLeads)}</strong></li>)}</ul> : <p>{t.empty}</p>}</section>}
+      </div>
+      {role === 'SUPER_ADMIN' && <section className="panel dashboard-data"><h2><Icon name="building"/>{t.branches}</h2>{data.branches.length
+        ? <ul className="dashboard-count-list">{data.branches.map(branch => <li key={branch.id}><bdi>{branch.name}</bdi><strong>{number(branch.leads)}</strong></li>)}</ul> : <p>{t.empty}</p>}</section>}
     </>}
   </section>;
 }

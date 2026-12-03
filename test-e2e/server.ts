@@ -761,8 +761,8 @@ app.post<{ Body:{ conversationId:string;body:string } }>('/__test__/ai-copilot-i
   return { stored:true };
 });
 app.get<{ Params:{ name:string } }>('/assets/:name',async (request,reply)=> {
-  if (!/^[A-Za-z0-9_.-]+\.(js|css)$/.test(request.params.name)) throw new HttpError(404,'ASSET_NOT_FOUND');
-  const type = request.params.name.endsWith('.js') ? 'text/javascript' : 'text/css';
+  if (!/^[A-Za-z0-9_.-]+\.(js|css|woff2)$/.test(request.params.name)) throw new HttpError(404,'ASSET_NOT_FOUND');
+  const type = request.params.name.endsWith('.js') ? 'text/javascript' : request.params.name.endsWith('.woff2') ? 'font/woff2' : 'text/css';
   return reply.type(type).send(await readFile(resolve('dist-web/assets',request.params.name)));
 });
 app.post<{ Body:{ processKnowledgeAsset?:boolean;rejectKnowledgeAsset?:boolean;process?:boolean; mode?:'accept'|'reject'|'unknown'; dnc?:boolean; assigned?:'agent'|'second'; approveTemplates?:boolean;replyTo?:string;replyIndex?:number;processSample?:boolean;rejectSample?:boolean;sourceFailure?:boolean;sourceSubscriptionFailure?:boolean;sourceNotification?:string;retrieveSource?:boolean;sourceRetrievalFailure?:boolean;historicalPreview?:boolean;historicalImport?:boolean;historicalFailure?:boolean;sourceReferenceFixture?:boolean;sourceReferral?:'KNOWN'|'UNKNOWN'|'INVALID';paymentFailure?:boolean;paymentChargesEnabled?:boolean;paymentCurrencies?:string[];paymentDispatch?:boolean;paymentReceipts?:boolean;paymentIndependentReads?:boolean;bankSettlements?:boolean;paymentPaid?:string;paymentReceiptAuthFailure?:boolean;paypalApprove?:string;paypalCapture?:boolean;paypalPending?:string;paypalComplete?:string;paypalReadFailure?:boolean;almaLoseResponse?:boolean;almaReadFailure?:boolean;almaCaptured?:string } }>(

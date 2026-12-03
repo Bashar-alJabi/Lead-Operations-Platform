@@ -151,7 +151,8 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     }
     catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
-  return <section className="panel"><form className="lead-search-form" onSubmit={(event) => { event.preventDefault(); void submit(form); }}>
+  const moreFilters={ar:'مرشحات إضافية',en:'More filters',fr:'Autres filtres'}[locale];
+  return <section className="panel lead-query-panel"><form className="lead-search-form" onSubmit={(event) => { event.preventDefault(); void submit(form); }}>
     <label>{t.search}<input value={form.q} maxLength={200} placeholder={searchExample} onChange={(event) => set('q', event.target.value)} /></label>
     {select('branchId', t.branch, branches.map((item) => ({ value: item.id, label: item.name })))}
     {select('campaignId', t.campaign, campaigns.filter((item) => !form.branchId || item.branch_id === form.branchId)
@@ -160,6 +161,9 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
       .map((item) => ({ value: item.id, label: item.name })))}
     {select('lifecycle', t.lifecycle, ['OPEN','CLOSED','ARCHIVED'].map((value) => ({ value, label: value })))}
     {select('sourceKind', t.source, ['MANUAL','META','GENERIC_SOURCE','IMPORT_CSV','IMPORT_EXCEL','IMPORT_GOOGLE_SHEETS','MESSAGING_INBOUND'].map((value) => ({ value, label: value })))}
+    {form.campaignId && select('fieldId', t.field, fields.map((item) => ({ value: item.id, label: item.label })))}
+    {field && <label>{t.value}<FieldFilterValue field={field} value={form.fieldValue} onChange={v=>set('fieldValue',v)} label={t.value} all={t.all}/></label>}
+    <details className="lead-extra-filters"><summary>{moreFilters}</summary><div className="lead-extra-grid">
     {select('followup', t.followup, [{ value: 'NONE', label: t.noFollowup }, { value: 'OVERDUE', label: t.overdue },
       { value: 'UPCOMING', label: t.upcoming }])}
     {select('conversationState',extra.state,['AI_ACTIVE','AI_WAITING_FOR_LEAD','AI_HANDOFF_REQUIRED','WAITING_FOR_HUMAN','HUMAN_ACTIVE','CLOSED'].map(value=>({value,label:value})))}
@@ -171,8 +175,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     {select('sort', t.sort, [{ value: 'CREATED_DESC', label: t.newest }, { value: 'CREATED_ASC', label: t.oldest }])}
     <label>{t.from}<input type="datetime-local" value={form.from} onChange={(event) => set('from', event.target.value)} /></label>
     <label>{t.to}<input type="datetime-local" value={form.to} onChange={(event) => set('to', event.target.value)} /></label>
-    {form.campaignId && select('fieldId', t.field, fields.map((item) => ({ value: item.id, label: item.label })))}
-    {field && <label>{t.value}<FieldFilterValue field={field} value={form.fieldValue} onChange={v=>set('fieldValue',v)} label={t.value} all={t.all}/></label>}
+    </div></details>
     <fieldset className="lead-column-options"><legend>{t.columns}</legend>{columnOptions.map((option) =>
       <label key={option.value}><input type="checkbox" checked={columns.includes(option.value)}
         disabled={columns.length === 1 && columns.includes(option.value)}

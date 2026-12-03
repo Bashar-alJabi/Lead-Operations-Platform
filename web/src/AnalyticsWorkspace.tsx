@@ -140,11 +140,16 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
    <label>{t.from}<input type="datetime-local" value={form.from} onChange={e=>change('from',e.target.value)}/></label><label>{t.to}<input type="datetime-local" value={form.to} onChange={e=>change('to',e.target.value)}/></label>
    {form.campaignId&&select('fieldId',t.field,fields.map(f=>({value:f.id,label:f.label})))}{chosenField&&<label>{t.value}<FieldFilterValue field={chosenField} value={form.fieldValue} onChange={v=>change('fieldValue',v)} label={t.value} all={t.all}/></label>}
    <button disabled={busy}>{t.apply}</button><p>{t.zone}: {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
-  </form>{busy&&<p role="status">{t.loading}</p>}{error&&<p role="alert">{error}</p>}
-  {report&&<div data-analytics-report><p>{t.asOf}: <time dateTime={report.as_of}>{time(report.as_of)}</time> · {report.paymentMode}</p><button disabled={busy} onClick={()=>void load(form)}>{t.refresh}</button>
-   <h3>{t.overview}</h3><div className="analytics-metrics">{metrics.map(([key,m])=><button key={key} data-analytics-metric={m} disabled={busy} onClick={()=>void page('leads',undefined,m)}><span>{t[key]}</span><strong>{count(report.leads[key])}</strong></button>)}</div><p>{t.qualificationNote}</p>
-   <h3>{t.communication}</h3><div className="analytics-metrics">{communication.map(([key,m])=><button key={key} data-analytics-metric={m} disabled={busy} onClick={()=>void page('leads',undefined,m)}><span>{t[key]}</span><strong>{count(report.communication[key])}</strong></button>)}</div>
-   <dl>{(['aiAttempts','humanAttempts','aiResponseSeconds','humanResponseSeconds'] as const).map(k=><div key={k}><dt>{t[k]}</dt><dd data-analytics-value={k}>{report.communication[k]??'—'}</dd></div>)}<div><dt>{t.samples} AI / Human</dt><dd>{count(report.communication.aiResponseSamples)} / {count(report.communication.humanResponseSamples)}</dd></div></dl>
+  </form>{busy&&<p className="loading" role="status">{t.loading}</p>}{error&&<p className="error" role="alert">{error}</p>}
+  {report&&<div data-analytics-report><header className="report-toolbar"><p>{t.asOf}: <time dateTime={report.as_of}>{time(report.as_of)}</time> · <bdi className="badge">{report.paymentMode}</bdi></p><button className="secondary" disabled={busy} onClick={()=>void load(form)}>{t.refresh}</button></header>
+   <section className="report-section">
+    <h3>{t.overview}</h3><div className="analytics-metrics">{metrics.map(([key,m])=><button key={key} data-analytics-metric={m} disabled={busy} onClick={()=>void page('leads',undefined,m)}><span>{t[key]}</span><strong>{count(report.leads[key])}</strong></button>)}</div><p>{t.qualificationNote}</p>
+   </section>
+   <section className="report-section">
+    <h3>{t.communication}</h3><div className="analytics-metrics">{communication.map(([key,m])=><button key={key} data-analytics-metric={m} disabled={busy} onClick={()=>void page('leads',undefined,m)}><span>{t[key]}</span><strong>{count(report.communication[key])}</strong></button>)}</div>
+    <dl>{(['aiAttempts','humanAttempts','aiResponseSeconds','humanResponseSeconds'] as const).map(k=><div key={k}><dt>{t[k]}</dt><dd data-analytics-value={k}>{report.communication[k]??'—'}</dd></div>)}<div><dt>{t.samples} AI / Human</dt><dd>{count(report.communication.aiResponseSamples)} / {count(report.communication.humanResponseSamples)}</dd></div></dl>
+   </section>
+   <section className="report-section">
    <h3>{t.conversion}</h3><p>{t.configured}: {count(report.conversion.configuredLeads)} · {t.unconfigured}: {count(report.conversion.unconfiguredLeads)}</p><p>{t.rate}: <strong data-analytics-conversion>{report.conversion.rate===null?t.none:report.conversion.rate+'%'}</strong></p><button disabled={busy} data-analytics-metric="CONVERTED" onClick={()=>void page('leads',undefined,'CONVERTED')}>{t.converted}: {count(report.conversion.converted)}</button>
    <h3>{t.revenue}</h3><div className="table-scroll"><table data-analytics-revenue><thead><tr><th>{t.mode}</th><th>{t.currency}</th><th>{t.amount}</th><th>{t.records}</th></tr></thead><tbody>{report.revenue.map(r=><tr key={r.mode+':'+r.currency}><td data-label={t.mode}><bdi>{r.mode}</bdi></td><td data-label={t.currency}><bdi>{r.currency}</bdi></td><td data-label={t.amount}><bdi>{r.amount}</bdi></td><td data-label={t.records}>{count(r.payments)}</td></tr>)}</tbody></table></div>{!report.revenue.length&&<p>{t.empty}</p>}
    <h3>{t.payments}</h3>{report.payments.map(p=><p key={p.state}>{p.state}: {count(p.count)}</p>)}<p>{t.enrollmentRecords}: {count(report.enrollment_records)}</p>
@@ -162,8 +167,11 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
     </article>)}
     {financial.nextCursor&&<button type="button" disabled={busy} onClick={()=>void financialPage(financial.nextCursor!)}>{t.more}</button>}
    </section>}
+   </section>
+   <section className="report-section">
    <h3>{t.conversations}</h3>{report.conversations.map(c=><p key={c.state+':'+c.controller}>{c.state} · {c.controller}: {count(c.count)}</p>)}
    <h3>{t.tasks}</h3><dl>{(['open','overdue','upcoming','completed','cancelled','human','automation'] as const).map(k=><div key={k}><dt>{k==='overdue'?t.overdueFollowUp:t[k]}</dt><dd>{count(report.follow_ups[k])}</dd></div>)}</dl>
+   </section>
    <section data-analytics-groups><h3>{t.groups}</h3><label>{t.by}<select aria-label={t.by} value={by} disabled={busy} onChange={e=>{setBy(e.target.value as typeof by);setGroups({items:[],nextAfter:null});}}><option value="CAMPAIGN">{t.campaign}</option><option value="BRANCH">{t.branch}</option><option value="SOURCE">{t.source}</option></select></label><button disabled={busy} onClick={()=>void page('groups')}>{t.refresh}</button>
     {groups.items.map(g=><article key={g.id}><h4>{g.name}</h4><p>{t.total}: {count(g.leads)} · {t.converted}: {count(g.converted)} / {count(g.configured_leads)} · {g.rate===null?t.none:g.rate+'%'}</p>{by==='CAMPAIGN'&&<p>{t.definition}: {definition(g.definition)} · {t.version} {g.definition_version}</p>}
      {by==='SOURCE'&&<p>{t.qualificationComplete} <strong>{count(g.qualification_complete)}</strong> · {t.qualificationIncomplete} <strong>{count(g.qualification_incomplete)}</strong></p>}

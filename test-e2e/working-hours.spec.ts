@@ -41,7 +41,8 @@ test('Working hours are configured in-platform with scoped history, routing avai
     const agentFeed=await agent.request.get(inbox);
     expect(agentFeed.ok(),await agentFeed.text()).toBeTruthy();
     expect((await agentFeed.json()).items.some((item:{id:string})=>item.id===alert.id)).toBe(false);
-    await page.getByRole('button',{name:'Notifications',exact:true}).click();
+    await page.getByRole('button',{name:'Navigation menu',exact:true}).click();
+    await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Notifications',exact:true}).click();
     const notice=page.locator(`[data-notification="${alert.id}"]`);
     await expect(notice).toContainText('Lead still needs review');
     await notice.getByRole('button',{name:'Open Lead',exact:true}).click();
