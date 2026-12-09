@@ -31,7 +31,7 @@ test('Agent navigation and Lead actions reflect current access on desktop and mo
     }
 
     await expect(manager.getByRole('button', { name: 'Contacts', exact: true })).toBeVisible();
-    await expect(manager.locator('[data-lead-exports]')).toBeVisible();
+    await manager.locator('summary').filter({hasText:/^Lead exports$/}).click();await expect(manager.locator('[data-lead-exports]')).toBeVisible();
     const direct = await agent.goto('/contacts');
     if (direct?.status()===404) await agent.goto('/');
     await expect(agent.getByRole('button', { name: 'Leads', exact: true })).toBeVisible();

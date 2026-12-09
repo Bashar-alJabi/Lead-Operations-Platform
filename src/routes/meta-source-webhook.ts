@@ -6,7 +6,7 @@ import { managedSourceConnection,requireSourceSession } from '../sources/catalog
 import { sourceCredentials,checkSourceSubscription } from '../sources/subscription.js';
 import { metaLeadSourceSubscriptionAdapter,type LeadSourceSubscriptionAdapter } from '../sources/meta-subscription.js';
 import { parseSourceWebhook,sourceSecretEqual,verifySourceSignature } from '../sources/webhook.js';
-import { decodeCursor,encodeCursor } from '../pagination.js';
+import { decodeCursor,timestampPage } from '../pagination.js';
 import { sourceConnectionRuntime } from '../sources/readiness.js';
 
 const root='/api/sources/meta/connections';
@@ -53,11 +53,11 @@ export function registerMetaSourceWebhookRoutes(app:FastifyInstance,db:Database,
     if (!(await db`SELECT 1 FROM source_resource WHERE id=${request.query.pageId} AND connection_id=${connection.id} AND resource_kind='PAGE'`).length)
       throw new HttpError(404,'SOURCE_PAGE_NOT_FOUND');
     const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 20;
-    const rows=await db`SELECT id,action,state,subscribed,error_code,started_at,finished_at FROM source_subscription_attempt
+    const rows=await db`SELECT id,action,state,subscribed,error_code,started_at,finished_at,started_at::text AS cursor_at FROM source_subscription_attempt
       WHERE connection_id=${connection.id} AND page_id=${request.query.pageId}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (started_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (started_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY started_at DESC,id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.started_at.toISOString(),id:last.id }) : null };
+    return timestampPage(rows,limit);
   });
   app.get<{ Params:{ id:string };Querystring:{ cursor?:string;limit?:number } }>(root+'/:id/webhook-events',{
     schema:{ params,querystring:{ type:'object',additionalProperties:false,properties:{ cursor:{ type:'string',maxLength:256 },limit:{ type:'integer',minimum:1,maximum:100 } } } },
@@ -65,12 +65,12 @@ export function registerMetaSourceWebhookRoutes(app:FastifyInstance,db:Database,
     const actor=await principalFromRequest(request,db);const connection=await managedSourceConnection(db,actor,request.params.id);
     const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 20;
     // Operational telemetry only. Raw untrusted payloads and customer data never leave this setup route.
-    const rows=await db`SELECT e.id,e.external_page_id,e.external_form_id,e.external_lead_id,e.source_created_at,e.received_at,
+    const rows=await db`SELECT e.id,e.external_page_id,e.external_form_id,e.external_lead_id,e.source_created_at,e.received_at,e.received_at::text AS cursor_at,
       j.state,j.version,j.attempts,j.failures,j.recoveries,j.error_code,j.available_at,j.submission_id
       FROM source_webhook_event e JOIN source_retrieval_job j ON j.event_id=e.id WHERE e.connection_id=${connection.id}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY e.received_at DESC,e.id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.received_at.toISOString(),id:last.id }) : null };
+    return timestampPage(rows,limit);
   });
   const eventParams={ ...params,required:['id','eventId'],properties:{ ...params.properties,eventId:{ type:'string',format:'uuid' } } } as const;
   app.get<{ Params:{ id:string;eventId:string };Querystring:{ beforeAttempt?:number;limit?:number } }>(root+'/:id/webhook-events/:eventId/attempts',{

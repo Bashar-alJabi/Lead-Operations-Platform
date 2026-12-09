@@ -22,7 +22,7 @@ async function fixture(t:TestContext){
  await db.begin(async tx=>{await tx`SET LOCAL client_min_messages TO warning`;await tx`TRUNCATE background_job CASCADE`;await tx`TRUNCATE organization CASCADE`;});
  const org=(await db`INSERT INTO organization(name) VALUES('Import synthetic') RETURNING id`)[0]!.id,foreignOrg=(await db`INSERT INTO organization(name) VALUES('Foreign') RETURNING id`)[0]!.id;
  const branch=(await db`INSERT INTO branch(organization_id,name) VALUES(${org},'Import A') RETURNING id`)[0]!.id,other=(await db`INSERT INTO branch(organization_id,name) VALUES(${org},'Import B') RETURNING id`)[0]!.id;
- const campaign=(await db`INSERT INTO campaign(organization_id,branch_id,name) VALUES(${org},${branch},'Import target') RETURNING id`)[0]!.id;
+ const campaign=(await db`INSERT INTO campaign(organization_id,branch_id,name,source_kind) VALUES(${org},${branch},'Import target','IMPORT_CSV') RETURNING id`)[0]!.id;
  const users:Record<string,{id:string;session:string;cookie:string}>={};
  for(const [name,role,bid] of [['admin','SUPER_ADMIN',null],['manager','MANAGER',branch],['agent','AGENT',branch],['other','MANAGER',other],['foreign','SUPER_ADMIN',null]] as const){
   const id=(await db`INSERT INTO user_account(organization_id,branch_id,role,name,email,password_hash) VALUES(${name==='foreign'?foreignOrg:org},${bid},${role},${name},${name+'@import.test'},'synthetic') RETURNING id`)[0]!.id,
@@ -65,7 +65,7 @@ test('Approved Import executes real typed routed Leads exactly once after raw pu
  assert.equal((await api('PUT','/api/messaging/branches/'+f.branch+'/default-sender',{version:1,senderId:sender!.id})).statusCode,200);
  const campaignPath='/api/campaigns/'+f.campaign;
  const campaign=(await api('GET',campaignPath)).json().campaign;
- const settings=await api('PATCH',campaignPath,{version:campaign.version,name:campaign.name,sourceKind:'MANUAL',
+ const settings=await api('PATCH',campaignPath,{version:campaign.version,name:campaign.name,sourceKind:'IMPORT_CSV',
   routingMethod:'MANUAL',messagingEnabled:true,aiEnabled:false});
  assert.equal(settings.statusCode,200,settings.body);
  const a=await approvedIntake(f,[['name','phone','n','b'],...Array.from({length:31},(_,i)=>['<svg onload=evil()> '+i,'+33'+String(120005000+i),'0','false'])],[{column:0,kind:'CONTACT_NAME'},{column:1,kind:'CONTACT_PHONE'},{column:2,kind:'LEAD_FIELD',fieldId:n},{column:3,kind:'LEAD_FIELD',fieldId:b}]);

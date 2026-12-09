@@ -3,7 +3,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireLead, requireRole, type Principal } from '../security.js';
 import { resolveConfiguredSender } from '../messaging/sender-resolution.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, timestampPage } from '../pagination.js';
 import { metaMediaCapabilities } from '../media/meta-outbound.js';
 import { currentPaymentSession } from '../payments/access.js';
 
@@ -120,7 +120,7 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
       const rows = await db`SELECT c.id, c.sender_id, s.display_name AS sender_name,
           s.capabilities AS sender_capabilities, ic.provider AS sender_provider, c.connection_id,
           c.channel, c.participant_ref, c.controller_type, c.controller_user_id, c.version,
-          u.name AS controller_name, c.state, c.needs_attention_reason, c.started_at, c.last_message_at,
+          u.name AS controller_name, c.state, c.needs_attention_reason, c.started_at, c.started_at::text AS cursor_at, c.last_message_at,
           c.archived_transfer_version IS NOT NULL AS archived,origin.name AS origin_branch,prior.name AS origin_campaign,
           c.archived_transfer_version IS NULL AND COALESCE(ca.ai_config->>'enabled'='true' AND ca.messaging_config->>'enabled'='true',false) AS ai_control_enabled
         FROM conversation c JOIN lead l ON l.id = c.lead_id
@@ -134,13 +134,11 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
           AND (${actor.role === 'SUPER_ADMIN'} OR
             (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId}) OR
             (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id}))
-          AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR
-            (c.started_at, c.id) < (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
+          AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
+            (c.started_at, c.id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
         ORDER BY c.started_at DESC, c.id DESC LIMIT ${limit + 1}`;
-      const items = rows.slice(0, limit);
-      const last = items.at(-1);
-      return { items:items.map(withMediaRules), nextCursor: rows.length > limit && last ?
-        encodeCursor({ timestamp: last.started_at.toISOString(), id: last.id }) : null };
+      const {items,nextCursor}=timestampPage(rows,limit);
+      return {items:items.map(withMediaRules),nextCursor};
     });
 
   app.get<{ Params: { id: string } }>('/api/conversations/:id', {

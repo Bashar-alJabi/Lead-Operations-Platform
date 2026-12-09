@@ -31,7 +31,7 @@ export function registerConversationMessageRoutes(app: FastifyInstance, db: Data
           CASE WHEN a.id IS NULL THEN NULL ELSE jsonb_build_object('id', a.id, 'state', a.state,
             'mediaKind', a.media_kind, 'mime', coalesce(a.mime_type, a.declared_mime), 'sizeBytes', a.size_bytes,
             'errorCode', a.last_error_code, 'version', a.version) END AS attachment,
-          m.delivery_state, m.last_error_code, m.created_at, m.sent_at, m.received_at
+          m.delivery_state, m.last_error_code, m.created_at,m.created_at::text AS cursor_at, m.sent_at, m.received_at
         FROM conversation_message m JOIN conversation cv ON cv.id = m.conversation_id
         LEFT JOIN message_attachment a ON a.id = m.attachment_id
         JOIN lead l ON l.id = cv.lead_id
@@ -40,18 +40,18 @@ export function registerConversationMessageRoutes(app: FastifyInstance, db: Data
           AND (${actor.role === 'SUPER_ADMIN'} OR
             (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId}) OR
             (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id}))
-          AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR
-            (m.created_at, m.id) < (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
+          AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
+            (m.created_at, m.id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
         ORDER BY m.created_at DESC, m.id DESC LIMIT ${limit + 1}`;
       const page = rows.slice(0, limit);
       const items = page.map((row)=> {
-        const { template_snapshot:_,...visible }=row;
+        const { template_snapshot:_,cursor_at,...visible }=row;
         const parsed=parseTextTemplate(row.template_snapshot?.components);
         return { ...visible,templateButtons:parsed ? renderTemplateButtons(parsed.buttons,row.template_snapshot?.urlParameter) ?? [] : [] };
       });
       const last = page.at(-1);
       return { items, nextCursor: rows.length > limit && last ?
-        encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
+        encodeCursor({ timestamp: last.cursor_at, id: last.id }) : null };
     });
 
   app.get<{ Params: { id: string }; Querystring: { limit?: number; after?: string } }>(

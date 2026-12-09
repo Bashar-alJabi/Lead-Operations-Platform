@@ -4,7 +4,7 @@ import type { Database } from '../db.js';
 import { openSecret, sealSecret } from '../credentials.js';
 import { identityEmailConnection, smtpEmailAdapter, type EmailSettings, type IdentityEmailAdapter } from '../identity-email.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireRole } from '../security.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, timestampPage } from '../pagination.js';
 import { approvedSmtpHost } from '../smtp-destination.js';
 
 const emailPattern = '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$';
@@ -29,18 +29,16 @@ export function registerIdentityEmailRoutes(app: FastifyInstance, db: Database, 
       (j.status='DEAD' AND j.last_error_code=ANY(${tx.array(retryableDeliveryCodes)}::text[]) AND u.active
        AND u.email=(j.payload->>'recipient') AND t.used_at IS NULL AND t.expires_at>clock_timestamp()
        AND u.credential_state=CASE WHEN j.kind='INVITATION' THEN 'INVITED' ELSE 'READY' END) AS retryable,
-      j.run_after,j.created_at,u.email,u.name
+      j.run_after,j.created_at,j.created_at::text AS cursor_at,u.email,u.name
       FROM background_job j JOIN user_account u ON u.id::text = (j.payload ->> 'userId')
       LEFT JOIN credential_token t ON t.id::text=(j.payload->>'tokenId') AND t.user_id=u.id AND t.purpose=j.kind
       LEFT JOIN LATERAL (SELECT state FROM identity_email_attempt WHERE job_id=j.id ORDER BY claimed_at DESC,id DESC LIMIT 1) a ON true
       WHERE j.queue = 'identity_email' AND u.organization_id = ${actor.organizationId}
         AND (${actor.role === 'SUPER_ADMIN'} OR u.branch_id = ${actor.branchId})
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (j.created_at, j.id) < (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (j.created_at, j.id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
       ORDER BY j.created_at DESC, j.id DESC LIMIT ${limit + 1}`;
     });
-    const items = rows.slice(0, limit);
-    const last = items.at(-1);
-    return { items, nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
+    return timestampPage(rows,limit);
   });
 
   app.post<{ Params: { id: string } }>('/api/identity/deliveries/:id/retry', {

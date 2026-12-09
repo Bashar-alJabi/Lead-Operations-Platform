@@ -1,3 +1,4 @@
+import { intakeFieldWritable } from '../intake-fields.js';
 import type postgres from 'postgres';
 import {validateFieldValue,type FieldType,type FieldOption,type FieldValidation} from '../fields.js';
 import {normalizeSourceContact,type NormalizedContact} from '../contacts.js';
@@ -53,8 +54,7 @@ export async function importMappingTargets(tx:postgres.TransactionSql,j:ImportFi
   FROM field_definition fd JOIN campaign_field cf ON cf.field_id=fd.id JOIN campaign c ON c.id=cf.campaign_id
   WHERE c.id=${j.campaign_id} AND c.organization_id=${j.organization_id} AND fd.organization_id=c.organization_id AND fd.id IN ${tx(ids)}
    AND (fd.branch_id IS NULL OR fd.branch_id=c.branch_id) AND (fd.campaign_id IS NULL OR fd.campaign_id=c.id)
-   AND cf.active AND fd.active AND fd.value_mode IN ('MANUAL','SOURCE') AND fd.field_type<>'CALCULATED'
-   AND (${j.actor_role==='SUPER_ADMIN'} OR cf.visible_to_manager AND (fd.value_mode='SOURCE' OR cf.editable_by_manager))
+   AND cf.active AND fd.active AND ${intakeFieldWritable(tx,'IMPORT',j.actor_role)}
   ORDER BY fd.id FOR SHARE OF fd,cf` as unknown as ImportMappingTarget[];
 }
 export async function currentImportMapping(tx:postgres.TransactionSql,j:ImportFile,sheet:number,version?:number){

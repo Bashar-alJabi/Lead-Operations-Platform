@@ -10,6 +10,7 @@ import {MediaError} from '../media/validation.js';
 import {validateImportSignature} from './signature.js';
 import {parseImportIsolated} from './parse-isolated.js';
 import {ImportParseError,importMaxBytes,type ImportFormat,type ParsedImport} from './types.js';
+import {intakeFieldReadiness} from '../intake-fields.js';
 
 export type ImportFile={id:string;organization_id:string;branch_id:string;campaign_id:string;actor_id:string;actor_role:Principal['role'];branch_scope:string|null;
  input_kind:'FILE'|'GOOGLE_SHEETS';google_capture_id:string|null;google_capture_version:number|null;google_manifest:Record<string,postgres.JSONValue>|null;input_reason:string|null;source_available?:boolean;
@@ -22,6 +23,11 @@ export async function importScope(tx:postgres.TransactionSql,actor:Principal,req
  const c=(await tx`SELECT id FROM campaign WHERE id=${campaignId} AND organization_id=${actor.organizationId} AND branch_id=${branchId} FOR SHARE`)[0];
  if(!b||!c)throw new HttpError(404,'IMPORT_SCOPE_NOT_AVAILABLE');
  const session=await currentPaymentSession(tx,actor,request);if(!session)throw new HttpError(403,'IMPORT_ACCESS_REVOKED');return session;
+}
+export async function requireImportIntakeFields(tx:postgres.TransactionSql,actor:Principal,campaignId:string) {
+ const readiness=await intakeFieldReadiness(tx,campaignId);
+ if(!readiness[actor.role==='SUPER_ADMIN'?'importSuperAdmin':'importManager'])
+  throw new HttpError(409,'IMPORT_INTAKE_FIELDS_NOT_READY');
 }
 export async function importFile(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest,id:string,lock=false){
  const initial=(await tx`SELECT branch_id,campaign_id FROM lead_import_file WHERE id=${id} AND actor_id=${actor.id} AND organization_id=${actor.organizationId}`)[0];
@@ -55,7 +61,8 @@ export async function uploadImport(db:Database,actor:Principal,request:FastifyRe
  };
  const old=await db.begin(async tx=>{await importScope(tx,actor,request,input.branchId,input.campaignId);
   const row=(await tx`SELECT id FROM lead_import_file WHERE actor_id=${actor.id} AND request_key=${input.requestId}`)[0];
-  return row?compare(await importFile(tx,actor,request,row.id)):null;});if(old)return old;
+  if(row)return compare(await importFile(tx,actor,request,row.id));
+  await requireImportIntakeFields(tx,actor,input.campaignId);return null;});if(old)return old;
  if(!input.label.trim()||!input.label.toLowerCase().endsWith('.'+input.format.toLowerCase()))throw new HttpError(400,'IMPORT_FILE_EXTENSION');
  try{validateImportSignature(bytes,input.format);}catch(e){throw new HttpError(400,e instanceof ImportParseError?e.code:'IMPORT_FILE_INVALID');}
  const id=randomUUID(),key=id+'-'+hash;let storage:MediaStorage;
@@ -65,6 +72,7 @@ export async function uploadImport(db:Database,actor:Principal,request:FastifyRe
   await tx`SELECT pg_advisory_xact_lock(hashtextextended(${actor.organizationId+':import-upload'},0))`;
   const previous=(await tx`SELECT id FROM lead_import_file WHERE actor_id=${actor.id} AND request_key=${input.requestId}`)[0];
   if(previous)return {value:compare(await importFile(tx,actor,request,previous.id)),created:false};
+  await requireImportIntakeFields(tx,actor,input.campaignId);
   const quota=(await tx`SELECT count(*)::int n,count(*) FILTER(WHERE actor_id=${actor.id})::int own FROM lead_import_file WHERE organization_id=${actor.organizationId} AND purged_at IS NULL`)[0]!;
   if(quota.n>=200||quota.own>=10)throw new HttpError(429,'IMPORT_PRIVATE_STORAGE_QUOTA');
   const retention=Number(process.env.IMPORT_RETENTION_SECONDS??86400);if(!Number.isInteger(retention)||retention<1||retention>604800)throw Error('Invalid IMPORT_RETENTION_SECONDS');

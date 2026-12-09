@@ -20,7 +20,7 @@ export function registerGoogleCaptureRoutes(app:FastifyInstance,db:Database){
  },async(request,reply)=>{reply.header('Cache-Control','private, no-store');const actor=await principalFromRequest(request,db),cursor=decodeCursor(request.query.cursor),limit=request.query.limit??20;
   return db.begin(async tx=>{await googleSession(tx,actor,request);const rows=await tx`SELECT j.*,j.created_at::text cursor_time,j.expires_at<=clock_timestamp() expired FROM google_capture_job j JOIN branch b ON b.id=j.branch_id JOIN campaign ca ON ca.id=j.campaign_id
     WHERE j.actor_id=${actor.id} AND j.organization_id=${actor.organizationId} AND j.actor_role=${actor.role} AND j.actor_branch_id IS NOT DISTINCT FROM ${actor.branchId}::uuid AND b.active AND ca.branch_id=b.id AND b.organization_id=${actor.organizationId}
-    AND (${actor.role==='SUPER_ADMIN'} OR b.id=${actor.branchId}) AND (${cursor?.timestamp??null}::timestamptz IS NULL OR (j.created_at,j.id)<(${cursor?.timestamp??null}::timestamptz,${cursor?.id??null}::uuid)) ORDER BY j.created_at DESC,j.id DESC LIMIT ${limit+1}`;
+    AND (${actor.role==='SUPER_ADMIN'} OR b.id=${actor.branchId}) AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (j.created_at,j.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid)) ORDER BY j.created_at DESC,j.id DESC LIMIT ${limit+1}`;
    const items=rows.slice(0,limit),last=items.at(-1);return {items:items.map(captureReceipt),nextCursor:rows.length>limit&&last?encodeCursor({timestamp:last.cursor_time,id:last.id}):null};
   });
  });

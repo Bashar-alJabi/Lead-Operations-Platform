@@ -26,7 +26,7 @@ export function registerGoogleConnectionRoutes(app:FastifyInstance,db:Database,a
    const rows=await tx`SELECT c.id,c.name,c.branch_id,c.provider,c.version,c.status,c.config->>'clientId' AS client_id,c.last_error_code,c.last_success_at,c.last_failure_at,c.created_at::text AS cursor_time,
     EXISTS(SELECT 1 FROM google_connection_subject s WHERE s.connection_id=c.id) AS account_pinned
     FROM integration_connection c WHERE c.kind='GOOGLE' AND c.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId})
-    AND (${cursor?.timestamp??null}::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp??null}::timestamptz,${cursor?.id??null}::uuid))
+    AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY c.created_at DESC,c.id DESC LIMIT ${limit+1}`;
    const items=rows.slice(0,limit),last=items.at(-1);return {items:items.map(({cursor_time,...c})=>c),nextCursor:rows.length>limit&&last?encodeCursor({timestamp:last.cursor_time,id:last.id}):null};
   });
@@ -92,7 +92,7 @@ export function registerGoogleConnectionRoutes(app:FastifyInstance,db:Database,a
   privateReply(reply);const actor=await principalFromRequest(request,db),limit=request.query.limit??20,cursor=decodeCursor(request.query.cursor);return db.begin(async(tx)=>{
    const c=await googleConnection(tx,actor,request.params.id);await googleSession(tx,actor,request);
    const rows=await tx`SELECT id,kind,state,connection_version,error_code,created_at,expires_at,finished_at,created_at::text AS cursor_time FROM google_oauth_operation WHERE connection_id=${c.id}
-    AND (${cursor?.timestamp??null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::timestamptz,${cursor?.id??null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
+    AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
    const items=rows.slice(0,limit),last=items.at(-1);return {items:items.map(({cursor_time,...o})=>o),nextCursor:rows.length>limit&&last?encodeCursor({timestamp:last.cursor_time,id:last.id}):null};
   });
  });

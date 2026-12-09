@@ -53,9 +53,20 @@ test('historical preview/import resumes safely, preserves originals, shares curr
     assert.equal((await api('POST',hist+'/'+first+'/cancel',{ version:1,reason:'denied' },actor)).statusCode,code);
   }
   assert.equal((await action(first,'confirm')).statusCode,409,'must complete preview');
-  let calls=0;const paginated:LeadSourceHistoryAdapter={ page:async(input)=> { calls++;return input.after ? { data:[lead('102'),lead('103'),lead('999','2023-11-15T00:00:00+0000')] }
+  let releasePage!:()=>void,enteredPage!:()=>void;
+  const pendingPage=new Promise<void>(resolve=>{releasePage=resolve;});
+  const firstPageEntered=new Promise<void>(resolve=>{enteredPage=resolve;});
+  let calls=0;const paginated:LeadSourceHistoryAdapter={ page:async(input)=> {
+    calls++;
+    if(!input.after){enteredPage();await pendingPage;}
+    return input.after ? { data:[lead('102'),lead('103'),lead('999','2023-11-15T00:00:00+0000')] }
     : { data:[lead('101'),lead('102'),lead('100','2023-11-14T00:00:00+0000')],paging:{ next:'https://untrusted.invalid',cursors:{ after:'next-token' } } }; } };
-  await Promise.all([processOneHistoricalPreview(db,paginated),processOneHistoricalPreview(db,paginated)]);assert.equal(calls,1,'single in-flight page');
+  const firstPage=processOneHistoricalPreview(db,paginated);
+  try {
+    await Promise.race([firstPageEntered,firstPage.then(()=>assert.fail('The first page must reach the provider'))]);
+    await processOneHistoricalPreview(db,paginated);
+    assert.equal(calls,1,'single in-flight page');
+  } finally {releasePage();await firstPage;}
   assert.equal((await detail(first)).state,'PENDING');assert.equal((await db`SELECT count(*)::int n FROM source_submission`)[0]!.n,0,'preview must not create operational rows');
   await processOneHistoricalPreview(db,paginated);let report=await detail(first);assert.equal(report.state,'PREVIEW_READY');assert.equal(report.counts.matched,4);assert.equal(report.scanned,6);
   assert.ok(!(await api('GET',hist+'/'+first)).body.includes('synthetic-page-token'));assert.ok(!(await api('GET',hist+'/'+first+'/results')).body.includes('field_data'));

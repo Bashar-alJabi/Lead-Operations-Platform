@@ -68,7 +68,7 @@ async function transferRows(tx:postgres.TransactionSql,leadId:string,query:Page=
     WHERE r.lead_id=${leadId} AND (${onlyId}::uuid IS NULL OR r.id=${onlyId}::uuid)
       AND (${!liveOnly} OR r.mode='LIVE')
       AND (${role==='SUPER_ADMIN'} OR h.payment_id IS NULL AND a.request_id IS NULL)
-      AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (r.created_at,r.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+      AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (r.created_at,r.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
     ORDER BY r.created_at DESC,r.id DESC LIMIT ${limit+1}`;
   const items=rows.slice(0,limit);const last=items.at(-1);
   return { items:items.map(({ cursor_time,confirmation_id,...row })=>({ ...row,
@@ -81,7 +81,7 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
     const rows=await db`SELECT a.*,c.name,a.created_at::text AS cursor_time FROM bank_transfer_account a JOIN integration_connection c ON c.id=a.id
       WHERE a.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR a.branch_id=${actor.branchId})
       AND (${request.query.id??null}::uuid IS NULL OR a.id=${request.query.id??null})
-      AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (a.created_at,a.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+      AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (a.created_at,a.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY a.created_at DESC,a.id DESC LIMIT ${limit+1}`;
     const items=rows.slice(0,limit);const last=items.at(-1);return { items:items.map(({ cursor_time,...r })=>r),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null };
   });
@@ -227,7 +227,7 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
         SELECT id,'AUTHORIZED_MANUAL',transaction_id,settled_at,created_at,reason,review_code
         FROM bank_transfer_manual_conflict WHERE request_id=${r.id}
       ) SELECT *,created_at::text AS cursor_at FROM evidence
-        WHERE (${cursor?.timestamp??null}::timestamptz IS NULL OR (created_at,key)<(${cursor?.timestamp??null}::timestamptz,${cursor?.id??null}::uuid))
+        WHERE (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (created_at,key)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
         ORDER BY created_at DESC,key DESC LIMIT ${limit+1}`;
       const items=rows.slice(0,limit),last=items.at(-1);
       return {items:items.map(({cursor_at,...evidence})=>evidence),nextCursor:rows.length>limit && last
@@ -293,7 +293,7 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> {
       await managedAccount(tx,actor,request.params.id);await session(tx,actor,request);const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 20;
       const rows=await tx`SELECT id,description,approved_by,active,created_at,created_at::text AS cursor_time,disabled_at FROM bank_settlement_source WHERE account_id=${request.params.id}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
       const items=rows.slice(0,limit);const last=items.at(-1);return { items:items.map(({ cursor_time,...r })=>({ ...r,callbackUrl:callback(r.id),verification:'Live Verification Pending External Credential/Approval' })),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null };
     });
   });
@@ -324,7 +324,7 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
       const rows=await tx`SELECT e.id,e.event_id,e.transaction_id,e.reference,e.amount,e.currency,e.settled_at,e.received_at,e.received_at::text AS cursor_time,j.state,j.attempts,j.error_code,j.version
         FROM bank_settlement_event e JOIN bank_settlement_job j ON j.event_id=e.id WHERE e.account_id=${request.params.id}
         AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_bank_reference(e.account_id,e.mode,e.reference))
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY e.received_at DESC,e.id DESC LIMIT ${limit+1}`;
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY e.received_at DESC,e.id DESC LIMIT ${limit+1}`;
       const items=rows.slice(0,limit),last=items.at(-1);return { items:items.map(({ cursor_time,...r })=>r),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null };
     });
   });

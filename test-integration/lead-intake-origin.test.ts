@@ -92,11 +92,15 @@ test('Actual Lead intake retains immutable fresh post-routing origin with real a
   assert.equal((await api('GET', root, undefined, 'agent')).statusCode, 404);
   const moved = (await api('GET', root, undefined, 'second')).json(); assert.equal(moved.origin.id, receipt.id); assert.equal(moved.origin.routing.ownerId, users.agent!.id);
   // A session revoked while intake waits on its parent lock cannot create a new trusted source.
-  let enter!: () => void, release!: () => void; const ready = new Promise<void>(r => { enter=r; }), held = new Promise<void>(r => { release=r; });
-  const blocker = db.begin(async tx => { await tx`SELECT id FROM branch WHERE id=${branch} FOR UPDATE`; enter(); await held;
+  let enter!: (pid:number) => void, release!: () => void;
+  const ready = new Promise<number>(r => { enter=r; }), held = new Promise<void>(r => { release=r; });
+  const blocker = db.begin(async tx => {
+    const [locked] = await tx`SELECT pg_backend_pid() AS pid FROM branch WHERE id=${branch} FOR UPDATE`;
+    enter(locked!.pid); await held;
     await tx`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${users.racing!.session}`; });
-  await ready; const racing = create({}, 'racing'); let waiting = false;
-  try { for (let i=0;i<100;i++) { waiting = (await db`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%SELECT id FROM branch WHERE id =%') AS ok`)[0]!.ok;
+  const blockerPid=await ready; const racing = create({}, 'racing'); let waiting = false;
+  try { for (let i=0;i<100;i++) { waiting = (await db`SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+      WHERE datname=current_database() AND wait_event_type='Lock' AND ${blockerPid}=ANY(pg_blocking_pids(pid))) AS ok`)[0]!.ok;
       if (waiting) break; await delay(20); } assert.equal(waiting, true); }
   finally { release(); await blocker; }
   const rejected = await racing; assert.equal(rejected.statusCode, 403, rejected.body);

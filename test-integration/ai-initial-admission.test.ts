@@ -197,11 +197,15 @@ test('Initial AI admission derives only from fresh real intake, snapshots curren
   try { const r = await api('POST','/api/leads',{ branchId:branch,campaignId:campaign,contact:{name:'Synthetic rollback',phone:'+15559990000'} }); assert.equal(r.statusCode,500); assert.equal(r.body.includes('SyntheticInitialAuditRollback'),false); assert.deepEqual(await totals(),before); }
   finally { await db`DROP TRIGGER reject_initial_audit_fixture ON audit_log`;await db`DROP FUNCTION reject_initial_audit_fixture()`; }
   // Actual branch lock wait followed by a configuration revocation reads the new denied grant, not cached readiness.
-  let enter!: () => void, release!: () => void; const entered = new Promise<void>(r=>{enter=r;}), held = new Promise<void>(r=>{release=r;});
-  const blocker = db.begin(async tx=>{ await tx`SELECT id FROM branch WHERE id=${branch} FOR UPDATE`;enter();await held;
+  let enter!: (pid:number) => void, release!: () => void;
+  const entered = new Promise<number>(r=>{enter=r;}), held = new Promise<void>(r=>{release=r;});
+  const blocker = db.begin(async tx=>{
+    const [locked]=await tx`SELECT pg_backend_pid() AS pid FROM branch WHERE id=${branch} FOR UPDATE`;
+    enter(locked!.pid);await held;
     await tx`UPDATE messaging_sender SET operator_enabled=false WHERE id=${sender}`; });
-  await entered; const racing = create(); let waited=false;
-  try { for(let i=0;i<100;i++){ waited=(await db`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%SELECT id FROM branch WHERE id =%') AS ok`)[0]!.ok;if(waited)break;await delay(20); }assert.equal(waited,true); }
+  const blockerPid=await entered; const racing = create(); let waited=false;
+  try { for(let i=0;i<100;i++){ waited=(await db`SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+    WHERE datname=current_database() AND wait_event_type='Lock' AND ${blockerPid}=ANY(pg_blocking_pids(pid))) AS ok`)[0]!.ok;if(waited)break;await delay(20); }assert.equal(waited,true); }
   finally { release();await blocker; }
   const afterWait=await admission(await racing);assert.equal(afterWait.state,'BLOCKED');assert.equal(afterWait.context.sender.reason,'SENDER_DISABLED');
   // Connection management locks Connection before Branch. Intake already holds Branch: this real inverse-order race must not abort core intake.

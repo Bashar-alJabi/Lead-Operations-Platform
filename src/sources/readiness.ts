@@ -2,6 +2,7 @@ import type { Database } from '../db.js';
 import type postgres from 'postgres';
 import { resolveConfiguredSender } from '../messaging/sender-resolution.js';
 import { sourceBindingIssues } from './bindings.js';
+import { isImportCampaignSource } from '../intake-fields.js';
 
 export async function campaignIntakeFlowReady(sql:Database|postgres.TransactionSql,campaign:postgres.Row):Promise<boolean> {
   if (campaign.ai_config?.enabled)
@@ -50,7 +51,8 @@ export async function sourceBindingRows(db:Database,campaignId:string|null,after
       AND (${after}::uuid IS NULL OR b.id>${after}::uuid) ORDER BY b.id LIMIT ${limit}`;
 }
 export async function sourceCampaignIssues(db:Database,campaign:Record<string,any>,lock=false):Promise<string[]> {
-  if (!['META','GENERIC_SOURCE'].includes(campaign.source_kind)) return campaign.source_kind==='MANUAL' ? [] : ['SOURCE_BINDING_NOT_READY'];
+  if (!['META','GENERIC_SOURCE'].includes(campaign.source_kind))
+    return campaign.source_kind==='MANUAL' || isImportCampaignSource(campaign.source_kind) ? [] : ['SOURCE_BINDING_NOT_READY'];
   if (lock) await db`SELECT fd.id FROM field_definition fd JOIN campaign_field cf ON cf.field_id=fd.id WHERE cf.campaign_id=${campaign.id} FOR SHARE OF fd,cf`;
   let after:string|null=null;let active=false;const issues=new Set<string>();
   do {

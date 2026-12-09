@@ -2,7 +2,7 @@ import {leadFilterFieldAccess,operationalFilterProperties,prepareLeadFilter,type
 import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, timestampPage } from '../pagination.js';
 import { HttpError, principalFromRequest, requireBranch, type Principal } from '../security.js';
 import {currentPaymentSession} from '../payments/access.js';
 import {campaignTableFieldAccess,maxLeadTableFields,readCampaignTableFields} from '../lead-table-fields.js';
@@ -63,8 +63,9 @@ async function validateView(db: postgres.TransactionSql, actor: Principal, input
   return branchId;
 }
 
-function visibleLeadViews(tx:postgres.TransactionSql,actor:Principal) {
+function visibleLeadViews(tx:postgres.TransactionSql,actor:Principal,paging=false) {
   return tx`SELECT id, owner_user_id, branch_id, name, scope, columns, version, created_at,
+        ${paging ? tx`created_at::text AS cursor_at,` : tx``}
         CASE WHEN denied.value THEN filters-ARRAY['fieldId','fieldValue'] ELSE filters END AS filters,
         denied.value AS "fieldFilterUnavailable",
         CASE WHEN v.field_columns IS NOT NULL THEN ARRAY(
@@ -96,13 +97,11 @@ export function registerLeadViewRoutes(app: FastifyInstance, db: Database): void
     const limit = request.query.limit ?? 30;
     return db.begin(async tx=>{
       if(!await currentPaymentSession(tx,actor,request)) throw new HttpError(403,'LEAD_VIEW_ACCESS_REVOKED');
-      const rows = await tx`${visibleLeadViews(tx,actor)}
-          AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR
-            (created_at, id) < (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
+      const rows = await tx`${visibleLeadViews(tx,actor,true)}
+          AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
+            (created_at, id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
         ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}`;
-      const items = rows.slice(0, limit);
-      const last = items.at(-1);
-      return { items, nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
+      return timestampPage(rows,limit);
     });
   });
 

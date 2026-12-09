@@ -6,13 +6,10 @@ import { ApiError, createApi } from './api.js';
 import { useNotificationIndicator } from './useNotificationIndicator.js';
 import './style.css';
 import './workspaces.css';
-import { ContactWorkspace } from './ContactWorkspace.js';
 import { LeadFields, LeadCreationFields, formatValue } from './LeadFields.js';
-import { LeadQualification } from './LeadQualification.js';
+import { ManualCampaignPicker } from './ManualCampaignPicker.js';
 import { LeadIntakeOrigin } from './LeadIntakeOrigin.js';
-import { FieldWorkspace } from './FieldWorkspace.js';
 import { campaignGuideLabels,type CampaignSetupStep } from './CampaignSetupGuide.js';
-import { FollowupQueue, LeadWorkflow } from './LeadWorkflow.js';
 import { LeadSearch, defaultLeadColumns, type LeadColumn } from './LeadSearch.js';
 import { BranchTimeWorkspace } from './BranchTimeWorkspace.js';
 import { AgentProfileWorkspace,agentProfileLabel } from './AgentProfileWorkspace.js';
@@ -20,7 +17,6 @@ import { StaffOperationalScope,staffOperationalScopeLabel } from './StaffOperati
 import { StaffDeactivation } from './StaffDeactivation.js';
 import { UserPasswordReset,passwordResetLabel } from './UserPasswordReset.js';
 import { AIHumanHandoffQueue } from './AIHumanHandoffQueue.js';
-import { LeadPaymentMethods } from './PaymentMethods.js';
 import { WorkingHoursEditor } from './WorkingHoursEditor.js';
 import { StaffMessagingDestination, staffMessagingLabel } from './StaffMessagingDestination.js';
 import { NotificationCenter, integrationPages } from './NotificationCenter.js';
@@ -32,6 +28,12 @@ import {DiscardDialog} from './DiscardDialog.js';
 import {Icon,WorkflowMotif} from './WorkspaceIcons.js';
 
 const EmailSetup = lazy(() => import('./EmailSetup.js').then(module => ({default:module.EmailSetup})));
+const FieldWorkspace = lazy(() => import('./FieldWorkspace.js').then(module => ({default:module.FieldWorkspace})));
+const ContactWorkspace = lazy(() => import('./ContactWorkspace.js').then(module => ({default:module.ContactWorkspace})));
+const LeadQualification = lazy(() => import('./LeadQualification.js').then(module => ({default:module.LeadQualification})));
+const LeadWorkflow = lazy(() => import('./LeadWorkflow.js').then(module => ({default:module.LeadWorkflow})));
+const FollowupQueue = lazy(() => import('./LeadWorkflow.js').then(module => ({default:module.FollowupQueue})));
+const LeadPaymentMethods = lazy(() => import('./PaymentMethods.js').then(module => ({default:module.LeadPaymentMethods})));
 const ImportWorkspace = lazy(() => import('./ImportWorkspace.js').then(module => ({default:module.ImportWorkspace})));
 const ImportContactReviewWorkspace = lazy(() => import('./ImportContactReviewWorkspace.js').then(module => ({default:module.ImportContactReviewWorkspace})));
 const ExportWorkspace = lazy(() => import('./ExportWorkspace.js').then(module => ({default:module.ExportWorkspace})));
@@ -47,6 +49,13 @@ const PaymentSetup = lazy(() => import('./PaymentSetup.js').then(module => ({def
 const AISetup = lazy(() => import('./AISetup.js').then(module => ({default:module.AISetup})));
 const AutomationWorkspace = lazy(() => import('./AutomationWorkspace.js').then(module => ({default:module.AutomationWorkspace})));
 const GoogleSetup = lazy(() => import('./GoogleSetup.js').then(module => ({default:module.GoogleSetup})));
+
+function LeadTool({label,loading,children,autoOpen=false}:{label:string;loading:string;children:React.ReactNode;autoOpen?:boolean}) {
+  const [visited,setVisited]=useState(autoOpen);
+  return <details className="panel" open={autoOpen||undefined} onToggle={event=>{if(event.currentTarget.open)setVisited(true);}}>
+    <summary>{label}</summary>{(visited||autoOpen)&&<Suspense fallback={<p role="status">{loading}</p>}>{children}</Suspense>}
+  </details>;
+}
 
 type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
 type User = { id: string; organizationId: string; branchId: string | null; role: Role; name: string; email: string; testFinancialVisibility?: boolean };
@@ -192,6 +201,7 @@ function App() {
   const [error, setError] = useState('');
   const [form, setForm] = useState<Record<string, string>>({});
   const [leadFieldValues, setLeadFieldValues] = useState<Record<string, unknown>>({});
+  const [leadCreationReady,setLeadCreationReady]=useState(false);
   const [showForm, setShowForm] = useState(false);
   const [discardAction,setDiscardAction]=useState<(()=>void)|null>(null);
   const unsavedCreation=showForm&&(Object.values(form).some(value=>value.trim())||Object.values(leadFieldValues).some(value=>value!=null&&value!==''));
@@ -299,7 +309,6 @@ function App() {
     setHoursResource(null); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null);
     void refresh(); return () => { refreshSequence.current++; };
   }, [user?.id]);
-  useEffect(() => { setLeadFieldValues({}); }, [form.campaignId]);
   async function refreshDeliveryJobs() {
     const result = await api<{ items: DeliveryJob[]; nextCursor: string | null }>('/api/identity/deliveries');
     setDeliveryJobs(result.items); setNextDeliveryCursor(result.nextCursor);
@@ -420,7 +429,7 @@ function App() {
   const select = (key: string, label: string, options: { value: string; text: string }[]) => <label key={key}>{label}<select required value={form[key] ?? ''}
     onChange={(event) => setForm({ ...form, [key]: event.target.value })}><option value="">{t.select}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.text}</option>)}</select></label>;
   const branchOptions = branches.map((branch) => ({ value: branch.id, text: branch.name }));
-  const campaignOptions = campaigns.filter((campaign) => campaign.status === 'ACTIVE' && (!form.branchId || campaign.branch_id === form.branchId)).map((campaign) => ({ value: campaign.id, text: campaign.name }));
+  const setCreationCampaign=(id:string)=>{setForm(current=>({...current,campaignId:id}));setLeadFieldValues({});setLeadCreationReady(false);};
   const language = <select aria-label="Language" value={locale} onChange={(event) => setLocale(event.target.value as Locale)}><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>;
   const authCopy = {
     ar:{story:'من استقبال الفرصة إلى خطوتها التالية',login:'ادخل ببريد عملك للوصول إلى مساحة فريقك.',forgot:'أدخل بريد حسابك لتلقي رابط الاستعادة.',reset:'اختر كلمة مرور جديدة لحسابك.',invite:'عيّن كلمة مرور لقبول دعوة الانضمام.'},
@@ -563,7 +572,7 @@ function App() {
        {page==='contactReviews'&&canManage&&<ImportContactReviewWorkspace key={'import-reviews:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} onOpenLead={id=>{setPage('leads');setSelectedLead(id);}}/>}</>
       : page === 'fields' ? <FieldWorkspace key={`fields-${workspaceRefresh}`} locale={locale} campaigns={campaigns} role={user.role} api={api} />
       : page === 'campaigns' && selectedCampaign ? <CampaignWorkspace key={selectedCampaign} id={selectedCampaign} locale={locale} api={api} role={user.role}
-        initialStep={campaignGuideStep} onRelatedSetup={destination=>{setCampaignGuideStep(destination==='paymentSetup'?'payment':'automation');setPage(destination);}}
+        initialStep={campaignGuideStep} onRelatedSetup={destination=>{setCampaignGuideStep(destination==='paymentSetup'?'payment':destination==='messagingSetup'?'messaging':'automation');setPage(destination);}}
         onBack={() => {setSelectedCampaign(null);setCampaignGuideStep(undefined);}} onChanged={refresh} />
       : page === 'followups' ? <FollowupQueue locale={locale} api={api} onOpenLead={(id) => { setPage('leads'); setSelectedLead(id); }} />
       : page === 'profile' ? <><section className="panel form-panel"><h2>{t.profile}</h2><p>{t.passwordChanged}</p>
@@ -596,21 +605,25 @@ function App() {
       {page === 'leads' && <LeadSearch locale={locale} branches={branches} campaigns={campaigns} users={users} currentUser={user}
         api={api} onSearch={searchLeads} onClearResults={clearLeadSearchResults} columns={leadColumns} onColumns={setLeadColumns} />}
       <div className="toolbar">{canManage && (page !== 'branches' || isAdmin) && <button
-        aria-expanded={showForm} onClick={()=>guardCreation(()=>{setShowForm(!showForm);setForm({});setLeadFieldValues({});})}>
+        aria-expanded={showForm} onClick={()=>guardCreation(()=>{setShowForm(!showForm);setForm(page==='leads'&&user.branchId?{branchId:user.branchId}:{});setLeadFieldValues({});setLeadCreationReady(false);})}>
         <Icon name="plus"/>{page === 'leads' ? t.newLead : page === 'campaigns' ? t.newCampaign : page === 'branches' ? t.newBranch : t.newUser}
       </button>}</div>
       {showForm && <section className="panel form-panel"><h2>{page === 'leads' ? t.newLead : page === 'campaigns' ? t.newCampaign : page === 'branches' ? t.newBranch : t.newUser}</h2>
         <form onSubmit={(event) => { event.preventDefault(); if (page === 'branches') void submit('/api/branches', { name: form.name, timezone: form.timezone });
           if (page === 'campaigns') void submit('/api/campaigns', { name: form.name, branchId: form.branchId, routingMethod: form.routingMethod || 'MANUAL' });
-           if (page === 'leads') void submit('/api/leads', { branchId: form.branchId, campaignId: form.campaignId, contact: { name: form.name, phone: form.phone || undefined, email: form.email || undefined },
+           if (page === 'leads' && leadCreationReady) void submit('/api/leads', { branchId: form.branchId, campaignId: form.campaignId, contact: { name: form.name, phone: form.phone || undefined, email: form.email || undefined },
              fields: Object.entries(leadFieldValues).filter(([, value]) => value !== null && value !== undefined && value !== '').map(([fieldId, value]) => ({ fieldId, value })) }, () => setLeadFieldValues({}));
           if (page === 'users') void submit('/api/users', { branchId: form.role === 'SUPER_ADMIN' ? undefined : form.branchId, role: form.role, name: form.name, email: form.email }); }}>
           {page === 'branches' && <>{field('name', t.name)}{field('timezone', t.timezone)}</>}
           {page === 'campaigns' && <>{field('name', t.name)}{select('branchId', t.branch, branchOptions)}{select('routingMethod', t.routing, ['MANUAL','ROUND_ROBIN','WEIGHTED','PERFORMANCE'].map((value) => ({ value, text: value })))}</>}
-           {page === 'leads' && <>{select('branchId', t.branch, branchOptions)}{select('campaignId', t.campaign, campaignOptions)}{field('name', t.contact)}{field('phone', t.phone, 'tel', false)}{field('email', t.email, 'email', false)}
-             {form.campaignId && <LeadCreationFields campaignId={form.campaignId} locale={locale} api={api} values={leadFieldValues} onChange={setLeadFieldValues} />}</>}
+           {page === 'leads' && <><label>{t.branch}<select required value={form.branchId??''} onChange={event=>{
+             const branchId=event.target.value;setForm(current=>({...current,branchId,campaignId:''}));setLeadFieldValues({});setLeadCreationReady(false);
+           }}><option value="">{t.select}</option>{branches.filter(branch=>branch.active).map(branch=><option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
+             {form.branchId && <ManualCampaignPicker key={form.branchId} branchId={form.branchId} campaignId={form.campaignId??''} onSelect={setCreationCampaign} label={t.campaign} locale={locale} api={api}/>}
+             {field('name', t.contact)}{field('phone', t.phone, 'tel', false)}{field('email', t.email, 'email', false)}
+             {form.campaignId && <LeadCreationFields key={form.campaignId} campaignId={form.campaignId} locale={locale} api={api} values={leadFieldValues} onChange={setLeadFieldValues} onReady={setLeadCreationReady} />}</>}
           {page === 'users' && <>{field('name', t.name)}{field('email', t.email, 'email')}{select('role', t.role, (isAdmin ? ['SUPER_ADMIN','MANAGER','AGENT'] : ['AGENT']).map((value) => ({ value, text: value })))}{form.role !== 'SUPER_ADMIN' && select('branchId', t.branch, branchOptions)}</>}
-          <button disabled={busy}>{t.save}</button></form></section>}
+          <button disabled={busy || page==='leads' && (!form.branchId || !form.campaignId || !leadCreationReady)}>{t.save}</button></form></section>}
       <section className={page==='campaigns' ? 'campaign-catalog' : 'panel table-panel'}><div className={page==='campaigns' ? undefined : 'table-scroll'}><table role="table"><thead role="rowgroup"><tr role="row">{page === 'leads' ? <>{canManage && <th>{locale === 'ar' ? 'تحديد' : locale === 'fr' ? 'Choisir' : 'Select'}</th>}{leadColumns.map((column) =>
         <th key={column}>{leadColumnLabels[column]}</th>)}{campaignTableFields.map(field =>
         <th key={field.id} data-lead-table-field={field.id}>{field.label}</th>)}<th>{t.actions}</th></> :
@@ -678,8 +691,10 @@ function App() {
       </section>}
       {page==='leads'&&canManage&&<BulkFieldsWorkspace key={'bulk-fields:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,label:contactLabel(l,locale)}))}/>}
       {page==='leads'&&canManage&&<BulkFollowupsWorkspace key={'bulk-followups:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} role={user.role} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,branchId:l.branch_id,label:contactLabel(l,locale)}))} onOpenLead={id=>setSelectedLead(id)}/>}
-      {page==='leads'&&canManage&&<ExportWorkspace key={'lead-exports:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} query={leadQuery} columns={leadColumns} selectedIds={selectedLeadIds}/>}
-      {page==='leads'&&canManage&&<ImportWorkspace key={'lead-imports:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} branchScope={user.role==='SUPER_ADMIN'?null:user.branchId} initialId={initialImportId} onOpenLead={id=>setSelectedLead(id)} onContactReviews={()=>{setPage('contactReviews');setSelectedLead(null);}}/>}
+      {page==='leads'&&canManage&&<LeadTool key={'lead-exports:'+currentDetailScope} loading={t.loading} label={{en:'Lead exports',fr:'Exporter des prospects',ar:'تصدير العملاء المحتملين'}[locale]}>
+        <ExportWorkspace locale={locale} api={api} query={leadQuery} columns={leadColumns} selectedIds={selectedLeadIds}/></LeadTool>}
+      {page==='leads'&&canManage&&<LeadTool key={'lead-imports:'+currentDetailScope} loading={t.loading} label={{en:'Lead imports',fr:'Importer des prospects',ar:'استيراد العملاء المحتملين'}[locale]} autoOpen={Boolean(initialImportId)}>
+        <ImportWorkspace locale={locale} api={api} branchScope={user.role==='SUPER_ADMIN'?null:user.branchId} initialId={initialImportId} onOpenLead={id=>setSelectedLead(id)} onContactReviews={()=>{setPage('contactReviews');setSelectedLead(null);}}/></LeadTool>}
     </>}
     </Suspense>
   </WorkspaceShell>;

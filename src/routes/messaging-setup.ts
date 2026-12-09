@@ -4,7 +4,7 @@ import { metaMediaCapabilities } from '../media/meta-outbound.js';
 import type { Database } from '../db.js';
 import { openSecret, sealSecret } from '../credentials.js';
 import { HttpError, principalFromRequest, requireBranch, requireRole, type Principal } from '../security.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, timestampPage } from '../pagination.js';
 import { metaWhatsAppAdapter, type MessagingConnectionConfig, type MessagingCredentials,
   type MessagingProviderAdapter } from '../messaging/providers.js';
 
@@ -63,7 +63,7 @@ export function registerMessagingSetupRoutes(app: FastifyInstance, db: Database,
     const cursor = decodeCursor(request.query.cursor);
     const rows = await db`SELECT c.id, c.branch_id, c.provider, c.name, c.status, c.config,
         c.capabilities, c.version, c.last_success_at, c.last_failure_at, c.last_error_code,
-        c.created_at, s.connection_id IS NOT NULL AS has_credential
+        c.created_at,c.created_at::text AS cursor_at, s.connection_id IS NOT NULL AS has_credential
       FROM integration_connection c LEFT JOIN connection_secret s ON s.connection_id = c.id
       WHERE c.organization_id = ${actor.organizationId} AND c.kind = 'MESSAGING'
         AND (c.branch_id = ${actor.branchId} OR ${actor.role === 'SUPER_ADMIN'} OR
@@ -71,12 +71,10 @@ export function registerMessagingSetupRoutes(app: FastifyInstance, db: Database,
             JOIN sender_branch_binding b ON b.sender_id = ms.id
             WHERE ms.connection_id = c.id AND b.branch_id = ${actor.branchId})))
         AND (${request.query.id??null}::uuid IS NULL OR c.id=${request.query.id??null})
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR
-          (c.created_at, c.id) < (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
+          (c.created_at, c.id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
       ORDER BY c.created_at DESC, c.id DESC LIMIT ${limit + 1}`;
-    const items = rows.slice(0, limit);
-    const last = items.at(-1);
-    return { items, nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
+    return timestampPage(rows,limit);
   });
 
   app.post<{ Body: ConnectionInput }>('/api/messaging/connections', {

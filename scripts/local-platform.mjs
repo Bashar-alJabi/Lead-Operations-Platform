@@ -1,7 +1,8 @@
 import {spawn, spawnSync, fork} from 'node:child_process';
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
-import {createReadStream, existsSync, mkdirSync, openSync, closeSync, readFileSync, writeFileSync, readdirSync, renameSync, statSync} from 'node:fs';
+import {createReadStream, existsSync, mkdirSync, openSync, closeSync, readFileSync, writeFileSync, readdirSync, renameSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {sourceRevision} from './local-platform-revision.mjs';
 import net from 'node:net';
 import {setTimeout as pause} from 'node:timers/promises';
 
@@ -151,17 +152,6 @@ function ensureDependencies() {
 
 function readRuntime(path) {
   return existsSync(path) ? readJson(path) : null;
-}
-
-function sourceRevision() {
-  const hash=createHash('sha256');
-  const files=['package.json','package-lock.json','tsconfig.json','web/vite.config.ts',
-    'scripts/local-platform-runtime.mjs','scripts/local-platform.mjs','scripts/migrate.ts'];
-  for (const dir of ['src','migrations','web/src','web/public']) {
-    if (existsSync(dir)) files.push(...readdirSync(dir,{recursive:true}).map(path=>resolve(dir,path)));
-  }
-  for (const file of files.sort()) if (statSync(file).isFile()) hash.update(file+'\0').update(readFileSync(file)).update('\0');
-  return hash.digest('hex');
 }
 
 function apiEnv(config) {

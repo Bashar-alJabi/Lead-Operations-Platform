@@ -4,17 +4,23 @@ import {FollowUpNotificationStatus} from './FollowUpNotifications.js';
 import { LeadAutomationReview } from './LeadAutomationReview.js';
 import { LeadBranchTransfer } from './LeadBranchTransfer.js';
 import { AIFollowupSchedule } from './AIFollowupSchedule.js';
+import { ApiError } from './api.js';
 
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Locale = 'ar'|'fr'|'en';
 type Role = 'SUPER_ADMIN'|'MANAGER'|'AGENT';
 type Lead = { id: string; branch_id: string; campaign_id: string; assigned_agent_id: string | null; version: number };
-type Followup = { kind:string; id: string; owner_user_id: string | null; due_at: string; status: string; priority: string; note: string | null; version: number };
+type Followup = { kind:string; id: string; owner_user_id: string | null; due_at: string; status: string; priority: string; note: string | null; version: number;timezone?:string };
 type History = { id: number; event_type: string; detail: Record<string, unknown>; created_at: string };
 type Assignment = { id: number; old_agent_id: string | null; old_agent_name: string | null;
   new_agent_id: string | null; new_agent_name: string | null; method: string; reason: string | null; created_at: string };
 type Agent = { id: string; name: string };
 type Page<T> = { items: T[]; nextCursor: string | number | null };
+const timeCopy={
+  en:{zone:'Scheduling time zone',missing:'This local time does not exist because the clocks move forward. Choose another time.',repeated:'This local time occurs twice when the clocks move back. Choose an unambiguous time.',changed:'The scheduling time zone changed. Reopen the form before setting a new time.'},
+  fr:{zone:'Fuseau horaire de planification',missing:'Cette heure locale est sautée au changement d’heure. Choisissez une autre heure.',repeated:'Cette heure locale se produit deux fois. Choisissez une heure non ambiguë.',changed:'Le fuseau horaire a changé. Rouvrez le formulaire avant de fixer une nouvelle heure.'},
+  ar:{zone:'المنطقة الزمنية للجدولة',missing:'هذا الوقت المحلي غير موجود عند تقديم الساعة. اختر وقتًا آخر.',repeated:'هذا الوقت المحلي يتكرر عند تأخير الساعة. اختر وقتًا غير ملتبس.',changed:'تغيّرت المنطقة الزمنية للجدولة. أعد فتح النموذج لتحديد موعد جديد.'},
+} as const;
 const labels = {
   ar: { assignment: 'الإسناد', current: 'الوكيل الحالي', reason: 'سبب الإسناد', unassigned: 'غير مسند', choose: 'اختر وكيلاً', search: 'بحث عن وكيل', moreAgents: 'المزيد من الوكلاء', reassign: 'تحديث الإسناد', assignmentHistory: 'سجل الإسناد', notes: 'ملاحظة داخلية', addNote: 'إضافة ملاحظة', followups: 'المتابعات', due: 'موعد المتابعة', priority: 'الأولوية', note: 'تفاصيل المهمة', create: 'إنشاء متابعة', edit: 'تحرير', save: 'حفظ', complete: 'إكمال', cancel: 'إلغاء', more: 'تحميل المزيد', activity: 'النشاط', overdue: 'متأخرة', upcoming: 'قادمة', completed: 'مكتملة', cancelled: 'ملغاة' },
   fr: { assignment: 'Attribution', current: 'Agent actuel', reason: 'Motif', unassigned: 'Non attribué', choose: 'Choisir un agent', search: 'Chercher un agent', moreAgents: 'Plus d’agents', reassign: 'Mettre à jour', assignmentHistory: 'Historique des attributions', notes: 'Note interne', addNote: 'Ajouter une note', followups: 'Suivis', due: 'Échéance', priority: 'Priorité', note: 'Détails', create: 'Créer un suivi', edit: 'Modifier', save: 'Enregistrer', complete: 'Terminer', cancel: 'Annuler', more: 'Afficher plus', activity: 'Activité', overdue: 'En retard', upcoming: 'À venir', completed: 'Terminé', cancelled: 'Annulé' },
@@ -50,9 +56,11 @@ export function LeadWorkflow({ lead, role, locale, api, onChanged, activityRevis
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   const [dueAt, setDueAt] = useState('');
+  const [timezone,setTimezone]=useState<string|null>(null);
   const [taskNote, setTaskNote] = useState('');
   const [priority, setPriority] = useState('NORMAL');
   const [editDueAt, setEditDueAt] = useState('');
+  const [originalEdit,setOriginalEdit]=useState<{value:string;timezone:string}|null>(null);
   const [editTaskNote, setEditTaskNote] = useState('');
   const [editPriority, setEditPriority] = useState('NORMAL');
   const [editing, setEditing] = useState<string | null>(null);
@@ -60,11 +68,11 @@ export function LeadWorkflow({ lead, role, locale, api, onChanged, activityRevis
   const [busy, setBusy] = useState(false);
   async function load() {
     const [tasks, events, history] = await Promise.all([
-      api<Page<Followup>>(`/api/leads/${lead.id}/followups`),
+      api<Page<Followup>&{timezone:string}>(`/api/leads/${lead.id}/followups`),
       api<Page<History>>(`/api/leads/${lead.id}/activity`),
       api<Page<Assignment>>(`/api/leads/${lead.id}/assignments`),
     ]);
-    setFollowups(tasks.items); setFollowupCursor(tasks.nextCursor as string | null);
+    setFollowups(tasks.items); setFollowupCursor(tasks.nextCursor as string | null);setTimezone(tasks.timezone);
     setActivity(events.items); setActivityCursor(events.nextCursor as number | null);
     setAssignments(history.items); setAssignmentCursor(history.nextCursor as number | null);
   }
@@ -80,13 +88,19 @@ export function LeadWorkflow({ lead, role, locale, api, onChanged, activityRevis
   async function mutate(path: string, method: 'POST'|'PATCH', payload: object): Promise<boolean> {
     setBusy(true); setError('');
     try { await api(path, { method, body: JSON.stringify(payload) }); await onChanged(); await load(); return true; }
-    catch (failure) { setError(String(failure)); return false; } finally { setBusy(false); }
+    catch (failure) {
+      const code=failure instanceof ApiError?failure.code:'';
+      const copy=timeCopy[locale];
+      setError(code==='FOLLOW_UP_TIME_NONEXISTENT'?copy.missing:code==='FOLLOW_UP_TIME_AMBIGUOUS'?copy.repeated:
+        code==='FOLLOW_UP_TIMEZONE_CHANGED'?copy.changed:String(failure));
+      if(code==='FOLLOW_UP_TIMEZONE_CHANGED') { setEditing(null);await load().catch(()=>{}); }
+      return false;
+    } finally { setBusy(false); }
   }
   const time = (value: string) => new Date(value).toLocaleString(locale);
-  const localInput = (value: string) => {
-    const date = new Date(value); const offset = date.getTimezoneOffset() * 60_000;
-    return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-  };
+  const localInput = (value:string,zone:string)=>new Intl.DateTimeFormat('sv-SE',{
+    timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
+  }).format(new Date(value)).replace(' ','T');
   return <div className="lead-workflow">
     <AIFollowupSchedule key={lead.id} leadId={lead.id} locale={locale} api={api} />
     {role === 'SUPER_ADMIN' && <LeadBranchTransfer key={`${lead.id}:${lead.branch_id}`} lead={lead} locale={locale} api={api}
@@ -122,22 +136,25 @@ export function LeadWorkflow({ lead, role, locale, api, onChanged, activityRevis
       <label>{t.notes}<textarea required maxLength={4000} value={note} onChange={(event) => setNote(event.target.value)} /></label><button disabled={busy}>{t.addNote}</button>
     </form></section>
     <section className="panel"><h3>{t.followups}</h3>
-      <form className="workflow-form" onSubmit={(event) => { event.preventDefault(); void mutate(`/api/leads/${lead.id}/followups`, 'POST',
-        { dueAt: new Date(dueAt).toISOString(), note: taskNote, priority }).then((ok) => { if (ok) { setDueAt(''); setTaskNote(''); } }); }}>
+      {timezone&&<p>{timeCopy[locale].zone} <bdi>{timezone}</bdi></p>}
+      <form className="workflow-form" onSubmit={(event) => { event.preventDefault(); if(!timezone)return;void mutate(`/api/leads/${lead.id}/followups`, 'POST',
+        { dueLocal:dueAt,timezone,note: taskNote, priority }).then((ok) => { if (ok) { setDueAt(''); setTaskNote(''); } }); }}>
         <label>{t.due}<input type="datetime-local" required value={dueAt} onChange={(event) => setDueAt(event.target.value)} /></label>
         <label>{t.priority}<select value={priority} onChange={(event) => setPriority(event.target.value)}><option>LOW</option><option>NORMAL</option><option>HIGH</option></select></label>
         <label>{t.note}<input maxLength={4000} value={taskNote} onChange={(event) => setTaskNote(event.target.value)} /></label>
-        <button disabled={busy}>{t.create}</button>
+        <button disabled={busy||!timezone}>{t.create}</button>
       </form>
       <div className="table-scroll"><table><thead><tr><th>{t.due}</th><th>{t.priority}</th><th>{t.note}</th><th></th></tr></thead><tbody>
-        {followups.map((item) => <tr key={item.id}><td>{time(item.due_at)}<small>{item.status === 'OPEN' ?
+        {followups.map((item) => <tr key={item.id}><td>{new Date(item.due_at).toLocaleString(locale,{timeZone:timezone??undefined})}<small>{item.status === 'OPEN' ?
           new Date(item.due_at) < new Date() ? t.overdue : t.upcoming : item.status === 'COMPLETED' ? t.completed : t.cancelled}</small></td>
           <td>{item.priority}</td><td>{item.note ?? '—'}{item.kind==='AUTOMATION'&&<small>{{ar:'أُنشئت بالأتمتة',en:'Created by automation',fr:'Créé par automatisation'}[locale]}</small>}</td><td><FollowUpHistory id={item.id} version={item.version} locale={locale} api={api}/><FollowUpNotificationStatus api={api} locale={locale} taskId={item.id} role={role}/>{item.status === 'OPEN' && <div className="actions">
-            <button className="link" disabled={busy} onClick={() => { setEditing(editing === item.id ? null : item.id); setEditDueAt(localInput(item.due_at)); setEditTaskNote(item.note ?? ''); setEditPriority(item.priority); }}>{t.edit}</button>
+            <button className="link" disabled={busy||!timezone} onClick={() => { if(!timezone)return;
+              const value=localInput(item.due_at,timezone);setOriginalEdit({value,timezone});setEditing(editing === item.id ? null : item.id);
+              setEditDueAt(value);setEditTaskNote(item.note ?? '');setEditPriority(item.priority); }}>{t.edit}</button>
             <button className="link" disabled={busy} onClick={() => void mutate(`/api/followups/${item.id}`, 'PATCH', { version: item.version, status: 'COMPLETED' })}>{t.complete}</button>
             {role !== 'AGENT' && <button className="link" disabled={busy} onClick={() => void mutate(`/api/followups/${item.id}`, 'PATCH', { version: item.version, status: 'CANCELLED' })}>{t.cancel}</button>}
-          </div>}{editing === item.id && <form className="workflow-form" onSubmit={(event) => { event.preventDefault(); void mutate(`/api/followups/${item.id}`, 'PATCH',
-            { version: item.version, dueAt: new Date(editDueAt).toISOString(), note: editTaskNote, priority: editPriority }).then((ok) => { if (ok) setEditing(null); }); }}>
+          </div>}{editing === item.id && originalEdit && <form className="workflow-form" onSubmit={(event) => { event.preventDefault(); void mutate(`/api/followups/${item.id}`, 'PATCH',
+            { version:item.version,...(editDueAt===originalEdit.value?{}:{dueLocal:editDueAt,timezone:originalEdit.timezone}),note:editTaskNote,priority:editPriority }).then((ok) => { if (ok) setEditing(null); }); }}>
             <label>{t.due}<input type="datetime-local" required value={editDueAt} onChange={(event) => setEditDueAt(event.target.value)} /></label>
             <label>{t.priority}<select value={editPriority} onChange={(event) => setEditPriority(event.target.value)}><option>LOW</option><option>NORMAL</option><option>HIGH</option></select></label>
             <label>{t.note}<input value={editTaskNote} maxLength={4000} onChange={(event) => setEditTaskNote(event.target.value)} /></label>
@@ -187,7 +204,7 @@ export function FollowupQueue({ locale, api, onOpenLead }: { locale: Locale; api
         const due = new Date(item.due_at);
         const overdue = due < new Date();
         return <tr key={item.id}><td><bdi>{item.contact_name || `${queueText.lead} ${item.lead_id}`}</bdi></td>
-          <td><time dateTime={item.due_at}>{due.toLocaleString(locale)}</time><br/>
+          <td><time dateTime={item.due_at}>{due.toLocaleString(locale,{timeZone:item.timezone})}</time>{item.timezone&&<small> <bdi>{item.timezone}</bdi></small>}<br/>
             <small className="badge" data-tone={overdue?'attention':'neutral'}>{overdue?t.overdue:t.upcoming}</small></td>
           <td><span className="badge" data-tone={item.priority==='HIGH'?'attention':'neutral'}>{item.priority}</span></td>
           <td><button className="link" onClick={() => onOpenLead(item.lead_id)}>{t.edit}</button></td></tr>;

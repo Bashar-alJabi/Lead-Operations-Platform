@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { openSecret,sealSecret } from '../credentials.js';
 import { HttpError,principalFromRequest,requireRole,type Principal } from '../security.js';
-import { decodeCursor,encodeCursor } from '../pagination.js';
+import { decodeCursor, timestampPage } from '../pagination.js';
 import { currentPaymentActor,currentPaymentSession } from '../payments/access.js';
 import { normalizePaymentMerchantOffers,type PaymentMerchantOffers } from '../payments/merchant-offers.js';
 import { almaEligibilityMoney,normalizePaymentPlan,checkedPaymentEligibility,type PaymentEligibilitySnapshot,type PaymentEligibilityRequest,type PaymentPlanSelection } from '../payments/eligibility.js';
@@ -62,13 +62,13 @@ export function registerPaymentConnectionRoutes(app:FastifyInstance,db:Database,
   app.get<{ Querystring:{ limit?:number;cursor?:string } }>(root,{ schema:{ querystring:{ type:'object',additionalProperties:false,
     properties:{ limit:{ type:'integer',minimum:1,maximum:100 },cursor:{ type:'string',maxLength:256 } } } } },async(request)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 30;
-    const rows=await db`SELECT c.id,c.branch_id,c.provider,c.name,c.status,c.config,c.capabilities,c.version,c.last_success_at,c.last_failure_at,c.last_error_code,c.created_at,
+    const rows=await db`SELECT c.id,c.branch_id,c.provider,c.name,c.status,c.config,c.capabilities,c.version,c.last_success_at,c.last_failure_at,c.last_error_code,c.created_at,c.created_at::text AS cursor_at,
       EXISTS(SELECT 1 FROM connection_secret s WHERE s.connection_id=c.id) AS secret_configured
       FROM integration_connection c WHERE c.kind='PAYMENT' AND c.organization_id=${actor.organizationId}
         AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId})
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY c.created_at DESC,c.id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
+    return timestampPage(rows,limit);
   });
   app.post<{ Body:Input }>(root,{ schema:{ body } },async(request,reply)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');
@@ -124,24 +124,23 @@ export function registerPaymentConnectionRoutes(app:FastifyInstance,db:Database,
     const actor=await principalFromRequest(request,db);const row=await connection(db,actor,request.params.id);
     if(row.provider!=='PAYPAL')throw new HttpError(404,'PAYMENT_BENEFICIARY_PROFILE_UNSUPPORTED');
     const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 20;
-    const rows=await db`SELECT h.id,h.connection_version,h.mode,h.expected_merchant_id,h.actor_user_id,h.actor_role,h.created_at
+    const rows=await db`SELECT h.id,h.connection_version,h.mode,h.expected_merchant_id,h.actor_user_id,h.actor_role,h.created_at,h.created_at::text AS cursor_at
       FROM payment_beneficiary_configuration h WHERE h.connection_id=${row.id}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (h.created_at,h.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (h.created_at,h.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY h.created_at DESC,h.id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null,
-      identityStatus:'CONFIGURED_EXPECTATION' };
+    return { ...timestampPage(rows,limit),identityStatus:'CONFIGURED_EXPECTATION' };
   });
   app.get<{ Params:{ id:string };Querystring:{ limit?:number;cursor?:string } }>(root+'/:id/history',{ schema:{ params,querystring:{ type:'object',additionalProperties:false,
     properties:{ limit:{ type:'integer',minimum:1,maximum:100 },cursor:{ type:'string',maxLength:256 } } } } },async(request)=> {
     const actor=await principalFromRequest(request,db);await connection(db,actor,request.params.id);const limit=request.query.limit ?? 20;const cursor=decodeCursor(request.query.cursor);
-    const rows=await db`SELECT p.id,p.connection_version,p.created_at,p.finished_at,p.purpose,p.options_snapshot,p.authentication_snapshot,p.offers_snapshot,p.eligibility_request,p.eligibility_snapshot,
+    const rows=await db`SELECT p.id,p.connection_version,p.created_at,p.created_at::text AS cursor_at,p.finished_at,p.purpose,p.options_snapshot,p.authentication_snapshot,p.offers_snapshot,p.eligibility_request,p.eligibility_snapshot,
       CASE WHEN p.state='RUNNING' AND p.expires_at<now() THEN 'INTERRUPTED' ELSE p.state END AS state,
       CASE WHEN p.state='RUNNING' AND p.expires_at<now() THEN 'PAYMENT_TEST_INTERRUPTED' ELSE p.error_code END AS error_code
       FROM payment_connection_probe p JOIN integration_connection c ON c.id=p.connection_id
       WHERE p.connection_id=${request.params.id} AND c.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId})
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (p.created_at,p.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (p.created_at,p.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY p.created_at DESC,p.id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
+    return timestampPage(rows,limit);
   });
   app.post<{ Params:{ id:string };Body:{ version:number;inspectOptions?:boolean;inspectOffers?:boolean;eligibility?:{ amount:string;currency:string;plan:PaymentPlanSelection } } }>(root+'/:id/test',{ schema:{ params,body:{ type:'object',additionalProperties:false,required:['version'],properties:{ version,inspectOptions:{ type:'boolean' },inspectOffers:{ type:'boolean' },eligibility:eligibilitySchema } } },
     config:{ rateLimit:{ max:10,timeWindow:'15 minutes' } } },async(request,reply)=> {

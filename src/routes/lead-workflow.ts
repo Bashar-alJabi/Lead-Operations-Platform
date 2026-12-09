@@ -4,8 +4,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError, principalFromRequest, requireLead, requireRole, type Principal } from '../security.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, encodeCursor, timestampPage } from '../pagination.js';
 import { financialActivityVisible, leadActivityBoundary } from '../lead-activity.js';
+import { effectiveFollowUpTimezone, followUpLocalTimeProperties, resolveFollowUpTime, type FollowUpTimeInput } from '../follow-up-time.js';
 
 const leadParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const followupParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
@@ -51,7 +52,8 @@ async function requireFollowup(tx: postgres.TransactionSql, actor: Principal, id
   const found = await tx`SELECT lead_id FROM follow_up WHERE id = ${id}`;
   if (!found[0]) throw new HttpError(404, 'FOLLOW_UP_NOT_FOUND');
   const lead = await lockedLead(tx, actor, found[0].lead_id);
-  const rows = await tx`SELECT * FROM follow_up WHERE id = ${id} AND lead_id = ${lead.id} FOR UPDATE`;
+  const rows = await tx`SELECT *,to_char(due_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS exact_due_at
+    FROM follow_up WHERE id = ${id} AND lead_id = ${lead.id} FOR UPDATE`;
   const item = rows[0];
   if (!item) throw new HttpError(404, 'FOLLOW_UP_NOT_FOUND');
   if (actor.role === 'AGENT' && item.owner_user_id !== actor.id) throw new HttpError(403, 'FOLLOW_UP_NOT_OWNED');
@@ -336,22 +338,24 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
     } } },
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
-    const lead = await requireLead(db, actor, request.params.id);
     const limit = request.query.limit ?? 30;
     const cursor = decodeCursor(request.query.cursor);
-    const rows = await db`SELECT id, lead_id, owner_user_id, due_at, status, kind, note, priority, version,
-        created_by, completed_by, completed_at, cancelled_by, cancelled_at, created_at FROM follow_up
-      WHERE lead_id = ${lead.id} AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR
-        (created_at, id) < (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
+    return db.begin(async tx=>{
+      const lead=await requireLead(tx,actor,request.params.id,true);
+      if (!await currentPaymentSession(tx,actor,request)) throw new HttpError(403,'FOLLOW_UP_ACCESS_REVOKED');
+      const timezone=await effectiveFollowUpTimezone(tx,lead.campaign_id,lead.branch_id);
+      const rows = await tx`SELECT id, lead_id, owner_user_id, due_at, status, kind, note, priority, version,
+        created_by, completed_by, completed_at, cancelled_by, cancelled_at, created_at,created_at::text AS cursor_at FROM follow_up
+      WHERE lead_id = ${lead.id} AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
+        (created_at, id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
       ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}`;
-    const items = rows.slice(0, limit);
-    const last = items.at(-1);
-    return { items, nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
+      return {...timestampPage(rows,limit),timezone};
+    });
   });
 
-  app.post<{ Params: { id: string }; Body: { dueAt: string; note?: string; ownerUserId?: string; priority?: 'LOW'|'NORMAL'|'HIGH' } }>('/api/leads/:id/followups', {
-    schema: { params: leadParam, body: { type: 'object', additionalProperties: false, required: ['dueAt'], properties: {
-      dueAt: dueSchema, note: { type: 'string', maxLength: 4000 }, ownerUserId: { type: 'string', format: 'uuid' },
+  app.post<{ Params: { id: string }; Body: FollowUpTimeInput & { note?: string; ownerUserId?: string; priority?: 'LOW'|'NORMAL'|'HIGH' } }>('/api/leads/:id/followups', {
+    schema: { params: leadParam, body: { type: 'object', additionalProperties: false, anyOf:[{required:['dueAt']},{required:['dueLocal','timezone']}], properties: {
+      dueAt: dueSchema, ...followUpLocalTimeProperties,note: { type: 'string', maxLength: 4000 }, ownerUserId: { type: 'string', format: 'uuid' },
       priority: { enum: ['LOW','NORMAL','HIGH'] },
     } } },
   }, async (request, reply) => {
@@ -359,7 +363,9 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
     const id = await db.begin(async (tx) => {
       const lead = await lockedLead(tx, actor, request.params.id);
       if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'FOLLOW_UP_ACCESS_REVOKED');
-      const created=await createHumanFollowUp(tx,actor,lead as FollowUpLead,request.body);
+      const dueAt=await resolveFollowUpTime(tx,lead as {campaign_id:string;branch_id:string},request.body);
+      if (!dueAt) throw new HttpError(400,'FOLLOW_UP_TIME_INVALID');
+      const created=await createHumanFollowUp(tx,actor,lead as FollowUpLead,{...request.body,dueAt});
       if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'FOLLOW_UP_ACCESS_REVOKED');
       return created.id;
     });
@@ -367,10 +373,10 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
     return { id };
   });
 
-  app.patch<{ Params: { id: string }; Body: { version: number; dueAt?: string; note?: string;
+  app.patch<{ Params: { id: string }; Body: FollowUpTimeInput & { version: number; note?: string;
     priority?: 'LOW'|'NORMAL'|'HIGH'; ownerUserId?: string; status?: 'COMPLETED'|'CANCELLED' } }>('/api/followups/:id', {
     schema: { params: followupParam, body: { type: 'object', additionalProperties: false, required: ['version'], properties: {
-      version: { type: 'integer', minimum: 1 }, dueAt: dueSchema, note: { type: 'string', maxLength: 4000 },
+      version: { type: 'integer', minimum: 1 }, dueAt: dueSchema, ...followUpLocalTimeProperties,note: { type: 'string', maxLength: 4000 },
       priority: { enum: ['LOW','NORMAL','HIGH'] }, ownerUserId: { type: 'string', format: 'uuid' },
       status: { enum: ['COMPLETED','CANCELLED'] },
     } } },
@@ -387,18 +393,20 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
       if (owner!==item.owner_user_id) await requireHumanFollowUpOwner(tx,actor,lead as FollowUpLead,owner);
       if (Object.keys(request.body).length === 1) throw new HttpError(400, 'FOLLOW_UP_NO_CHANGES');
       const status = request.body.status ?? item.status;
-      const before = { dueAt: item.due_at.toISOString(), note: item.note, priority: item.priority, owner: item.owner_user_id, status: item.status };
+      const dueAt=await resolveFollowUpTime(tx,lead as {campaign_id:string;branch_id:string},request.body);
+      const before = { dueAt: item.exact_due_at, note: item.note, priority: item.priority, owner: item.owner_user_id, status: item.status };
       // Preserve native timestamp precision when only note/owner/priority/status changes.
-      const changed = await tx`UPDATE follow_up SET due_at = CASE WHEN ${request.body.dueAt === undefined} THEN due_at ELSE ${request.body.dueAt ?? null}::timestamptz END,
+      const changed = await tx`UPDATE follow_up SET due_at = COALESCE(${dueAt ?? null}::text::timestamptz,due_at),
         note = ${request.body.note === undefined ? item.note : request.body.note.trim()},
         priority = ${request.body.priority ?? item.priority}, owner_user_id = ${owner}, status = ${status},
         completed_by = ${status === 'COMPLETED' ? actor.id : null}, completed_at = ${status === 'COMPLETED' ? new Date() : null},
         cancelled_by = ${status === 'CANCELLED' ? actor.id : null}, cancelled_at = ${status === 'CANCELLED' ? new Date() : null},
-        version = version + 1, updated_at = now() WHERE id = ${item.id} RETURNING version, due_at`;
+        version = version + 1, updated_at = now() WHERE id = ${item.id}
+        RETURNING version,to_char(due_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS exact_due_at`;
       const event = status === 'COMPLETED' ? 'COMPLETED' : status === 'CANCELLED' ? 'CANCELLED' : 'UPDATED';
       await tx`INSERT INTO follow_up_history (follow_up_id, actor_user_id, event_type, detail)
         VALUES (${item.id}, ${actor.id}, ${event},
-          ${tx.json({ before, after: { dueAt: changed[0]!.due_at.toISOString(),
+          ${tx.json({ before, after: { dueAt: changed[0]!.exact_due_at,
             note: request.body.note === undefined ? item.note : request.body.note.trim(), priority: request.body.priority ?? item.priority,
             owner, status } })})`;
       await tx`INSERT INTO lead_activity (lead_id, actor_user_id, event_type, detail)
@@ -437,19 +445,18 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
     const cursor = decodeCursor(request.query.cursor);
     const limit = request.query.limit ?? 30;
     const status = request.query.status ?? 'OPEN';
-    const rows = await db`SELECT f.id, f.lead_id, f.owner_user_id, f.due_at, f.status, f.priority, f.note,
-        f.version, f.created_at, l.branch_id, l.campaign_id, c.name AS contact_name
+    const rows = await db`SELECT f.id, f.lead_id, f.owner_user_id, f.due_at, f.status, f.priority, f.note,f.due_at::text AS cursor_at,
+        f.version, f.created_at, l.branch_id, l.campaign_id, c.name AS contact_name,COALESCE(ca.follow_up_timezone,b.timezone) AS timezone
       FROM follow_up f JOIN lead l ON l.id = f.lead_id LEFT JOIN contact c ON c.id = l.contact_id
+      JOIN campaign ca ON ca.id=l.campaign_id JOIN branch b ON b.id=l.branch_id
       WHERE l.organization_id = ${actor.organizationId}
         AND (${actor.role === 'SUPER_ADMIN'} OR (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId})
           OR (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id} AND f.owner_user_id = ${actor.id}))
         AND (${request.query.branchId ?? null}::uuid IS NULL OR l.branch_id = ${request.query.branchId ?? null})
-        AND f.status = ${status} AND (${request.query.dueBefore ?? null}::timestamptz IS NULL OR f.due_at <= ${request.query.dueBefore ?? null})
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR
-          (f.due_at, f.id) > (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
+        AND f.status = ${status} AND (${request.query.dueBefore ?? null}::text::timestamptz IS NULL OR f.due_at <= ${request.query.dueBefore ?? null}::text::timestamptz)
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
+          (f.due_at, f.id) > (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
       ORDER BY f.due_at, f.id LIMIT ${limit + 1}`;
-    const items = rows.slice(0, limit);
-    const last = items.at(-1);
-    return { items, nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.due_at.toISOString(), id: last.id }) : null };
+    return timestampPage(rows,limit);
   });
 }

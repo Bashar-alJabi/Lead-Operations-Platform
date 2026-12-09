@@ -2,7 +2,7 @@ import type postgres from 'postgres';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { HttpError,principalFromRequest,requireBranch,requireLead,requireRole,type Principal } from '../security.js';
-import { decodeCursor,encodeCursor } from '../pagination.js';
+import { decodeCursor, encodeCursor, timestampPage } from '../pagination.js';
 import { currentPaymentActor } from '../payments/access.js';
 import { agentFinancialLiveOnly } from '../payments/visibility.js';
 import { normalizePaymentMethod,paymentCurrencies,type PaymentMethodInput } from '../payments/methods.js';
@@ -30,7 +30,7 @@ function dto(row:postgres.Row) {
 }
 async function managedMethod(sql:Database|postgres.TransactionSql,actor:Principal,id:string) {
   requireRole(actor,'SUPER_ADMIN','MANAGER');
-  const row=(await sql`SELECT m.*,c.name AS connection_name,c.provider,c.status AS connection_status,c.capabilities,c.config,b.active AS branch_active,${paymentMethodReadinessSql(sql)},
+  const row=(await sql`SELECT m.*,m.created_at::text AS cursor_at,c.name AS connection_name,c.provider,c.status AS connection_status,c.capabilities,c.config,b.active AS branch_active,${paymentMethodReadinessSql(sql)},
     COALESCE((SELECT jsonb_agg(jsonb_build_object('id',u.id,'name',u.name,'active',u.active) ORDER BY u.name)
       FROM user_account u WHERE m.agent_ids ? u.id::text AND u.branch_id=m.branch_id AND u.organization_id=m.organization_id AND u.role='AGENT'),'[]'::jsonb) AS agent_selections,
     COALESCE((SELECT jsonb_agg(jsonb_build_object('id',ca.id,'name',ca.name,'status',ca.status) ORDER BY ca.name)
@@ -51,17 +51,17 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
     if (!branch) throw new HttpError(404,'BRANCH_NOT_FOUND');
     const { kind,branchId }=request.query;const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 30;
     const pattern='%'+(request.query.q ?? '').replace(/[\\%_]/g,'\\$&')+'%';
-    const rows=kind==='CONNECTION' ? await db`SELECT id,name,provider,status,branch_id,created_at FROM integration_connection
+    const rows=kind==='CONNECTION' ? await db`SELECT id,name,provider,status,branch_id,created_at,created_at::text AS cursor_at FROM integration_connection
       WHERE organization_id=${actor.organizationId} AND kind='PAYMENT' AND (branch_id=${branchId} OR (${actor.role==='SUPER_ADMIN'} AND branch_id IS NULL))
-        AND name ILIKE ${pattern} AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
-      ORDER BY created_at DESC,id DESC LIMIT ${limit+1}` : kind==='AGENT' ? await db`SELECT id,name,active,created_at FROM user_account
+        AND name ILIKE ${pattern} AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
+      ORDER BY created_at DESC,id DESC LIMIT ${limit+1}` : kind==='AGENT' ? await db`SELECT id,name,active,created_at,created_at::text AS cursor_at FROM user_account
       WHERE organization_id=${actor.organizationId} AND branch_id=${branchId} AND role='AGENT' AND name ILIKE ${pattern}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
-      ORDER BY created_at DESC,id DESC LIMIT ${limit+1}` : await db`SELECT id,name,status,created_at FROM campaign
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
+      ORDER BY created_at DESC,id DESC LIMIT ${limit+1}` : await db`SELECT id,name,status,created_at,created_at::text AS cursor_at FROM campaign
       WHERE organization_id=${actor.organizationId} AND branch_id=${branchId} AND name ILIKE ${pattern}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
+    return timestampPage(rows,limit);
   });
   app.get<{ Querystring:Page }>(root,{ schema:{ querystring:pageSchema } },async(request)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');if(request.query.branchId)requireBranch(actor,request.query.branchId);
@@ -70,9 +70,9 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
       FROM payment_method m JOIN integration_connection c ON c.id=m.connection_id JOIN branch b ON b.id=m.branch_id
       WHERE m.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR m.branch_id=${actor.branchId})
         AND (${request.query.branchId ?? null}::uuid IS NULL OR m.branch_id=${request.query.branchId ?? null})
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY m.created_at DESC,m.id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);return { items:items.map(dto),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
+    const items=rows.slice(0,limit);const last=items.at(-1);return { items:items.map(dto),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_at,id:last.id }) : null };
   });
   app.get<{ Params:{ id:string } }>(root+'/:id',{ schema:{ params } },async(request)=>dto(await managedMethod(db,await principalFromRequest(request,db),request.params.id)));
   app.get<{ Params:{ id:string };Querystring:{ limit?:number;before?:number } }>(root+'/:id/history',{
@@ -129,7 +129,7 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
     return db.begin(async tx=>{
     await requireLead(tx,actor,request.params.id,true);
     if(!await currentPaymentActor(tx,actor,request))throw new HttpError(403,'PAYMENT_ACCESS_REVOKED');
-    const rows=await tx`SELECT m.id,m.name,m.currencies,m.version,m.active,m.created_at,c.provider,c.status AS connection_status,c.capabilities,c.config,b.active AS branch_active,${paymentMethodReadinessSql(tx)}
+    const rows=await tx`SELECT m.id,m.name,m.currencies,m.version,m.active,m.created_at,m.created_at::text AS cursor_at,c.provider,c.status AS connection_status,c.capabilities,c.config,b.active AS branch_active,${paymentMethodReadinessSql(tx)}
       FROM lead l JOIN payment_method m ON m.branch_id=l.branch_id AND m.organization_id=l.organization_id
       JOIN integration_connection c ON c.id=m.connection_id AND c.organization_id=m.organization_id AND c.kind='PAYMENT' AND (c.branch_id IS NULL OR c.branch_id=m.branch_id)
       JOIN branch b ON b.id=m.branch_id JOIN user_account u ON u.id=${actor.id} AND u.active AND u.role=${actor.role} AND u.organization_id=${actor.organizationId}
@@ -141,13 +141,13 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
         AND (${!agentFinancialLiveOnly(actor)} OR c.config->>'mode'='LIVE')
         AND (${actor.role!=='AGENT'} OR m.agent_mode='ALL' OR m.agent_ids ? ${actor.id}::text)
         AND (${request.query.currency ?? null}::text IS NULL OR m.currencies ? ${request.query.currency ?? null}::text)
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY m.created_at DESC,m.id DESC LIMIT ${limit+1}`;
     const items=rows.slice(0,limit);const last=items.at(-1);return { items:items.map((row)=> {
       const {issues,currencies}=paymentPreparation(row);
       if(!issues.length && request.query.currency && !currencies.includes(request.query.currency))issues.push('PAYMENT_CURRENCY_NOT_OFFERED');
       return { id:row.id,name:row.name,currencies,version:row.version,provider:row.provider,available:issues.length===0,preparationAvailable:issues.length===0,issues };
-    }),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
+    }),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_at,id:last.id }) : null };
     });
   });
 }

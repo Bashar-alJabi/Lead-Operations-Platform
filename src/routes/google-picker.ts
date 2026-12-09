@@ -32,7 +32,7 @@ export function registerGooglePickerRoutes(app:FastifyInstance,db:Database,adapt
   reply.header('Cache-Control','private, no-store');const actor=await principalFromRequest(request,db),limit=request.query.limit??20,cursor=decodeCursor(request.query.cursor);return db.begin(async tx=>{
    const c=await googleConnection(tx,actor,request.params.id);await googleSession(tx,actor,request);
    const rows=await tx`SELECT id,spreadsheet_id,metadata->>'title' AS title,jsonb_array_length(metadata->'sheets') AS sheet_count,active,version,connection_version,updated_at,created_at::text AS cursor_time
-    FROM google_resource WHERE connection_id=${c.id} AND (${cursor?.timestamp??null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::timestamptz,${cursor?.id??null}::uuid))
+    FROM google_resource WHERE connection_id=${c.id} AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;const items=rows.slice(0,limit),last=items.at(-1);return {items:items.map(({cursor_time,...r})=>r),nextCursor:rows.length>limit&&last?encodeCursor({timestamp:last.cursor_time,id:last.id}):null};
   });
  });

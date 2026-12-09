@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { sealSecret } from '../credentials.js';
 import { HttpError,principalFromRequest,requireRole,requireBranch } from '../security.js';
-import { decodeCursor,encodeCursor } from '../pagination.js';
+import { decodeCursor,timestampPage } from '../pagination.js';
 import { managedSourceConnection,requireSourceSession,syncSourceCatalog } from '../sources/catalog-sync.js';
 import { metaLeadSourceCatalogAdapter,type LeadSourceCatalogAdapter,type SourceConfig,type SourceCredentials } from '../sources/meta-provider.js';
 
@@ -26,14 +26,13 @@ export function registerMetaSourceRoutes(app:FastifyInstance,db:Database,adapter
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');
     const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 30;
     const rows=await db`SELECT c.id,c.name,c.branch_id,c.status,c.config,c.capabilities,c.version,c.last_success_at,c.last_failure_at,c.last_error_code,
-      c.created_at,secret.connection_id IS NOT NULL AS has_credential FROM integration_connection c
+      c.created_at,c.created_at::text AS cursor_at,secret.connection_id IS NOT NULL AS has_credential FROM integration_connection c
       LEFT JOIN connection_secret secret ON secret.connection_id=c.id WHERE c.organization_id=${actor.organizationId}
       AND c.kind='META' AND c.provider='META_LEAD_ADS' AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId})
       AND (${request.query.id??null}::uuid IS NULL OR c.id=${request.query.id??null})
-      AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+      AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY c.created_at DESC,c.id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);
-    return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
+    return timestampPage(rows,limit);
   });
   app.post<{ Body:Input }>(root,{ schema:{ body:{ type:'object',additionalProperties:false,required:['name','config','credentials'],properties } } },async(request,reply)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');
@@ -122,11 +121,10 @@ export function registerMetaSourceRoutes(app:FastifyInstance,db:Database,adapter
   } } },async(request)=> {
     const actor=await principalFromRequest(request,db);await managedSourceConnection(db,actor,request.params.id);
     const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 30;
-    const rows=await db`SELECT id,resource_kind,parent_id,state,resource_count,error_code,started_at,finished_at,lease_until
+    const rows=await db`SELECT id,resource_kind,parent_id,state,resource_count,error_code,started_at,finished_at,lease_until,started_at::text AS cursor_at
       FROM source_resource_sync WHERE connection_id=${request.params.id}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (started_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (started_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY started_at DESC,id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);
-    return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.started_at.toISOString(),id:last.id }) : null };
+    return timestampPage(rows,limit);
   });
 }

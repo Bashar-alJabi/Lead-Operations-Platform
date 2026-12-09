@@ -106,7 +106,7 @@ export function linkIntentDto(row:postgres.Row) {
 }
 
 export async function linkIntentRows(tx:postgres.TransactionSql,leadId:string,limit:number,timestamp:string|null=null,id:string|null=null,onlyIntentId:string|null=null,includeArchived=false,liveOnly=false) {
-  return tx`SELECT i.id,i.provider,i.selected_plan,i.method_name,i.method_version,i.amount,i.currency,i.created_at,d.state AS dispatch_state,d.error_code AS dispatch_error,
+  return tx`SELECT i.id,i.provider,i.selected_plan,i.method_name,i.method_version,i.amount,i.currency,i.created_at,i.created_at::text AS cursor_at,d.state AS dispatch_state,d.error_code AS dispatch_error,
     a.expires_at AS checkout_expires_at,a.ciphertext AS checkout_ciphertext,a.nonce AS checkout_nonce,a.auth_tag AS checkout_auth_tag,a.key_version AS checkout_key_version,
     h.payment_id IS NULL AND ((a.expires_at IS NULL OR a.expires_at>clock_timestamp()) AND d.state='ACCEPTED' OR r.session_status='OPEN') AND (p.state IS NULL OR p.state='PENDING')
       AND NOT EXISTS(SELECT 1 FROM payment_capture_job cj WHERE cj.intent_id=i.id)
@@ -128,6 +128,6 @@ export async function linkIntentRows(tx:postgres.TransactionSql,leadId:string,li
     WHERE i.lead_id=${leadId} AND (${onlyIntentId}::uuid IS NULL OR i.id=${onlyIntentId}::uuid)
       AND (${includeArchived} OR h.payment_id IS NULL)
       AND (${!liveOnly} OR i.mode='LIVE')
-      AND (${timestamp}::timestamptz IS NULL OR (i.created_at,i.id)<(${timestamp}::timestamptz,${id}::uuid))
+      AND (${timestamp}::text::timestamptz IS NULL OR (i.created_at,i.id)<(${timestamp}::text::timestamptz,${id}::uuid))
     ORDER BY i.created_at DESC,i.id DESC LIMIT ${limit}`;
 }

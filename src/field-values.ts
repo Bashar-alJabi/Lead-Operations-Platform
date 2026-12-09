@@ -1,6 +1,7 @@
 import type postgres from 'postgres';
 import { validateFieldValue, type FieldOption, type FieldType, type FieldValidation } from './fields.js';
 import { HttpError, type Principal } from './security.js';
+import { intakeFieldWritable } from './intake-fields.js';
 
 export type ManualFieldInput = { fieldId: string; value: postgres.JSONValue };
 export type PreparedFieldValue = { fieldId: string; value: postgres.JSONValue };
@@ -41,16 +42,18 @@ export async function prepareManualFieldValues(tx: postgres.TransactionSql, camp
   submitted: ManualFieldInput[]): Promise<PreparedFieldValue[]> {
   if (new Set(submitted.map((item) => item.fieldId)).size !== submitted.length) throw new HttpError(400, 'FIELD_DUPLICATE_INPUT');
   const rows = await tx`SELECT fd.id, fd.field_type, fd.value_mode, fd.options, fd.validation, fd.active AS definition_active,
-    cf.active AS binding_active, cf.required_stage, cf.visible_to_manager, cf.editable_by_manager
+    cf.active AS binding_active, cf.required_stage, cf.visible_to_manager, ${intakeFieldWritable(tx,'MANUAL',actor.role)} AS writable
     FROM campaign_field cf JOIN field_definition fd ON fd.id = cf.field_id
-    WHERE cf.campaign_id = ${campaignId} AND fd.organization_id = ${actor.organizationId}`;
+    WHERE cf.campaign_id = ${campaignId} AND fd.organization_id = ${actor.organizationId} ORDER BY fd.id FOR SHARE OF fd,cf`;
+  if (rows.some(row => row.definition_active && row.binding_active && row.required_stage==='LEAD_CREATION' && !row.writable))
+    throw new HttpError(409,'MANUAL_INTAKE_FIELDS_NOT_READY');
   const byId = new Map(rows.map((row) => [row.id as string, row]));
   const prepared: PreparedFieldValue[] = [];
   for (const item of submitted) {
     const field = byId.get(item.fieldId);
     if (!field || !field.definition_active || !field.binding_active ||
       actor.role === 'MANAGER' && !field.visible_to_manager) throw new HttpError(404, 'FIELD_NOT_FOUND');
-    if (field.value_mode !== 'MANUAL' || actor.role === 'MANAGER' && !field.editable_by_manager) throw new HttpError(403, 'FIELD_READ_ONLY');
+    if (!field.writable) throw new HttpError(403, 'FIELD_READ_ONLY');
     const value = validateFieldValue(field.field_type as FieldType, item.value, field.options as FieldOption[], field.validation as FieldValidation);
     if (value !== null) prepared.push({ fieldId: item.fieldId, value: value as postgres.JSONValue });
   }

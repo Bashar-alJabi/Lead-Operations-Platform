@@ -5,7 +5,7 @@ import type { Database } from '../db.js';
 import { HttpError,principalFromRequest,requireRole,type Principal } from '../security.js';
 import { currentPaymentSession } from '../payments/access.js';
 import { almaNotificationProfile,almaNotificationResource,paymentNotificationUrl,paymentNotificationAdmissionLimit } from '../payments/notifications.js';
-import { decodeCursor,encodeCursor } from '../pagination.js';
+import { decodeCursor, timestampPage } from '../pagination.js';
 import { openSecret,sealOpaque } from '../credentials.js';
 import { validatePaymentCredentials,type PaymentConfig,type PaymentCredentials } from '../payments/providers.js';
 
@@ -45,9 +45,6 @@ function checkReason(input:string) { if(input.trim().length<3)throw new HttpErro
 async function audit(tx:postgres.TransactionSql,c:postgres.Row,actor:Principal|null,action:string,id:string,detail:postgres.JSONValue={}) {
   await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
     VALUES (${c.organization_id},${c.branch_id},${actor?.id ?? null},${action},'PAYMENT_NOTIFICATION',${id},${tx.json(detail)})`;
-}
-function pageResult(rows:postgres.Row[],limit:number,timeKey:string) {
-  const items=rows.slice(0,limit);const last=items.at(-1);return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last[timeKey].toISOString(),id:last.id }) : null };
 }
 export function registerPaymentNotificationRoutes(app:FastifyInstance,db:Database):void {
   const notificationParams={ ...params,required:['id','notificationId'],properties:{ ...params.properties,notificationId:{ type:'string',format:'uuid' } } } as const;
@@ -102,9 +99,9 @@ export function registerPaymentNotificationRoutes(app:FastifyInstance,db:Databas
   app.get<{ Params:{ id:string };Querystring:Page }>(root+'/notification-endpoints',{ schema:{ params,querystring:pageSchema } },async(request)=> {
     const actor=await principalFromRequest(request,db);const limit=request.query.limit ?? 20;const cursor=decodeCursor(request.query.cursor);
     return db.begin(async(tx)=> { const { c }=await managed(tx,actor,request,request.params.id);const active=await activeBranch(tx,c);
-      const rows=await tx`SELECT * FROM payment_notification_endpoint WHERE connection_id=${c.id}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
-        ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;const result=pageResult(rows,limit,'created_at');
+      const rows=await tx`SELECT *,created_at::text AS cursor_at FROM payment_notification_endpoint WHERE connection_id=${c.id}
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
+        ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;const result=timestampPage(rows,limit);
       return { ...result,items:result.items.map((e)=>visible(c,e,active)) }; });
   });
   app.get<{ Params:Scope }>(root+'/notification-endpoints/:endpointId',{ schema:{ params:endpointParams } },async(request)=> {
@@ -162,12 +159,12 @@ export function registerPaymentNotificationRoutes(app:FastifyInstance,db:Databas
   app.get<{ Params:{ id:string };Querystring:Page }>(root+'/untrusted-notifications',{ schema:{ params,querystring:pageSchema } },async(request)=> {
     const actor=await principalFromRequest(request,db);const limit=request.query.limit ?? 20;const cursor=decodeCursor(request.query.cursor);
     return db.begin(async(tx)=> { const { c }=await managed(tx,actor,request,request.params.id);
-      const rows=await tx`SELECT n.id,n.endpoint_id,n.resource_id,n.profile,n.mode,n.trust,n.received_at,j.state AS read_state,j.error_code AS read_error,
+      const rows=await tx`SELECT n.id,n.endpoint_id,n.resource_id,n.profile,n.mode,n.trust,n.received_at,n.received_at::text AS cursor_at,j.state AS read_state,j.error_code AS read_error,
         j.attempts AS read_attempts,j.attempt_limit AS read_attempt_limit FROM payment_untrusted_notification n LEFT JOIN payment_independent_read_job j ON j.notification_id=n.id
         WHERE n.connection_id=${c.id}
         AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_checkout_resource(n.connection_id,n.mode,n.resource_id))
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (n.received_at,n.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
-        ORDER BY n.received_at DESC,n.id DESC LIMIT ${limit+1}`;return pageResult(rows,limit,'received_at'); });
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (n.received_at,n.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
+        ORDER BY n.received_at DESC,n.id DESC LIMIT ${limit+1}`;return timestampPage(rows,limit); });
   });
   // Alma IPN is unsigned GET. Never turn it into a signed receipt or accept monetary claims.
   app.get<{ Params:{ endpointId:string };Querystring:{ pid:string } }>('/api/webhooks/payments/alma/:endpointId',{

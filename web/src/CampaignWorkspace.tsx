@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CampaignTemplates } from './CampaignTemplates';
+import { CampaignTemplates, senderReadinessMessage } from './CampaignTemplates';
 import { CampaignSources } from './CampaignSources';
 import { CampaignKnowledge } from './CampaignKnowledge';
 import { CampaignQualification } from './CampaignQualification';
@@ -20,9 +20,10 @@ type Locale = 'ar'|'fr'|'en';
 type Campaign = { id: string; branch_id: string; name: string; status: 'DRAFT'|'ACTIVE'|'INACTIVE'; version: number;
   source_kind: string; routing_method: string; messaging_config: { enabled?: boolean }; ai_config: { enabled?: boolean };
   conversion_config: { type?: string; fieldId?: string; value?: unknown; unavailable?: boolean };
-  branch_active: boolean; sender_override_id: string | null;payment_workflow:CampaignPaymentWorkflow };
+  branch_active: boolean; sender_override_id: string | null;payment_workflow:CampaignPaymentWorkflow;follow_up_timezone:string|null };
 type Agent = { agent_id: string; name: string; active: boolean; account_active: boolean; weight: number; capacity_override: number | null };
 type Detail = { campaign: Campaign; agents: Agent[]; issues: string[]; conversionField?: FieldRow | null;
+  intakeFields:{manualManager:boolean;manualSuperAdmin:boolean;importManager:boolean;importSuperAdmin:boolean};
   setup:{fields:boolean;automation:boolean} };
 type User = { id: string; name: string };
 type SendingWindow = { start: string; end: string } | null;
@@ -39,6 +40,8 @@ const issueLabels: Record<string, Record<Locale, string>> = {
   PERFORMANCE_POLICY_REQUIRED: { ar: 'اعتمد سياسة التوزيع حسب الأداء', fr: 'Approuvez la politique de routage par performance', en: 'Approve the performance routing policy' },
   SOURCE_BINDING_NOT_READY: { ar: 'ربط المصدر الخارجي لم يكتمل', fr: 'Source externe non reliée', en: 'External source binding is not ready' },
   SOURCE_MAPPING_NOT_CONFIGURED: { ar:'انشر Mapping صالحة لكل ربط مصدر مفعّل',fr:'Publiez un mapping valide pour chaque liaison active',en:'Publish valid mapping for every active source binding' },
+  MANUAL_INTAKE_FIELDS_NOT_READY:{en:'Make each creation field editable by the branch manager, or remove its creation requirement.',fr:'Rendez chaque champ obligatoire modifiable par le responsable ou retirez son obligation à la création.',ar:'اجعل كل حقل مطلوب عند الإنشاء قابلًا للتحرير للمدير أو أزل اشتراطه عند الإنشاء.'},
+  IMPORT_INTAKE_FIELDS_NOT_READY:{en:'Make required fields available to the branch manager for column mapping, or remove the creation requirement.',fr:'Rendez les champs obligatoires accessibles au responsable pour le mappage ou retirez leur obligation à la création.',ar:'أتح الحقول المطلوبة لمدير الفرع لربط الأعمدة أو أزل اشتراطها عند الإنشاء.'},
   SOURCE_CREDENTIAL_UNAVAILABLE: { ar:'راجع بيانات اعتماد Source Connection',fr:'Vérifiez les secrets de la connexion source',en:'Check source connection credentials' },
   SOURCE_PAGE_CREDENTIAL_UNAVAILABLE: { ar:'أعد اكتشاف Page المخولة وبيانات اعتمادها',fr:'Redécouvrez la Page autorisée et ses secrets',en:'Rediscover the authorized Page and its credentials' },
   SOURCE_APP_ID_REQUIRED: { ar:'أدخل App ID في إعداد المصدر',fr:'Configurez App ID dans la source',en:'Configure App ID in source setup' },
@@ -54,7 +57,7 @@ const issueLabels: Record<string, Record<Locale, string>> = {
 
 export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,initialStep,onRelatedSetup }: {
   id: string; locale: Locale; api: Api; role:string;onBack: () => void; onChanged: () => Promise<void>;
-  initialStep?:CampaignSetupStep;onRelatedSetup:(page:'paymentSetup'|'automations')=>void;
+  initialStep?:CampaignSetupStep;onRelatedSetup:(page:'paymentSetup'|'automations'|'messagingSetup')=>void;
 }) {
   const t = text[locale];
   const conversionText = {
@@ -67,7 +70,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
   }[locale];
   const [detail, setDetail] = useState<Detail | null>(null);
   const [form, setForm] = useState({ name: '', sourceKind: 'MANUAL', routingMethod: 'MANUAL', messagingEnabled: false, aiEnabled: false, conversion: '',
-    paymentWorkflow:'NONE' as CampaignPaymentWorkflow });
+    paymentWorkflow:'NONE' as CampaignPaymentWorkflow,followUpTimezone:'' });
   const [step,setStep]=useState<CampaignSetupStep|null>(initialStep??null);
   const [conversionFieldId, setConversionFieldId] = useState('');
   const [conversionValue, setConversionValue] = useState<unknown>(null);
@@ -103,7 +106,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
     const c = result.campaign;
     setForm({ name: c.name, sourceKind: c.source_kind, routingMethod: c.routing_method,
       messagingEnabled: Boolean(c.messaging_config.enabled), aiEnabled: Boolean(c.ai_config.enabled), conversion: c.conversion_config.type ?? '',
-      paymentWorkflow:c.payment_workflow });
+      paymentWorkflow:c.payment_workflow,followUpTimezone:c.follow_up_timezone??'' });
     setConversionFieldId(c.conversion_config.fieldId ?? '');
     setConversionValue(c.conversion_config.value ?? null);
     setSenderOverrideId(c.sender_override_id ?? '');
@@ -180,11 +183,17 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
       <form className="campaign-form" onSubmit={(event) => { event.preventDefault(); void mutate(`/api/campaigns/${id}`, 'PATCH', {
         version: campaign.version, name: form.name, sourceKind: form.sourceKind, routingMethod: form.routingMethod,
         messagingEnabled: form.messagingEnabled, aiEnabled: form.aiEnabled,paymentWorkflow:form.paymentWorkflow,
+          followUpTimezone:form.followUpTimezone.trim()||null,
         conversion: keepUnavailable ? undefined : form.conversion === 'FIELD_VALUE' ?
           { type: form.conversion, fieldId: conversionFieldId, value: conversionValue } :
           form.conversion ? { type: form.conversion } : null,
       }); }}>
         <label>{t.name}<input required maxLength={200} disabled={!editable || busy} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+        <label>{{en:'Follow-up time zone',fr:'Fuseau horaire des suivis',ar:'المنطقة الزمنية للمتابعات'}[locale]}
+          <input disabled={!editable||busy} maxLength={100} placeholder="Europe/Paris" value={form.followUpTimezone}
+            onChange={event=>setForm({...form,followUpTimezone:event.target.value})}/>
+          <small>{{en:'Leave blank to use the branch time zone.',fr:'Laissez vide pour utiliser le fuseau de l’agence.',ar:'اتركه فارغًا لاستخدام منطقة الفرع.'}[locale]}</small>
+        </label>
         <label>{t.source}<select disabled={!editable || busy} value={form.sourceKind} onChange={(e) => setForm({ ...form, sourceKind: e.target.value })}>
           {[...new Set([form.sourceKind, 'MANUAL','META','GENERIC_SOURCE','IMPORT_CSV','IMPORT_EXCEL','IMPORT_GOOGLE_SHEETS'])].map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
         <label>{t.routing}<select disabled={!editable || busy} value={form.routingMethod} onChange={(e) => setForm({ ...form, routingMethod: e.target.value })}>
@@ -230,9 +239,10 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
       {senderAfter && <button className="secondary" onClick={() => void loadSenders(campaign.branch_id, senderAfter).catch((failure) => setError(String(failure)))}>{t.more}</button>}
       <button disabled={!editable || busy} onClick={() => void mutate(`/api/messaging/campaigns/${id}/sender-override`,
         'PUT', { version: campaign.version, senderId: senderOverrideId || null })}>{t.save}</button>
-      <p>{t.effectiveSender}: {effectiveSender?.senderId ?? '—'} ({effectiveSender?.reason ?? '—'})</p><p>{t.senderPending}</p>
+      <p data-sender-diagnostic={effectiveSender?.reason}>{t.effectiveSender}: {effectiveSender?.senderId ??
+        (effectiveSender?.reason ? senderReadinessMessage(locale,effectiveSender.reason) : '—')}</p><p>{t.senderPending}</p>
     </section>}
-    {show('messaging')&&<CampaignTemplates campaignId={id} senderId={effectiveSender?.senderId ?? null} locale={locale} api={api} />}
+    {show('messaging')&&<CampaignTemplates campaignId={id} senderId={effectiveSender?.senderId ?? null} locale={locale} api={api} role={role} onSetup={()=>onRelatedSetup('messagingSetup')} />}
     {show('assistant')&&<><CampaignKnowledge key={id} campaignId={id} locale={locale} api={api} />
     <CampaignQualification key={'qualification-'+id} campaignId={id} locale={locale} api={api} />
     <CampaignAIFollowupPolicy key={'ai-followup-'+id} campaignId={id} locale={locale} api={api} />
@@ -297,6 +307,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
     {show('review')&&<section className="panel"><h3>{t.readiness}</h3>
       {detail.issues.length ? <ul>{detail.issues.map((issue) => <li key={issue}>{issueLabels[issue]?.[locale] ?? issue}</li>)}</ul> :
         <p>{campaign.status==='ACTIVE' ? locale==='ar' ? 'إعدادات الحملة المفعلة جاهزة' : locale==='fr' ? 'Configuration prête pour la campagne active' : 'Active campaign setup is ready' : t.ready}</p>}
+      {!detail.intakeFields[role==='SUPER_ADMIN'?'importSuperAdmin':'importManager'] && <p>{{en:'Required fields cannot be mapped in imports for your role. Review field visibility and input type.',fr:'Votre rôle ne peut pas mapper les champs requis à l’import. Vérifiez leur visibilité et leur type.',ar:'لا يمكن ربط الحقول المطلوبة في الاستيراد بدورك الحالي. راجع ظهور الحقول ونوعها.'}[locale]}</p>}
       <div className="actions">{campaign.status !== 'ACTIVE' && <button disabled={busy || detail.issues.length > 0}
         onClick={() => void mutate(`/api/campaigns/${id}/activate`, 'POST')}>{t.activate}</button>}
         {campaign.status === 'ACTIVE' && <button className="secondary" disabled={busy}

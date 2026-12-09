@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ApiError } from './api.js';
 
 export type FieldOption = { value: string; label: string; active: boolean };
 export type FieldRow = { id: string; field_id?: string; key: string; label: string; field_type: string; value_mode: string;
@@ -92,16 +93,30 @@ export function LeadFields({ leadId, locale, api }: { leadId: string; locale: Lo
   </section>;
 }
 
-export function LeadCreationFields({ campaignId, locale, api, values, onChange }: { campaignId: string; locale: Locale; api: Api;
-  values: Record<string, unknown>; onChange: (values: Record<string, unknown>) => void }) {
+export function LeadCreationFields({ campaignId, locale, api, values, onChange,onReady }: { campaignId: string; locale: Locale; api: Api;
+  values: Record<string, unknown>; onChange: (values: Record<string, unknown>) => void;onReady:(ready:boolean)=>void }) {
   const [fields, setFields] = useState<FieldRow[]>([]);
-  const [error, setError] = useState('');
+  const [status,setStatus]=useState<'LOADING'|'BLOCKED'|'READY'|'ERROR'>('LOADING');
+  const [retry,setRetry]=useState(0);
+  const [rateError,setRateError]=useState('');
+  const t={en:{load:'Loading campaign fields…',blocked:'This campaign cannot currently accept manual leads. Check its active status and required fields.',error:'Could not load campaign fields.',retry:'Retry fields'},
+    fr:{load:'Chargement des champs…',blocked:'Cette campagne ne peut pas accepter de saisie. Vérifiez son état et ses champs obligatoires.',error:'Impossible de charger les champs.',retry:'Réessayer les champs'},
+    ar:{load:'جارٍ تحميل حقول الحملة…',blocked:'لا تقبل الحملة الإدخال اليدوي حاليًا. تحقق من حالتها وحقولها المطلوبة.',error:'تعذّر تحميل حقول الحملة.',retry:'إعادة تحميل الحقول'}}[locale];
   useEffect(() => {
-    if (!campaignId) { setFields([]); return; }
-    void api<{ items: FieldRow[] }>(`/api/campaigns/${campaignId}/fields`).then((result) => setFields(result.items.filter((field) =>
-      field.active && field.definition_active && field.value_mode === 'MANUAL' && field.editable_by_manager))).catch((failure) => setError(String(failure)));
-  }, [campaignId]);
-  return <div className="creation-fields">{error && <div role="alert" className="error">{error}</div>}
+    const controller=new AbortController();
+    setStatus('LOADING');setFields([]);setRateError('');onReady(false);
+    void api<{items:FieldRow[];ready:boolean}>(`/api/campaigns/${campaignId}/manual-intake-fields`,{signal:controller.signal})
+      .then(result=>{if(!controller.signal.aborted){setFields(result.ready?result.items:[]);setStatus(result.ready?'READY':'BLOCKED');onReady(result.ready);}})
+      .catch(error=>{
+        if(controller.signal.aborted)return;
+        if(error instanceof ApiError && error.status===429)setRateError(error.message);
+        setStatus('ERROR');
+      });
+    return ()=>controller.abort();
+  }, [campaignId,api,onReady,retry]);
+  return <div className="creation-fields">
+    {status==='LOADING'&&<p role="status">{t.load}</p>}{status==='BLOCKED'&&<p role="alert">{t.blocked}</p>}
+    {status==='ERROR'&&<p role="alert">{rateError||t.error} <button type="button" className="secondary" onClick={()=>setRetry(x=>x+1)}>{t.retry}</button></p>}
     {fields.map((field) => <label key={field.field_id}>{field.label}{field.required_stage === 'LEAD_CREATION' ? ' *' : ''}
       <FieldInput field={field} value={values[field.field_id!]} onChange={(value) => onChange({ ...values,
         [field.field_id!]: field.field_type === 'DATETIME' && typeof value === 'string' && !Number.isNaN(new Date(value).getTime())

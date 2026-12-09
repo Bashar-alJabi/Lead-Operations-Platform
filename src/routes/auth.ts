@@ -4,7 +4,7 @@ import type { Database } from '../db.js';
 import { isProduction, sessionCookie } from '../config.js';
 import { HttpError, lockCurrentSession, newToken, passwordHash, passwordVerify, principalFromRequest, requireBranch, requireRole, safeTokenEqual, sha256, verifyLoginPassword } from '../security.js';
 import { enqueueIdentityEmail, identityEmailConnection } from '../identity-email.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, timestampPage } from '../pagination.js';
 import { registerAgentProfileRoutes } from './agent-profile.js';
 import { registerStaffOperationalScopeRoutes } from './staff-operational-scope.js';
 import { changeStaffStatus, previewStaffDeactivation, type WorkPlan } from '../staff-deactivation.js';
@@ -230,13 +230,12 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
     const limit = request.query.limit ?? 50;
     return db.begin(async tx => {
       if (!await lockCurrentSession(tx,actor,request)) throw new HttpError(403,'STAFF_SCOPE_ACCESS_REVOKED');
-      const rows = await tx`SELECT id,branch_id,role,name,email,active,credential_state,capacity,working_hours,created_at
+      const rows = await tx`SELECT id,branch_id,role,name,email,active,credential_state,capacity,working_hours,created_at,created_at::text AS cursor_at
         FROM user_account WHERE organization_id=${actor.organizationId}
         AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${actor.branchId})
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
-      const items = rows.slice(0,limit), last = items.at(-1);
-      return { items, nextCursor: rows.length>limit && last ? encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
+      return timestampPage(rows,limit);
     });
   });
 

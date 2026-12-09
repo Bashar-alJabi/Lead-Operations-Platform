@@ -9,6 +9,7 @@ import {registerImportMappingRoutes} from './import-mapping.js';
 import {registerImportReviewRoutes} from './import-review.js';
 import {registerImportApprovalRoutes} from './import-approval.js';
 import {registerImportExecutionRoutes} from './import-execution.js';
+import {missingIntakeFields} from '../intake-fields.js';
 
 const uuid={type:'string',format:'uuid'} as const;
 const params={type:'object',additionalProperties:false,required:['id'],properties:{id:uuid}} as const;
@@ -27,7 +28,8 @@ export function registerLeadImportRoutes(app:FastifyInstance,db:Database,storage
    if(q.kind==='CAMPAIGN'&&!q.branchId)throw new HttpError(400,'IMPORT_BRANCH_REQUIRED');
    const items=q.kind==='BRANCH'?await tx`SELECT id,name FROM branch WHERE organization_id=${actor.organizationId} AND active
     AND (${actor.role==='SUPER_ADMIN'} OR id=${actor.branchId}) AND (${q.after??null}::uuid IS NULL OR id>${q.after??null}::uuid) ORDER BY id LIMIT 26`:
-    await tx`SELECT c.id,c.name FROM campaign c JOIN branch b ON b.id=c.branch_id WHERE c.organization_id=${actor.organizationId} AND b.organization_id=c.organization_id
+    await tx`SELECT c.id,c.name,NOT ${missingIntakeFields(tx,'IMPORT',actor.role)} AS ready
+     FROM campaign c JOIN branch b ON b.id=c.branch_id WHERE c.organization_id=${actor.organizationId} AND b.organization_id=c.organization_id
      AND b.active AND b.id=${q.branchId!} AND (${actor.role==='SUPER_ADMIN'} OR b.id=${actor.branchId})
      AND (${q.after??null}::uuid IS NULL OR c.id>${q.after??null}::uuid) ORDER BY c.id LIMIT 26`;
    return {items:items.slice(0,25),nextId:items.length>25?items[24]!.id:null};

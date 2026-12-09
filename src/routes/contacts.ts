@@ -6,6 +6,7 @@ import { identityLockKeys, normalizeSourceContact } from '../contacts.js';
 import { routeLead } from '../routing.js';
 import { recordLeadIntakeOrigin } from '../lead-intake-origin.js';
 import { prepareManualFieldValues, storeManualFieldValues, type ManualFieldInput } from '../field-values.js';
+import { isImportCampaignSource } from '../intake-fields.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, requireRole, type Principal } from '../security.js';
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
@@ -185,21 +186,21 @@ export function registerContactRoutes(app: FastifyInstance, db: Database): void 
       if (!candidates.includes(request.body.contactId)) throw new HttpError(400, 'CONTACT_NOT_CANDIDATE');
       await requireReviewScope(tx,actor,candidates);
       await tx`SELECT id FROM branch WHERE id=${submission.branch_id} AND organization_id=${actor.organizationId} FOR NO KEY UPDATE`;
-      const campaigns = await tx`SELECT c.id, c.routing_method, b.timezone FROM campaign c JOIN branch b ON b.id = c.branch_id
+      const campaigns = await tx`SELECT c.id,c.source_kind,c.routing_method,b.timezone FROM campaign c JOIN branch b ON b.id = c.branch_id
         WHERE c.id = ${submission.campaign_id} AND c.branch_id = ${submission.branch_id} AND c.organization_id = ${actor.organizationId}
           AND c.status='ACTIVE' AND b.active FOR NO KEY UPDATE OF c`;
       const campaign = campaigns[0];
-      if (!campaign) throw new HttpError(409, 'CAMPAIGN_NOT_AVAILABLE');
+      if (!campaign || isImportCampaignSource(campaign.source_kind)) throw new HttpError(409, 'CAMPAIGN_NOT_AVAILABLE');
       // A concurrent intake needs a foreign-key lock on the Contact it shares.
       const contactsToLock=actor.role==='MANAGER'?candidates:[request.body.contactId];
       const lockedContacts=await tx`SELECT id FROM contact WHERE id IN ${tx(contactsToLock)} AND organization_id=${actor.organizationId}
         ORDER BY id FOR UPDATE`;
       if(!lockedContacts.some(row=>row.id===request.body.contactId))throw new HttpError(404,'CONTACT_NOT_FOUND');
+      const fieldValues = await prepareManualFieldValues(tx, campaign.id, actor,
+        (submission.raw_payload.fields ?? []) as ManualFieldInput[]);
       const intakeSession = await lockCurrentSession(tx, actor, request);
       if (!intakeSession) throw new HttpError(403, 'LEAD_INTAKE_ACCESS_REVOKED');
       await requireReviewScope(tx,actor,candidates);
-      const fieldValues = await prepareManualFieldValues(tx, campaign.id, actor,
-        (submission.raw_payload.fields ?? []) as ManualFieldInput[]);
       const lead = await tx`INSERT INTO lead (organization_id, branch_id, campaign_id, contact_id, source_kind)
         VALUES (${actor.organizationId}, ${submission.branch_id}, ${campaign.id}, ${request.body.contactId}, 'MANUAL') RETURNING id`;
       const leadId = lead[0]!.id as string;

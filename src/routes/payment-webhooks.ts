@@ -8,7 +8,7 @@ import { sessionCookie } from '../config.js';
 import { currentPaymentActor } from '../payments/access.js';
 import { paymentConnectionAdapters,PaymentProviderError,validatePaymentCredentials,type PaymentAdapterRegistry,type PaymentCredentials,type PaymentWebhookInspection } from '../payments/providers.js';
 import { checkedWebhookInspection,parseStripePaymentReceipt,validateStripeWebhookSecret,verifyStripePaymentSignature,type PaymentReceipt } from '../payments/webhook.js';
-import { decodeCursor,encodeCursor } from '../pagination.js';
+import { decodeCursor, timestampPage } from '../pagination.js';
 import { paymentReceiptIntent } from '../payments/receipt-context.js';
 import { paymentWebhookProfile } from '../payments/webhook-profile.js';
 import { paymentCheckoutAdapters } from '../payments/checkout-provider.js';
@@ -78,11 +78,11 @@ export function registerPaymentWebhookRoutes(app:FastifyInstance,db:Database,ada
   app.get<{ Params:{ id:string };Querystring:Page }>(root+'/webhooks',{ schema:{ params,querystring:pageSchema } },async(request)=> {
     const actor=await principalFromRequest(request,db);const limit=request.query.limit ?? 20;const cursor=decodeCursor(request.query.cursor);
     return db.begin(async(tx)=> { const c=await managed(tx,actor,request,request.params.id);
-      const rows=await tx`SELECT id,connection_version,mode,callback_url,state,external_endpoint_id,version,created_at,last_signed_at
+      const rows=await tx`SELECT id,connection_version,mode,callback_url,state,external_endpoint_id,version,created_at,created_at::text AS cursor_at,last_signed_at
         FROM payment_webhook WHERE connection_id=${c.id}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
-      const items=rows.slice(0,limit);const last=items.at(-1);return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null }; });
+      return timestampPage(rows,limit); });
   });
   app.get<{ Params:Scope }>(root+'/webhooks/:webhookId',{ schema:{ params:endpointParams } },async(request)=> {
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> { const c=await managed(tx,actor,request,request.params.id);
@@ -164,25 +164,23 @@ export function registerPaymentWebhookRoutes(app:FastifyInstance,db:Database,ada
   app.get<{ Params:Scope;Querystring:Page }>(root+'/webhooks/:webhookId/history',{ schema:{ params:endpointParams,querystring:pageSchema } },async(request)=> {
     const actor=await principalFromRequest(request,db);const limit=request.query.limit ?? 20;const cursor=decodeCursor(request.query.cursor);
     return db.begin(async(tx)=> { const c=await managed(tx,actor,request,request.params.id);await endpoint(tx,c,request.params.webhookId);
-      const rows=await tx`SELECT id,connection_version,snapshot,created_at,finished_at,
+      const rows=await tx`SELECT id,connection_version,snapshot,created_at,created_at::text AS cursor_at,finished_at,
         CASE WHEN state='RUNNING' AND expires_at<=clock_timestamp() THEN 'INTERRUPTED' ELSE state END AS state,
         CASE WHEN state='RUNNING' AND expires_at<=clock_timestamp() THEN 'PAYMENT_TEST_INTERRUPTED' ELSE error_code END AS error_code
         FROM payment_webhook_probe WHERE webhook_id=${request.params.webhookId}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
-        ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;const items=rows.slice(0,limit);const last=items.at(-1);
-      return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null }; });
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
+        ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;return timestampPage(rows,limit); });
   });
   app.get<{ Params:{ id:string };Querystring:Page }>(root+'/webhook-events',{ schema:{ params,querystring:pageSchema } },async(request)=> {
     const actor=await principalFromRequest(request,db);const limit=request.query.limit ?? 20;const cursor=decodeCursor(request.query.cursor);
     return db.begin(async(tx)=> { const c=await managed(tx,actor,request,request.params.id);
       // Setup telemetry has no raw event, customer, amount, provider metadata or financial status claim.
-      const rows=await tx`SELECT e.id,e.webhook_id,e.mode,e.external_event_id,e.event_type,e.provider_created_at,e.received_at,j.state,j.attempts,j.attempt_limit,j.error_code
+      const rows=await tx`SELECT e.id,e.webhook_id,e.mode,e.external_event_id,e.event_type,e.provider_created_at,e.received_at,e.received_at::text AS cursor_at,j.state,j.attempts,j.attempt_limit,j.error_code
         FROM payment_webhook_event e JOIN payment_receipt_job j ON j.event_id=e.id
         WHERE e.connection_id=${c.id}
         AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_checkout_resource(e.connection_id,e.mode,e.object_id,e.id))
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
-        ORDER BY e.received_at DESC,e.id DESC LIMIT ${limit+1}`;const items=rows.slice(0,limit);const last=items.at(-1);
-      return { items,nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.received_at.toISOString(),id:last.id }) : null }; });
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
+        ORDER BY e.received_at DESC,e.id DESC LIMIT ${limit+1}`;return timestampPage(rows,limit); });
   });
   app.get<{ Params:{ id:string;eventId:string };Querystring:{ before?:number;limit?:number } }>(root+'/webhook-events/:eventId/attempts',{
     schema:{ params:{ ...params,required:['id','eventId'],properties:{ ...params.properties,eventId:{ type:'string',format:'uuid' } } },

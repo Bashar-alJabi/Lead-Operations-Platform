@@ -5,9 +5,10 @@ import { calculateLeadFields } from '../calculated-fields.js';
 import { writeManualFieldValue } from '../field-values.js';
 import { calculatedFilterType, calculationKinds, fieldTypes, validateFieldConfiguration,
   type CalculationKind, type FieldOption, type FieldType, type FieldValidation } from '../fields.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, timestampPage } from '../pagination.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, requireRole, type Principal } from '../security.js';
 import { leadFilterFieldAccess } from '../lead-query.js';
+import { importCampaignSources, intakeFieldWritable, isImportCampaignSource } from '../intake-fields.js';
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const bindingParam = { type: 'object', additionalProperties: false, required: ['id','fieldId'], properties: {
@@ -87,16 +88,14 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
     const cursor = decodeCursor(request.query.cursor);
     const limit = request.query.limit ?? 30;
     const rows = await db`SELECT id, organization_id, branch_id, campaign_id, key, label, description, field_type, value_mode,
-      options, validation, calculation, active, version, created_at, updated_at
+      options, validation, calculation, active, version, created_at, created_at::text AS cursor_at, updated_at
       FROM field_definition WHERE organization_id = ${actor.organizationId}
         AND (${actor.role === 'SUPER_ADMIN'} OR branch_id IS NULL OR branch_id = ${actor.branchId})
         AND (${campaign?.id ?? null}::uuid IS NULL OR campaign_id = ${campaign?.id ?? null}
           OR (campaign_id IS NULL AND (branch_id IS NULL OR branch_id = ${campaign?.branch_id ?? null})))
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at, id) < (${cursor?.timestamp ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at, id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
       ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}`;
-    const items = rows.slice(0, limit);
-    const last = items[items.length - 1];
-    return { items, nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
+    return timestampPage(rows,limit);
   });
 
   app.post<{ Body: DefinitionInput }>('/api/fields', {
@@ -159,7 +158,7 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     return db.begin(async (tx) => {
-      const rows = await tx`SELECT id, branch_id, campaign_id, field_type, value_mode, calculation, options, version FROM field_definition
+      const rows = await tx`SELECT id, branch_id, campaign_id, field_type, value_mode, calculation, options, version,active FROM field_definition
         WHERE id = ${request.params.id} AND organization_id = ${actor.organizationId} FOR UPDATE`;
       const field = rows[0];
       if (!field) throw new HttpError(404, 'FIELD_NOT_FOUND');
@@ -182,6 +181,13 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
         const values = await tx`SELECT 1 FROM lead_field_value WHERE field_id = ${field.id} LIMIT 1`;
         if (inUse.length || values.length) throw new HttpError(409, 'FIELD_TYPE_IN_USE');
       }
+      if (request.body.active && !field.active && (await tx`SELECT 1 FROM campaign_field cf
+        JOIN field_definition fd ON fd.id=cf.field_id JOIN campaign c ON c.id=cf.campaign_id
+        WHERE cf.field_id=${field.id} AND cf.active AND cf.required_stage='LEAD_CREATION' AND c.status='ACTIVE'
+          AND ((c.source_kind='MANUAL' AND NOT ${intakeFieldWritable(tx,'MANUAL','MANAGER')})
+            OR (c.source_kind IN ${tx([...importCampaignSources])} AND NOT ${intakeFieldWritable(tx,'IMPORT','MANAGER')}))
+        LIMIT 1`).length)
+        throw new HttpError(409,'REQUIRED_INTAKE_FIELD_NOT_WRITABLE');
       if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'FIELD_ACCESS_REVOKED');
       const updated = await tx`UPDATE field_definition SET label = ${request.body.label.trim()}, description = ${request.body.description?.trim() ?? null},
         field_type = ${nextType}, value_mode = ${nextMode}, calculation = ${nextCalculation ? tx.json(nextCalculation) : null},
@@ -217,7 +223,7 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     return db.begin(async (tx) => {
-      const campaigns = await tx`SELECT id, branch_id FROM campaign WHERE id = ${request.params.id} AND organization_id = ${actor.organizationId} FOR UPDATE`;
+      const campaigns = await tx`SELECT id, branch_id,status,source_kind FROM campaign WHERE id = ${request.params.id} AND organization_id = ${actor.organizationId} FOR UPDATE`;
       const campaign = campaigns[0];
       if (!campaign) throw new HttpError(404, 'CAMPAIGN_NOT_FOUND');
       requireBranch(actor, campaign.branch_id);
@@ -229,6 +235,12 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
       }
       checkBinding(request.body, field.value_mode);
       if (request.body.active && !field.active) throw new HttpError(409, 'FIELD_DEFINITION_INACTIVE');
+      if (campaign.status==='ACTIVE' && campaign.source_kind==='MANUAL' && request.body.active && request.body.requiredStage==='LEAD_CREATION'
+          && (field.value_mode!=='MANUAL' || !request.body.visibleToManager || !request.body.editableByManager))
+        throw new HttpError(409,'MANUAL_INTAKE_FIELDS_NOT_READY');
+      if (campaign.status==='ACTIVE' && isImportCampaignSource(campaign.source_kind) && request.body.active && request.body.requiredStage==='LEAD_CREATION'
+          && (!request.body.visibleToManager || (field.value_mode!=='SOURCE' && (field.value_mode!=='MANUAL' || !request.body.editableByManager))))
+        throw new HttpError(409,'IMPORT_INTAKE_FIELDS_NOT_READY');
       if (request.body.active) {
         const duplicate = await tx`SELECT 1 FROM campaign_field cf JOIN field_definition fd ON fd.id = cf.field_id
           WHERE cf.campaign_id = ${campaign.id} AND cf.field_id <> ${field.id} AND cf.active AND fd.key = ${field.key} LIMIT 1`;

@@ -1,5 +1,5 @@
 import type {FastifyRequest} from 'fastify';import type {Database} from '../db.js';import {HttpError,type Principal} from '../security.js';
-import {captureJob} from './capture.js';import {importFile,importScope,importAudit} from '../imports/service.js';
+import {captureJob} from './capture.js';import {importFile,importScope,importAudit,requireImportIntakeFields} from '../imports/service.js';
 export type GoogleImportInput={version:number;requestId:string;reason:string};
 export async function prepareGoogleImport(db:Database,actor:Principal,request:FastifyRequest,captureId:string,p:GoogleImportInput){
  if(p.reason.trim().length<3)throw new HttpError(400,'GOOGLE_TEXT_INVALID');
@@ -20,6 +20,7 @@ export async function prepareGoogleImport(db:Database,actor:Principal,request:Fa
   const session=await importScope(tx,actor,request,g.branch_id,g.campaign_id);
   await tx`SELECT pg_advisory_xact_lock(hashtextextended(${actor.organizationId+':import-upload'},0))`;
   if((await tx`SELECT 1 FROM lead_import_file WHERE google_capture_id=${g.id}`).length)throw new HttpError(409,'GOOGLE_IMPORT_ALREADY_PREPARED');
+  await requireImportIntakeFields(tx,actor,g.campaign_id);
   const quota=(await tx`SELECT count(*)::int n,count(*) FILTER(WHERE actor_id=${actor.id})::int own FROM lead_import_file WHERE organization_id=${actor.organizationId} AND purged_at IS NULL`)[0]!;
   if(quota.n>=200||quota.own>=10)throw new HttpError(429,'IMPORT_PRIVATE_STORAGE_QUOTA');
   const id=(await tx`SELECT gen_random_uuid() id`)[0]!.id;

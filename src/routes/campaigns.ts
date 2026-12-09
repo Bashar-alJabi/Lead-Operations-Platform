@@ -7,6 +7,7 @@ import { sourceCampaignIssues } from '../sources/readiness.js';
 import {initialCampaignIssues} from '../ai/initial-readiness.js';
 import { validateFieldValue, type FieldOption, type FieldType, type FieldValidation } from '../fields.js';
 import { campaignPaymentIssues } from '../payments/readiness.js';
+import { importCampaignSources, intakeFieldReadiness, intakeFieldWritable, isImportCampaignSource, missingIntakeFields } from '../intake-fields.js';
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const routingMethods = ['MANUAL', 'ROUND_ROBIN', 'WEIGHTED', 'PERFORMANCE'] as const;
@@ -23,6 +24,7 @@ type CampaignUpdate = {
   routingMethod: RoutingMethod;
   messagingEnabled: boolean;
   aiEnabled: boolean;
+  followUpTimezone?:string|null;
   paymentWorkflow?:'NONE'|'TEST'|'LIVE';
   conversion?: { type: 'PAYMENT_CONFIRMED' | 'ENROLLMENT_CONFIRMED' } |
     { type: 'FIELD_VALUE'; fieldId: string; value: unknown } | null;
@@ -51,7 +53,8 @@ async function managedCampaign(sql: Database | postgres.TransactionSql, actor: P
   return campaign;
 }
 
-async function readiness(sql: Database | postgres.TransactionSql, campaign: postgres.Row,lock=false): Promise<string[]> {
+async function readiness(sql: Database | postgres.TransactionSql, campaign: postgres.Row,lock=false,
+  intake = undefined as Awaited<ReturnType<typeof intakeFieldReadiness>> | undefined): Promise<string[]> {
   const issues: string[] = [];
   if (!campaign.branch_active) issues.push('BRANCH_INACTIVE');
   if (campaign.routing_method !== 'MANUAL') {
@@ -65,6 +68,12 @@ async function readiness(sql: Database | postgres.TransactionSql, campaign: post
     if (!policy) issues.push('PERFORMANCE_POLICY_REQUIRED');
   }
   issues.push(...await sourceCampaignIssues(sql as Database,campaign,lock));
+  if (campaign.source_kind==='MANUAL' || isImportCampaignSource(campaign.source_kind)) {
+    const fields = intake ?? await intakeFieldReadiness(sql,campaign.id,lock);
+    if (campaign.source_kind==='MANUAL') {
+      if (!fields.manualManager || !fields.manualSuperAdmin) issues.push('MANUAL_INTAKE_FIELDS_NOT_READY');
+    } else if (!fields.importManager || !fields.importSuperAdmin) issues.push('IMPORT_INTAKE_FIELDS_NOT_READY');
+  }
   // The first-contact flow is implemented and verified by ai-initial-contact integration and Browser E2E.
   // Fail closed on its current scoped configuration. This never enables the separate live transport gate.
   issues.push(...await initialCampaignIssues(sql,campaign));
@@ -82,6 +91,46 @@ function campaignPage(rows: postgres.Row[], limit: number) {
 }
 
 export function registerCampaignRoutes(app: FastifyInstance, db: Database): void {
+  app.get<{ Querystring:{ branchId:string; q?:string; cursor?:string } }>('/api/leads/manual-campaigns', {
+    schema:{querystring:{type:'object',additionalProperties:false,required:['branchId'],properties:{
+      branchId:{type:'string',format:'uuid'},q:{type:'string',maxLength:100},cursor:{type:'string',maxLength:256},
+    }}},
+  },async request => {
+    const actor=await principalFromRequest(request,db);
+    requireRole(actor,'SUPER_ADMIN','MANAGER');
+    const {branchId,q='',cursor:encoded}=request.query;
+    requireBranch(actor,branchId);
+    const cursor=decodeCursor(encoded);
+    return db.begin(async tx => {
+      if (!await lockCurrentSession(tx,actor,request)) throw new HttpError(403,'CAMPAIGN_ACCESS_REVOKED');
+      const rows=await tx`SELECT c.id,c.name,c.created_at::text AS cursor_at,
+        NOT ${missingIntakeFields(tx,'MANUAL',actor.role)} AS ready
+        FROM campaign c JOIN branch b ON b.id=c.branch_id AND b.organization_id=c.organization_id
+        WHERE c.organization_id=${actor.organizationId} AND c.branch_id=${branchId} AND b.active AND c.status='ACTIVE'
+          AND c.source_kind NOT IN ${tx([...importCampaignSources])}
+          AND strpos(lower(c.name),lower(${q.trim()}))>0
+          AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
+        ORDER BY c.created_at DESC,c.id DESC LIMIT 31`;
+      return campaignPage(rows,30);
+    });
+  });
+
+  app.get<{Params:{id:string}}>('/api/campaigns/:id/manual-intake-fields',{schema:{params:idParam}},async request=>{
+    const actor=await principalFromRequest(request,db);
+    return db.begin(async tx=>{
+      const campaign=await managedCampaign(tx,actor,request.params.id);
+      if (!await lockCurrentSession(tx,actor,request)) throw new HttpError(403,'CAMPAIGN_ACCESS_REVOKED');
+      const fields=await tx`SELECT fd.id AS field_id,fd.label,fd.field_type,fd.options,fd.validation,cf.required_stage,
+        ${intakeFieldWritable(tx,'MANUAL',actor.role)} AS writable
+        FROM field_definition fd JOIN campaign_field cf ON cf.field_id=fd.id
+        WHERE cf.campaign_id=${campaign.id} AND fd.organization_id=${actor.organizationId} AND cf.active AND fd.active
+        ORDER BY cf.position,fd.id`;
+      const required=fields.some(field=>field.required_stage==='LEAD_CREATION'&&!field.writable);
+      const issue=campaign.status!=='ACTIVE'||!campaign.branch_active||isImportCampaignSource(campaign.source_kind) ? 'ACTIVE_CAMPAIGN_NOT_FOUND' :
+        required ? 'MANUAL_INTAKE_FIELDS_NOT_READY' : null;
+      return {ready:issue===null,issue,items:fields.filter(field=>field.writable).map(({writable,...item})=>item)};
+    });
+  });
   app.get<{ Querystring: { limit?: number; cursor?: string; branchId?: string } }>('/api/campaigns', {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: {
       limit: { type: 'integer', minimum: 1, maximum: 100 }, cursor: { type: 'string', maxLength: 256 }, branchId: { type: 'string', format: 'uuid' },
@@ -160,7 +209,8 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
         WHERE cf.campaign_id=${campaign.id} AND cf.active AND f.active) AS fields,
         EXISTS(SELECT 1 FROM automation_rule r WHERE r.organization_id=${campaign.organization_id} AND r.enabled
           AND (r.branch_id IS NULL OR r.branch_id=${campaign.branch_id}) AND (r.campaign_id IS NULL OR r.campaign_id=${campaign.id})) AS automation`;
-      return { campaign: visibleCampaign, conversionField: conversionField ?? null, agents, setup, issues: await readiness(tx, campaign) };
+      const intakeFields=await intakeFieldReadiness(tx,campaign.id);
+      return { campaign: visibleCampaign, conversionField: conversionField ?? null, agents, setup, intakeFields, issues: await readiness(tx, campaign,false,intakeFields) };
     });
   });
 
@@ -185,8 +235,9 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     return db.begin(async tx=>{
       const campaign = await managedCampaign(tx, actor, request.params.id);
       if(!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'CAMPAIGN_ACCESS_REVOKED');
-      const issues = await readiness(tx, campaign);
-      return { ready: issues.length === 0, issues, version: campaign.version, status: campaign.status };
+      const intakeFields=await intakeFieldReadiness(tx,campaign.id);
+      const issues = await readiness(tx, campaign,false,intakeFields);
+      return { ready: issues.length === 0, issues, intakeFields, version: campaign.version, status: campaign.status };
     });
   });
 
@@ -272,6 +323,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
         version: { type: 'integer', minimum: 1 }, name: { type: 'string', minLength: 1, maxLength: 200 },
         sourceKind: { type: 'string', pattern: '^[A-Z][A-Z0-9_]{0,39}$' }, routingMethod: { enum: routingMethods },
         messagingEnabled: { type: 'boolean' }, aiEnabled: { type: 'boolean' },paymentWorkflow:{enum:['NONE','TEST','LIVE']},
+        followUpTimezone:{type:['string','null'],minLength:1,maxLength:100},
         conversion: { anyOf: [{ type: 'null' }, { type: 'object', additionalProperties: false,
           required: ['type'], properties: { type: { enum: ['PAYMENT_CONFIRMED','ENROLLMENT_CONFIRMED'] } } },
           { type: 'object', additionalProperties: false, required: ['type','fieldId','value'],
@@ -284,6 +336,13 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
       if (campaign.version !== request.body.version) throw new HttpError(409, 'CAMPAIGN_VERSION_CONFLICT');
       if (campaign.status === 'ACTIVE') throw new HttpError(409, 'DEACTIVATE_CAMPAIGN_BEFORE_EDIT');
       if (!request.body.name.trim()) throw new HttpError(400, 'INVALID_CAMPAIGN_NAME');
+      const followUpTimezone=request.body.followUpTimezone===undefined ? campaign.follow_up_timezone : request.body.followUpTimezone;
+      if (followUpTimezone!==null && request.body.followUpTimezone!==undefined) {
+        try { new Intl.DateTimeFormat('en',{timeZone:followUpTimezone}); }
+        catch { throw new HttpError(400,'INVALID_TIMEZONE'); }
+        if (!(await tx`SELECT 1 FROM pg_timezone_names WHERE name=${followUpTimezone}`).length)
+          throw new HttpError(400,'INVALID_TIMEZONE');
+      }
       let conversion = request.body.conversion === undefined ? campaign.conversion_config : request.body.conversion ?? {};
       if (request.body.conversion?.type === 'FIELD_VALUE') {
         const selection = request.body.conversion;
@@ -303,12 +362,13 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
       const changed = await tx`UPDATE campaign SET name = ${request.body.name.trim()}, source_kind = ${request.body.sourceKind},
         routing_method = ${request.body.routingMethod}, messaging_config = ${tx.json({ enabled: request.body.messagingEnabled })},
         ai_config = ${tx.json({ enabled: request.body.aiEnabled })}, conversion_config = ${tx.json(conversion)},payment_workflow=${paymentWorkflow},
+        follow_up_timezone=${followUpTimezone},
         version = version + 1, updated_at = now() WHERE id = ${campaign.id} RETURNING version`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id, detail)
         VALUES (${actor.organizationId}, ${campaign.branch_id}, ${actor.id}, 'CAMPAIGN_UPDATED', 'CAMPAIGN', ${campaign.id},
           ${tx.json({ fromVersion: campaign.version, toVersion: changed[0]!.version,
             conversionType: conversion?.type ?? null, conversionFieldId: conversion?.fieldId ?? null,
-            paymentWorkflow,priorPaymentWorkflow:campaign.payment_workflow })})`;
+            paymentWorkflow,priorPaymentWorkflow:campaign.payment_workflow,followUpTimezone })})`;
       return { version: changed[0]!.version };
     });
   });

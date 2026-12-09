@@ -29,7 +29,7 @@ async function visibleLead(tx:postgres.TransactionSql,actor:Principal,request:Fa
 }
 function pageResult(rows:postgres.Row[],limit:number,mapper:(row:postgres.Row)=>unknown) {
   const items=rows.slice(0,limit);const last=items.at(-1);
-  return { items:items.map(mapper),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
+  return { items:items.map(mapper),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_at,id:last.id }) : null };
 }
 
 async function visibleIntent(tx:postgres.TransactionSql,actor:Principal,leadId:string,intentId:string,includeArchived=false) {
@@ -50,7 +50,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
       await visibleLead(tx,actor,request,request.params.id);
       await visibleIntent(tx,actor,request.params.id,request.params.intentId,actor.role==='SUPER_ADMIN');
       const rows=await tx`SELECT id,session_id,session_status,payment_status,verified_at,verified_at::text AS cursor_timestamp FROM payment_independent_read_confirmation
-        WHERE intent_id=${request.params.intentId} AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (verified_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        WHERE intent_id=${request.params.intentId} AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (verified_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY verified_at DESC,id DESC LIMIT ${limit+1}`;
       const items=rows.slice(0,limit);const last=items.at(-1);
       return { items:items.map(({ cursor_timestamp,...r })=>r),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_timestamp,id:last.id }) : null };
@@ -121,7 +121,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
     const actor=await principalFromRequest(request,db);const limit=request.query.limit ?? 20;const cursor=decodeCursor(request.query.cursor);
     return db.begin(async(tx)=> {
       const l=await visibleLead(tx,actor,request,request.params.id);
-      const rows=await tx`SELECT m.id,m.name,m.version,m.currencies,m.active,m.created_at,b.active AS branch_active,c.status AS connection_status,
+      const rows=await tx`SELECT m.id,m.name,m.version,m.currencies,m.active,m.created_at,m.created_at::text AS cursor_at,b.active AS branch_active,c.status AS connection_status,
         c.capabilities,c.config,c.provider,${paymentMethodReadinessSql(tx)}
         FROM payment_method m JOIN integration_connection c ON c.id=m.connection_id JOIN branch b ON b.id=m.branch_id
         WHERE m.organization_id=${actor.organizationId} AND m.branch_id=${l.branch_id} AND m.active AND c.kind='PAYMENT'
@@ -130,7 +130,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
           AND campaign_accepts_payment_mode(${l.campaign_id},c.config->>'mode')
           AND (${!agentFinancialLiveOnly(actor)} OR c.config->>'mode'='LIVE')
           AND (${actor.role!=='AGENT'} OR m.agent_mode='ALL' OR m.agent_ids ? ${actor.id}::text)
-          AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+          AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY m.created_at DESC,m.id DESC LIMIT ${limit+1}`;
       if(!await currentPaymentActor(tx,actor,request))throw new HttpError(403,'PAYMENT_ACCESS_REVOKED');
       return pageResult(rows,limit,(row)=> {

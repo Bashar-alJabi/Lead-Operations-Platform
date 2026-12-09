@@ -28,7 +28,11 @@ async function revision(tx:postgres.TransactionSql,c:postgres.Row,actor:Principa
     VALUES (${c.id},${c.version},${actor.id},${sessionId},${c.name},${c.status},${checkedText(reason,3,500)},${secretChanged})`;
   await audit(tx,c,actor,'AI_CONNECTION_CONFIGURED',{ version:c.version,status:c.status,reason,secretChanged });
 }
-function paged(rows:postgres.Row[],limit:number) { const items=rows.slice(0,limit),last=items.at(-1);return { items:items.map(({ cursor_time,...r })=>r),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_time,id:last.id }) : null }; }
+function paged(rows:postgres.Row[],limit:number,byVersion=false) {
+  const items=rows.slice(0,limit),last=items.at(-1);
+  return {items:items.map(({cursor_time,...r})=>r),nextCursor:rows.length>limit && last
+    ? encodeCursor({timestamp:last.cursor_time,id:last.id,version:byVersion?last.version:undefined}) : null};
+}
 export function registerAIConnectionRoutes(app:FastifyInstance,db:Database,adapters:AIAdapterRegistry=aiConnectionAdapters,catalogAllowed=false) {
   app.get<{ Querystring:Page&{id?:string} }>('/api/ai/connections',{ schema:{ querystring:{...page,properties:{...page.properties,id:uuid}} } },async(request)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');const cursor=decodeCursor(request.query.cursor),limit=request.query.limit ?? 20;
@@ -36,7 +40,7 @@ export function registerAIConnectionRoutes(app:FastifyInstance,db:Database,adapt
       EXISTS(SELECT 1 FROM connection_secret s WHERE s.connection_id=c.id) AS secret_configured
       FROM integration_connection c WHERE c.kind='AI' AND c.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId})
       AND (${request.query.id??null}::uuid IS NULL OR c.id=${request.query.id??null})
-      AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY c.created_at DESC,c.id DESC LIMIT ${limit+1}`,limit);
+      AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (c.created_at,c.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY c.created_at DESC,c.id DESC LIMIT ${limit+1}`,limit);
   });
   app.get<{ Params:{ id:string };Querystring:{ q?:string;after?:string;limit?:number } }>('/api/ai/connections/:id/models',{
     schema:{ params,querystring:{ type:'object',additionalProperties:false,properties:{ q:{ type:'string',maxLength:200 },after:{ type:'string',maxLength:200 },limit:{ type:'integer',minimum:1,maximum:100 } } } },
@@ -87,10 +91,12 @@ export function registerAIConnectionRoutes(app:FastifyInstance,db:Database,adapt
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> {
       const c=await connection(tx,actor,request.params.id);await access(tx,actor,request);const cursor=decodeCursor(request.query.cursor),limit=request.query.limit ?? 20;
       const rows=kind==='probes' ? await tx`SELECT id,state,connection_version,models,error_code,created_at,finished_at,created_at::text AS cursor_time FROM ai_connection_probe WHERE connection_id=${c.id}
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`
         : await tx`SELECT connection_id AS id,version,name,status,reason,secret_changed,created_at,created_at::text AS cursor_time FROM ai_connection_revision WHERE connection_id=${c.id}
-          AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR created_at<${cursor?.timestamp ?? null}::timestamptz) ORDER BY created_at DESC,version DESC LIMIT ${limit+1}`;
-      return paged(rows,limit);
+          AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
+            (created_at,version)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.version??0}::int))
+          ORDER BY created_at DESC,version DESC LIMIT ${limit+1}`;
+      return paged(rows,limit,kind==='history');
     });
   });
   app.post<{ Params:{ id:string };Body:{ version:number } }>('/api/ai/connections/:id/test',{ schema:{ params,body:{ type:'object',additionalProperties:false,required:['version'],properties:{ version } } },config:{ rateLimit:{ max:10,timeWindow:'15 minutes' } } },async(request,reply)=> {
@@ -128,7 +134,7 @@ export function registerAIConnectionRoutes(app:FastifyInstance,db:Database,adapt
     return paged(await db`SELECT p.*,p.created_at::text AS cursor_time,c.name AS connection_name,c.status AS connection_status,
       (p.active AND c.status='CONNECTED' AND (c.branch_id IS NULL OR b.active) AND c.capabilities->>'catalogVersion'=c.version::text AND c.capabilities->'models' ? p.model_id) AS catalog_available
       FROM ai_model_profile p JOIN integration_connection c ON c.id=p.connection_id LEFT JOIN branch b ON b.id=c.branch_id WHERE p.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR p.branch_id=${actor.branchId})
-      AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (p.created_at,p.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY p.created_at DESC,p.id DESC LIMIT ${limit+1}`,limit);
+      AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (p.created_at,p.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY p.created_at DESC,p.id DESC LIMIT ${limit+1}`,limit);
   });
   const profileBody={ type:'object',additionalProperties:false,required:['connectionId','name','task','modelId','maxOutputTokens','active','reason'],properties:{ connectionId:uuid,name:text(1,100),task:{ enum:['CONVERSATION','SUMMARIZATION','CLASSIFICATION','ANALYSIS'] },modelId:{ type:'string',pattern:'^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$' },maxOutputTokens:{ type:'integer',minimum:128,maximum:16384 },active:{ type:'boolean' },reason:text(3,500),version } } as const;
   for(const update of [false,true])app.route<{ Params:{ id:string };Body:{ connectionId:string;name:string;task:string;modelId:string;maxOutputTokens:number;active:boolean;reason:string;version?:number } }>({ method:update ? 'PUT' : 'POST',url:'/api/ai/profiles'+(update ? '/:id' : ''),schema:{ ...(update ? { params } : {}),body:{ ...profileBody,required:[...profileBody.required,...(update ? ['version'] : [])] } },handler:async(request,reply)=> {

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { principalFromRequest,HttpError } from '../security.js';
-import { decodeCursor,encodeCursor } from '../pagination.js';
+import { decodeCursor,timestampPage } from '../pagination.js';
 import { managedSourceConnection } from '../sources/catalog-sync.js';
 import { historicalAction,startHistoricalPreview } from '../sources/historical.js';
 const root='/api/sources/meta/connections/:id/historical';
@@ -20,11 +20,11 @@ export function registerSourceHistoryRoutes(app:FastifyInstance,db:Database) {
   });
   app.get<{ Params:{ id:string };Querystring:{ cursor?:string;limit?:number } }>(root,{ schema:{ params,querystring:pageQuery } },async(req)=> {
     const actor=await principalFromRequest(req,db);await managedSourceConnection(db,actor,req.params.id);const cursor=decodeCursor(req.query.cursor);const limit=req.query.limit ?? 20;
-    const rows=await db`SELECT * FROM source_historical_job WHERE connection_id=${req.params.id}
-      AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+    const rows=await db`SELECT *,created_at::text AS cursor_at FROM source_historical_job WHERE connection_id=${req.params.id}
+      AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
-    const items=rows.slice(0,limit);const last=items.at(-1);
-    return { items:items.map(dto),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
+    const {items,nextCursor}=timestampPage(rows,limit);
+    return {items:items.map(dto),nextCursor};
   });
   app.get<{ Params:{ id:string;jobId:string } }>(root+'/:jobId',{ schema:{ params:jobParams } },async(req)=> {
     const actor=await principalFromRequest(req,db);await managedSourceConnection(db,actor,req.params.id);

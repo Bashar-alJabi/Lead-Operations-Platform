@@ -30,7 +30,7 @@ export function registerIntegrationCatalogRoutes(app:FastifyInstance,db:Database
      AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${actor.branchId})
      AND (${branchId??null}::uuid IS NULL OR branch_id=${branchId??null})
      AND (${kind??null}::text IS NULL OR kind=${kind??null})
-     AND (${cursor?.timestamp??null}::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::timestamptz,${cursor?.id??null}::uuid))
+     AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY created_at DESC,id DESC LIMIT ${limit+1}
    )
    SELECT c.id,c.kind,c.provider,c.name,c.status,c.branch_id AS "branchId",b.name AS "branchName",

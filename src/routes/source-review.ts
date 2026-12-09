@@ -37,7 +37,7 @@ export function registerSourceReviewRoutes(app:FastifyInstance,db:Database):void
       WHERE ${scope(db,actor)} AND (${q.connectionId ?? null}::uuid IS NULL OR p.connection_id=${q.connectionId ?? null}::uuid)
         AND (${q.campaignId ?? null}::uuid IS NULL OR p.campaign_id=${q.campaignId ?? null}::uuid)
         AND (${q.state ?? null}::text IS NULL OR p.state=${q.state ?? null})
-        AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (s.created_at,s.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (s.created_at,s.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY s.created_at DESC,s.id DESC LIMIT ${limit+1}`;
     const items=rows.slice(0,limit);const last=items.at(-1);
     return { items:items.map(({cursor_at,...item})=>item),nextCursor:rows.length>limit

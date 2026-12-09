@@ -21,7 +21,7 @@ test('CSV and Excel Export follow applied saved filters and columns, download pr
   // Applying a saved view is asynchronous and resets the export selection when its query arrives.
   // Wait for the real applied view before choosing fields; an old visible checkbox is not completion.
   await expect(views.getByRole('button',{name:'CSV saved view',exact:true})).toBeEnabled();await expect(search.getByRole('button',{name:'Apply filters',exact:true})).toBeEnabled();
-  const panel=page.locator('[data-lead-exports]');await expect(panel).toHaveCount(1);await expect(panel.locator('[data-export-column="owner"]')).not.toBeChecked();await expect(panel.locator('[data-export-field="'+fields.visible+'"]')).toBeVisible();await expect(panel.locator('[data-export-field="'+fields.hidden+'"]')).toHaveCount(0);
+  await page.locator('summary').filter({hasText:/^Lead exports$/}).click();const panel=page.locator('[data-lead-exports]');await expect(panel).toHaveCount(1);await expect(panel.locator('[data-export-column="owner"]')).not.toBeChecked();await expect(panel.locator('[data-export-field="'+fields.visible+'"]')).toBeVisible();await expect(panel.locator('[data-export-field="'+fields.hidden+'"]')).toHaveCount(0);
   await panel.locator('[data-export-field="'+fields.visible+'"]').check();
   // Read-only paging mock uses the real field; all creation, workers and downloads remain actual.
   await page.route('**/api/lead-exports/fields?*',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(new URL(r.request().url()).searchParams.has('after')?{items:[],nextCursor:null}:{items:[{id:fields.visible,key:'csv_visible',label:fieldLabel,field_type:'TEXT'}],nextCursor:randomUUID()})}));

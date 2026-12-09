@@ -3,7 +3,7 @@ import type { Database } from '../db.js';
 import { HttpError, principalFromRequest } from '../security.js';
 import { currentPaymentSession } from '../payments/access.js';
 import { approvedConversationReadContext } from '../ai/copilot-context.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, encodeCursor, timestampPage } from '../pagination.js';
 import { readHumanQualificationState, humanQualificationDTO } from '../ai/human-qualification.js';
 import { enqueueHandoffSummary } from '../ai/handoff-summary.js';
 import { currentHandoffReception } from '../ai/handoff-reception.js';
@@ -37,20 +37,20 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
   }, async request => {
     const actor = await principalFromRequest(request, db), cursor = decodeCursor(request.query.cursor), limit = request.query.limit ?? 10;
     return db.begin(async tx => {
-      const rows = await tx`SELECT a.action_id AS id,a.handoff_reason,a.created_at,cv.id AS conversation_id,l.id AS lead_id,c.name AS campaign_name,
+      const rows = await tx`SELECT a.action_id AS id,a.handoff_reason,a.created_at,a.created_at::text AS cursor_at,cv.id AS conversation_id,l.id AS lead_id,c.name AS campaign_name,
           ct.name AS contact_name,l.assigned_agent_id,ai_handoff_reception(a.action_id,statement_timestamp()) AS reception
           FROM current_ai_handoff_reception a JOIN operational_conversation cv ON cv.id=a.conversation_id
           JOIN lead l ON l.id=cv.lead_id JOIN campaign c ON c.id=l.campaign_id LEFT JOIN contact ct ON ct.id=l.contact_id
         WHERE a.lead_id=l.id AND a.campaign_id=c.id
           AND l.organization_id=${actor.organizationId} AND (${actor.role === 'SUPER_ADMIN'} OR l.branch_id=${actor.branchId})
           AND (${actor.role !== 'AGENT'} OR l.assigned_agent_id=${actor.id})
-          AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (a.created_at,a.action_id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+          AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (a.created_at,a.action_id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY a.created_at DESC,a.action_id DESC LIMIT ${limit + 1} FOR SHARE OF l,cv`;
       if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'AI_HANDOFF_ACCESS_REVOKED');
-      const items = rows.slice(0, limit), last = items.at(-1);
+      const {items,nextCursor}=timestampPage(rows,limit);
       await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
         VALUES(${actor.organizationId},${actor.branchId},${actor.id},'AI_HUMAN_HANDOFF_QUEUE_READ','USER',${actor.id},${tx.json({ count: items.length })})`;
-      return { items, nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
+      return {items,nextCursor};
     });
   });
   app.get<{ Params: { id: string }; Querystring: { limit?: number; cursor?: string } }>('/api/conversations/:id/ai-handoffs', {
@@ -62,12 +62,12 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
       const session = await currentPaymentSession(tx, actor, request);
       if (!session) throw new HttpError(403, 'AI_HANDOFF_ACCESS_REVOKED');
       const access = await approvedConversationReadContext(tx, actor, request.params.id, session);
-      const rows = await tx`SELECT a.id,a.state,a.error_code,a.handoff_reason,a.created_at,a.qualification_action_id,a.context->'knowledge'->'version' AS knowledge_version,
+      const rows = await tx`SELECT a.id,a.state,a.error_code,a.handoff_reason,a.created_at,a.created_at::text AS cursor_at,a.qualification_action_id,a.context->'knowledge'->'version' AS knowledge_version,
           p.message_id,left(m.body,2000) AS customer_question,re.snapshot AS reception_at_request FROM ai_customer_handoff_action a JOIN ai_customer_proposal p ON p.id=a.proposal_id
           LEFT JOIN ai_handoff_reception_event re ON re.action_id=a.id
           JOIN conversation_message m ON m.id=p.message_id AND m.conversation_id=a.conversation_id
         WHERE a.conversation_id=${request.params.id} AND a.lead_id=${access.lead.id} AND a.campaign_id=${access.lead.campaign_id}
-          AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (a.created_at,a.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
+          AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (a.created_at,a.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY a.created_at DESC,a.id DESC LIMIT ${limit + 1}`;
       const current = (await tx`SELECT cv.state,cv.controller_type,cv.controller_user_id,cv.version,cv.ai_handoff_action_id,l.assigned_agent_id,l.source_kind,c.name AS campaign_name,
           r.action_id AS reception_action_id,r.handoff_reason AS current_handoff_reason
@@ -107,12 +107,12 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
         WHERE pa.campaign_id=kp.campaign_id AND pa.version=kp.version AND ka.state='REVIEW' AND ap.decision='APPROVED'),'[]'))) AS references
         FROM ai_knowledge_publication kp WHERE campaign_id=${access.lead.campaign_id} ORDER BY version DESC LIMIT 1`)[0] ?? null;
       const refreshAvailable = !!current.ai_handoff_action_id && !!(await tx`SELECT ai_handoff_summary_context(${current.ai_handoff_action_id}) IS NOT NULL AS available`)[0]?.available;
-      const items = rows.slice(0, limit), last = items.at(-1);
+      const {items,nextCursor}=timestampPage(rows,limit);
       await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
         VALUES(${actor.organizationId},${access.lead.branch_id},${actor.id},'AI_HUMAN_HANDOFF_HISTORY_READ','CONVERSATION',${request.params.id},${tx.json({ count: items.length })})`;
       return { items, current, qualification, reception, automationSummaries, automationClassifications, package: { summaries, awaitingCustomerMessage: awaiting, publication, refreshAvailable,
         suggestedNextAction: current.state === 'WAITING_FOR_HUMAN' ? 'REVIEW_AND_ACCEPT_HUMAN_CONTROL' : current.controller_type === 'HUMAN' ? 'REVIEW_AND_RESPOND_AS_CURRENT_CONTROLLER' : 'REVIEW_CURRENT_CONTROL',
-        liveTransferEnabled: false }, nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.created_at.toISOString(), id: last.id }) : null };
+        liveTransferEnabled: false }, nextCursor };
     });
   });
   app.get<{ Params: { id: string }; Querystring: { limit?: number; cursor?: string } }>('/api/conversations/:id/ai-customer-executions', {

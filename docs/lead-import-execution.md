@@ -36,6 +36,8 @@ Business failures تسجل NEEDS_ATTENTION بكودآمن بعد rollback لأي
 
 UI ar/en/fr تشمل start confirmation/counts/filters/results25/history25/retry/Contact review وفتح Lead المخولة. lost202/200ACK تعادنفس intent عبرتغييراللغة. failed reads تمحوالبياناتالقديمة،وفقدصلاحيةالملف يمسح parent preview. Lead Details تميز APPROVED_IMPORT و routing التاريخية؛ Search/Analytics/Campaign source choices تشمل IMPORT_CSV و IMPORT_EXCEL. typed Fields تستخدم Lead UI القائمة بصلاحياتهاالحالية.
 
+تتحقق جاهزية الحملات التي حُدّد لها مصدر استيراد من إمكان ربط كل حقل إنشاء إلزامي بصلاحيات الدور. يمكن ربط حقل `SOURCE` ظاهر للمدير وحقل `MANUAL` ظاهر وقابل للتحرير له. اختر مصدر استيراد قائمًا في إعداد الحملة عندما تعتمد الحقول المطلوبة على الربط. الحملة المخصصة للاستيراد لا تظهر في نموذج إنشاء Lead يدويًا. تحتفظ كل Lead مستوردة بنوع مدخلها الفعلي وسجل اعتمادها.
+
 حذف quarantine أوانتهاء TTL لايلغي approved execution أو originals/results. raw claim أو receipt أو CSV Field لايؤكد Payment/Enrollment أو consent. لاتوجد Provider credentials جديدة أو send داخلخدمةالاستيراد؛ CMP و sender و AI prerequisites الحالية تطبقعلىأي action لاحقة.
 
 ## API والقبول

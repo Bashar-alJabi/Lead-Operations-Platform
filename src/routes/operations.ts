@@ -7,6 +7,7 @@ import { currentPaymentSession } from '../payments/access.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
 import { identityLockKeys, normalizeContact } from '../contacts.js';
 import { prepareManualFieldValues, storeManualFieldValues, type ManualFieldInput } from '../field-values.js';
+import { isImportCampaignSource } from '../intake-fields.js';
 import { registerCampaignRoutes } from './campaigns.js';
 import { registerBranchTimezoneRoutes } from './branch-timezone.js';
 import {leadOperationalScope,leadPredicate,prepareLeadFilter,operationalFilterProperties,type LeadFilter} from '../lead-query.js';
@@ -64,17 +65,16 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
     const normalized = normalizeContact(request.body.contact);
     const result = await db.begin(async (tx) => {
       // Serialize intake against deactivation so a request checked earlier cannot create a lead afterward.
-      await tx`SELECT id FROM branch WHERE id = ${request.body.branchId} AND organization_id = ${actor.organizationId} FOR NO KEY UPDATE`;
+      const [branch] = await tx`SELECT id,active FROM branch WHERE id = ${request.body.branchId} AND organization_id = ${actor.organizationId} FOR NO KEY UPDATE`;
+      if (!branch?.active) throw new HttpError(404,'ACTIVE_CAMPAIGN_NOT_FOUND');
+      const campaigns = await tx`SELECT c.id,c.source_kind,c.routing_method,b.timezone FROM campaign c JOIN branch b ON b.id = c.branch_id
+        WHERE c.id = ${request.body.campaignId} AND c.branch_id = ${request.body.branchId}
+          AND c.organization_id = ${actor.organizationId} AND c.status='ACTIVE' FOR NO KEY UPDATE OF c`;
+      const campaign = campaigns[0];
+      if (!campaign || isImportCampaignSource(campaign.source_kind)) throw new HttpError(404, 'ACTIVE_CAMPAIGN_NOT_FOUND');
+      const fieldValues = await prepareManualFieldValues(tx, campaign.id, actor, request.body.fields ?? []);
       const intakeSession = await currentPaymentSession(tx, actor, request);
       if (!intakeSession) throw new HttpError(403, 'LEAD_INTAKE_ACCESS_REVOKED');
-      const campaigns = await tx`SELECT c.id, c.routing_method, b.timezone FROM campaign c JOIN branch b ON b.id = c.branch_id
-        WHERE c.id = ${request.body.campaignId} AND c.branch_id = ${request.body.branchId}
-          AND c.organization_id = ${actor.organizationId} FOR NO KEY UPDATE OF c`;
-      const campaign = campaigns[0];
-      if (!campaign) throw new HttpError(404, 'ACTIVE_CAMPAIGN_NOT_FOUND');
-      const active = await tx`SELECT 1 FROM campaign WHERE id = ${campaign.id} AND status = 'ACTIVE'`;
-      if (!active.length) throw new HttpError(404, 'ACTIVE_CAMPAIGN_NOT_FOUND');
-      const fieldValues = await prepareManualFieldValues(tx, campaign.id, actor, request.body.fields ?? []);
       for (const identity of identityLockKeys(actor.organizationId, normalized)) await tx`SELECT pg_advisory_xact_lock(hashtextextended(${identity}, 0))`;
       const matches = await tx`SELECT id FROM contact WHERE organization_id = ${actor.organizationId}
         AND ((${normalized.phoneNormalized}::text IS NOT NULL AND phone_normalized = ${normalized.phoneNormalized})
