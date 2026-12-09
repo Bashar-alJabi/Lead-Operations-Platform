@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
-import { HttpError, principalFromRequest, requireBranch, requireLead, requireRole } from '../security.js';
+import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, requireLead, requireRole } from '../security.js';
 import { routeLead } from '../routing.js';
 import { recordLeadIntakeOrigin } from '../lead-intake-origin.js';
 import { currentPaymentSession } from '../payments/access.js';
@@ -9,8 +9,8 @@ import { identityLockKeys, normalizeContact } from '../contacts.js';
 import { prepareManualFieldValues, storeManualFieldValues, type ManualFieldInput } from '../field-values.js';
 import { registerCampaignRoutes } from './campaigns.js';
 import { registerBranchTimezoneRoutes } from './branch-timezone.js';
-import {leadPredicate,prepareLeadFilter,operationalFilterProperties,type LeadFilter} from '../lead-query.js';
-import {leadActivityBoundary} from '../lead-activity.js';
+import {leadOperationalScope,leadPredicate,prepareLeadFilter,operationalFilterProperties,type LeadFilter} from '../lead-query.js';
+import {financialActivityVisible,leadActivityBoundary} from '../lead-activity.js';
 import {campaignTableFieldAccess,maxLeadTableFields,readCampaignTableFields} from '../lead-table-fields.js';
 
 const idParam = { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
@@ -39,6 +39,7 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
     const rows = await db.begin(async (tx) => {
       const created = await tx`INSERT INTO branch (organization_id, name, timezone)
         VALUES (${actor.organizationId}, ${request.body.name.trim()}, ${request.body.timezone}) RETURNING id`;
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'BRANCH_ACCESS_REVOKED');
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
         VALUES (${actor.organizationId}, ${created[0]!.id}, ${actor.id}, 'BRANCH_CREATED', 'BRANCH', ${created[0]!.id})`;
       return created;
@@ -165,12 +166,18 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
       const boundary = await leadActivityBoundary(tx, lead.id, actor.role==='SUPER_ADMIN');
       const activities = await tx`SELECT id,CASE WHEN id>=COALESCE(${boundary}::bigint,0) THEN actor_user_id END AS actor_user_id,
         event_type,CASE WHEN id>=COALESCE(${boundary}::bigint,0) OR event_type='NOTE_ADDED' THEN detail ELSE '{}'::jsonb END AS detail,
-        created_at FROM lead_activity WHERE lead_id=${lead.id}
+        created_at FROM lead_activity a WHERE lead_id=${lead.id}
           AND (${boundary}::bigint IS NULL OR id>=${boundary}::bigint OR event_type NOT IN
             ('PAYMENT_LINK_REQUESTED','BANK_TRANSFER_REQUESTED','PAYMENT_STATE_CHANGED','ENROLLMENT_CONFIRMED','CONVERSATION_CLOSED','AI_CONTROL_RESUMED'))
           AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_activity_protected(detail))
+          AND ${financialActivityVisible(tx,actor)}
         ORDER BY id DESC LIMIT 100`;
-      return { lead, activities };
+      const relatedLeads = lead.contact_id ? await tx`
+        SELECT l.id,l.lifecycle,l.created_at,campaign.name AS campaign_name
+        FROM lead l JOIN campaign ON campaign.id=l.campaign_id AND campaign.organization_id=l.organization_id AND campaign.branch_id=l.branch_id
+        WHERE l.id<>${lead.id} AND l.contact_id=${lead.contact_id} AND ${leadOperationalScope(tx,actor)}
+        ORDER BY l.created_at DESC,l.id DESC LIMIT 20` : [];
+      return { lead, activities, relatedLeads };
     });
   });
 }

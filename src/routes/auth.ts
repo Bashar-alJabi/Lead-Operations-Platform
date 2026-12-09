@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { isProduction, sessionCookie } from '../config.js';
-import { HttpError, lockCurrentSession, newToken, passwordHash, passwordVerify, principalFromRequest, requireBranch, requireRole, safeTokenEqual, sha256 } from '../security.js';
+import { HttpError, lockCurrentSession, newToken, passwordHash, passwordVerify, principalFromRequest, requireBranch, requireRole, safeTokenEqual, sha256, verifyLoginPassword } from '../security.js';
 import { enqueueIdentityEmail, identityEmailConnection } from '../identity-email.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
 import { registerAgentProfileRoutes } from './agent-profile.js';
@@ -76,9 +76,8 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
     const rows = await db`SELECT id,password_hash,active,credential_state,operational_scope_version
       FROM user_account WHERE email_normalized=${request.body.email.trim().toLowerCase()} LIMIT 1`;
     const user = rows[0];
-    const valid = user && user.active && user.credential_state === 'READY' && user.password_hash &&
-      await passwordVerify(user.password_hash, request.body.password);
-    if (!valid) throw new HttpError(401, 'INVALID_CREDENTIALS');
+    const hash = user?.active && user.credential_state === 'READY' ? user.password_hash as string | null : null;
+    if (!await verifyLoginPassword(hash, request.body.password) || !user) throw new HttpError(401, 'INVALID_CREDENTIALS');
     const token = newToken();
     await db.begin(async tx => {
       const [current] = await tx`SELECT id FROM user_account WHERE id=${user.id} AND active AND credential_state='READY'

@@ -32,6 +32,49 @@ test('Public identity endpoints enforce local rate limits and do not trust unver
  }
 });
 
+test('Login denials use comparable work across synthetic account states', async t => {
+ const db=createDatabase(url),app=await buildApp(db,{logger:false,rateLimitKeyGenerator:request=>String(request.headers['x-fixture-sample'])});
+ t.after(async()=>{try{await app.close();}finally{await db.end();}});
+ const address=await app.listen({host:'127.0.0.1',port:0});
+ const login=(email:string,password:string,sample:string)=>fetch(`${address}/api/auth/login`,{
+  method:'POST',headers:{'content-type':'application/json','x-fixture-sample':sample},body:JSON.stringify({email,password}),
+ });
+ const [org]=await db`INSERT INTO organization(name) VALUES('Synthetic login timing') RETURNING id`;
+ const password='Synthetic valid password 123!';
+ const hash=await passwordHash(password);
+ const email=(kind:string)=>`${kind}-${org!.id}@fixture.test`;
+ const addresses={ready:email('ready'),disabled:email('disabled'),invited:email('invited'),absent:email('absent')};
+ await db`INSERT INTO user_account(organization_id,role,name,email,password_hash,active,credential_state)
+   VALUES(${org!.id},'SUPER_ADMIN','Ready',${addresses.ready},${hash},true,'READY'),
+         (${org!.id},'SUPER_ADMIN','Disabled',${addresses.disabled},${hash},false,'READY'),
+         (${org!.id},'SUPER_ADMIN','Invited',${addresses.invited},NULL,true,'INVITED')`;
+ const timings = new Map<string,number[]>();
+ const cases=Object.entries(addresses);
+ for(let sample=0;sample<10;sample++){
+  for(let offset=0;offset<cases.length;offset++){
+   const [kind, email]=cases[(offset+sample)%cases.length]!;
+   const start=performance.now();
+   const response=await login(email,'Synthetic wrong password',String(sample));
+   const body=await response.json();
+   const elapsed=performance.now()-start;
+   assert.equal(response.status,401,JSON.stringify(body));
+   assert.deepEqual(body,{error:'INVALID_CREDENTIALS',message:'INVALID_CREDENTIALS'});
+   if(sample===0) continue;
+   const values=timings.get(kind)??[];
+   values.push(elapsed);timings.set(kind,values);
+  }
+ }
+ const stats=Object.fromEntries([...timings].map(([kind,times])=>{
+   times.sort((a,b)=>a-b);
+   return [kind,{medianMs:Number(times[4]!.toFixed(1)),p95Ms:Number(times.at(-1)!.toFixed(1))}];
+ }));
+ t.diagnostic(`Synthetic HTTP loopback timing, nine samples per class: ${JSON.stringify(stats)}`);
+ for(const [kind,result] of Object.entries(stats))assert.ok(result.medianMs>stats.ready!.medianMs/2,kind);
+ const valid=await login(addresses.ready,password,'valid');
+ assert.equal(valid.status,200,await valid.text());
+ assert.ok(valid.headers.get('set-cookie'));
+});
+
 test('Password changes waiting on the account lock leave credentials and Audit untouched after logout',async t=>{
  process.env.APP_ORIGIN='http://127.0.0.1:5173';
  const db=createDatabase(url),app=await buildApp(db,{logger:false});

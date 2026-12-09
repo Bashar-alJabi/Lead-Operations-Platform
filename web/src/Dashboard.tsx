@@ -52,8 +52,9 @@ const snapshotTitle={ar:'حالة العمل',en:'Workload snapshot',fr:'Aperçu
 const financialTitle={ar:'الدفع والتسجيل',en:'Payments and enrollments',fr:'Paiements et inscriptions'};
 const priorityLead={ar:'راجع المحادثات التي تنتظر ردًا والمتابعات المتأخرة.',en:'Review conversations awaiting a reply and overdue follow-ups.',fr:'Consultez les conversations en attente de réponse et les suivis en retard.'};
 
-export function Dashboard({ locale, role, api, onNavigate, onOpenLead }: {
+export function Dashboard({ locale, role, api, onNavigate, onOpenLead, testFinancialVisibility }: {
   locale: Locale; role: Role; api: Api; onNavigate: (destination: Destination) => void; onOpenLead: (id: string) => void;
+  testFinancialVisibility?: boolean;
 }) {
   const t = words[locale];
   const [data, setData] = useState<Snapshot | null>(null);
@@ -62,6 +63,8 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead }: {
   const [failed, setFailed] = useState(false);
   const current = useRef<AbortController | null>(null);
   const personal = role === 'AGENT';
+  const canChooseFinancialMode = !personal || testFinancialVisibility;
+  const reportMode = canChooseFinancialMode ? mode : 'LIVE';
 
   async function load(paymentMode: PaymentMode) {
     current.current?.abort();
@@ -80,7 +83,7 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead }: {
     }
   }
 
-  useEffect(() => { void load(mode); return () => current.current?.abort(); }, [api, mode]);
+  useEffect(() => { void load(reportMode); return () => current.current?.abort(); }, [api, reportMode]);
 
   const number = (value: string) => new Intl.NumberFormat(locale).format(BigInt(value));
   const time = (value: string) => new Date(value).toLocaleString(locale, { timeZone: data?.timezone });
@@ -109,10 +112,10 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead }: {
     <div className="dashboard-controls">
       {data&&<span>{t.asOf} <time dateTime={data.asOf}>{time(data.asOf)}</time> · <bdi>{data.timezone}</bdi></span>}
       <div className="actions">
-        <label>{t.mode}<select aria-label={t.mode} value={mode} onChange={event => setMode(event.target.value as PaymentMode)}>
+        {canChooseFinancialMode&&<label>{t.mode}<select aria-label={t.mode} value={reportMode} onChange={event => setMode(event.target.value as PaymentMode)}>
           <option value="LIVE">{t.live}</option><option value="TEST">{t.test}</option>
-        </select></label>
-        <button className="secondary" disabled={busy} onClick={() => void load(mode)}>{t.refresh}</button>
+        </select></label>}
+        <button className="secondary" disabled={busy} onClick={() => void load(reportMode)}>{t.refresh}</button>
       </div>
     </div>
     {busy && <p role="status" className="loading">{t.loading}</p>}

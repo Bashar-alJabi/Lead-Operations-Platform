@@ -31,7 +31,7 @@ const words = {
     workspace:'Navigation principale', menu:'Menu de navigation', compact:'Menu compact', find:'Accès rapide', noMatches:'Aucune destination correspondante', close:'Fermer',
     skip:'Aller au contenu', unread:'Notifications non lues', openNotifications:'Ouvrir le centre de notifications', SUPER_ADMIN:'Super administrateur', MANAGER:'Responsable d’agence', AGENT:'Commercial', organization:'Organisation', branch:'Périmètre de l’agence'},
 };
-const agents = new Set<WorkspacePage>(['dashboard','leads','contacts','profile','followups','notifications','analytics','operationsAssistant']);
+const agents = new Set<WorkspacePage>(['dashboard','leads','profile','followups','notifications','analytics','operationsAssistant']);
 
 export function Brand({label}: {label:string}) {
   return <div className="workspace-brand"><span className="workspace-mark"><Icon name="mark"/></span><strong>{label}</strong></div>;

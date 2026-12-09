@@ -10,7 +10,7 @@
 
 ## المعالجة الخلفية والملف الخاص
 
-`POST /api/lead-exports` يسجل موافقة Human حقيقية وSession وRole/Branch/Organization وhash للمعايير والأعمدة والمعرفات. requestId فريدة لكل actor؛إعادة نفس الطلب تعيد job الأصلية بعد فحص الوصول الحالي،وتغيير intent بالمفتاح نفسه يرد409. طلبات التصدير شخصية؛معرفة UUID أوامتلاك Role أوسع لا يتيح تنزيل طلب مستخدم آخر. يمكن لكل مستخدم إنشاء طلبه ضمن نطاقه الحالي.
+`POST /api/lead-exports` يسجل موافقة Human وSession وRole/Branch/Organization وhash للمعايير والأعمدة والمعرفات. requestId فريدة لكل actor، وتعيد المحاولة job الأصلية بعد فحص الوصول الحالي. تغيير المعايير بالمفتاح نفسه يرد `409`. يقتصر الإنشاء والتهيئة والتنزيل والسجل والاستعادة والتسليم إلى Google على Manager وSuper Admin ضمن النطاق الحالي وفق `L-08`. الطلبات شخصية ويظل سجل الطلبات القديمة محفوظًا.
 
 الـworker يلتقط membership على دفعات100 معرف باستخدام keyset دقيق بالـLead created_at وUUID،قبل cutoff من ساعة DB عند إنشاء الطلب. تُقيّم الفلاتر أثناء المعالجة،وليست membership snapshot محاسبية عند وقت الضغط على الزر. لا تُلتقط Leads أُنشئت بعد cutoff. كل صفحة transaction مستقلة بـ8s statement و750ms lock timeout و`SKIP LOCKED` بين workers. لا external I/O ولاSession بشرية مصطنعة؛انتهاء Session الموافقة لا يلغي job المعتمدة،لكن تعطيل الحساب أوتغير Role/Branch يمنع المعالجة،والتنزيل يحتاج Session فعلية حالية دائمًا.
 

@@ -2,11 +2,11 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Algorithm, hash, verify } from '@node-rs/argon2';
 import type { FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
-import type { Database } from './db.js';
+import { isIsolatedTestDatabase, type Database } from './db.js';
 import { sessionCookie } from './config.js';
 
 export type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
-export type Principal = { id: string; organizationId: string; branchId: string | null; role: Role; name: string; email: string };
+export type Principal = { id: string; organizationId: string; branchId: string | null; role: Role; name: string; email: string; testFinancialVisibility?: true };
 
 export class HttpError extends Error {
   constructor(public statusCode: number, public code: string, message = code) { super(message); }
@@ -19,12 +19,31 @@ export function safeTokenEqual(left: string, right: string): boolean {
   const b = sha256(right);
   return timingSafeEqual(a, b);
 }
+
+const passwordOptions = { algorithm: Algorithm.Argon2id, memoryCost: 65536, timeCost: 3, outputLen: 32, parallelism: 1 };
+// Matches passwordOptions. The input was randomly generated and discarded.
+const dummyLoginHash = '$argon2id$v=19$m=65536,t=3,p=1$RRGmGo75ZpvRdQ3ytSgf1g$voHlsoWEyDKFFELrHyOkBBTDLLdGqdTRjkSA+OUPsNo';
+const passwordWorkLimit = 4;
+let passwordWorkInFlight = 0;
+
+async function runPasswordWork<T>(operation: () => Promise<T>): Promise<T> {
+  // Each operation uses 64 MiB. Share admission across login, reset and other password operations.
+  if (passwordWorkInFlight >= passwordWorkLimit) throw new HttpError(429, 'RATE_LIMITED');
+  passwordWorkInFlight += 1;
+  try { return await operation(); }
+  finally { passwordWorkInFlight -= 1; }
+}
+
 export async function passwordHash(password: string): Promise<string> {
   if (password.length < 12 || password.length > 256) throw new HttpError(400, 'PASSWORD_LENGTH');
-  return hash(password, { algorithm: Algorithm.Argon2id, memoryCost: 65536, timeCost: 3, outputLen: 32, parallelism: 1 });
+  return runPasswordWork(() => hash(password, passwordOptions));
 }
 export async function passwordVerify(encoded: string, password: string): Promise<boolean> {
-  return verify(encoded, password);
+  return runPasswordWork(() => verify(encoded, password));
+}
+export async function verifyLoginPassword(encoded: string | null, password: string): Promise<boolean> {
+  const matched = await passwordVerify(encoded ?? dummyLoginHash, password);
+  return encoded !== null && matched;
 }
 
 export async function principalFromRequest(request: FastifyRequest, db: Database): Promise<Principal> {
@@ -38,18 +57,20 @@ export async function principalFromRequest(request: FastifyRequest, db: Database
   const user = rows[0];
   if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
   return { id: user.id, organizationId: user.organization_id, branchId: user.branch_id,
-    role: user.role, name: user.name, email: user.email };
+    role: user.role, name: user.name, email: user.email,
+    ...(isIsolatedTestDatabase(db) ? { testFinancialVisibility: true } : {}) };
 }
 
 export async function lockCurrentSession(tx: postgres.TransactionSql, actor: Principal, request: FastifyRequest): Promise<string | null> {
   const token = request.cookies[sessionCookie];
   if (!token || token.length > 128) return null;
-  // Evaluate wall-clock expiry after acquiring both row locks.
-  const [session] = await tx`WITH locked_session AS MATERIALIZED (
-    SELECT ss.id,ss.expires_at FROM user_account u JOIN user_session ss ON ss.user_id=u.id
-    WHERE u.id=${actor.id} AND u.active AND u.organization_id=${actor.organizationId} AND u.role=${actor.role}
-      AND u.branch_id IS NOT DISTINCT FROM ${actor.branchId}::uuid AND ss.token_hash=${sha256(token)}
-      AND ss.revoked_at IS NULL FOR SHARE OF u,ss
+  // Follow credential/scope writers: account, then session. Check wall-clock expiry after both locks.
+  const [session] = await tx`WITH locked_actor AS MATERIALIZED (
+    SELECT id FROM user_account WHERE id=${actor.id} AND active AND organization_id=${actor.organizationId}
+      AND role=${actor.role} AND branch_id IS NOT DISTINCT FROM ${actor.branchId}::uuid FOR SHARE
+  ), locked_session AS MATERIALIZED (
+    SELECT ss.id,ss.expires_at FROM locked_actor u JOIN user_session ss ON ss.user_id=u.id
+    WHERE ss.token_hash=${sha256(token)} AND ss.revoked_at IS NULL FOR SHARE OF ss
   ) SELECT id FROM locked_session WHERE expires_at>clock_timestamp()`;
   return session?.id ?? null;
 }

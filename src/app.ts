@@ -16,6 +16,7 @@ import {registerDashboardRoutes} from './routes/dashboard.js';
 import {registerAIOperationsFactsRoutes} from './routes/ai-operations-facts.js';
 import {registerBulkFieldRoutes} from './routes/bulk-fields.js';
 import Fastify, { type FastifyInstance,type FastifyRequest } from 'fastify';
+import type { FastifyLoggerStreamDestination } from 'fastify/types/logger.js';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -60,7 +61,7 @@ import { registerSourceMappingRoutes } from './routes/source-mapping.js';
 import type { LeadSourceCatalogAdapter } from './sources/meta-provider.js';
 import { registerMetaSourceWebhookRoutes } from './routes/meta-source-webhook.js';
 import type { LeadSourceSubscriptionAdapter } from './sources/meta-subscription.js';
-import { safeRequestUrl } from './safe-logging.js';
+import { safeErrorDiagnostics, SafeRequestLogController } from './safe-logging.js';
 import { registerSourceReviewRoutes } from './routes/source-review.js';
 import { registerSourceHistoryRoutes } from './routes/source-history.js';
 import { registerPaymentConnectionRoutes } from './routes/payment-connections.js';
@@ -107,7 +108,7 @@ import type { AIInferenceRegistry } from './ai/inference-provider.js';
 import { configuredAIRuntime } from './ai/runtime-authorization.js';
 import { registerAIRuntimeRoutes } from './routes/ai-runtime.js';
 
-export async function buildApp(db: Database, options: { logger?: boolean; emailAdapter?: IdentityEmailAdapter;
+export async function buildApp(db: Database, options: { logger?: boolean; logStream?: FastifyLoggerStreamDestination; emailAdapter?: IdentityEmailAdapter;
   operationalEmailAdapters?:OperationalEmailAdapters;
   messagingAdapter?: MessagingProviderAdapter; messagingTemplateAdapter?: MessagingTemplateAdapter;
   messagingSendAdapter?: MessagingSendAdapter;
@@ -122,8 +123,12 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
   mediaScanner?: MediaScanner;
   globalRateLimitMax?: number;
   rateLimitKeyGenerator?:(request:FastifyRequest)=>string } = {}): Promise<FastifyInstance> {
-  const app = Fastify({ logger: options.logger === false ? false : { redact: ['req.headers.cookie', 'req.headers.authorization', 'req.body.password', 'req.body.token'],
-    serializers:{ req:(request)=>({ method:request.method,url:safeRequestUrl(request.url),remoteAddress:request.ip }) } }, bodyLimit: 1024 * 1024,
+  const app = Fastify({ logger: options.logger === false ? false : { stream: options.logStream,
+    serializers: {
+      req: (request) => ({ method: request.method, route: request.routeOptions?.url }),
+      err: (error) => ({ ...safeErrorDiagnostics(error), type: 'Error', message: 'Details omitted', stack: '' }),
+    } },
+    logController: new SafeRequestLogController(), bodyLimit: 1024 * 1024,
     ajv: { customOptions: { removeAdditional: false } },
   });
   await app.register(cookie);
@@ -157,8 +162,8 @@ export async function buildApp(db: Database, options: { logger?: boolean; emailA
       reply.code(400).send({ error: 'INVALID_REQUEST' });
       return;
     }
-    request.log.error({ err: error }, 'request failed');
-    reply.code(500).send({ error: 'INTERNAL_ERROR' });
+    request.log.error({ ...safeErrorDiagnostics(error), route: request.routeOptions.url, statusCode: 500 }, 'request failed');
+    reply.header('X-Request-Id', request.id).code(500).send({ error: 'INTERNAL_ERROR' });
   });
 
   app.get('/health/live', async () => ({ status: 'ok' }));

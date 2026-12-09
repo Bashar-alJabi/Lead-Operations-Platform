@@ -49,7 +49,7 @@ const AutomationWorkspace = lazy(() => import('./AutomationWorkspace.js').then(m
 const GoogleSetup = lazy(() => import('./GoogleSetup.js').then(module => ({default:module.GoogleSetup})));
 
 type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
-type User = { id: string; organizationId: string; branchId: string | null; role: Role; name: string; email: string };
+type User = { id: string; organizationId: string; branchId: string | null; role: Role; name: string; email: string; testFinancialVisibility?: boolean };
 type Branch = { id: string; name: string; timezone: string; active: boolean };
 type Campaign = { id: string; branch_id: string; name: string; status: string; routing_method?: string; agents?: { agentId: string; name: string }[] };
 type Lead = { id: string; branch_id: string; campaign_id: string; campaign_name?: string; assigned_agent_id: string | null; lifecycle: string; source_kind: string;
@@ -149,7 +149,8 @@ function App() {
   const [sessionSource,setSessionSource] = useState<'initial'|'signed-in'>('initial');
   const sessionProbe = useRef(0);
   const linkLogout = useRef<Promise<unknown> | null>(null);
-  const [page, setPage] = useState<Page>(initialGoogleId?'googleSetup':'leads');
+  const [selectedPage, setPage] = useState<Page>(initialGoogleId?'googleSetup':'leads');
+  const page = user?.role==='AGENT' && (selectedPage==='contacts' || selectedPage==='contactReviews') ? 'leads' : selectedPage;
   const [campaignGuideStep,setCampaignGuideStep]=useState<CampaignSetupStep>();
   const [catalogTarget,setCatalogTarget]=useState<{workspace:IntegrationWorkspace;id:string}|null>(null);
   const [initialImportId,setInitialImportId]=useState<string|null>(null);
@@ -184,7 +185,8 @@ function App() {
   const [deactivationTarget, setDeactivationTarget] = useState<{id:string;name:string;operatorId:string}|null>(null);
   const [staffDestination, setStaffDestination] = useState<{id:string;name:string}|null>(null);
   const [nextUserCursor, setNextUserCursor] = useState<string | null>(null);
-  const [detail, setDetail] = useState<{ lead: Lead; activities: { id: number; event_type: string; created_at: string }[] } | null>(null);
+  const [detail, setDetail] = useState<{ lead: Lead; activities: { id: number; event_type: string; created_at: string }[];
+    relatedLeads: { id: string; lifecycle: Lead['lifecycle']; campaign_name: string; created_at: string }[] } | null>(null);
   const [detailScope, setDetailScope] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -509,7 +511,7 @@ function App() {
     {page==='users' && canManage && staffDestination && <section className="panel"><h2>{staffDestination.name}</h2>
       <button className="link" onClick={()=>setStaffDestination(null)}>{t.back}</button>
       <StaffMessagingDestination key={user.id+':'+staffDestination.id} staffId={staffDestination.id} locale={locale} api={api}/></section>}
-    {page==='dashboard' ? <Dashboard key={currentDetailScope} locale={locale} role={user.role} api={api}
+    {page==='dashboard' ? <Dashboard key={currentDetailScope} locale={locale} role={user.role} testFinancialVisibility={user.testFinancialVisibility} api={api}
       onNavigate={destination=>{setPage(destination);setCatalogTarget(null);}}
       onOpenLead={id=>{setSelectedLead(id);setPage('leads');}}/>
       : page==='integrationCatalog'&&canManage ? <IntegrationCatalog key={currentDetailScope} locale={locale} api={api}
@@ -557,7 +559,7 @@ function App() {
         initialId={catalogTarget?.workspace==='GENERIC_SOURCE'?catalogTarget.id:undefined}/>
       : page === 'messagingSetup' && canManage ? <MessagingSetup locale={locale} role={user.role as 'SUPER_ADMIN'|'MANAGER'}
       branchId={user.branchId} branches={branches} api={api} initialId={catalogTarget?.workspace==='MESSAGING'?catalogTarget.id:undefined}/>
-      : page === 'contacts' || page === 'contactReviews' ? <><ContactWorkspace key={`${page}-${workspaceRefresh}`} mode={page === 'contacts' ? 'contacts' : 'reviews'} locale={locale} canManage={canManage} api={api} onOpenLead={(id) => { setPage('leads'); setSelectedLead(id); setNotice(''); }} />
+      : canManage && (page === 'contacts' || page === 'contactReviews') ? <><ContactWorkspace key={`${page}-${workspaceRefresh}`} mode={page === 'contacts' ? 'contacts' : 'reviews'} locale={locale} canManage={canManage} api={api} onOpenLead={(id) => { setPage('leads'); setSelectedLead(id); setNotice(''); }} />
        {page==='contactReviews'&&canManage&&<ImportContactReviewWorkspace key={'import-reviews:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} onOpenLead={id=>{setPage('leads');setSelectedLead(id);}}/>}</>
       : page === 'fields' ? <FieldWorkspace key={`fields-${workspaceRefresh}`} locale={locale} campaigns={campaigns} role={user.role} api={api} />
       : page === 'campaigns' && selectedCampaign ? <CampaignWorkspace key={selectedCampaign} id={selectedCampaign} locale={locale} api={api} role={user.role}
@@ -573,6 +575,12 @@ function App() {
       {!isAdmin && <StaffMessagingDestination key={user.id} locale={locale} api={api}/>}</> : selectedLead && detail?.lead.id===selectedLead && detailScope===currentDetailScope ? <section className="panel"><button className="link" onClick={() => setSelectedLead(null)}>{t.back}</button><h2>{contactLabel(detail.lead,locale)}</h2>
       <div className="facts"><div><small>{t.phone}</small><strong>{detail.lead.phone || '—'}</strong></div><div><small>{t.email}</small><strong>{detail.lead.email || '—'}</strong></div>
       <div><small>{t.lifecycle}</small><strong>{detail.lead.lifecycle}</strong></div><div><small>{t.assign}</small><strong>{leadCell(detail.lead,'owner')}</strong></div></div>
+      {detail.relatedLeads?.length > 0 && <details data-related-leads>
+        <summary>{{ar:'العملاء المحتملون المرتبطون', en:'Related leads', fr:'Prospects associés'}[locale]}</summary>
+        <ul>{detail.relatedLeads.map(related => <li key={related.id}>
+          <button type="button" className="link" onClick={()=>setSelectedLead(related.id)}>{related.campaign_name} · {new Date(related.created_at).toLocaleDateString(locale)}</button>
+        </li>)}</ul>
+      </details>}
       {canManage && <div className="actions">{(['OPEN','CLOSED','ARCHIVED'] as const).filter((state) => state !== detail.lead.lifecycle).map((state) =>
         <button key={state} className="secondary" onClick={() => { setBusy(true); api(`/api/leads/${selectedLead}/lifecycle`, { method: 'POST', body: JSON.stringify({ lifecycle: state }) })
           .then(() => api<typeof detail>(`/api/leads/${selectedLead}`)).then(result => {setDetail(result);setDetailScope(currentDetailScope);}).catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{state === 'OPEN' ? t.reopen : state === 'CLOSED' ? t.close : t.archive}</button>)}</div>}
@@ -603,15 +611,15 @@ function App() {
              {form.campaignId && <LeadCreationFields campaignId={form.campaignId} locale={locale} api={api} values={leadFieldValues} onChange={setLeadFieldValues} />}</>}
           {page === 'users' && <>{field('name', t.name)}{field('email', t.email, 'email')}{select('role', t.role, (isAdmin ? ['SUPER_ADMIN','MANAGER','AGENT'] : ['AGENT']).map((value) => ({ value, text: value })))}{form.role !== 'SUPER_ADMIN' && select('branchId', t.branch, branchOptions)}</>}
           <button disabled={busy}>{t.save}</button></form></section>}
-      <section className={page==='campaigns' ? 'campaign-catalog' : 'panel table-panel'}><div className={page==='campaigns' ? undefined : 'table-scroll'}><table role="table"><thead role="rowgroup"><tr role="row">{page === 'leads' ? <><th>{locale === 'ar' ? 'تحديد' : locale === 'fr' ? 'Choisir' : 'Select'}</th>{leadColumns.map((column) =>
+      <section className={page==='campaigns' ? 'campaign-catalog' : 'panel table-panel'}><div className={page==='campaigns' ? undefined : 'table-scroll'}><table role="table"><thead role="rowgroup"><tr role="row">{page === 'leads' ? <>{canManage && <th>{locale === 'ar' ? 'تحديد' : locale === 'fr' ? 'Choisir' : 'Select'}</th>}{leadColumns.map((column) =>
         <th key={column}>{leadColumnLabels[column]}</th>)}{campaignTableFields.map(field =>
         <th key={field.id} data-lead-table-field={field.id}>{field.label}</th>)}<th>{t.actions}</th></> :
         page === 'campaigns' ? <><th>{t.name}</th><th>{t.branch}</th><th>{t.status}</th><th>{t.routing}</th><th>{t.actions}</th></> :
         page === 'branches' ? <><th>{t.name}</th><th>{t.timezone}</th><th>{t.status}</th></> :
         <><th>{t.name}</th><th>{t.email}</th><th>{t.role}</th><th>{t.branch}</th><th>{t.status}</th><th>{t.actions}</th></>}</tr></thead><tbody role="rowgroup">
-        {page === 'leads' && leads.map((lead) => <tr key={lead.id} data-lead-row={lead.id}><td><input type="checkbox" aria-label={`${t.contact}: ${contactLabel(lead,locale)}`}
+        {page === 'leads' && leads.map((lead) => <tr key={lead.id} data-lead-row={lead.id}>{canManage && <td><input type="checkbox" aria-label={`${t.contact}: ${contactLabel(lead,locale)}`}
           checked={selectedLeadIds.includes(lead.id)} disabled={selectedLeadIds.length >= 50 && !selectedLeadIds.includes(lead.id)}
-          onChange={(event) => setSelectedLeadIds((current) => event.target.checked ? [...current, lead.id] : current.filter((id) => id !== lead.id))} /></td>{leadColumns.map((column) =>
+          onChange={(event) => setSelectedLeadIds((current) => event.target.checked ? [...current, lead.id] : current.filter((id) => id !== lead.id))} /></td>}{leadColumns.map((column) =>
           <td key={column}>{leadCell(lead, column)}</td>)}{campaignTableFields.map(field =>
           <td key={field.id} data-lead-table-field={field.id}>{formatValue(lead.tableValues?.[field.id])}</td>)}<td><button className="link" onClick={() => setSelectedLead(lead.id)}>{t.details}<Icon name="chevron" directional/></button></td></tr>)}
         {page === 'campaigns' && campaigns.map((campaign) => <tr key={campaign.id} role="row">
@@ -668,10 +676,9 @@ function App() {
       </div>{bulkResults.length > 0 && <div role="status"><h3>{locale === 'ar' ? 'نتيجة كل فرصة' : locale === 'fr' ? 'Résultat par prospect' : 'Result by lead'}</h3>
         <ul>{bulkResults.map((item) => <li key={item.id}>{item.id}: {item.status}{item.error ? ` (${item.error})` : ''}</li>)}</ul></div>}
       </section>}
-      {page==='leads'&&!canManage&&<section className="panel"><strong>{selectedLeadIds.length} / 50</strong><button type="button" onClick={()=>setSelectedLeadIds(leads.slice(0,50).map(l=>l.id))}>{locale==='ar'?'تحديد أول 50 ظاهرة':locale==='fr'?'Sélectionner les 50 premiers':'Select first 50 shown'}</button><button type="button" onClick={()=>setSelectedLeadIds([])}>{locale==='ar'?'إزالة التحديد':locale==='fr'?'Effacer':'Clear selection'}</button></section>}
-      {page==='leads'&&<BulkFieldsWorkspace key={'bulk-fields:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,label:contactLabel(l,locale)}))}/>}
-      {page==='leads'&&<BulkFollowupsWorkspace key={'bulk-followups:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} role={user.role} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,branchId:l.branch_id,label:contactLabel(l,locale)}))} onOpenLead={id=>setSelectedLead(id)}/>}
-      {page==='leads'&&<ExportWorkspace key={'lead-exports:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} query={leadQuery} columns={leadColumns} selectedIds={selectedLeadIds}/>}
+      {page==='leads'&&canManage&&<BulkFieldsWorkspace key={'bulk-fields:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,label:contactLabel(l,locale)}))}/>}
+      {page==='leads'&&canManage&&<BulkFollowupsWorkspace key={'bulk-followups:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} role={user.role} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,branchId:l.branch_id,label:contactLabel(l,locale)}))} onOpenLead={id=>setSelectedLead(id)}/>}
+      {page==='leads'&&canManage&&<ExportWorkspace key={'lead-exports:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} query={leadQuery} columns={leadColumns} selectedIds={selectedLeadIds}/>}
       {page==='leads'&&canManage&&<ImportWorkspace key={'lead-imports:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} branchScope={user.role==='SUPER_ADMIN'?null:user.branchId} initialId={initialImportId} onOpenLead={id=>setSelectedLead(id)} onContactReviews={()=>{setPage('contactReviews');setSelectedLead(null);}}/>}
     </>}
     </Suspense>

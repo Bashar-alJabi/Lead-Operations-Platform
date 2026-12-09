@@ -26,7 +26,7 @@ const empty: Filter = { conversationState:'',controller:'',payment:'',enrollment
 
 export function LeadSearch({ locale, branches, campaigns, users, currentUser, api, onSearch, onClearResults, columns, onColumns }: {
   locale: Locale; branches: Branch[]; campaigns: Campaign[]; users: User[];
-  currentUser: { id: string; role: string; branchId: string | null }; api: Api;
+  currentUser: { id: string; role: string; branchId: string | null; testFinancialVisibility?: boolean }; api: Api;
   onSearch: (query: string,fieldColumns:string[]|null) => Promise<void>; onClearResults: () => void;
   columns: LeadColumn[]; onColumns: (columns: LeadColumn[]) => void;
 }) {
@@ -172,7 +172,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     {select('payment',extra.payment,[{value:'CONFIRMED',label:extra.paid},{value:'NONE',label:extra.none}])}
     {select('enrollment',extra.enrollment,[{value:'ENROLLED',label:extra.enrolled},{value:'NONE',label:extra.none}])}
     {select('attention',extra.attention,[{value:'YES',label:extra.yes},{value:'NO',label:extra.no}])}
-    {select('paymentMode',extra.mode,['TEST','LIVE'].map(value=>({value,label:value})))}
+    {(currentUser.role!=='AGENT' || currentUser.testFinancialVisibility) && select('paymentMode',extra.mode,['TEST','LIVE'].map(value=>({value,label:value})))}
     {select('sort', t.sort, [{ value: 'CREATED_DESC', label: t.newest }, { value: 'CREATED_ASC', label: t.oldest }])}
     <label>{t.from}<input type="datetime-local" value={form.from} onChange={(event) => set('from', event.target.value)} /></label>
     <label>{t.to}<input type="datetime-local" value={form.to} onChange={(event) => set('to', event.target.value)} /></label>

@@ -113,6 +113,26 @@ test('Durable payment issuance and trusted confirmation preserve authorization, 
       await tx`UPDATE payment_receipt_job SET lease_until=clock_timestamp()-interval '1 second' WHERE event_id=${receiptId}`;await tx`ALTER TABLE payment_receipt_job ENABLE TRIGGER payment_receipt_job_guard`; });
     await processOnePaymentReceipt(db,adapters);await delay(2100);await Promise.all(Array.from({ length:6 },()=>processOnePaymentReceipt(db,adapters)));
     assert.equal((await db`SELECT state FROM payment_record WHERE intent_id=${id}`)[0]!.state,'CONFIRMED');assert.equal(await countEnrollment(),1);
+    const sibling = snapshots.get(second)!;
+    sibling.status = 'EXPIRED';
+    sibling.url = null;
+    assert.equal((await send(second,sibling.sessionId,'checkout.session.expired')).statusCode,200);
+    await drain();
+    const siblingPayments = await db`SELECT id,state FROM payment_record WHERE intent_id IN (${id},${second})`;
+    const financeQuery = '?paymentMode=TEST&q='+lead;
+    const reportSiblingPayments=async (actor:string,archived:boolean)=>{
+      for (const [filters,state] of [['payment=CONFIRMED&enrollment=ENROLLED','CONFIRMED'],['payment=NONE&enrollment=NONE','EXPIRED']] as const) {
+        const report = await api('GET','/api/analytics/financial-records'+financeQuery+'&'+filters,undefined,actor);
+        assert.equal(report.statusCode,200,report.body);
+        assert.deepEqual(report.json().items.map((record:{id:string;archived:boolean})=>[record.id,record.archived]),
+          [[siblingPayments.find(row=>row.state===state)?.id,archived]]);
+        const overview = await api('GET','/api/analytics/overview'+financeQuery+'&'+filters,undefined,actor);
+        assert.equal(overview.statusCode,200,overview.body);
+        assert.deepEqual(overview.json().payments.map((row:{state:string;count:string})=>[row.state,row.count]),[[state,'1']]);
+        assert.equal(overview.json().enrollment_records,state==='CONFIRMED'?'1':'0');
+      }
+    };
+    await reportSiblingPayments('manager',false);
     const proofAudit=(await db`SELECT detail FROM audit_log WHERE action='PAYMENT_RECEIPT_VERIFIED' AND detail->>'eventId'=${receiptId}`)[0]!.detail;
     assert.equal(proofAudit.receiptProfile,'stripe-v1-checkout');assert.equal(proofAudit.receiptSchemaVersion,1);
     const confirmed=(await api('GET',requests,undefined,'agent')).json().items.find((row:{ id:string })=>row.id===id);assert.equal(confirmed.customerUrl,null);assert.ok(confirmed.enrollmentId);assert.ok(confirmed.confirmedAt);
@@ -121,6 +141,21 @@ test('Durable payment issuance and trusted confirmation preserve authorization, 
     await send(id,ack.session_id,'checkout.session.expired');await drain();assert.equal((await db`SELECT state FROM payment_record WHERE intent_id=${id}`)[0]!.state,'CONFIRMED');assert.equal(await countEnrollment(),1);
     assert.equal((await db`SELECT lifecycle FROM lead WHERE id=${lead}`)[0]!.lifecycle,'OPEN');
     for(const mutation of [db`DELETE FROM enrollment`,db`UPDATE payment_confirmation SET minor='9999'`,db`UPDATE payment_record SET state='PENDING',confirmed_at=NULL,payment_ref=NULL WHERE intent_id=${id}`,db`DELETE FROM payment_checkout_ack WHERE intent_id=${id}`])await assert.rejects(mutation);
+    assert.equal((await api('POST','/api/campaigns/'+campaign+'/activate')).statusCode,200);
+    const [destination]=await db`INSERT INTO campaign(organization_id,branch_id,name,status)
+      VALUES(${org},${otherBranch},'Sibling payment attribution','ACTIVE') RETURNING id`;
+    const url='/api/leads/'+lead;
+    const version=(await api('GET',url,undefined,'admin')).json().lead.version;
+    const moved=await api('POST',url+'/branch-transfers',{version,branchId:otherBranch,campaignId:destination!.id,
+      agentId:null,reason:'Verify sibling payment attribution after transfer'},'admin');
+    assert.equal(moved.statusCode,200,moved.body);
+    await reportSiblingPayments('admin',true);
+    for (const actor of ['manager','other'])assert.deepEqual((await api('GET','/api/analytics/financial-records'+financeQuery,undefined,actor)).json().items,[]);
+    const back=await api('POST',url+'/branch-transfers',{version:moved.json().version,branchId:branch,campaignId:campaign,
+      agentId:users.agent!.id,reason:'Verify that protected finance stays hidden on return'},'admin');
+    assert.equal(back.statusCode,200,back.body);
+    await reportSiblingPayments('admin',true);
+    assert.deepEqual((await api('GET','/api/analytics/financial-records'+financeQuery)).json().items,[]);
   });
   await t.test('Transfer requires final trusted provider evidence and keeps archived checkout out of the original and destination manager views',async()=> {
     const [destination]=await db`INSERT INTO campaign(organization_id,branch_id,name,status)

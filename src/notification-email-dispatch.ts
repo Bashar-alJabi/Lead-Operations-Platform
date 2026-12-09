@@ -1,9 +1,10 @@
 import type postgres from 'postgres';
-import type { Database } from './db.js';
+import { isIsolatedTestDatabase, type Database } from './db.js';
 import { openSecret } from './credentials.js';
 import { sendNotificationSmtp, type EmailSettings, type NotificationSmtpSend } from './identity-email.js';
 import { requireIsolatedSmtpTestAdapter } from './smtp-destination.js';
 import { notificationDefaultsByEvent, renderNotification, type NotificationEventType, type NotificationLanguage } from './notifications.js';
+import { liveOrNonFinancialNotification } from './payments/visibility.js';
 
 // The envelope must contain one bare address. Reject display names, address lists and control characters.
 export function isNotificationMailbox(value: unknown): value is string {
@@ -137,7 +138,7 @@ export async function processOneNotificationEmail(db: Database, send: Notificati
             OR (t.scope='GLOBAL' AND t.resource_id=e.organization_id AND t.branch_id IS NULL))
         ORDER BY CASE t.scope WHEN 'CAMPAIGN' THEN 1 WHEN 'BRANCH' THEN 2 ELSE 3 END LIMIT 1 FOR SHARE
       ) wording ON true
-      WHERE o.id=${payload.id}`;
+      WHERE o.id=${payload.id} AND (${isIsolatedTestDatabase(db)} OR u.role<>'AGENT' OR ${liveOrNonFinancialNotification(tx)})`;
     if (authority?.allowed && address?.unchanged) return true;
     await tx`UPDATE notification_email_dispatch SET state='SUPPRESSED' WHERE outbox_id=${payload.id}`;
     return false;

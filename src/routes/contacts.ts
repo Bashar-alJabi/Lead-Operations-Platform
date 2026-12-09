@@ -15,8 +15,7 @@ const pageQuery = { type: 'object', additionalProperties: false, properties: {
 
 function visibleLead(tx:postgres.TransactionSql,actor:Principal) {
   return tx`l.organization_id=${actor.organizationId} AND (
-    ${actor.role==='SUPER_ADMIN'} OR l.branch_id=${actor.branchId}
-      AND (${actor.role==='MANAGER'} OR l.assigned_agent_id=${actor.id}))`;
+    ${actor.role==='SUPER_ADMIN'} OR ${actor.role==='MANAGER'} AND l.branch_id=${actor.branchId})`;
 }
 
 async function requireReviewScope(tx:postgres.TransactionSql,actor:Principal,candidates:string[]){
@@ -31,6 +30,7 @@ async function requireReviewScope(tx:postgres.TransactionSql,actor:Principal,can
 export function registerContactRoutes(app: FastifyInstance, db: Database): void {
   app.get<{ Querystring: { limit?: number; cursor?: string; q?: string } }>('/api/contacts', { schema: { querystring: pageQuery } }, async (request,reply) => {
     const actor = await principalFromRequest(request, db);
+    requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     const limit = request.query.limit ?? 30;
     const cursor = decodeCursor(request.query.cursor);
     const search = request.query.q?.trim().normalize('NFKC').toLowerCase() || null;
@@ -57,6 +57,7 @@ export function registerContactRoutes(app: FastifyInstance, db: Database): void 
 
   app.get<{ Params: { id: string } }>('/api/contacts/:id', { schema: { params: idParam } }, async (request,reply) => {
     const actor = await principalFromRequest(request, db);
+    requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     reply.header('Cache-Control','no-store');
     return db.begin(async tx=>{
       await tx`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`;

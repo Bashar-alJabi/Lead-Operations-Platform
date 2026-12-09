@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { createHmac } from 'node:crypto';
 import { parseSourceWebhook,verifySourceSignature } from '../src/sources/webhook.js';
 import { metaLeadSourceSubscriptionAdapter as adapter } from '../src/sources/meta-subscription.js';
-import { safeRequestUrl } from '../src/safe-logging.js';
 const event={ object:'page',entry:[{ id:'11',time:1700000000,changes:[{ field:'leadgen',value:{ page_id:'11',form_id:'101',leadgen_id:'999',
   created_time:1699999999,adgroup_id:'77',metadata:{ text:'<img onerror=alert(1)>' } } }] }] };
 test('source notifications verify exact raw bytes, reject unsafe shapes and preserve opaque metadata without inventing Ad Set references',()=> {
@@ -49,8 +48,4 @@ test('Meta subscription rejects app mismatch, malformed, redirect, excessive pag
     mode=value!;await assert.rejects(adapter.check({ ...input,subscribe:false }),new RegExp(code!));
   }
   assert.equal(mutations,0);await assert.rejects(adapter.check({ ...input,config:{ ...input.config,appId:'777/../me' } }),/INPUT_INVALID/);
-});
-test('request logging strips every query, including verification, OAuth and untrusted search values',()=> {
-  assert.equal(safeRequestUrl('/api/webhooks/sources/meta/id?hub.verify_token=secret&hub.challenge=private'),'/api/webhooks/sources/meta/id');
-  assert.equal(safeRequestUrl('/callback?code=secret'),'/callback');assert.equal(safeRequestUrl('/health/live'),'/health/live');assert.equal(safeRequestUrl(undefined),undefined);
 });

@@ -42,7 +42,7 @@ export async function readOperationsMissingData(db:Database,actor:Principal,requ
     const missingFields=fields!.missing as {id:string;label:string;stage:'LEAD_CREATION'|'CLOSE'|'ENROLLMENT'}[];
     // Show each configured checkpoint with its current applicability. An open Lead still has a separate closing requirement.
     const [enrollment]=await tx`SELECT EXISTS(SELECT 1 FROM enrollment e JOIN analytics_payment_fact p ON p.id=e.payment_id
-      WHERE e.lead_id=${lead.id} AND p.lead_id=${lead.id} AND p.state='CONFIRMED') AS confirmed`;
+      WHERE e.lead_id=${lead.id} AND p.lead_id=${lead.id} AND p.state='CONFIRMED' AND p.mode='LIVE') AS confirmed`;
     const restricted=fields!.restricted || qualification.enabled && qualification.blockers.includes('QUALIFICATION_RESTRICTED');
     await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
       VALUES(${actor.organizationId},${lead.branch_id},${actor.id},'AI_OPERATIONS_FACTS_READ','LEAD',${lead.id},

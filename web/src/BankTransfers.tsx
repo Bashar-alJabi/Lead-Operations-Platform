@@ -39,6 +39,7 @@ const copy={
   evidenceReference:['مرجع الدليل المصرفي','Bank evidence reference','Référence de la preuve bancaire'],
   evidenceAt:['وقت الدليل المصرفي','Bank evidence time','Date de la preuve bancaire'],
   conflicts:['أدلة متعارضة تستدعي مراجعة مالية','Conflicting proof needs financial review','Preuves contradictoires à examiner'],
+  predatesRequest:['وقت التسوية يسبق إنشاء الطلب','Settlement predates the request','Le règlement précède la demande'],
   reportConflict:['سجّل دليل تسوية متعارضًا','Record conflicting settlement','Enregistrer un règlement contradictoire'],
 } as const;
 function labels(locale:Locale) { const index=locale==='ar' ? 0 : locale==='en' ? 1 : 2;return (key:keyof typeof copy)=>copy[key][index]; }
@@ -55,7 +56,7 @@ type Transfer={ id:string;reference:string;method_name:string;amount:string;curr
   settlement_state:'CONFIRMED'|'AWAITING_SETTLEMENT'|'NOT_SETTLED_FINAL';requires_financial_review:boolean;
   non_settlement_evidence:{source:'BANK_PORTAL'|'BANK_ISSUED_DOCUMENT';reference:string;evidenceAt:string;verifiedAt:string;reason:string}|null;
   archived?:boolean;origin_branch?:string|null };
-type SettlementConflict={key:string;source:'AUTHORIZED_MANUAL'|'TRUSTED_FEED';transaction_id:string;settled_at:string;reason:string|null};
+type SettlementConflict={key:string;source:'AUTHORIZED_MANUAL'|'TRUSTED_FEED';transaction_id:string;settled_at:string;reason:string|null;review_code:string};
 
 export function BankTransferSetup({ locale,api,branches,initialId }:Props&{ branches:{ id:string;name:string }[];initialId?:string }) {
   const t=labels(locale);const [items,setItems]=useState<Account[]>([]),[cursor,setCursor]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -101,7 +102,7 @@ export function BankTransferSetup({ locale,api,branches,initialId }:Props&{ bran
       <button disabled={busy} onClick={()=>void run(()=>detail(selected))}>{t('refresh')}</button>
       <ul>{events.map((e)=><li key={e.id} data-bank-event={e.id}>{e.reference} · {e.amount} {e.currency} · {e.state} · {e.error_code} · {e.attempts}
         <button disabled={busy} onClick={()=>void run(async()=>setAttempts((await api<{ items:Attempt[] }>(`/api/payments/bank-accounts/${selected.id}/events/${e.id}/attempts`)).items))}>{t('attempts')}</button>
-        {e.state==='NEEDS_ATTENTION' && e.error_code!=='BANK_NON_SETTLEMENT_CONFLICT' && <button disabled={busy || e.attempts>=5 || reason.trim().length<3} onClick={()=>void run(async()=>{ await api(`/api/payments/bank-accounts/${selected.id}/events/${e.id}/retry`,post({ version:e.version,reason }));await detail(selected); })}>{t('retry')}</button>}</li>)}</ul>
+        {e.state==='NEEDS_ATTENTION' && !['BANK_NON_SETTLEMENT_CONFLICT','BANK_SETTLEMENT_PREDATES_REQUEST'].includes(e.error_code ?? '') && <button disabled={busy || e.attempts>=5 || reason.trim().length<3} onClick={()=>void run(async()=>{ await api(`/api/payments/bank-accounts/${selected.id}/events/${e.id}/retry`,post({ version:e.version,reason }));await detail(selected); })}>{t('retry')}</button>}</li>)}</ul>
       {eventCursor && <button disabled={busy} onClick={()=>void run(async()=>{ const p=await api<{ items:Event[];nextCursor:string|null }>(`/api/payments/bank-accounts/${selected.id}/events?cursor=${encodeURIComponent(eventCursor)}`);setEvents((old)=>[...old,...p.items]);setEventCursor(p.nextCursor); })}>{t('more')}</button>}
       <ul>{attempts.map((a)=><li key={a.number}>{a.number} · {a.outcome} · {a.error_code} · {a.finished_at}</li>)}</ul>
       <ul>{history.map((h)=><li key={h.version}>{h.version} · {h.created_at} · {h.snapshot.active ? 'ACTIVE' : 'DISABLED'}<p>{h.snapshot.beneficiary} · {h.snapshot.account_identifier} · {h.snapshot.mode}</p><p>{h.snapshot.instructions}</p><p>{h.snapshot.reason}</p></li>)}</ul>
@@ -166,13 +167,14 @@ export function LeadBankTransfers({ leadId,role,locale,api }:Props&{ leadId:stri
     </form>}
     {conflicts && <section data-bank-settlement-conflicts>
       <h4>{t('conflicts')}</h4><ul>{conflicts.items.map((item)=><li key={item.key}>{t(item.source==='TRUSTED_FEED' ? 'feed' : 'manual')}
-        {' · '}<bdi>{item.transaction_id}</bdi>{' · '}{new Date(item.settled_at).toLocaleString(locale)}{item.reason && <p>{item.reason}</p>}</li>)}</ul>
+        {' · '}<bdi>{item.transaction_id}</bdi>{' · '}{new Date(item.settled_at).toLocaleString(locale)}
+        {item.review_code==='BANK_SETTLEMENT_PREDATES_REQUEST' && <p>{t('predatesRequest')}</p>}{item.reason && <p>{item.reason}</p>}</li>)}</ul>
       {conflicts.nextCursor && <button disabled={busy} onClick={()=>void run(()=>loadConflicts(conflicts.transferId,conflicts.nextCursor))}>{t('more')}</button>}
     </section>}
     {selected && <form data-bank-approval onSubmit={(e)=>{ e.preventDefault();void run(async()=>{ await api(`/api/leads/${leadId}/bank-transfers/${selected.id}/confirm`,post({ transactionId:transaction,accountIdentifier:selected.account_identifier,reference:selected.reference,amount:selected.amount,currency:selected.currency,settledAt:new Date(settled).toISOString(),reason,bankVerified:verified }));setSelected(null);await load(); }); }}>
       <h4>{t(selected.settlement_state==='NOT_SETTLED_FINAL' ? 'reportConflict' : 'manual')}</h4><p>{selected.beneficiary} · {selected.account_identifier} · {selected.amount} {selected.currency} · {selected.reference}</p>
       <label>{t('transaction')}<input aria-label={t('transaction')} required maxLength={200} disabled={busy} value={transaction} onChange={(e)=>setTransaction(e.target.value)} /></label>
-      <label>{t('settled')}<input type="datetime-local" aria-label={t('settled')} required disabled={busy} value={settled} onChange={(e)=>setSettled(e.target.value)} /></label>
+      <label>{t('settled')}<input type="datetime-local" step={1} aria-label={t('settled')} required disabled={busy} value={settled} onChange={(e)=>setSettled(e.target.value)} /></label>
       <label>{t('reason')}<input aria-label={t('reason')} required minLength={3} maxLength={500} disabled={busy} value={reason} onChange={(e)=>setReason(e.target.value)} /></label>
       <label><input type="checkbox" disabled={busy} checked={verified} onChange={(e)=>setVerified(e.target.checked)} />{t('attest')}</label><button disabled={busy || !verified || !transaction || !settled || reason.trim().length<3}>{t(selected.settlement_state==='NOT_SETTLED_FINAL' ? 'reportConflict' : 'approve')}</button>
     </form>}

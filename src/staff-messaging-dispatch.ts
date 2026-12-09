@@ -1,7 +1,8 @@
 import type postgres from 'postgres';
-import type { Database } from './db.js';
+import { isIsolatedTestDatabase, type Database } from './db.js';
 import { openSecret } from './credentials.js';
 import { ProviderSendError, type MessagingConnectionConfig, type MessagingCredentials, type SendTemplateInput } from './messaging/providers.js';
+import { liveOrNonFinancialNotification } from './payments/visibility.js';
 
 export type StaffMessagingTransports = Readonly<Record<string, (input: SendTemplateInput) => Promise<{ providerMessageId: string }>>>;
 type Tx = postgres.TransactionSql;
@@ -22,7 +23,7 @@ async function lockConnection(tx:Tx,connectionId:string) {
  return (await tx`SELECT id FROM integration_connection WHERE id=${connectionId} FOR UPDATE SKIP LOCKED`).length>0;
 }
 
-async function loadAuthority(tx:Tx,job:JobKey):Promise<Authority|undefined> {
+async function loadAuthority(tx:Tx,job:JobKey,isolatedTest:boolean):Promise<Authority|undefined> {
  const [scope]=await tx`SELECT e.branch_id,e.lead_id,e.campaign_id,e.follow_up_id,e.conversation_id,e.event_type,
    b.sender_id,b.template_id FROM notification_event e JOIN staff_messaging_outbox o ON o.event_id=e.id
    JOIN staff_messaging_binding b ON b.branch_id=e.branch_id AND b.event_type=e.event_type AND b.language=o.language
@@ -45,7 +46,9 @@ async function loadAuthority(tx:Tx,job:JobKey):Promise<Authority|undefined> {
    FROM staff_messaging_dispatch_context(${job.event_id},${job.user_id}) x JOIN integration_connection c ON c.id=x.connection_id
    JOIN staff_messaging_destination d ON d.user_id=${job.user_id} JOIN messaging_sender s ON s.id=x.sender_id
    JOIN provider_message_template t ON t.id=x.template_id JOIN connection_secret secret ON secret.connection_id=c.id
-   WHERE c.id=${job.connection_id} AND x.sender_id=${scope.sender_id} AND x.template_id=${scope.template_id}`)[0];
+   JOIN notification_event e ON e.id=${job.event_id} JOIN user_account u ON u.id=${job.user_id}
+   WHERE c.id=${job.connection_id} AND x.sender_id=${scope.sender_id} AND x.template_id=${scope.template_id}
+    AND (${isolatedTest} OR u.role<>'AGENT' OR ${liveOrNonFinancialNotification(tx)})`)[0];
 }
 
 async function claim(db:Database,transports:StaffMessagingTransports|null):Promise<Claim|boolean> {
@@ -72,7 +75,7 @@ async function claim(db:Database,transports:StaffMessagingTransports|null):Promi
      AND NOT EXISTS(SELECT 1 FROM staff_messaging_dispatch busy WHERE busy.connection_id=d.connection_id AND busy.state='SENDING')
     FOR UPDATE OF d SKIP LOCKED`;
    if(!waiting)continue;
-   const authority=await loadAuthority(tx,job);
+   const authority=await loadAuthority(tx,job,isIsolatedTestDatabase(db));
    if(!authority || !Object.hasOwn(transports,authority.provider)){
     await tx`UPDATE staff_messaging_dispatch SET version=version+1,state='SUPPRESSED',error_code=${authority?noTransport.code:stale.code}
      WHERE event_id=${job.event_id} AND user_id=${job.user_id}`;
@@ -98,7 +101,7 @@ async function currentTransport(db:Database,job:Claim,transports:StaffMessagingT
   await tx`SELECT id FROM integration_connection WHERE id=${job.connection_id} FOR SHARE`;
   if(!(await tx`SELECT 1 FROM staff_messaging_dispatch WHERE event_id=${job.event_id} AND user_id=${job.user_id}
     AND state='SENDING' AND version=${job.version} AND lease_until>clock_timestamp() FOR SHARE`).length)return;
-  const a=await loadAuthority(tx,job);
+  const a=await loadAuthority(tx,job,isIsolatedTestDatabase(db));
   if(!a?.ready || !Object.hasOwn(transports,a.provider))return;
   let credentials:MessagingCredentials;
   try {

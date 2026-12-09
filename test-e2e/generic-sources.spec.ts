@@ -40,7 +40,7 @@ async function completeHumanJourney(manager:Page,agent:Page,leadId:string,campai
  await expect(card).toContainText('Awaiting trusted reconciliation');
  expect(transfer.payment_id).toBeNull();expect(transfer.enrollment_id).toBeNull();
  const proof={transactionId:'BROWSER-AI-DISABLED-'+randomUUID(),accountIdentifier:transfer.account_identifier,
-  reference:transfer.reference,amount:transfer.amount,currency:transfer.currency,settledAt:new Date(Date.now()-60000).toISOString(),
+  reference:transfer.reference,amount:transfer.amount,currency:transfer.currency,settledAt:new Date(Date.parse(transfer.created_at)+1).toISOString(),
   reason:'Independently reviewed synthetic bank record',bankVerified:true};
  const confirm=`${path}/bank-transfers/${transfer.id}/confirm`;
  expect((await agent.request.post(confirm,{headers:appHeaders,data:proof})).status()).toBe(403);

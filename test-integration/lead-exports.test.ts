@@ -1,18 +1,20 @@
 import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {createDatabase} from '../src/db.js';
+import {createDatabase,type Database} from '../src/db.js';
 import {buildApp} from '../src/app.js';
 import {sha256} from '../src/security.js';
 import {processOneExport,exportActor,exportVisible,exportPage,exportCellPage,exportCellHeader,exportInput,type ExportJob} from '../src/exports/service.js';
 import {spawn} from 'node:child_process';
 import {resolve} from 'node:path';
 import {read} from 'xlsx';
+import {Readable} from 'node:stream';
 const url=process.env.TEST_DATABASE_URL;if(!url||new URL(url).pathname!=='/lead_operations_test')throw new Error('Isolated test database required');
-async function fixture(t:TestContext){
+async function fixture(t:TestContext,configure?: (app:Awaited<ReturnType<typeof buildApp>>,db:Database)=>void){
  process.env.APP_ORIGIN='http://127.0.0.1:5173';process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
  const db=createDatabase(url),app=await buildApp(db,{logger:false,globalRateLimitMax:10000}),cleanup:(()=>Promise<void>)[]=[];t.after(async()=>{try{for(const fn of cleanup)await fn();}finally{await app.close();await db.end();}});
  app.addHook('onError',async(_q,_r,error)=>{if(!('statusCode'in error)||Number(error.statusCode)>=500)t.diagnostic('Synthetic Bulk fixture error: '+error.message);});
+ configure?.(app,db);
  await db.begin(async tx=>{await tx`SET LOCAL client_min_messages TO warning`;await tx`TRUNCATE background_job CASCADE`;await tx`TRUNCATE organization CASCADE`;});
  const org=(await db`INSERT INTO organization(name) VALUES('Bulk fields') RETURNING id`)[0]!.id,branch=(await db`INSERT INTO branch(organization_id,name) VALUES(${org},'Bulk A') RETURNING id`)[0]!.id,other=(await db`INSERT INTO branch(organization_id,name) VALUES(${org},'Bulk B') RETURNING id`)[0]!.id,
   foreignOrg=(await db`INSERT INTO organization(name) VALUES('Foreign bulk') RETURNING id`)[0]!.id;
@@ -76,24 +78,24 @@ test('Shared export cell projection preserves literal/long values and calculated
 test('Native XLSX uses one scoped immutable manifest, reads current cells with types, and expires on cancellation or lost authority',async t=>{
  const {db,api,input,create,status,fields,leads}=await fixture(t);
  const selected={fieldIds:[fields.visible,fields.calculated],selectedIds:[leads[0]],format:'XLSX'};
- const body=input(selected),id=await create(body,'agent');
- assert.equal(await create(body,'agent'),id);
- assert.equal((await api('POST','/api/lead-exports',{...body,format:'CSV'},'agent')).statusCode,409);
+ const body=input(selected),id=await create(body);
+ assert.equal(await create(body),id);
+ assert.equal((await api('POST','/api/lead-exports',{...body,format:'CSV'})).statusCode,409);
  await processOneExport(db);
- const job=await status(id,'agent');assert.equal(job.format,'XLSX');assert.equal(job.rowCount,1);
- const file=await api('GET','/api/lead-exports/'+id+'/download',undefined,'agent');
+ const job=await status(id);assert.equal(job.format,'XLSX');assert.equal(job.rowCount,1);
+ const file=await api('GET','/api/lead-exports/'+id+'/download');
  assert.equal(file.statusCode,200);assert.equal(file.headers['content-type'],'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');assert.match(String(file.headers['content-disposition']),/\.xlsx"$/);
  const sheet=read(file.rawPayload,{type:'buffer'}).Sheets.Leads!;
  assert.equal(sheet.A2.v,'=HYPERLINK("https://invalid.test")');assert.equal(sheet.A2.f,undefined);
  assert.equal(sheet.B2.v,'+15558889900');assert.equal(sheet.E2.v,'=CUSTOMER_FORMULA');assert.equal(sheet.F2.v,0);assert.equal(sheet.A3,undefined);
  await assert.rejects(db`UPDATE lead_export_job SET format='CSV',version=version+1 WHERE id=${id}`,/EXPORT_ENVELOPE_IMMUTABLE/);
- await db`UPDATE campaign_field SET visible_to_agent=false,editable_by_agent=false,version=version+1 WHERE field_id=${fields.visible!}`;
- assert.equal((await api('GET','/api/lead-exports/'+id+'/download',undefined,'agent')).statusCode,404);
- assert.equal((await api('POST','/api/lead-exports/'+id+'/cancel',{version:job.version},'agent')).statusCode,200);
- assert.equal((await api('GET','/api/lead-exports/'+id+'/download',undefined,'agent')).statusCode,410);
+ await db`UPDATE campaign_field SET visible_to_manager=false,editable_by_manager=false,version=version+1 WHERE field_id=${fields.visible!}`;
+ assert.equal((await api('GET','/api/lead-exports/'+id+'/download')).statusCode,404);
+ assert.equal((await api('POST','/api/lead-exports/'+id+'/cancel',{version:job.version})).statusCode,200);
+ assert.equal((await api('GET','/api/lead-exports/'+id+'/download')).statusCode,410);
 });
 
-test('Export denies hidden fields and foreign scope, respects current Agent ownership before processing/download/replay, and fails closed on session and role changes',async t=>{
+test('Export denies Agents, hidden fields and foreign scope and fails closed on session and role changes',async t=>{
  const {db,api,input,create,status,users,leads,fields,other}=await fixture(t);
  const hidden=await api('POST','/api/lead-exports/preview',input({fieldIds:[fields.hidden]})),unknown=await api('POST','/api/lead-exports/preview',input({fieldIds:[randomUUID()]}));
  // Preview schema deliberately rejects creation-only properties; actual previews use the typed contract.
@@ -102,19 +104,16 @@ test('Export denies hidden fields and foreign scope, respects current Agent owne
  const h=await preview({fieldIds:[fields.hidden]}),u=await preview({fieldIds:[randomUUID()]});assert.equal(h.statusCode,404,h.body);assert.equal(u.statusCode,404,u.body);assert.deepEqual(h.json(),u.json());
  assert.equal((await preview({filters:{branchId:other},fieldIds:[]})).statusCode,403);
  assert.equal((await api('POST','/api/lead-exports',{...input(),confirmed:false})).statusCode,400);
- const body=input({selectedIds:[leads[0],leads[1],leads[2],randomUUID()]}),id=await create(body,'agent');
- await processOneExport(db);assert.equal((await status(id,'agent')).rowCount,1);
- const plain=await create(input({columns:['contact'],fieldIds:[],selectedIds:[leads[0]!]}),'agent');await processOneExport(db);
- for(const who of ['manager','other','foreign','second'])assert.equal((await api('GET','/api/lead-exports/'+id+'/download',undefined,who)).statusCode,404);
- const move=await api('POST','/api/leads/'+leads[0]+'/assignment',{version:1,agentId:null});assert.equal(move.statusCode,200,move.body);
- assert.equal((await db`SELECT lead_export_lead_visible(j,l) AS ok FROM lead_export_job j JOIN lead l ON l.id=${leads[0]!} WHERE j.id=${plain}`)[0]!.ok,false);
- assert.equal((await api('GET','/api/lead-exports/'+plain+'/download',undefined,'agent')).statusCode,403);
- const forged=await create(input({columns:['id'],fieldIds:[],selectedIds:[leads[0]!]}),'agent');
+ const body=input({selectedIds:[leads[0],leads[1],leads[2],randomUUID()]}),id=await create(body);
+ await processOneExport(db);assert.equal((await status(id)).rowCount,2);
+ for(const who of ['other','foreign'])assert.equal((await api('GET','/api/lead-exports/'+id+'/download',undefined,who)).statusCode,404);
+ for(const who of ['agent','second'])assert.equal((await api('GET','/api/lead-exports/'+id+'/download',undefined,who)).statusCode,403);
+ const forged=await create(input({columns:['id'],fieldIds:[],selectedIds:[leads[0]!]}));
  await assert.rejects(db`INSERT INTO lead_export_member(job_id,lead_id,branch_id,campaign_id,lead_created_at,page_version)
-  SELECT ${forged},id,branch_id,campaign_id,created_at,2 FROM lead WHERE id=${leads[0]!}`,/EXPORT_CURRENT_MEMBER_PROOF/);
- assert.equal((await api('POST','/api/lead-exports/'+forged+'/cancel',{version:1},'agent')).statusCode,200);
- assert.equal((await api('GET','/api/lead-exports/'+id+'/download',undefined,'agent')).statusCode,404,'Selected Campaign fields no longer readable without any owned Lead');
- assert.equal((await api('POST','/api/lead-exports',body,'agent')).statusCode,404);assert.ok(!(await api('GET','/api/lead-exports',undefined,'agent')).body.includes('row_count'));
+  SELECT ${forged},id,branch_id,campaign_id,created_at,2 FROM lead WHERE id=${leads[2]!}`,/EXPORT_CURRENT_MEMBER_PROOF/);
+ assert.equal((await api('POST','/api/lead-exports/'+forged+'/cancel',{version:1})).statusCode,200);
+ assert.equal((await api('POST','/api/lead-exports',body,'agent')).statusCode,403);
+ assert.equal((await api('GET','/api/lead-exports',undefined,'agent')).statusCode,403);
  const manager=await create();await processOneExport(db);
  await db`UPDATE user_account SET role='AGENT' WHERE id=${users.manager!.id}`;assert.equal((await api('GET','/api/lead-exports/'+manager+'/download')).statusCode,403);
  await db`UPDATE user_account SET role='MANAGER' WHERE id=${users.manager!.id}`;
@@ -122,6 +121,26 @@ test('Export denies hidden fields and foreign scope, respects current Agent owne
  await db`UPDATE campaign_field SET visible_to_manager=false,editable_by_manager=false,version=version+1 WHERE field_id=${fields.visible!}`;
  assert.equal((await api('GET','/api/lead-exports/'+manager+'/download')).statusCode,404);await processOneExport(db);assert.equal((await db`SELECT state FROM lead_export_job WHERE id=${pending}`)[0]!.state,'REVOKED');
  await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${users.manager!.session}`;assert.equal((await api('GET','/api/lead-exports/'+manager+'/download')).statusCode,401);
+});
+
+test('CSV download withholds private field headers if the session is revoked before the first page',async t=>{
+ let path='',session='',body='',failure:unknown;
+ const {db,api,create,users}=await fixture(t,(app,db)=>{
+  app.addHook('onSend',async(request,_reply,payload)=>{
+   if(request.url!==path || !(payload instanceof Readable))return payload;
+   await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${session}`;
+   try{for await(const chunk of payload)body+=String(chunk);}catch(error){failure=error;}
+   return '';
+  });
+ });
+ const id=await create();
+ await processOneExport(db);
+ path='/api/lead-exports/'+id+'/download';
+ session=users.manager!.session;
+ await api('GET',path);
+ assert.match(String(failure),/EXPORT_ACCESS_REVOKED/);
+ assert.ok(body==='' || body==='\uFEFF','The stream may contain only a CSV byte-order mark');
+ assert.equal((await db`SELECT count(*)::int AS n FROM audit_log WHERE action='LEAD_EXPORT_DOWNLOAD_STARTED' AND target_id=${id}`)[0]!.n,1);
 });
 
 test('Export page Audit failure rolls back membership/progress, persists bounded failure state, and current-session recovery resumes without duplicating rows',async t=>{
@@ -147,7 +166,7 @@ test('Export page Audit failure rolls back membership/progress, persists bounded
 test('Large Export runs in compiled worker across keyset pages, preserves microsecond ordering and Saved View selection without unbounded response payloads',async t=>{
  const {db,api,create,status,org,branch,campaigns,leads,users}=await fixture(t);
  await db`INSERT INTO lead(organization_id,branch_id,campaign_id,assigned_agent_id,source_kind,created_at)
-  SELECT ${org},${branch},${campaigns[0]!},${users.agent!.id},'MANUAL','2020-01-01'::timestamptz+i*interval '1 microsecond' FROM generate_series(1,2505) i`;
+  SELECT ${org},${branch},${campaigns[0]!},${users.agent!.id},'MANUAL','2020-01-01T00:00:00Z'::timestamptz+i*interval '1 microsecond' FROM generate_series(1,2505) i`;
  const view=await api('POST','/api/lead-views',{name:'Export view',scope:'PERSONAL',filters:{campaignId:campaigns[0],sort:'CREATED_ASC'},columns:['source','created_at']});assert.equal(view.statusCode,201,view.body);
  const views=await api('GET','/api/lead-views');const saved=views.json().items.find((v:any)=>v.id===view.json().id);
  const id=await create({filters:saved.filters,columns:saved.columns,fieldIds:[],selectedIds:[],requestId:randomUUID(),confirmed:true});

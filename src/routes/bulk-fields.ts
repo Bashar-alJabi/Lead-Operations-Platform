@@ -21,7 +21,7 @@ export function registerBulkFieldRoutes(app:FastifyInstance,db:Database){
     WHERE l.id IN ${tx(ids)} AND ${bulkScope(tx,actor)} AND fd.organization_id=l.organization_id
      AND (fd.branch_id IS NULL OR fd.branch_id=l.branch_id) AND (fd.campaign_id IS NULL OR fd.campaign_id=ca.id)
      AND fd.version=${request.body.definitionVersion} AND fd.active AND cf.active AND fd.value_mode='MANUAL' AND (${actor.role==='SUPER_ADMIN'} OR (cf.show_in_details OR cf.show_in_table)
-      AND (${actor.role==='MANAGER'} AND cf.visible_to_manager AND cf.editable_by_manager OR ${actor.role==='AGENT'} AND cf.visible_to_agent AND cf.editable_by_agent))`;
+      AND cf.visible_to_manager AND cf.editable_by_manager)`;
    await bulkSession(tx,actor,request);
    const byId=new Map(rows.map(r=>[r.id,r]));return {items:ids.map(id=>{const r=byId.get(id);return r?{...r,valueVersion:r.valueVersion??undefined,status:'ELIGIBLE'}:{id,status:'FAILED',error:'LEAD_OR_FIELD_NOT_AVAILABLE'};})};
   });

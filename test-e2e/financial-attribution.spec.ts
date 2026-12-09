@@ -48,7 +48,7 @@ test('Financial reports keep the transferred payment and enrollment in the origi
   }}),201);
   const proof=await result(await page.request.post(root+'/bank-transfers/'+request.id+'/confirm',{headers,data:{
     transactionId:'TEST-ATTRIBUTION-'+randomUUID(),accountIdentifier:'SYNTHETIC-FINANCIAL-HISTORY',
-    reference:request.reference,amount:'41.63',currency:'EUR',settledAt:new Date(Date.now()-60000).toISOString(),
+    reference:request.reference,amount:'41.63',currency:'EUR',settledAt:new Date(Date.parse(request.created_at)+1).toISOString(),
     reason:'Independently reconciled synthetic settlement',bankVerified:true,
   }}));
   const detail=await result(await page.request.get(root));

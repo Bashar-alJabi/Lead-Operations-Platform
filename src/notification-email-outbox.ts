@@ -2,6 +2,7 @@ import type {FastifyInstance} from 'fastify';
 import type {Database} from './db.js';
 import {principalFromRequest,HttpError,requireRole} from './security.js';
 import {currentPaymentSession} from './payments/access.js';
+import {agentFinancialLiveOnly,liveOrNonFinancialNotification} from './payments/visibility.js';
 import {decodeCursor,encodeCursor} from './pagination.js';
 
 /** One transaction prepares at most 25 recipients. No provider adapter or SMTP I/O. */
@@ -42,6 +43,7 @@ export function registerEmailOutboxRoutes(app:FastifyInstance,db:Database){
    const candidates=await tx`SELECT o.id,o.event_id,e.branch_id,e.lead_id,e.campaign_id,e.conversation_id,e.follow_up_id FROM notification_email_outbox o
     JOIN notification_event e ON e.id=o.event_id WHERE o.user_id=${a.id} AND e.organization_id=${a.organizationId}
     AND (${a.role==='SUPER_ADMIN'} OR e.branch_id=${a.branchId}) AND notification_access(e.id,${a.id})
+    AND (${!agentFinancialLiveOnly(a)} OR ${liveOrNonFinancialNotification(tx)})
     AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (o.created_at,o.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY o.created_at DESC,o.id DESC LIMIT 21`;
    if(candidates.length){
@@ -65,7 +67,8 @@ export function registerEmailOutboxRoutes(app:FastifyInstance,db:Database){
         WHERE outbox_id=o.id ORDER BY version DESC LIMIT 6
       ) recent
     ) history ON true
-    WHERE o.id IN ${tx(candidates.map(x=>x.id))} AND o.user_id=${a.id} AND notification_access(e.id,${a.id}) ORDER BY o.created_at DESC,o.id DESC`:[];
+    WHERE o.id IN ${tx(candidates.map(x=>x.id))} AND o.user_id=${a.id} AND notification_access(e.id,${a.id})
+     AND (${!agentFinancialLiveOnly(a)} OR ${liveOrNonFinancialNotification(tx)}) ORDER BY o.created_at DESC,o.id DESC`:[];
    const items=rows.slice(0,20),last=items.at(-1);
    await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
     VALUES(${a.organizationId},${a.branchId},${a.id},'EMAIL_NOTIFICATION_OUTBOX_READ','USER',${a.id},${tx.json({count:items.length})})`;
@@ -81,7 +84,9 @@ export function registerEmailOutboxRoutes(app:FastifyInstance,db:Database){
   return db.begin(async tx=>{
    const id=request.params.id;
    const [entry]=await tx`SELECT d.connection_id FROM notification_email_outbox o JOIN notification_email_dispatch d ON d.outbox_id=o.id
-    WHERE o.id=${id} AND o.user_id=${actor.id} AND notification_access(o.event_id,o.user_id)`;
+    JOIN notification_event e ON e.id=o.event_id
+    WHERE o.id=${id} AND o.user_id=${actor.id} AND notification_access(e.id,o.user_id)
+     AND (${!agentFinancialLiveOnly(actor)} OR ${liveOrNonFinancialNotification(tx)})`;
    if(!entry)throw new HttpError(404,'EMAIL_DELIVERY_NOT_FOUND');
    await tx`SELECT id FROM integration_connection WHERE id=${entry.connection_id} FOR SHARE`;
    const [job]=await tx`SELECT state,version FROM notification_email_dispatch WHERE outbox_id=${id} FOR UPDATE`;

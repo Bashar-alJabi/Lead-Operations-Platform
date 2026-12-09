@@ -5,7 +5,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError, principalFromRequest, requireLead, requireRole, type Principal } from '../security.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
-import { leadActivityBoundary } from '../lead-activity.js';
+import { financialActivityVisible, leadActivityBoundary } from '../lead-activity.js';
 
 const leadParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const followupParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
@@ -241,6 +241,7 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
           AND (${boundary}::bigint IS NULL OR a.id>=${boundary}::bigint OR a.event_type NOT IN
             ('PAYMENT_LINK_REQUESTED','BANK_TRANSFER_REQUESTED','PAYMENT_STATE_CHANGED','ENROLLMENT_CONFIRMED','CONVERSATION_CLOSED','AI_CONTROL_RESUMED'))
           AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_activity_protected(a.detail))
+          AND ${financialActivityVisible(tx,actor)}
         ORDER BY a.id DESC LIMIT ${limit + 1}`;
       return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1]!.id : null };
     });

@@ -90,6 +90,12 @@ test('Campaign Status defines a typed conversion with matching aggregate and dri
  assert.deepEqual((await overview(filter)).conversion,{configuredLeads:'2',converted:'1',unconfiguredLeads:'0',rate:'50.00'});
  assert.equal((await overview(filter)).leads.paid,'0');
  assert.equal((await overview(filter+'&paymentMode=TEST')).conversion.converted,'1');
+ const split=await overview(filter+'&paymentMode=ALL');
+ assert.deepEqual(split.field_conversion,{configuredLeads:'2',converted:'1',unconfiguredLeads:'0',rate:'50.00'});
+ assert.deepEqual(split.financial_by_mode.map((facts:{conversion:{converted:string}})=>facts.conversion.converted),['0','0']);
+ const allConversions='/api/analytics/leads?metric=CONVERTED&paymentMode=ALL&'+filter;
+ assert.deepEqual((await api('GET',allConversions)).json().items.map((item:{id:string})=>item.id),[leads[0]]);
+ assert.deepEqual((await api('GET',allConversions+'&financialMetricMode=LIVE')).json().items,[]);
  const group=(await api('GET','/api/analytics/groups?'+filter+'&by=CAMPAIGN')).json().items[0];
  assert.equal(group.definition,'FIELD_VALUE');assert.equal(group.rate,'50.00');
  const drill=(who='manager')=>api('GET','/api/analytics/leads?metric=CONVERTED&'+filter,undefined,who);
@@ -127,7 +133,7 @@ test('Analytics computes scoped exact financial cohort totals from real trusted 
   const made=await api('POST','/api/leads/'+lead+'/bank-transfers',{requestId:randomUUID(),methodId:method.json().id,methodVersion:1,amount,currency},'agent');assert.equal(made.statusCode,201,made.body);const r=made.json();
   // A saved request/customer claim cannot change financial facts.
   assert.equal((await api('POST','/api/leads/'+lead+'/bank-transfers',{requestId:randomUUID(),methodId:method.json().id,methodVersion:1,amount,currency,paid:true},'agent')).statusCode,400);
-  const proof={transactionId:'ANALYTICS-'+randomUUID(),accountIdentifier:'SYNTHETIC-ANALYTICS',reference:r.reference,amount,currency,settledAt:new Date(Date.now()-60000).toISOString(),reason:'Synthetic settled bank record reviewed',bankVerified:true};
+  const proof={transactionId:'ANALYTICS-'+randomUUID(),accountIdentifier:'SYNTHETIC-ANALYTICS',reference:r.reference,amount,currency,settledAt:new Date(Date.parse(r.created_at)+1).toISOString(),reason:'Synthetic settled bank record reviewed',bankVerified:true};
   const confirmations=await Promise.all(Array.from({length:4},()=>api('POST','/api/leads/'+lead+'/bank-transfers/'+r.id+'/confirm',proof)));assert.ok(confirmations.every(x=>x.statusCode===200),confirmations.map(x=>x.body).join('\n'));
  };
  await confirm(leads[0]!,'90071992547409.91','EUR');await confirm(leads[0]!,'90071992547409.91','EUR');await confirm(leads[0]!,'0.10','EUR');await confirm(leads[0]!,'0.20','EUR');await confirm(leads[2]!,'300','JPY');
@@ -135,6 +141,18 @@ test('Analytics computes scoped exact financial cohort totals from real trusted 
  const r=await overview('paymentMode=TEST');assert.equal(r.basis,'CURRENT_LEAD_CREATED_COHORT');assert.equal(r.leads.paid,'2');assert.equal(r.leads.enrolled,'2');assert.equal(r.enrollment_records,'5');
  assert.deepEqual(r.revenue,[{mode:'TEST',currency:'EUR',amount:'180143985094820.12',payments:'4'},{mode:'TEST',currency:'JPY',amount:'300',payments:'1'}]);
  assert.deepEqual(r.conversion,{configuredLeads:'3',converted:'2',unconfiguredLeads:'1',rate:'66.67'});assert.equal(r.revenue.some((x:any)=>'exchangeRate'in x),false);
+ const both=await overview('paymentMode=ALL');
+ assert.deepEqual([both.leads.paid,both.leads.enrolled,both.conversion.converted],[null,null,null]);
+ assert.deepEqual(both.financial_by_mode.map((facts:{mode:string;paid:string;enrolled:string;conversion:{converted:string}})=>
+  [facts.mode,facts.paid,facts.enrolled,facts.conversion.converted]),[['LIVE','0','0','0'],['TEST','2','2','2']]);
+ const converted='/api/analytics/leads?paymentMode=ALL&metric=CONVERTED';
+ assert.equal((await api('GET',converted)).json().items.length,0);
+ assert.equal((await api('GET','/api/analytics/leads?paymentMode=ALL&metric=PAID')).statusCode,400);
+ assert.equal((await api('GET',converted+'&financialMetricMode=LIVE')).json().items.length,0);
+ assert.equal((await api('GET',converted+'&financialMetricMode=TEST')).json().items.length,2);
+ const facts=await api('POST','/api/ai/operations/facts',{question:'Summarize campaign performance',campaignId:campaigns[0]});
+ assert.equal(facts.statusCode,200,facts.body);
+ assert.equal(facts.json().performance.converted,'0');
  const noDef=await overview('campaignId='+campaigns[1]+'&paymentMode=ALL');assert.equal(noDef.conversion.rate,null);
  const filtered=await overview('paymentMode=TEST&from=2020-01-01T00%3A00%3A00.000100Z&to=2020-01-01T00%3A00%3A00.000100Z');assert.equal(filtered.leads.total,'1');assert.equal(filtered.leads.paid,'1');
  const groups=(await api('GET','/api/analytics/groups?paymentMode=TEST&by=CAMPAIGN')).json().items;

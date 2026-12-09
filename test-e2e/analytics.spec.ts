@@ -21,7 +21,7 @@ test('Analytics displays trusted scoped cohort facts, explicit conversion, separ
   }
   const account=await page.request.post('/api/payments/bank-accounts',{headers,data:{name:'Synthetic analytics browser bank',branchId:me.branchId,mode:'TEST',beneficiary:'Synthetic company',accountIdentifier:'SYNTHETIC-ANALYTICS-BROWSER',bankName:'Synthetic bank',instructions:'Synthetic only',currencies:['EUR','JPY'],active:true,reason:'Synthetic independently reviewed account'}});expect(account.status()).toBe(201);
   const method=await page.request.post('/api/payments/methods',{headers,data:{name:'Synthetic analytics transfer',branchId:me.branchId,connectionId:(await account.json()).id,currencies:['EUR','JPY'],active:true,agents:{mode:'ALL',ids:[]},campaigns:{mode:'SELECTED',ids:[campaigns[0]]},reason:'Synthetic method limited to this scenario'}});expect(method.status()).toBe(201);const methodId=(await method.json()).id;
-  const requests:{id:string;reference:string;amount:string;currency:string}[]=[];
+  const requests:{id:string;reference:string;amount:string;currency:string;created_at:string}[]=[];
   for(const [amount,currency] of [['0.10','EUR'],['0.20','EUR'],['300','JPY']]){const made=await agent.request.post('/api/leads/'+leads[0]+'/bank-transfers',{headers,data:{requestId:randomUUID(),methodId,methodVersion:1,amount,currency}});expect(made.status()).toBe(201);requests.push({...await made.json(),amount,currency});}
   // Keep metadata paging synthetic and local to this context. Persisting 26 unrelated
   // draft Campaigns would change the shared startup catalog used by later Browser flows.
@@ -36,7 +36,7 @@ test('Analytics displays trusted scoped cohort facts, explicit conversion, separ
   await expect(campaignChoice).toHaveValue(firstChoice.value);await expect(campaignChoice.locator('option[value="'+campaigns[0]+'"]').first()).toHaveCount(1);
   await form.getByLabel('Campaign',{exact:true}).selectOption(campaigns[0]!);await form.getByLabel('Financial record mode',{exact:true}).selectOption('TEST');await form.getByRole('button',{name:'Load analytics',exact:true}).click();
   await expect(panel.locator('[data-analytics-metric="ALL"]')).toContainText('1');await expect(panel.locator('[data-analytics-revenue] tbody tr')).toHaveCount(0);await expect(panel.locator('[data-analytics-conversion]')).toHaveText('0.00%');
-  for(const r of requests){const proof={transactionId:'BROWSER-ANALYTICS-'+randomUUID(),accountIdentifier:'SYNTHETIC-ANALYTICS-BROWSER',reference:r.reference,amount:r.amount,currency:r.currency,settledAt:new Date(Date.now()-60000).toISOString(),reason:'Synthetic settled bank transaction independently reviewed',bankVerified:true};
+  for(const r of requests){const proof={transactionId:'BROWSER-ANALYTICS-'+randomUUID(),accountIdentifier:'SYNTHETIC-ANALYTICS-BROWSER',reference:r.reference,amount:r.amount,currency:r.currency,settledAt:new Date(Date.parse(r.created_at)+1).toISOString(),reason:'Synthetic settled bank transaction independently reviewed',bankVerified:true};
    const confirmed=await page.request.post('/api/leads/'+leads[0]+'/bank-transfers/'+r.id+'/confirm',{headers,data:proof});expect(confirmed.status()).toBe(200);
    expect((await page.request.post('/api/leads/'+leads[0]+'/bank-transfers/'+r.id+'/confirm',{headers,data:proof})).status()).toBe(200);
   }
@@ -44,6 +44,16 @@ test('Analytics displays trusted scoped cohort facts, explicit conversion, separ
   await expect(panel.locator('[data-analytics-revenue]')).toContainText('0.30');await expect(panel.locator('[data-analytics-revenue]')).toContainText('300');await expect(panel.locator('[data-analytics-revenue]')).toContainText('EUR');await expect(panel.locator('[data-analytics-revenue]')).toContainText('JPY');
   await expect(panel.locator('[data-analytics-conversion]')).toHaveText('100.00%');await expect(panel.locator('[data-analytics-groups]')).toContainText('Payment confirmed');await expect(panel.locator('[data-analytics-groups] img')).toHaveCount(0);
   await panel.locator('[data-analytics-metric="CONVERTED"]').click();const drill=panel.locator('[data-analytics-drilldown]');await expect(drill.locator('[data-analytics-lead]')).toHaveCount(1);await expect(drill).toContainText('Analytics flow alpha');
+  await form.getByLabel('Financial record mode',{exact:true}).selectOption('ALL');await form.getByRole('button',{name:'Load analytics',exact:true}).click();
+  const byMode=(mode:string)=>panel.locator(`[data-analytics-financial-mode="${mode}"]`);
+  await expect(byMode('LIVE').locator('[data-analytics-conversion]')).toHaveText('0.00%');
+  await expect(byMode('TEST').locator('[data-analytics-conversion]')).toHaveText('100.00%');
+  await byMode('TEST').locator('[data-analytics-metric="CONVERTED"]').click();
+  await expect(drill.getByRole('heading',{name:/TEST/})).toBeVisible();
+  await expect(drill.locator('[data-analytics-lead]')).toHaveCount(1);
+  await byMode('LIVE').locator('[data-analytics-metric="CONVERTED"]').click();
+  await expect(drill.getByRole('heading',{name:/LIVE/})).toBeVisible();
+  await expect(drill.locator('[data-analytics-lead]')).toHaveCount(0);
   await form.getByLabel('Financial record mode',{exact:true}).selectOption('LIVE');await form.getByRole('button',{name:'Load analytics',exact:true}).click();await expect(panel.locator('[data-analytics-revenue] tbody tr')).toHaveCount(0);await expect(panel.locator('[data-analytics-conversion]')).toHaveText('0.00%');
   await form.getByLabel('Campaign',{exact:true}).selectOption(campaigns[1]!);await form.getByRole('button',{name:'Load analytics',exact:true}).click();await expect(panel.locator('[data-analytics-conversion]')).toHaveText('Not configured');
   await agent.getByRole('button',{name:'Analytics',exact:true}).click();const ap=agent.locator('[data-analytics-workspace]');await ap.getByLabel('Campaign',{exact:true}).selectOption(campaigns[0]!);await ap.getByLabel('Financial record mode',{exact:true}).selectOption('TEST');await ap.getByRole('button',{name:'Load analytics',exact:true}).click();await expect(ap.locator('[data-analytics-metric="ALL"]')).toContainText('1');

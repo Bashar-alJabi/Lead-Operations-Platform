@@ -194,7 +194,7 @@ test('PostgreSQL API: bootstrap, isolation, sessions, and concurrent routing', a
   assert.ok(phoneSearch.json().items.some((item: { id: string }) => item.id === contactA));
   assert.deepEqual((await send('GET', '/api/contacts?q=%25_', undefined, managerA)).json().items, []);
   assert.equal((await send('GET', `/api/contacts/${contactA}`, undefined, managerB)).statusCode, 404);
-  assert.equal((await send('GET', `/api/contacts/${contactA}`, undefined, agent1)).statusCode, 200);
+  assert.equal((await send('GET', `/api/contacts/${contactA}`, undefined, agent1)).statusCode, 403);
   assert.equal((await send('PATCH', `/api/contacts/${contactA}`, { name: 'Denied', version: 1, phone: '+15550000001' }, agent1)).statusCode, 403);
   const beforeEdit = (await send('GET', `/api/contacts/${contactA}`, undefined, managerA)).json().contact;
   const edit = await send('PATCH', `/api/contacts/${contactA}`, { name: 'Updated person', phone: '+1 555 000 0001', version: beforeEdit.version }, managerA);
@@ -239,7 +239,7 @@ test('PostgreSQL API: bootstrap, isolation, sessions, and concurrent routing', a
   assert.equal((await send('GET', `/api/contacts/${branchBContactId}`, undefined, managerA)).statusCode, 404);
   const outsideEdit=await send('PATCH',`/api/contacts/${branchBContactId}`,{name:'Outside scope',phone:'invalid',version:1},managerA);
   assert.equal(outsideEdit.statusCode,404,outsideEdit.body);
-  assert.ok(!(await send('GET', '/api/contacts', undefined, agent1)).json().items.some((item: { id: string }) => item.id === branchBContactId));
+  assert.equal((await send('GET', '/api/contacts', undefined, agent1)).statusCode, 403);
   const crossBranchReview = await send('POST', '/api/leads', { branchId: branchA, campaignId,
     contact: { name: 'Needs admin review', phone: '+15550000001', email: 'b-only@example.test' } }, managerA);
   assert.equal(crossBranchReview.statusCode, 202, crossBranchReview.body);

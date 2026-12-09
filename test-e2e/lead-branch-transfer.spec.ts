@@ -67,7 +67,7 @@ test('Super Admin moves a lead to another branch and reviews its scoped transfer
   expect((await (await page.request.get(root)).json()).lead.branch_id).toBe(source.id);
   const settled=await page.request.post(root+'/bank-transfers/'+pending.id+'/confirm',{headers,data:{
     transactionId:'TEST-VERIFIED-'+randomUUID(),accountIdentifier:'SYNTHETIC-TRANSFER-ACCOUNT',
-    reference:pending.reference,amount:'25.00',currency:'EUR',settledAt:new Date(Date.now()-60000).toISOString(),
+    reference:pending.reference,amount:'25.00',currency:'EUR',settledAt:new Date(Date.parse(pending.created_at)+1).toISOString(),
     reason:'Reviewed matching settled synthetic transaction',bankVerified:true,
   }});
   expect(settled.ok(),await settled.text()).toBeTruthy();

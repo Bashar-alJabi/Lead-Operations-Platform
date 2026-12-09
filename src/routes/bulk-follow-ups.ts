@@ -11,9 +11,9 @@ export function registerBulkFollowUpRoutes(app:FastifyInstance,db:Database){
   return db.begin(async tx=>{
    await bulkSession(tx,actor,request);
    const rows=await tx`SELECT l.id,l.version AS "leadVersion",u.id AS "ownerUserId" FROM lead l
-    JOIN user_account u ON u.id=COALESCE(${ownerUserId??null}::uuid,CASE WHEN ${actor.role==='AGENT'} THEN ${actor.id}::uuid ELSE COALESCE(l.assigned_agent_id,${actor.id}::uuid) END)
+    JOIN user_account u ON u.id=COALESCE(${ownerUserId??null}::uuid,l.assigned_agent_id,${actor.id}::uuid)
      AND u.organization_id=l.organization_id AND u.branch_id=l.branch_id AND u.active AND u.role IN ('MANAGER','AGENT')
-    WHERE l.id IN ${tx(ids)} AND ${bulkScope(tx,actor)} AND (${actor.role!=='AGENT'} OR u.id=${actor.id})`;
+    WHERE l.id IN ${tx(ids)} AND ${bulkScope(tx,actor)}`;
    await bulkSession(tx,actor,request);const byId=new Map(rows.map(r=>[r.id,r]));
    return {items:ids.map(id=>byId.has(id)?{...byId.get(id),status:'ELIGIBLE'}:{id,status:'FAILED',error:'LEAD_OR_OWNER_NOT_AVAILABLE'})};
   });

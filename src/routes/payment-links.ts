@@ -7,6 +7,7 @@ import { openSecret, sealOpaque } from '../credentials.js';
 import { HttpError, principalFromRequest, sha256, type Principal } from '../security.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
 import { currentPaymentActor } from '../payments/access.js';
+import { agentFinancialLiveOnly } from '../payments/visibility.js';
 import { paymentCheckoutAdapters, type PaymentCheckoutAdapter } from '../payments/checkout-provider.js';
 import { validatePaymentCredentials, type PaymentConfig, type PaymentCredentials } from '../payments/providers.js';
 import { captureActorIntent } from '../payments/capture-worker.js';
@@ -31,8 +32,9 @@ function pageResult(rows:postgres.Row[],limit:number,mapper:(row:postgres.Row)=>
   return { items:items.map(mapper),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
 }
 
-async function visibleIntent(tx:postgres.TransactionSql,leadId:string,intentId:string,includeArchived=false) {
+async function visibleIntent(tx:postgres.TransactionSql,actor:Principal,leadId:string,intentId:string,includeArchived=false) {
   const [intent]=await tx`SELECT i.* FROM payment_link_intent i WHERE i.id=${intentId} AND i.lead_id=${leadId}
+    AND (${!agentFinancialLiveOnly(actor)} OR i.mode='LIVE')
     AND (${includeArchived} OR NOT EXISTS(SELECT 1 FROM transferred_financial_history h WHERE h.intent_id=i.id))`;
   if(!intent)throw new HttpError(404,'PAYMENT_REQUEST_NOT_FOUND');
   return intent;
@@ -46,7 +48,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
     const actor=await principalFromRequest(request,db);const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 20;
     return db.begin(async(tx)=> {
       await visibleLead(tx,actor,request,request.params.id);
-      await visibleIntent(tx,request.params.id,request.params.intentId,actor.role==='SUPER_ADMIN');
+      await visibleIntent(tx,actor,request.params.id,request.params.intentId,actor.role==='SUPER_ADMIN');
       const rows=await tx`SELECT id,session_id,session_status,payment_status,verified_at,verified_at::text AS cursor_timestamp FROM payment_independent_read_confirmation
         WHERE intent_id=${request.params.intentId} AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (verified_at,id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY verified_at DESC,id DESC LIMIT ${limit+1}`;
@@ -61,7 +63,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
     const result=await db.begin(async(tx)=> {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'payment-capture:'+request.params.intentId},0))`;
       const l=await visibleLead(tx,actor,request,request.params.id);
-      const i=await visibleIntent(tx,l.id,request.params.intentId);
+      const i=await visibleIntent(tx,actor,l.id,request.params.intentId);
       if(i.provider!=='PAYPAL')throw new HttpError(409,'PAYMENT_CAPTURE_UNSUPPORTED');
       const old=(await tx`SELECT * FROM payment_capture_job WHERE intent_id=${i.id} FOR UPDATE`)[0];
       if(old && old.state!=='BLOCKED')return { duplicate:true,state:old.state };
@@ -89,7 +91,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
   },async(request)=> {
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> {
       await visibleLead(tx,actor,request,request.params.id);
-      await visibleIntent(tx,request.params.id,request.params.intentId,actor.role==='SUPER_ADMIN');
+      await visibleIntent(tx,actor,request.params.id,request.params.intentId,actor.role==='SUPER_ADMIN');
       return { items:await tx`SELECT number,state,error_code,started_at,finished_at FROM payment_capture_attempt WHERE intent_id=${request.params.intentId} ORDER BY number LIMIT 100` };
     });
   });
@@ -98,7 +100,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
   },async(request)=> {
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> {
       await visibleLead(tx,actor,request,request.params.id);
-      const row=(await linkIntentRows(tx,request.params.id,1,null,null,request.params.intentId,actor.role==='SUPER_ADMIN'))[0];
+      const row=(await linkIntentRows(tx,request.params.id,1,null,null,request.params.intentId,actor.role==='SUPER_ADMIN',agentFinancialLiveOnly(actor)))[0];
       if(!row)throw new HttpError(404,'PAYMENT_REQUEST_NOT_FOUND');
       if(!await currentPaymentActor(tx,actor,request))throw new HttpError(403,'PAYMENT_ACCESS_REVOKED');
       return linkIntentDto(row);
@@ -109,7 +111,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
   },async(request)=> {
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> {
       await visibleLead(tx,actor,request,request.params.id);
-      await visibleIntent(tx,request.params.id,request.params.intentId,actor.role==='SUPER_ADMIN');
+      await visibleIntent(tx,actor,request.params.id,request.params.intentId,actor.role==='SUPER_ADMIN');
       // Dispatch policy bounds this history at five attempts; no unbounded customer content is returned.
       const items=await tx`SELECT number,state,error_code,started_at,finished_at FROM payment_dispatch_attempt WHERE intent_id=${request.params.intentId} ORDER BY number LIMIT 100`;
       return { items };
@@ -126,6 +128,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
           AND c.organization_id=m.organization_id AND (c.branch_id IS NULL OR c.branch_id=m.branch_id)
           AND (m.campaign_mode='ALL' OR m.campaign_ids ? ${l.campaign_id}::text)
           AND campaign_accepts_payment_mode(${l.campaign_id},c.config->>'mode')
+          AND (${!agentFinancialLiveOnly(actor)} OR c.config->>'mode'='LIVE')
           AND (${actor.role!=='AGENT'} OR m.agent_mode='ALL' OR m.agent_ids ? ${actor.id}::text)
           AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY m.created_at DESC,m.id DESC LIMIT ${limit+1}`;
@@ -141,7 +144,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
     const actor=await principalFromRequest(request,db);const limit=request.query.limit ?? 20;const cursor=decodeCursor(request.query.cursor);
     return db.begin(async(tx)=> {
       await visibleLead(tx,actor,request,request.params.id);
-      const rows=await linkIntentRows(tx,request.params.id,limit+1,cursor?.timestamp ?? null,cursor?.id ?? null,null,actor.role==='SUPER_ADMIN');
+      const rows=await linkIntentRows(tx,request.params.id,limit+1,cursor?.timestamp ?? null,cursor?.id ?? null,null,actor.role==='SUPER_ADMIN',agentFinancialLiveOnly(actor));
       if(!await currentPaymentActor(tx,actor,request))throw new HttpError(403,'PAYMENT_ACCESS_REVOKED');
       return pageResult(rows,limit,linkIntentDto);
     });
@@ -160,6 +163,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
       const previous=(await tx`SELECT * FROM payment_link_intent WHERE lead_id=${leadId} AND request_id=${input.requestId}`)[0];
       if(previous) {
         await visibleLead(tx,actor,request,leadId);
+        if(agentFinancialLiveOnly(actor) && previous.mode!=='LIVE')throw new HttpError(404,'PAYMENT_REQUEST_NOT_FOUND');
         const normalized=normalizedLinkRequest(input,{ scale:previous.scale,quantum:previous.quantum });
         if(previous.requester_id!==actor.id || previous.method_id!==normalized.methodId || previous.method_version!==normalized.methodVersion
           || previous.amount!==normalized.money.amount || previous.currency!==normalized.money.currency
@@ -172,7 +176,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
       const c=(await tx`SELECT c.* FROM integration_connection c JOIN payment_method m ON m.connection_id=c.id
         WHERE m.id=${input.methodId} AND m.organization_id=${actor.organizationId} AND c.kind='PAYMENT'
           AND c.organization_id=${actor.organizationId} FOR SHARE OF c`)[0];
-      if(!c)throw new HttpError(404,'PAYMENT_METHOD_NOT_AVAILABLE');
+      if(!c || agentFinancialLiveOnly(actor) && c.config.mode!=='LIVE')throw new HttpError(404,'PAYMENT_METHOD_NOT_AVAILABLE');
       const initial=(await tx`SELECT branch_id FROM payment_method WHERE id=${input.methodId}`)[0]!;
       const branch=(await tx`SELECT * FROM branch WHERE id=${initial.branch_id} AND organization_id=${actor.organizationId} FOR SHARE`)[0];
       const m=(await tx`SELECT * FROM payment_method WHERE id=${input.methodId} AND organization_id=${actor.organizationId} FOR SHARE`)[0]!;

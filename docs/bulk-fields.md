@@ -4,7 +4,7 @@
 
 ## العقد والصلاحيات
 
-عملية Human مؤكدة ومحدودة حتى50 Lead،بثلاث عمليات typed فقط: SET أوADD_TAGS أوREMOVE_TAGS. Status وInterest وTags تتبع Campaign Fields الحقيقية،ولا توجد Status/Tags تجارية ثابتة جديدة أوصلاحية إضافية. Agent لا يغير إلا Lead المخصصة له وField مرئية قابلة للتحرير. Manager ضمن Branch الحالية،وSuper Admin ضمن Organization. SOURCE/SYSTEM/CALCULATED والحقول المخفية أوغيرالقابلة للتحرير ليست قابلة للكتابة.
+عملية Human مؤكدة ومحدودة حتى50 Lead، بثلاث عمليات typed وهي SET وADD_TAGS وREMOVE_TAGS. تتبع Status وInterest وTags حقول Campaign. يتاح الإجراء لـManager ضمن Branch الحالية وSuper Admin ضمن Organization. يحرر Agent الحقل الفردي المصرح به من Lead المسندة إليه وفق `L-07`. SOURCE/SYSTEM/CALCULATED والحقول المخفية أو غير القابلة للتحرير محجوبة عن الكتابة.
 
 أول Lead مختارة توفر قائمة الحقول الحالية المخولة. Preview واحدة bounded/set-based تجمع current snapshots لكل عنصر دون N+1 metadata requests. Field definition version يجب أن تطابق ما عرضته قائمة الحقول. unknown/hidden/out-of-scope Field/Lead تعيد نفس فشل preview الآمن،دون values أووصف Field مخفية. تراجع UI Lead version المعروضة وقت التحديد،وتوضح عدد المؤهلة/المحددة قبل confirmation؛الإخفاقات تظل ضمن نتائج العملية.
 

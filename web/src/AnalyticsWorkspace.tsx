@@ -5,10 +5,14 @@ import {useEffect,useRef,useState} from 'react';
 type Locale='ar'|'en'|'fr';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Filter=Record<'branchId'|'campaignId'|'assignedAgentId'|'sourceKind'|'lifecycle'|'conversationState'|'controller'|'followup'|'paymentMode'|'fieldId'|'fieldValue'|'from'|'to',string>;
-type Report={as_of:string;paymentMode:string;humanAuthorId:string|null;leads:Record<string,string>;communication:Record<string,string|null>;follow_ups:Record<string,string>;
- conversion:{configuredLeads:string;converted:string;unconfiguredLeads:string;rate:string|null};revenue:{currency:string;mode:string;amount:string;payments:string}[];
- payments:{state:string;count:string}[];conversations:{state:string;controller:string;count:string}[];enrollment_records:string};
-type Group={id:string;name:string;leads:string;configured_leads:string;converted:string;rate:string|null;definition:string|null;definition_version:number|null;
+type FinancialMode='LIVE'|'TEST';
+type Conversion={configuredLeads:string;converted:string|null;unconfiguredLeads:string;rate:string|null};
+type ModeConversion={mode:FinancialMode;conversion:Conversion};
+type Report={as_of:string;paymentMode:FinancialMode|'ALL';humanAuthorId:string|null;leads:Record<string,string|null>;communication:Record<string,string|null>;follow_ups:Record<string,string>;
+ conversion:Conversion;field_conversion:Conversion|null;revenue:{currency:string;mode:string;amount:string;payments:string}[];
+ payments:{mode:FinancialMode;state:string;count:string}[];conversations:{state:string;controller:string;count:string}[];enrollment_records:string|null;
+ financial_by_mode:(ModeConversion&{paid:string;enrolled:string;enrollmentRecords:string})[]|null};
+type Group={id:string;name:string;leads:string;configured_leads:string;converted:string|null;rate:string|null;definition:string|null;definition_version:number|null;conversion_by_mode:ModeConversion[]|null;field_conversion:Conversion|null;
  qualification_complete:string|null;qualification_incomplete:string|null};
 type Author={id:string;name:string;contacted_leads:string;human_attempts:string;response_samples:string;response_seconds:string|null};
 type Lead={id:string;contact_name:string|null;campaign_name:string;branch_name:string;lifecycle:string;created_at:string;first_platform:string|null;first_ai:string|null;first_human:string|null;first_customer_response:string|null};
@@ -58,13 +62,15 @@ type FinancialRecord = {
 };
 type FinancialPage = { items:FinancialRecord[];nextCursor:string|null };
 
-export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale:Locale;api:Api;user:{id:string;role:string;branchId:string|null;name:string};branches:{id:string;name:string}[];onOpenLead:(id:string)=>void}){
+export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale:Locale;api:Api;user:{id:string;role:string;branchId:string|null;name:string;testFinancialVisibility?:boolean};branches:{id:string;name:string}[];onOpenLead:(id:string)=>void}){
  const t=words[locale],epoch=useRef(0),catalogEpoch=useRef(0),fieldEpoch=useRef(0),[form,setForm]=useState<Filter>(blank),[applied,setApplied]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [report,setReport]=useState<Report|null>(null),[by,setBy]=useState<'CAMPAIGN'|'BRANCH'|'SOURCE'>('CAMPAIGN'),[groups,setGroups]=useState<{items:Group[];nextAfter:string|null}>({items:[],nextAfter:null}),
   [authors,setAuthors]=useState<{items:Author[];nextAfter:string|null}>({items:[],nextAfter:null}),[leads,setLeads]=useState<{items:Lead[];nextCursor:string|null}|null>(null),[metric,setMetric]=useState('ALL');
  const [campaigns,setCampaigns]=useState<{id:string;name:string}[]>([]),[agents,setAgents]=useState<{id:string;name:string}[]>([]),[nextCampaign,setNextCampaign]=useState<string|null>(null),[nextAgent,setNextAgent]=useState<string|null>(null),[fields,setFields]=useState<Field[]>([]);
  const [campaignPaged,setCampaignPaged]=useState(false),[agentPaged,setAgentPaged]=useState(false);
  const [financial,setFinancial]=useState<FinancialPage|null>(null);
+ const [metricMode,setMetricMode]=useState<FinancialMode>();
+ const canChooseFinancialMode=user.role!=='AGENT'||user.testFinancialVisibility;
  const financialLabels={
   ar:{open:'عرض سجلات الدفع والتسجيل',archived:'سجل محمي من الفرع الأصلي',basis:'تُنسب السجلات المحمية إلى فرعها وحملتها الأصليين. فلاتر الحقول والمحادثات والمتابعات والتنبيهات تخص العمل الحالي.'},
   en:{open:'View payment and enrollment records',archived:'Protected record from the original branch',basis:'Protected records are attributed to their original branch and campaign. Field, conversation, follow-up and attention filters apply to current work.'},
@@ -84,6 +90,7 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
  useEffect(()=>{catalogEpoch.current++;setCampaigns([]);setAgents([]);setNextCampaign(null);setNextAgent(null);setCampaignPaged(false);setAgentPaged(false);void catalog('campaigns');void catalog('users');return()=>{catalogEpoch.current++;};},[form.branchId,user.id,user.role,user.branchId]);
  useEffect(()=>{const n=++fieldEpoch.current;setFields([]);if(form.campaignId)void api<{items:Field[]}>('/api/campaigns/'+form.campaignId+'/filter-fields').then(r=>{if(n===fieldEpoch.current)setFields(r.items);}).catch(()=>{if(n===fieldEpoch.current){setFields([]);clear();setError(t.error);}});return()=>{fieldEpoch.current++;};},[form.campaignId,user.id]);
  function query(f:Filter){const p=new URLSearchParams();for(const [key,value] of Object.entries(f)){if(!value||['from','to','fieldValue'].includes(key)||key==='fieldId'&&f.fieldValue==='')continue;p.set(key,value);}
+  if(!canChooseFinancialMode)p.set('paymentMode','LIVE');
   if(f.from)p.set('from',new Date(f.from).toISOString());if(f.to)p.set('to',new Date(f.to).toISOString());
   if(f.fieldId&&f.fieldValue!==''){const field=fields.find(x=>x.id===f.fieldId);p.set('fieldValue',JSON.stringify(fieldFilterValue(field,f.fieldValue)));}
   return p.toString();}
@@ -91,10 +98,10 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
    api<Report>('/api/analytics/overview?'+q),api<{items:Group[];nextAfter:string|null}>('/api/analytics/groups?'+q+'&by='+by),api<{items:Author[];nextAfter:string|null}>('/api/analytics/agents?'+q)]);
    if(n!==epoch.current)return;if(results.some(r=>r.status==='rejected'))throw Error();setReport((results[0] as PromiseFulfilledResult<Report>).value);setGroups((results[1] as PromiseFulfilledResult<typeof groups>).value);setAuthors((results[2] as PromiseFulfilledResult<typeof authors>).value);setApplied(q);setForm(f);
   }catch{if(n===epoch.current){clear();setError(t.error);}}finally{if(n===epoch.current)setBusy(false);}}
- async function page(kind:'groups'|'agents'|'leads',cursor?:string,m=metric){const n=++epoch.current;setBusy(true);setError('');if(kind==='leads')setLeads(null);
+ async function page(kind:'groups'|'agents'|'leads',cursor?:string,m=metric,mode?:FinancialMode){const n=++epoch.current;setBusy(true);setError('');if(kind==='leads')setLeads(null);
   try{const tail=kind==='groups'?'&by='+by+(cursor?'&after='+encodeURIComponent(cursor):''):kind==='agents'?(cursor?'&after='+cursor:''):'&metric='+m+(cursor?'&cursor='+encodeURIComponent(cursor):'');
-   const r=await api<typeof groups|typeof authors|{items:Lead[];nextCursor:string|null}>('/api/analytics/'+kind+'?'+applied+tail);if(n!==epoch.current)return;
-   if(kind==='groups')setGroups(r as typeof groups);else if(kind==='agents')setAuthors(r as typeof authors);else{setLeads(r as {items:Lead[];nextCursor:string|null});setMetric(m);}
+   const r=await api<typeof groups|typeof authors|{items:Lead[];nextCursor:string|null}>('/api/analytics/'+kind+'?'+applied+tail+(mode?'&financialMetricMode='+mode:''));if(n!==epoch.current)return;
+   if(kind==='groups')setGroups(r as typeof groups);else if(kind==='agents')setAuthors(r as typeof authors);else{setLeads(r as {items:Lead[];nextCursor:string|null});setMetric(m);setMetricMode(mode);}
   }catch{if(n===epoch.current){clear();setError(t.error);}}finally{if(n===epoch.current)setBusy(false);}}
  async function financialPage(cursor?:string) {
   const n=++epoch.current;
@@ -136,23 +143,36 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
    {agentPaged&&<button type="button" disabled={busy} onClick={()=>void catalog('users')}>{firstChoices.agent}</button>}
    {select('sourceKind',t.source,values(['MANUAL','META','GENERIC_SOURCE','IMPORT_CSV','IMPORT_EXCEL','IMPORT_GOOGLE_SHEETS','MESSAGING_INBOUND']))}{select('lifecycle',t.lifecycle,values(['OPEN','CLOSED','ARCHIVED']))}
    {select('conversationState',t.conversation,values(['AI_ACTIVE','AI_WAITING_FOR_LEAD','AI_HANDOFF_REQUIRED','WAITING_FOR_HUMAN','HUMAN_ACTIVE','CLOSED']))}{select('controller',t.controller,values(['AI','HUMAN','NONE']))}
-   {select('followup',t.followup,values(['NONE','OVERDUE','UPCOMING']))}{select('paymentMode',t.mode,values(['LIVE','TEST','ALL']))}
+   {select('followup',t.followup,values(['NONE','OVERDUE','UPCOMING']))}{canChooseFinancialMode&&select('paymentMode',t.mode,values(['LIVE','TEST','ALL']))}
    <label>{t.from}<input type="datetime-local" value={form.from} onChange={e=>change('from',e.target.value)}/></label><label>{t.to}<input type="datetime-local" value={form.to} onChange={e=>change('to',e.target.value)}/></label>
    {form.campaignId&&select('fieldId',t.field,fields.map(f=>({value:f.id,label:f.label})))}{chosenField&&<label>{t.value}<FieldFilterValue field={chosenField} value={form.fieldValue} onChange={v=>change('fieldValue',v)} label={t.value} all={t.all}/></label>}
    <button disabled={busy}>{t.apply}</button><p>{t.zone}: {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
   </form>{busy&&<p className="loading" role="status">{t.loading}</p>}{error&&<p className="error" role="alert">{error}</p>}
   {report&&<div data-analytics-report><header className="report-toolbar"><p>{t.asOf}: <time dateTime={report.as_of}>{time(report.as_of)}</time> · <bdi className="badge">{report.paymentMode}</bdi></p><button className="secondary" disabled={busy} onClick={()=>void load(form)}>{t.refresh}</button></header>
    <section className="report-section">
-    <h3>{t.overview}</h3><div className="analytics-metrics">{metrics.map(([key,m])=><button key={key} data-analytics-metric={m} disabled={busy} onClick={()=>void page('leads',undefined,m)}><span>{t[key]}</span><strong>{count(report.leads[key])}</strong></button>)}</div><p>{t.qualificationNote}</p>
+    <h3>{t.overview}</h3><div className="analytics-metrics">{metrics.filter(([key])=>!report.financial_by_mode||key!=='paid'&&key!=='enrolled').map(([key,m])=><button key={key} data-analytics-metric={m} disabled={busy} onClick={()=>void page('leads',undefined,m)}><span>{t[key]}</span><strong>{count(report.leads[key])}</strong></button>)}</div><p>{t.qualificationNote}</p>
    </section>
    <section className="report-section">
     <h3>{t.communication}</h3><div className="analytics-metrics">{communication.map(([key,m])=><button key={key} data-analytics-metric={m} disabled={busy} onClick={()=>void page('leads',undefined,m)}><span>{t[key]}</span><strong>{count(report.communication[key])}</strong></button>)}</div>
     <dl>{(['aiAttempts','humanAttempts','aiResponseSeconds','humanResponseSeconds'] as const).map(k=><div key={k}><dt>{t[k]}</dt><dd data-analytics-value={k}>{report.communication[k]??'—'}</dd></div>)}<div><dt>{t.samples} AI / Human</dt><dd>{count(report.communication.aiResponseSamples)} / {count(report.communication.humanResponseSamples)}</dd></div></dl>
    </section>
    <section className="report-section">
-   <h3>{t.conversion}</h3><p>{t.configured}: {count(report.conversion.configuredLeads)} · {t.unconfigured}: {count(report.conversion.unconfiguredLeads)}</p><p>{t.rate}: <strong data-analytics-conversion>{report.conversion.rate===null?t.none:report.conversion.rate+'%'}</strong></p><button disabled={busy} data-analytics-metric="CONVERTED" onClick={()=>void page('leads',undefined,'CONVERTED')}>{t.converted}: {count(report.conversion.converted)}</button>
+   <h3>{t.conversion}</h3><p>{t.configured}: {count(report.conversion.configuredLeads)} · {t.unconfigured}: {count(report.conversion.unconfiguredLeads)}</p>
+   {report.field_conversion&&report.field_conversion.configuredLeads!=='0'&&<section data-analytics-field-conversion>
+    <h4>{definition('FIELD_VALUE')}</h4>
+    <p>{t.rate}: <strong>{report.field_conversion.rate===null?t.none:report.field_conversion.rate+'%'}</strong></p>
+    <button disabled={busy} data-analytics-metric="CONVERTED" onClick={()=>void page('leads',undefined,'CONVERTED')}>{t.converted}: {count(report.field_conversion.converted)}</button>
+   </section>}
+   {report.financial_by_mode?report.financial_by_mode.map(row=><section key={row.mode} data-analytics-financial-mode={row.mode}>
+    <h4><bdi>{row.mode}</bdi></h4>
+    <button disabled={busy} data-analytics-metric="PAID" onClick={()=>void page('leads',undefined,'PAID',row.mode)}>{t.paid}: {count(row.paid)}</button>
+    <button disabled={busy} data-analytics-metric="ENROLLED" onClick={()=>void page('leads',undefined,'ENROLLED',row.mode)}>{t.enrolled}: {count(row.enrolled)}</button>
+    <p>{t.rate}: <strong data-analytics-conversion>{row.conversion.rate===null?t.none:row.conversion.rate+'%'}</strong></p>
+    <button disabled={busy} data-analytics-metric="CONVERTED" onClick={()=>void page('leads',undefined,'CONVERTED',row.mode)}>{t.converted}: {count(row.conversion.converted)}</button>
+   </section>):<><p>{t.rate}: <strong data-analytics-conversion>{report.conversion.rate===null?t.none:report.conversion.rate+'%'}</strong></p><button disabled={busy} data-analytics-metric="CONVERTED" onClick={()=>void page('leads',undefined,'CONVERTED')}>{t.converted}: {count(report.conversion.converted)}</button></>}
    <h3>{t.revenue}</h3><div className="table-scroll"><table data-analytics-revenue><thead><tr><th>{t.mode}</th><th>{t.currency}</th><th>{t.amount}</th><th>{t.records}</th></tr></thead><tbody>{report.revenue.map(r=><tr key={r.mode+':'+r.currency}><td data-label={t.mode}><bdi>{r.mode}</bdi></td><td data-label={t.currency}><bdi>{r.currency}</bdi></td><td data-label={t.amount}><bdi>{r.amount}</bdi></td><td data-label={t.records}>{count(r.payments)}</td></tr>)}</tbody></table></div>{!report.revenue.length&&<p>{t.empty}</p>}
-   <h3>{t.payments}</h3>{report.payments.map(p=><p key={p.state}>{p.state}: {count(p.count)}</p>)}<p>{t.enrollmentRecords}: {count(report.enrollment_records)}</p>
+   <h3>{t.payments}</h3>{report.payments.map(p=><p key={p.mode+':'+p.state}><bdi>{p.mode} · {p.state}</bdi> {count(p.count)}</p>)}
+   {report.financial_by_mode?report.financial_by_mode.map(row=><p key={row.mode}>{t.enrollmentRecords} · <bdi>{row.mode}</bdi> {count(row.enrollmentRecords)}</p>):<p>{t.enrollmentRecords}: {count(report.enrollment_records)}</p>}
    {user.role==='SUPER_ADMIN'&&<p>{financialLabels.basis}</p>}
    <button type="button" disabled={busy} onClick={()=>void financialPage()}>{financialLabels.open}</button>
    {financial&&<section data-financial-records>
@@ -173,11 +193,14 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
    <h3>{t.tasks}</h3><dl>{(['open','overdue','upcoming','completed','cancelled','human','automation'] as const).map(k=><div key={k}><dt>{k==='overdue'?t.overdueFollowUp:t[k]}</dt><dd>{count(report.follow_ups[k])}</dd></div>)}</dl>
    </section>
    <section data-analytics-groups><h3>{t.groups}</h3><label>{t.by}<select aria-label={t.by} value={by} disabled={busy} onChange={e=>{setBy(e.target.value as typeof by);setGroups({items:[],nextAfter:null});}}><option value="CAMPAIGN">{t.campaign}</option><option value="BRANCH">{t.branch}</option><option value="SOURCE">{t.source}</option></select></label><button disabled={busy} onClick={()=>void page('groups')}>{t.refresh}</button>
-    {groups.items.map(g=><article key={g.id}><h4>{g.name}</h4><p>{t.total}: {count(g.leads)} · {t.converted}: {count(g.converted)} / {count(g.configured_leads)} · {g.rate===null?t.none:g.rate+'%'}</p>{by==='CAMPAIGN'&&<p>{t.definition}: {definition(g.definition)} · {t.version} {g.definition_version}</p>}
+    {groups.items.map(g=><article key={g.id}><h4>{g.name}</h4><p>{t.total}: {count(g.leads)}{!g.conversion_by_mode&&<> · {t.converted}: {count(g.converted)} / {count(g.configured_leads)} · {g.rate===null?t.none:g.rate+'%'}</>}</p>
+     {g.conversion_by_mode?.map(row=><p key={row.mode}><bdi>{row.mode}</bdi> · {t.converted}: {count(row.conversion.converted)} / {count(row.conversion.configuredLeads)} · {row.conversion.rate===null?t.none:row.conversion.rate+'%'}</p>)}
+     {g.field_conversion&&g.field_conversion.configuredLeads!=='0'&&<p>{definition('FIELD_VALUE')} · {t.converted}: {count(g.field_conversion.converted)} / {count(g.field_conversion.configuredLeads)} · {g.field_conversion.rate===null?t.none:g.field_conversion.rate+'%'}</p>}
+     {by==='CAMPAIGN'&&<p>{t.definition}: {definition(g.definition)} · {t.version} {g.definition_version}</p>}
      {by==='SOURCE'&&<p>{t.qualificationComplete} <strong>{count(g.qualification_complete)}</strong> · {t.qualificationIncomplete} <strong>{count(g.qualification_incomplete)}</strong></p>}
      <button disabled={busy} onClick={()=>filterGroup(g)}>{t.filter}</button></article>)}{groups.nextAfter&&<button disabled={busy} onClick={()=>void page('groups',groups.nextAfter!)}>{t.more}</button>}</section>
    <section data-analytics-authors><h3>{t.authors}</h3>{authors.items.map(a=><article key={a.id}><h4>{a.name}</h4><p>{t.leadsContacted}: {count(a.contacted_leads)} · {t.humanAttempts}: {count(a.human_attempts)} · {t.samples}: {count(a.response_samples)} · {t.humanResponseSeconds}: {a.response_seconds??'—'}</p></article>)}{!authors.items.length&&<p>{t.empty}</p>}{authors.nextAfter&&<button disabled={busy} onClick={()=>void page('agents',authors.nextAfter!)}>{t.more}</button>}</section>
   </div>}
-  {leads&&<section data-analytics-drilldown><h3>{t.drill} · {drillLabel?t[drillLabel]:metric}</h3>{leads.items.map(l=><article key={l.id} data-analytics-lead={l.id}><h4>{l.contact_name??l.id}</h4><p>{l.campaign_name} · {l.branch_name} · {l.lifecycle}</p><dl>{([['created_at','created'],['first_platform','firstPlatform'],['first_ai','firstAi'],['first_human','firstHuman'],['first_customer_response','firstResponse']] as const).map(([k,label])=><div key={k}><dt>{t[label]}</dt><dd>{time(l[k])}</dd></div>)}</dl><button disabled={busy} onClick={()=>onOpenLead(l.id)}>{t.details}</button></article>)}{!leads.items.length&&<p>{t.empty}</p>}{leads.nextCursor&&<button disabled={busy} onClick={()=>void page('leads',leads.nextCursor!)}>{t.more}</button>}</section>}
+  {leads&&<section data-analytics-drilldown><h3>{t.drill} · {drillLabel?t[drillLabel]:metric}{metricMode&&<> · <bdi>{metricMode}</bdi></>}</h3>{leads.items.map(l=><article key={l.id} data-analytics-lead={l.id}><h4>{l.contact_name??l.id}</h4><p>{l.campaign_name} · {l.branch_name} · {l.lifecycle}</p><dl>{([['created_at','created'],['first_platform','firstPlatform'],['first_ai','firstAi'],['first_human','firstHuman'],['first_customer_response','firstResponse']] as const).map(([k,label])=><div key={k}><dt>{t[label]}</dt><dd>{time(l[k])}</dd></div>)}</dl><button disabled={busy} onClick={()=>onOpenLead(l.id)}>{t.details}</button></article>)}{!leads.items.length&&<p>{t.empty}</p>}{leads.nextCursor&&<button disabled={busy} onClick={()=>void page('leads',leads.nextCursor!,metric,metricMode)}>{t.more}</button>}</section>}
  </section>;
 }

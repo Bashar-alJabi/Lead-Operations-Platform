@@ -41,20 +41,20 @@ test('Bulk Follow-ups create once under eight concurrent requests and never revi
  assert.equal((await db`SELECT count(*)::int n FROM conversation_message`)[0]!.n,0);assert.equal((await db`SELECT count(*)::int n FROM payment_record`)[0]!.n,0);assert.equal((await db`SELECT count(*)::int n FROM enrollment`)[0]!.n,0);
 });
 
-test('Bulk Follow-ups enforce current Agent, Branch, Organization and task-owner authority before historical replay with bounded validated snapshots',async t=>{
+test('Bulk Follow-ups deny Agents and enforce Branch, Organization and task-owner authority with validated snapshots',async t=>{
  const {db,leads,users,api,preview,body}=await fixture(t),input=await body();
- assert.deepEqual((await preview(leads,'agent')).map(i=>i.status),['ELIGIBLE','FAILED','FAILED']);
+ assert.equal((await api('POST','/api/leads/bulk/followups/preview',{ids:leads},'agent')).statusCode,403);
  const hidden=[leads[2]!,randomUUID()];assert.deepEqual(await preview(hidden),hidden.map(id=>({id,status:'FAILED',error:'LEAD_OR_OWNER_NOT_AVAILABLE'})));
  assert.ok((await preview(leads,'foreign')).every(i=>i.status==='FAILED'));assert.ok((await preview(leads,'other')).slice(0,2).every(i=>i.status==='FAILED'));
  assert.equal((await api('POST','/api/leads/bulk/followups',{...input,confirmed:false})).statusCode,400);
  assert.equal((await api('POST','/api/leads/bulk/followups',{...input,items:[input.items[0],input.items[0]]})).statusCode,400);
  assert.equal((await api('POST','/api/leads/bulk/followups',{...input,dueAt:'tomorrow'})).statusCode,400);
  assert.equal((await api('POST','/api/leads/bulk/followups/preview',{ids:Array.from({length:51},()=>randomUUID())})).statusCode,400);
- const agentInput=await body([leads[0]!],'agent'),created=await api('POST','/api/leads/bulk/followups',agentInput,'agent');assert.equal(created.statusCode,200,created.body);assert.equal(created.json().results[0].status,'CREATED');
- const delegated=await api('POST','/api/leads/bulk/followups',{...agentInput,requestId:randomUUID(),ownerUserId:users.second!.id,items:agentInput.items.map(i=>({...i,ownerUserId:users.second!.id}))},'agent');assert.equal(delegated.json().results[0].error,'FOLLOW_UP_OWNER_DENIED');
+ const created=await api('POST','/api/leads/bulk/followups',input,'agent');assert.equal(created.statusCode,403,created.body);
+ const individual=await api('POST','/api/leads/'+leads[0]+'/followups',{dueAt:input.dueAt},'agent');assert.equal(individual.statusCode,201,individual.body);
  const ownerChanged=await api('POST','/api/leads/bulk/followups',{...input,requestId:randomUUID(),items:[{...input.items[0],ownerUserId:users.manager!.id}]});assert.equal(ownerChanged.statusCode,200,ownerChanged.body);assert.equal(ownerChanged.json().results[0].error,'FOLLOW_UP_OWNER_CHANGED');
  const changedLead=await api('POST','/api/leads/'+leads[0]+'/assignment',{version:1,agentId:null});assert.equal(changedLead.statusCode,200,changedLead.body);
- const replay=await api('POST','/api/leads/bulk/followups',agentInput,'agent');assert.equal(replay.json().results[0].error,'LEAD_NOT_FOUND');
+ const replay=await api('POST','/api/leads/bulk/followups',input,'agent');assert.equal(replay.statusCode,403);
  const stale=await api('POST','/api/leads/bulk/followups',input);assert.equal(stale.statusCode,200,stale.body);assert.equal(stale.json().results[0].error,'LEAD_VERSION_CONFLICT');assert.equal(stale.json().results[1].status,'CREATED');
  await db`UPDATE user_account SET active=false WHERE id=${users.second!.id}`;const inactive=await api('POST','/api/leads/bulk/followups',input);assert.equal(inactive.json().results[1].error,'FOLLOW_UP_OWNER_NOT_ELIGIBLE');
  assert.ok((await api('POST','/api/leads/bulk/followups',input,'foreign')).json().results.every((r:any)=>r.error==='LEAD_NOT_FOUND'));

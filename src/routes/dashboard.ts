@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
-import { reportingPayments } from '../financial-reporting.js';
+import { pendingPaymentLead, reportingPayments } from '../financial-reporting.js';
 import { leadPredicate, prepareLeadFilter } from '../lead-query.js';
+import { agentFinancialLiveOnly } from '../payments/visibility.js';
 import { HttpError, lockCurrentSession, principalFromRequest } from '../security.js';
 
 type DashboardQuery = { paymentMode?: 'LIVE' | 'TEST' };
@@ -15,7 +16,7 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
     const actor = await principalFromRequest(request, db);
     const personal = actor.role === 'AGENT';
     const organizationWide = actor.role === 'SUPER_ADMIN';
-    const paymentMode = request.query.paymentMode ?? 'LIVE';
+    const paymentMode = agentFinancialLiveOnly(actor) ? 'LIVE' : request.query.paymentMode ?? 'LIVE';
     reply.header('Cache-Control', 'private, no-store');
 
     return db.begin(async tx => {
@@ -53,16 +54,7 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
         FROM open_leads l JOIN operational_conversation cv ON cv.lead_id=l.id
         WHERE cv.state<>'CLOSED'
       ), pending AS MATERIALIZED (
-        SELECT l.id FROM open_leads l CROSS JOIN day WHERE EXISTS (
-          SELECT 1 FROM payment_link_intent i JOIN payment_dispatch d ON d.intent_id=i.id
-          LEFT JOIN payment_checkout_ack a ON a.intent_id=i.id LEFT JOIN payment_record p ON p.intent_id=i.id
-          WHERE i.lead_id=l.id AND i.organization_id=${actor.organizationId} AND i.mode=${paymentMode}
-            AND (p.state='PENDING' OR p.id IS NULL AND d.state='ACCEPTED' AND a.expires_at>day.now)
-        ) OR EXISTS (
-          SELECT 1 FROM bank_transfer_request br LEFT JOIN payment_record p ON p.bank_request_id=br.id
-          WHERE br.lead_id=l.id AND br.organization_id=${actor.organizationId} AND br.mode=${paymentMode}
-            AND (p.id IS NULL OR p.state='PENDING')
-        )
+        SELECT l.id FROM open_leads l WHERE ${pendingPaymentLead(tx,actor,paymentMode)}
       ), recent AS (
         SELECT l.id,l.updated_at AS "updatedAt",c.name AS "contactName",ca.name AS "campaignName"
         FROM (SELECT * FROM open_leads ORDER BY updated_at DESC,id DESC LIMIT ${previewSize}) l
@@ -101,8 +93,7 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
           'overdue',(SELECT count(*)::text FROM tasks WHERE due_at<day.now),
           'pendingPayment',(SELECT count(*)::text FROM pending),
           'confirmedPayments',(SELECT count(*)::text FROM reported_payments WHERE state='CONFIRMED'),
-          'enrollments',(SELECT count(*)::text FROM enrollment e JOIN reported_payments p ON p.id=e.payment_id
-            AND p.lead_id=e.lead_id AND p.state='CONFIRMED'),
+          'enrollments',(SELECT count(enrolled_at)::text FROM reported_payments),
           'integrationAlerts',CASE WHEN ${!personal} THEN (SELECT count(*)::text FROM integration_connection ic
             WHERE ic.organization_id=${actor.organizationId} AND (${organizationWide} OR ic.branch_id=${actor.branchId})
               AND ic.status IN ('ERROR','WARNING','AUTH_EXPIRED','DISCONNECTED')) END

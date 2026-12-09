@@ -1,6 +1,6 @@
 import type {FastifyRequest} from 'fastify';
 import type postgres from 'postgres';
-import {HttpError,sha256,type Principal} from './security.js';
+import {HttpError,requireRole,sha256,type Principal} from './security.js';
 import {currentPaymentSession} from './payments/access.js';
 
 function canonical(value:unknown):string {
@@ -10,12 +10,13 @@ function canonical(value:unknown):string {
 }
 export function bulkHash(value:unknown){return sha256(canonical(value));}
 export async function bulkSession(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest){
+ requireRole(actor,'SUPER_ADMIN','MANAGER');
  await tx`SET LOCAL statement_timeout='8s'`;await tx`SET LOCAL lock_timeout='750ms'`;
  const id=await currentPaymentSession(tx,actor,request);if(!id)throw new HttpError(403,'BULK_ACCESS_REVOKED');return id;
 }
 export function bulkScope(tx:postgres.TransactionSql,actor:Principal){
- return tx`l.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR l.branch_id=${actor.branchId}
-  AND (${actor.role==='MANAGER'} OR ${actor.role==='AGENT'} AND l.assigned_agent_id=${actor.id}))`;
+ return tx`l.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'}
+  OR ${actor.role==='MANAGER'} AND l.branch_id=${actor.branchId})`;
 }
 export function bulkDeadline(variable:string){
  const budget=Number(process.env[variable]??15000);

@@ -42,17 +42,18 @@ test('Bulk Human Fields apply real typed tag/status changes once across concurre
  assert.equal((await db`SELECT count(*)::int AS n FROM conversation_message`)[0]!.n,0);assert.equal((await db`SELECT count(*)::int AS n FROM payment_record`)[0]!.n,0);assert.equal((await db`SELECT count(*)::int AS n FROM enrollment`)[0]!.n,0);
  assert.equal((await preview(fields.TAGS!,[leads[2]!,randomUUID()]))[0]!.error,'LEAD_OR_FIELD_NOT_AVAILABLE');
 });
-test('Bulk Fields reject hidden/out-of-scope/stale snapshots and current ownership loss before receipt replay without widening Agent authority',async t=>{
+test('Bulk Fields deny Agents and reject hidden, out-of-scope or stale administrator snapshots',async t=>{
  const {db,leads,fields,users,campaigns,api,body,preview}=await fixture(t),input=await body();
  assert.equal((await api('POST','/api/leads/bulk/fields',{...input,confirmed:false})).statusCode,400);
  assert.equal((await api('POST','/api/leads/bulk/fields',{...input,items:[input.items[0],input.items[0]]})).statusCode,400);
  assert.equal((await api('POST','/api/leads/bulk/fields/preview',{fieldId:fields.TAGS,definitionVersion:1,ids:Array.from({length:51},()=>randomUUID())})).statusCode,400);
- const hidden=(await preview(fields.TAGS!,leads,'agent')).map(i=>i.status);assert.deepEqual(hidden,['ELIGIBLE','FAILED','FAILED']);
- const agent=await api('POST','/api/leads/bulk/fields',input,'agent');assert.equal(agent.statusCode,200,agent.body);assert.deepEqual(agent.json().results.map((r:any)=>r.status),['UPDATED','FAILED']);
+ assert.equal((await api('POST','/api/leads/bulk/fields/preview',{fieldId:fields.TAGS,definitionVersion:1,ids:leads},'agent')).statusCode,403);
+ const agent=await api('POST','/api/leads/bulk/fields',input,'agent');assert.equal(agent.statusCode,403,agent.body);
+ const created=await api('POST','/api/leads/bulk/fields',input);assert.equal(created.statusCode,200,created.body);
  const stale=await body();await api('PUT','/api/leads/'+leads[0]+'/fields/'+fields.TAGS,{version:1,value:['individual']});
  const rejected=await api('POST','/api/leads/bulk/fields',stale);assert.equal(rejected.json().results[0].error,'FIELD_VALUE_VERSION_CONFLICT');
  const move=await api('POST','/api/leads/'+leads[0]+'/assignment',{version:1,agentId:null,reason:'Revoke bulk access'});assert.equal(move.statusCode,200,move.body);
- const replay=await api('POST','/api/leads/bulk/fields',input,'agent');assert.equal(replay.json().results[0].error,'LEAD_NOT_FOUND');assert.ok(replay.json().results.every((r:any)=>r.status==='FAILED'));
+ const replay=await api('POST','/api/leads/bulk/fields',input,'agent');assert.equal(replay.statusCode,403);
  const current=await body(fields.NUMBER!,'SET',10),races=await Promise.all([api('POST','/api/leads/bulk/fields',current),api('POST','/api/leads/bulk/fields',{...current,requestId:randomUUID()})]);assert.equal(races.flatMap(r=>r.json().results).filter((r:any)=>r.status==='UPDATED').length,2);
  const oldConfig=await body(fields.NUMBER!,'SET',20);const config=await api('PATCH','/api/fields/'+fields.NUMBER,{version:1,label:'Updated number',options:[],validation:{max:100},active:true});assert.equal(config.statusCode,200,config.body);
  assert.ok((await api('POST','/api/leads/bulk/fields',oldConfig)).json().results.every((r:any)=>r.error==='BULK_FIELD_CONFIGURATION_CHANGED'));

@@ -1,4 +1,3 @@
-import {currentPaymentSession} from '../payments/access.js';
 import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
@@ -7,7 +6,7 @@ import { writeManualFieldValue } from '../field-values.js';
 import { calculatedFilterType, calculationKinds, fieldTypes, validateFieldConfiguration,
   type CalculationKind, type FieldOption, type FieldType, type FieldValidation } from '../fields.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
-import { HttpError, principalFromRequest, requireBranch, requireRole, type Principal } from '../security.js';
+import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, requireRole, type Principal } from '../security.js';
 import { leadFilterFieldAccess } from '../lead-query.js';
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
@@ -43,10 +42,10 @@ async function campaignForManager(db: Database, organizationId: string, campaign
 async function scopedLead(tx: postgres.TransactionSql, actor: Principal, leadId: string, lock: 'SHARE'|'UPDATE') {
   const rows = lock === 'UPDATE' ? await tx`SELECT id, campaign_id, lifecycle FROM lead WHERE id = ${leadId} AND organization_id = ${actor.organizationId}
     AND (${actor.role === 'SUPER_ADMIN'} OR (${actor.role === 'MANAGER'} AND branch_id = ${actor.branchId})
-      OR (${actor.role === 'AGENT'} AND assigned_agent_id = ${actor.id})) FOR UPDATE` :
+      OR (${actor.role === 'AGENT'} AND branch_id = ${actor.branchId} AND assigned_agent_id = ${actor.id})) FOR UPDATE` :
     await tx`SELECT id, campaign_id, lifecycle FROM lead WHERE id = ${leadId} AND organization_id = ${actor.organizationId}
     AND (${actor.role === 'SUPER_ADMIN'} OR (${actor.role === 'MANAGER'} AND branch_id = ${actor.branchId})
-      OR (${actor.role === 'AGENT'} AND assigned_agent_id = ${actor.id})) FOR SHARE`;
+      OR (${actor.role === 'AGENT'} AND branch_id = ${actor.branchId} AND assigned_agent_id = ${actor.id})) FOR SHARE`;
   if (!rows[0]) throw new HttpError(404, 'LEAD_NOT_FOUND');
   return rows[0];
 }
@@ -62,7 +61,7 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
   app.get<{ Params: { id: string } }>('/api/campaigns/:id/filter-fields', { schema: { params: idParam } }, async (request) => {
     const actor = await principalFromRequest(request, db);
     return db.begin(async tx=>{
-    if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'FIELD_QUERY_ACCESS_REVOKED');
+    if(!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'FIELD_QUERY_ACCESS_REVOKED');
     const campaign = await tx`SELECT id, branch_id FROM campaign WHERE id = ${request.params.id}
       AND organization_id = ${actor.organizationId} AND (${actor.role === 'SUPER_ADMIN'} OR branch_id = ${actor.branchId})
       AND (${actor.role !== 'AGENT'} OR EXISTS
@@ -118,20 +117,25 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
     } else if (input.scope === 'BRANCH') {
       if (!input.branchId || input.campaignId) throw new HttpError(400, 'FIELD_SCOPE_INVALID');
       requireBranch(actor, input.branchId);
-      const branch = await db`SELECT 1 FROM branch WHERE id = ${input.branchId} AND organization_id = ${actor.organizationId}`;
-      if (!branch.length) throw new HttpError(404, 'BRANCH_NOT_FOUND');
     } else {
       if (!input.branchId || !input.campaignId) throw new HttpError(400, 'FIELD_SCOPE_INVALID');
       requireBranch(actor, input.branchId);
-      const campaign = await campaignForManager(db, actor.organizationId, input.campaignId, actor);
-      if (campaign.branch_id !== input.branchId) throw new HttpError(400, 'FIELD_SCOPE_INVALID');
     }
     const id = await db.begin(async (tx) => {
+      if (input.scope === 'BRANCH') {
+        const [branch] = await tx`SELECT id FROM branch WHERE id=${input.branchId!} AND organization_id=${actor.organizationId} FOR KEY SHARE`;
+        if (!branch) throw new HttpError(404, 'BRANCH_NOT_FOUND');
+      } else if (input.scope === 'CAMPAIGN') {
+        const [campaign] = await tx`SELECT branch_id FROM campaign WHERE id=${input.campaignId!} AND organization_id=${actor.organizationId} FOR SHARE`;
+        if (!campaign || actor.role !== 'SUPER_ADMIN' && campaign.branch_id !== actor.branchId) throw new HttpError(404, 'CAMPAIGN_NOT_FOUND');
+        if (campaign.branch_id !== input.branchId) throw new HttpError(400, 'FIELD_SCOPE_INVALID');
+      }
       const created = await tx`INSERT INTO field_definition (organization_id, branch_id, campaign_id, key, label, description,
         field_type, value_mode, options, validation, calculation)
         VALUES (${actor.organizationId}, ${input.branchId ?? null}, ${input.campaignId ?? null}, ${input.key}, ${input.label.trim()},
           ${input.description?.trim() ?? null}, ${input.fieldType}, ${input.valueMode}, ${tx.json(input.options)}, ${tx.json(input.validation)},
           ${input.calculation ? tx.json(input.calculation) : null}) RETURNING id`;
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'FIELD_ACCESS_REVOKED');
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
         VALUES (${actor.organizationId}, ${input.branchId ?? null}, ${actor.id}, 'FIELD_CREATED', 'FIELD', ${created[0]!.id})`;
       return created[0]!.id as string;
@@ -178,6 +182,7 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
         const values = await tx`SELECT 1 FROM lead_field_value WHERE field_id = ${field.id} LIMIT 1`;
         if (inUse.length || values.length) throw new HttpError(409, 'FIELD_TYPE_IN_USE');
       }
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'FIELD_ACCESS_REVOKED');
       const updated = await tx`UPDATE field_definition SET label = ${request.body.label.trim()}, description = ${request.body.description?.trim() ?? null},
         field_type = ${nextType}, value_mode = ${nextMode}, calculation = ${nextCalculation ? tx.json(nextCalculation) : null},
         options = ${tx.json(request.body.options)}, validation = ${tx.json(request.body.validation)}, active = ${request.body.active},
@@ -217,7 +222,7 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
       if (!campaign) throw new HttpError(404, 'CAMPAIGN_NOT_FOUND');
       requireBranch(actor, campaign.branch_id);
       const fields = await tx`SELECT id, key, branch_id, campaign_id, value_mode, active FROM field_definition
-        WHERE id = ${request.params.fieldId} AND organization_id = ${actor.organizationId}`;
+        WHERE id = ${request.params.fieldId} AND organization_id = ${actor.organizationId} FOR SHARE`;
       const field = fields[0];
       if (!field || (field.branch_id && field.branch_id !== campaign.branch_id) || (field.campaign_id && field.campaign_id !== campaign.id)) {
         throw new HttpError(404, 'FIELD_NOT_FOUND');
@@ -229,9 +234,10 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
           WHERE cf.campaign_id = ${campaign.id} AND cf.field_id <> ${field.id} AND cf.active AND fd.key = ${field.key} LIMIT 1`;
         if (duplicate.length) throw new HttpError(409, 'FIELD_KEY_CONFLICT');
       }
-      const existing = await tx`SELECT version FROM campaign_field WHERE campaign_id = ${campaign.id} AND field_id = ${field.id}`;
+      const existing = await tx`SELECT version FROM campaign_field WHERE campaign_id = ${campaign.id} AND field_id = ${field.id} FOR UPDATE`;
       if (existing.length && existing[0]!.version !== request.body.version) throw new HttpError(409, 'FIELD_BINDING_VERSION_CONFLICT');
       if (!existing.length && request.body.version !== undefined) throw new HttpError(409, 'FIELD_BINDING_VERSION_CONFLICT');
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'FIELD_BINDING_ACCESS_REVOKED');
       const updated = await tx`INSERT INTO campaign_field (campaign_id, field_id, active, position, required_stage,
         visible_to_agent, editable_by_agent, visible_to_manager, editable_by_manager, show_in_table, show_in_details,
         filterable, usable_by_automation, usable_by_ai)
@@ -268,6 +274,7 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
       ORDER BY cf.position, fd.key`;
       const kinds = [...new Set(rows.filter((row) => row.field_type === 'CALCULATED' && row.calculation?.kind).map((row) => row.calculation.kind as CalculationKind))];
       const calculated = await calculateLeadFields(tx, lead.id, kinds);
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'FIELD_QUERY_ACCESS_REVOKED');
       return { items: rows.map((row) => ({ ...row, value: row.field_type === 'CALCULATED' ? calculated[row.calculation.kind] : row.value,
         editable: row.binding_active && row.definition_active && row.value_mode === 'MANUAL' &&
           (actor.role === 'SUPER_ADMIN' || actor.role === 'MANAGER' && row.editable_by_manager || actor.role === 'AGENT' && row.editable_by_agent) })) };
@@ -283,6 +290,8 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
     return db.begin(async (tx) => {
       const lead = await scopedLead(tx, actor, request.params.id, 'UPDATE');
       const changed = await writeManualFieldValue(tx, actor, lead as { id: string; campaign_id: string; lifecycle: string }, request.params.fieldId, request.body);
+      // Roll back the value, history and activity together if authorization changed during a write lock wait.
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'FIELD_VALUE_ACCESS_REVOKED');
       return { version: changed.version };
     });
   });
@@ -308,6 +317,7 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
       FROM field_value_history h WHERE h.lead_id = ${lead.id} AND h.field_id = ${request.params.fieldId}
         AND (${cursor}::bigint IS NULL OR h.id < ${cursor})
       ORDER BY h.id DESC LIMIT ${limit + 1}`;
+      if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'FIELD_QUERY_ACCESS_REVOKED');
       const items = rows.slice(0, limit);
       const last = items[items.length - 1];
       return { items, nextCursor: rows.length > limit && last ? String(last.id) : null };

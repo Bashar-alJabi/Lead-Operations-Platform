@@ -3,6 +3,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError,principalFromRequest,type Principal } from '../security.js';
 import { currentPaymentSession } from '../payments/access.js';
+import { agentFinancialLiveOnly, liveOrNonFinancialNotification } from '../payments/visibility.js';
 import { decodeCursor,encodeCursor } from '../pagination.js';
 import { notificationEvent,notificationEvents,notificationDefaults,effectiveNotificationTemplate,renderNotification,requireNotificationBodyTypes,isOperationalNotification,type NotificationEventType,type NotificationLanguage,type NotificationTemplate } from '../notifications.js';
 
@@ -16,7 +17,8 @@ async function eventAccess(tx:postgres.TransactionSql,actor:Principal,id:string,
  await tx`SELECT id FROM operational_conversation WHERE id=${initial.conversation_id} FOR SHARE`;
  if(initial.follow_up_id)await tx`SELECT id FROM follow_up WHERE id=${initial.follow_up_id} FOR SHARE`;
  const session=await currentPaymentSession(tx,actor,request);if(!session)throw new HttpError(403,'NOTIFICATION_ACCESS_REVOKED');
- if(!(await tx`SELECT notification_access(${id},${actor.id}) AS ok`)[0]!.ok)throw new HttpError(404,'NOTIFICATION_NOT_FOUND');
+ if(!(await tx`SELECT 1 FROM notification_event e WHERE e.id=${id} AND notification_access(e.id,${actor.id})
+   AND (${!agentFinancialLiveOnly(actor)} OR ${liveOrNonFinancialNotification(tx)})`).length)throw new HttpError(404,'NOTIFICATION_NOT_FOUND');
  return session;
 }
 export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
@@ -31,6 +33,7 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     LEFT JOIN notification_state ns ON ns.user_id=${actor.id} AND ns.event_id=e.id
     WHERE e.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR e.branch_id=${actor.branchId})
      AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) AND notification_access(e.id,${actor.id})
+     AND (${!agentFinancialLiveOnly(actor)} OR ${liveOrNonFinancialNotification(tx)})
      AND (COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
      AND NOT COALESCE(ns.is_read,false)) AS has_unread`)[0]!;
    return {hasUnread:row.has_unread};
@@ -46,6 +49,7 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     LEFT JOIN notification_state ns ON ns.user_id=${actor.id} AND ns.event_id=e.id
     WHERE e.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR e.branch_id=${actor.branchId})
      AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) AND notification_access(e.id,${actor.id})
+     AND (${!agentFinancialLiveOnly(actor)} OR ${liveOrNonFinancialNotification(tx)})
      AND (COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
      AND (${!request.query.unreadOnly} OR NOT COALESCE(ns.is_read,false))
      AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (e.created_at,e.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
@@ -92,6 +96,7 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     WHERE (e.conversation_id IS NULL OR cv.id IS NOT NULL) AND e.id IN ${tx(candidates.map(r=>r.id))} AND e.organization_id=${actor.organizationId}
      AND (${actor.role==='SUPER_ADMIN'} OR e.branch_id=${actor.branchId}) AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id})
      AND notification_access(e.id,${actor.id})
+     AND (${!agentFinancialLiveOnly(actor)} OR ${liveOrNonFinancialNotification(tx)})
      AND (COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
      AND (${!request.query.unreadOnly} OR NOT COALESCE(ns.is_read,false)) ORDER BY e.created_at DESC,e.id DESC` : [];
    const page=rows.slice(0,limit),last=page.at(-1);

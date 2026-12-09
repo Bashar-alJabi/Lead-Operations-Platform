@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type postgres from 'postgres';
 import type { Database } from '../db.js';
-import { HttpError, principalFromRequest, type Principal, requireRole } from '../security.js';
+import { HttpError, lockCurrentSession, principalFromRequest, type Principal, requireRole } from '../security.js';
 import { type MediaStorage, configuredMediaStorage } from '../media/storage.js';
 import { mediaMaxBytes } from '../media/validation.js';
 import { MediaError, validateMedia, mediaMimeTypes, type MediaKind } from '../media/validation.js';
@@ -11,9 +12,10 @@ import { lockOutboundScope } from '../messaging/outbound-policy.js';
 
 const params = { type: 'object', additionalProperties: false, required: ['id'],
   properties: { id: { type: 'string', format: 'uuid' } } } as const;
-async function authorizedAttachment(db: Database, actor: Principal, id: string) {
+async function authorizedAttachment(db: Database | postgres.TransactionSql, actor: Principal, id: string) {
   const row = (await db`SELECT a.*, ic.organization_id, coalesce(t.source_branch_id,l.branch_id,ic.branch_id) AS branch_id,
-    cv.archived_transfer_version IS NOT NULL AS archived
+    l.id AS lead_id, cv.id AS authorization_conversation_id,
+    (cv.archived_transfer_version IS NOT NULL OR e.failure_code IS NOT DISTINCT FROM 'TRANSFERRED_CONVERSATION') AS archived
     FROM message_attachment a LEFT JOIN integration_event e ON e.id = a.integration_event_id
     LEFT JOIN conversation_message m ON m.attachment_id = a.id
     LEFT JOIN conversation cv ON cv.id = coalesce(m.conversation_id, a.upload_conversation_id,e.conversation_id)
@@ -25,11 +27,25 @@ async function authorizedAttachment(db: Database, actor: Principal, id: string) 
         AND e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'))
       AND ((cv.id IS NOT NULL AND (${actor.role === 'SUPER_ADMIN'}
           OR (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId})
-          OR (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id})))
+          OR (${actor.role === 'AGENT'} AND l.branch_id = ${actor.branchId} AND l.assigned_agent_id = ${actor.id})))
         OR (cv.id IS NULL AND (${actor.role === 'SUPER_ADMIN'}
           OR (${actor.role === 'MANAGER'} AND ic.branch_id = ${actor.branchId}))))`)[0];
   if (!row) throw new HttpError(404, 'ATTACHMENT_NOT_FOUND');
   return row;
+}
+
+async function lockAuthorizedAttachment(tx: postgres.TransactionSql, actor: Principal, request: FastifyRequest, id: string, write = false) {
+  const scope = await authorizedAttachment(tx, actor, id);
+  // Match transfer and outbound lock order. Inbound may already hold its event lock, so read its
+  // current linkage in the final query without locking the event in reverse order.
+  if (scope.lead_id) await tx`SELECT id FROM lead WHERE id=${scope.lead_id} FOR SHARE`;
+  if (scope.authorization_conversation_id) await tx`SELECT id FROM conversation WHERE id=${scope.authorization_conversation_id} FOR SHARE`;
+  if (write) await tx`SELECT id FROM message_attachment WHERE id=${id} FOR UPDATE`;
+  if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'ATTACHMENT_ACCESS_REVOKED');
+  const current = await authorizedAttachment(tx, actor, id);
+  if (current.authorization_conversation_id !== scope.authorization_conversation_id || current.lead_id !== scope.lead_id)
+    throw new HttpError(409, 'ATTACHMENT_SCOPE_CHANGED');
+  return current;
 }
 export function publicAttachment(row: Record<string, unknown>) {
   return { id: row.id, state: row.state, mediaKind: row.media_kind, mime: row.mime_type ?? row.declared_mime,
@@ -49,7 +65,7 @@ export function registerMessagingAttachmentRoutes(app: FastifyInstance, db: Data
       const found = await db`SELECT cv.state, l.lifecycle FROM operational_conversation cv JOIN lead l ON l.id = cv.lead_id
         WHERE cv.id = ${conversationId} AND l.organization_id = ${actor.organizationId}
           AND (${actor.role === 'SUPER_ADMIN'} OR (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId})
-            OR (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id}))`;
+            OR (${actor.role === 'AGENT'} AND l.branch_id = ${actor.branchId} AND l.assigned_agent_id = ${actor.id}))`;
       if (!found.length) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
       if (found[0]!.state === 'CLOSED' || found[0]!.lifecycle !== 'OPEN') throw new HttpError(409, 'CONVERSATION_NOT_OPEN');
       if (uploading.size >= 2) throw new HttpError(429, 'MEDIA_UPLOAD_BUSY');
@@ -73,9 +89,10 @@ export function registerMessagingAttachmentRoutes(app: FastifyInstance, db: Data
         const existing = (await db`SELECT * FROM message_attachment WHERE upload_conversation_id = ${request.params.conversationId}
           AND uploaded_by = ${actor.id} AND upload_idempotency_key = ${key}`)[0];
         if (existing) {
-          if (existing.expected_sha256 !== hash || existing.declared_mime !== mime || existing.media_kind !== kind)
+          const current = await db.begin(tx => lockAuthorizedAttachment(tx, actor, request, existing.id));
+          if (current.expected_sha256 !== hash || current.declared_mime !== mime || current.media_kind !== kind)
             throw new HttpError(409, 'IDEMPOTENCY_KEY_REUSED');
-          return publicAttachment(existing);
+          return publicAttachment(current);
         }
         const sender = (await db`SELECT s.capabilities, ic.provider FROM operational_conversation cv
           JOIN messaging_sender s ON s.id = cv.sender_id JOIN integration_connection ic ON ic.id = cv.connection_id
@@ -109,6 +126,8 @@ export function registerMessagingAttachmentRoutes(app: FastifyInstance, db: Data
           const currentSender = (await tx`SELECT capabilities FROM messaging_sender
             WHERE id = ${locked.conversation.sender_id} FOR SHARE`)[0]!;
           if (!currentSender.capabilities?.media?.includes(kind)) throw new HttpError(409, 'MEDIA_SEND_NOT_SUPPORTED');
+          if (actor.role === 'AGENT' && locked.scope.branch_id !== actor.branchId) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
+          if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'ATTACHMENT_ACCESS_REVOKED');
           const created = (await tx`INSERT INTO message_attachment (id, upload_conversation_id, uploaded_by, upload_idempotency_key,
             media_kind, declared_mime, expected_sha256, state, mime_type, size_bytes, content_sha256,
             storage_key, storage_backend, scanner_version, scanned_at)
@@ -137,7 +156,7 @@ export function registerMessagingAttachmentRoutes(app: FastifyInstance, db: Data
   });
   app.get<{ Params: { id: string } }>('/api/messaging/attachments/:id', { schema: { params } }, async (request) => {
     const actor = await principalFromRequest(request, db);
-    return publicAttachment(await authorizedAttachment(db, actor, request.params.id));
+    return db.begin(async tx => publicAttachment(await lockAuthorizedAttachment(tx, actor, request, request.params.id)));
   });
   app.get<{ Params: { id: string } }>('/api/messaging/attachments/:id/download', {
     schema: { params }, config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
@@ -153,9 +172,12 @@ export function registerMessagingAttachmentRoutes(app: FastifyInstance, db: Data
       if (bytes.length !== row.size_bytes || createHash('sha256').update(bytes).digest('hex') !== row.content_sha256)
         throw new Error('Integrity mismatch');
     } catch { throw new HttpError(503, 'MEDIA_STORAGE_UNAVAILABLE'); }
-    const current = await authorizedAttachment(db, actor, request.params.id);
-    await db`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
-      VALUES (${actor.organizationId}, ${current.branch_id}, ${actor.id}, 'ATTACHMENT_DOWNLOADED', 'ATTACHMENT', ${row.id})`;
+    await db.begin(async tx => {
+      const current = await lockAuthorizedAttachment(tx, actor, request, row.id);
+      // READY content and storage identity are immutable in PostgreSQL.
+      await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
+        VALUES (${actor.organizationId}, ${current.branch_id}, ${actor.id}, 'ATTACHMENT_DOWNLOADED', 'ATTACHMENT', ${row.id})`;
+    });
     // Always a download, never inline HTML/SVG/PDF execution in the application's origin.
     const extension: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
       'application/pdf': 'pdf', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'video/mp4': 'mp4' };
@@ -170,10 +192,10 @@ export function registerMessagingAttachmentRoutes(app: FastifyInstance, db: Data
         version: { type: 'integer', minimum: 1 }, reason: { type: 'string', minLength: 10, maxLength: 1000 },
       } } } }, async (request) => {
       const actor = await principalFromRequest(request, db); requireRole(actor, 'SUPER_ADMIN','MANAGER');
-      const row = await authorizedAttachment(db, actor, request.params.id);
-    if (row.archived) throw new HttpError(409, 'CONVERSATION_ARCHIVED');
       if (request.body.reason.trim().length < 10) throw new HttpError(400, 'REVIEW_REASON_REQUIRED');
       return db.begin(async (tx) => {
+        const row = await lockAuthorizedAttachment(tx, actor, request, request.params.id, true);
+        if (row.archived) throw new HttpError(409, 'CONVERSATION_ARCHIVED');
         const changed = await tx`UPDATE message_attachment SET state = 'QUEUED', retry_count = 0,
           available_at = now(), last_error_code = NULL, version = version + 1, updated_at = now()
           WHERE id = ${row.id} AND state = 'FAILED' AND version = ${request.body.version}

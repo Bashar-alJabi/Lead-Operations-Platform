@@ -23,9 +23,11 @@
 
 ### استقبال التسويات المصرفية
 
-POST إلى callback المعروضة في إعداد الحساب. Header `x-bank-signature` هو `t=<Unix seconds>,v1=<64 hex>`، وHMAC على `<t>.<raw JSON UTF-8>`. JSON صارمة: `eventId`, `transactionId`, `mode`, `accountIdentifier`, `reference`, `amount`, `currency`, `settledAt`, `status: SETTLED`. لا قبول authorization/pending/receipt images. لا تسوية مستقبلية؛ سماح دقيقة واحدة لاختلاف الساعات. event ID مع payload مختلفة تعارض، ونفس bank transaction لا يؤكد طلبين. money تمثل decimal strings exact وفق precision العملة، لا float.
+POST إلى callback المعروضة في إعداد الحساب. Header `x-bank-signature` هو `t=<Unix seconds>,v1=<64 hex>`، وHMAC على `<t>.<raw JSON UTF-8>`. JSON صارمة: `eventId`, `transactionId`, `mode`, `accountIdentifier`, `reference`, `amount`, `currency`, `settledAt`, `status: SETTLED`. لا قبول authorization/pending/receipt images. ينطبق سماح الدقيقة لاختلاف الساعات على الحد المستقبلي فقط. إعادة event ID بالمحتوى المالي نفسه تُقبل مرة واحدة بصرف النظر عن ترتيب مفاتيح JSON، ويُرفض اختلاف أي قيمة جوهرية. تُقارن الإعادات بالسجل الأصلي المحفوظ بما فيه الأحداث قبل اعتماد البصمة الموحّدة. نفس bank transaction لا يؤكد طلبين. money تمثل decimal strings exact وفق precision العملة، لا float.
 
 قبول التوقيع يحفظ الحدث وjob ذرية، ولا يعني Payment Confirmed. unmatched/incorrect evidence تصبح Needs Attention مع السبب، ولا يتم التخمين أو تغيير المبلغ. transient DB failures تُعاد بمحاولات محدودة وlease recovery؛ history محفوظة. UI توفر inbox/history وretry مدققة حين تسمح الميزانية.
+
+بموجب `DEC-05`، يذهب إثبات مصرفي مطابق بتاريخ تسوية أقدم من وقت إنشاء الطلب إلى المراجعة برمز `BANK_SETTLEMENT_PREDATES_REQUEST`. تُقارَن الأوقات بدقة PostgreSQL ويُقبل الوقت المساوي لوقت الإنشاء، دون هامش رجعي. يحفظ العامل الإثبات الموقّع ويوقف إعادة معالجة الحدث نفسه، ويعيد API للاعتماد اليدوي المصرح به HTTP 202 عند تسجيل إثبات مبكّر. يظهر السبب في أدلة الطلب للمخوّلين ويستخدم إشعار المراجعة المصرفية القائم. لا ينشأ Payment أو Enrollment من الإثبات السابق. يمكن اعتماد دليل مصرفي مستقل صحيح التوقيت وفق الضوابط الحالية، وتبقى الأدلة المتعارضة والتأكيدات السابقة في السجل.
 
 ## ترتيب التنفيذ والتحقق
 

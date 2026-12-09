@@ -1,6 +1,7 @@
 import type {FastifyInstance} from 'fastify';
 import type {Database} from './db.js';
 import {currentPaymentSession} from './payments/access.js';
+import {agentFinancialLiveOnly,liveOrNonFinancialNotification} from './payments/visibility.js';
 import {decodeCursor,encodeCursor} from './pagination.js';
 import {HttpError,principalFromRequest,requireRole} from './security.js';
 
@@ -36,6 +37,7 @@ export function registerStaffMessagingOutboxRoutes(app:FastifyInstance,db:Databa
     LEFT JOIN staff_messaging_dispatch d ON d.event_id=o.event_id AND d.user_id=o.user_id
     WHERE o.user_id=${actor.id} AND e.organization_id=${actor.organizationId} AND e.branch_id=${actor.branchId}
       AND notification_access(e.id,${actor.id})
+      AND (${!agentFinancialLiveOnly(actor)} OR ${liveOrNonFinancialNotification(tx)})
       AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (o.created_at,o.event_id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY o.created_at DESC,o.event_id DESC LIMIT 21`;
    const items=rows.slice(0,20),last=items.at(-1);
@@ -52,7 +54,8 @@ export function registerStaffMessagingOutboxRoutes(app:FastifyInstance,db:Databa
    if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'STAFF_MESSAGING_ACCESS_DENIED');
    const [row]=await tx`SELECT e.id FROM staff_messaging_outbox o JOIN notification_event e ON e.id=o.event_id
     WHERE o.event_id=${request.params.id} AND o.user_id=${actor.id}
-     AND e.organization_id=${actor.organizationId} AND e.branch_id=${actor.branchId} AND notification_access(e.id,${actor.id})`;
+     AND e.organization_id=${actor.organizationId} AND e.branch_id=${actor.branchId} AND notification_access(e.id,${actor.id})
+     AND (${!agentFinancialLiveOnly(actor)} OR ${liveOrNonFinancialNotification(tx)})`;
    if(!row)throw new HttpError(404,'STAFF_MESSAGING_OUTBOX_NOT_FOUND');
    const items=await tx`SELECT version,state,attempts,changed_at AS "changedAt"
     FROM staff_messaging_dispatch_history WHERE event_id=${row.id} AND user_id=${actor.id} ORDER BY version DESC LIMIT 30`;

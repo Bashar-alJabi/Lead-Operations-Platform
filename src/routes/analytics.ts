@@ -4,14 +4,23 @@ import type {Database} from '../db.js';
 import {HttpError,principalFromRequest,type Principal} from '../security.js';
 import {currentPaymentSession} from '../payments/access.js';
 import {leadPredicate,operationalFilterProperties,prepareLeadFilter,type LeadFilter} from '../lead-query.js';
-import {analyticsCtes,analyticsMetrics,analyticsMetricPredicate,type AnalyticsMetric} from '../analytics.js';
+import {analyticsConversion,analyticsCtes,analyticsMetrics,analyticsMetricPredicate,modeSpecificAnalyticsMetrics,type AnalyticsMetric} from '../analytics.js';
 import {decodeCursor,encodeCursor} from '../pagination.js';
-import {reportingPayments} from '../financial-reporting.js';
+import {financialCohortScope,financialModes,reportingPayments,type FinancialMode} from '../financial-reporting.js';
+import {financialReportMode} from '../payments/visibility.js';
 const querySchema={type:'object',additionalProperties:false,properties:operationalFilterProperties} as const;
+function financialModeAnalytics(tx:postgres.TransactionSql,mode:FinancialMode){
+ const suffix=mode.toLowerCase();
+ return tx`jsonb_build_object('mode',${mode}::text,
+   'paid',(count(*) FILTER(WHERE ${tx('paid_'+suffix)}))::text,
+   'enrolled',(count(*) FILTER(WHERE ${tx('enrolled_'+suffix)}))::text,
+   'conversion',${analyticsConversion(tx,mode)},
+   'enrollmentRecords',(SELECT count(enrolled_at)::text FROM reported_payments p WHERE p.mode=${mode}))`;
+}
 async function access(tx:postgres.TransactionSql,actor:Principal,q:LeadFilter,request:FastifyRequest){
  await tx`SET LOCAL statement_timeout='8s'`;await tx`SET LOCAL lock_timeout='750ms'`;
  if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'ANALYTICS_ACCESS_REVOKED');
- const normalized={...q,paymentMode:q.paymentMode??'LIVE' as const},field=await prepareLeadFilter(tx,actor,normalized);return {q:normalized,field};
+ const normalized={...q,paymentMode:financialReportMode(actor,q.paymentMode??'LIVE')},field=await prepareLeadFilter(tx,actor,normalized);return {q:normalized,field};
 }
 async function audited(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest,kind:string){
  if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'ANALYTICS_ACCESS_REVOKED');
@@ -23,12 +32,14 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
   const actor=await principalFromRequest(request,db);return db.begin(async tx=>{
    const {q,field}=await access(tx,actor,request.query,request);
    const row=(await tx`${analyticsCtes(tx,actor,q,field,true)}, reported_payments AS MATERIALIZED (
-    ${reportingPayments(tx,actor,q,'selected')}
+    ${reportingPayments(tx,actor,q,'reporting_scope')}
    ) SELECT statement_timestamp() AS as_of,
     jsonb_build_object('total',count(*)::text,'open',(count(*) FILTER(WHERE lifecycle='OPEN'))::text,'closed',(count(*) FILTER(WHERE lifecycle='CLOSED'))::text,
      'archived',(count(*) FILTER(WHERE lifecycle='ARCHIVED'))::text,'unassigned',(count(*) FILTER(WHERE assigned_agent_id IS NULL))::text,
      'attention',(count(*) FILTER(WHERE attention))::text,'noFollowUp',(count(*) FILTER(WHERE open_tasks=0))::text,'overdueFollowUp',(count(*) FILTER(WHERE overdue_tasks>0))::text,
-     'paid',(count(*) FILTER(WHERE paid))::text,'enrolled',(count(*) FILTER(WHERE enrolled))::text,'aiAnswered',(count(*) FILTER(WHERE ai_answered))::text,'humanAnswered',(count(*) FILTER(WHERE human_answered))::text,
+     'paid',CASE WHEN ${q.paymentMode}<>'ALL' THEN (count(*) FILTER(WHERE paid))::text END,
+     'enrolled',CASE WHEN ${q.paymentMode}<>'ALL' THEN (count(*) FILTER(WHERE enrolled))::text END,
+     'aiAnswered',(count(*) FILTER(WHERE ai_answered))::text,'humanAnswered',(count(*) FILTER(WHERE human_answered))::text,
      'qualificationComplete',(count(*) FILTER(WHERE qualification_complete IS TRUE))::text,
      'qualificationIncomplete',(count(*) FILTER(WHERE qualification_complete IS FALSE))::text) AS leads,
     jsonb_build_object('platformContacted',(count(*) FILTER(WHERE first_platform IS NOT NULL))::text,'aiContacted',(count(*) FILTER(WHERE first_ai IS NOT NULL))::text,
@@ -38,12 +49,15 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
      'aiResponseSeconds',round(avg(ai_response_seconds),3)::text,'humanResponseSeconds',round(avg(human_response_seconds),3)::text) AS communication,
     jsonb_build_object('open',coalesce(sum(open_tasks),0)::text,'overdue',coalesce(sum(overdue_tasks),0)::text,'upcoming',coalesce(sum(upcoming_tasks),0)::text,
      'completed',coalesce(sum(completed_tasks),0)::text,'cancelled',coalesce(sum(cancelled_tasks),0)::text,'human',coalesce(sum(human_tasks),0)::text,'automation',coalesce(sum(automation_tasks),0)::text) AS follow_ups,
-    jsonb_build_object('configuredLeads',(count(*) FILTER(WHERE conversion_defined))::text,'converted',(count(*) FILTER(WHERE converted))::text,
-     'unconfiguredLeads',(count(*) FILTER(WHERE NOT conversion_defined))::text,'rate',round(100.0*count(*) FILTER(WHERE converted)/nullif(count(*) FILTER(WHERE conversion_defined),0),2)::text) AS conversion,
+    CASE WHEN ${q.paymentMode}='ALL' THEN ${analyticsConversion(tx)} || '{"converted":null,"rate":null}'::jsonb
+      ELSE ${analyticsConversion(tx)} END AS conversion,
+    CASE WHEN ${q.paymentMode}='ALL' THEN ${analyticsConversion(tx,'FIELD')} END AS field_conversion,
     coalesce((SELECT jsonb_agg(jsonb_build_object('currency',currency,'mode',mode,'amount',amount,'payments',n) ORDER BY currency,mode)
      FROM(SELECT currency,mode,sum(amount)::text AS amount,count(*)::text AS n FROM reported_payments WHERE state='CONFIRMED' GROUP BY currency,mode) r),'[]'::jsonb) AS revenue,
-    coalesce((SELECT jsonb_agg(jsonb_build_object('state',state,'count',n) ORDER BY state) FROM(SELECT state,count(*)::text AS n FROM reported_payments GROUP BY state) p),'[]'::jsonb) AS payments,
-    (SELECT count(*)::text FROM enrollment e JOIN reported_payments p ON p.id=e.payment_id AND p.lead_id=e.lead_id AND p.state='CONFIRMED') AS enrollment_records,
+    coalesce((SELECT jsonb_agg(jsonb_build_object('mode',mode,'state',state,'count',n) ORDER BY mode,state)
+      FROM(SELECT mode,state,count(*)::text AS n FROM reported_payments GROUP BY mode,state) p),'[]'::jsonb) AS payments,
+    CASE WHEN ${q.paymentMode}<>'ALL' THEN (SELECT count(enrolled_at)::text FROM reported_payments) END AS enrollment_records,
+    CASE WHEN ${q.paymentMode}='ALL' THEN jsonb_build_array(${financialModeAnalytics(tx,'LIVE')},${financialModeAnalytics(tx,'TEST')}) END AS financial_by_mode,
     coalesce((SELECT jsonb_agg(jsonb_build_object('state',state,'controller',controller_type,'count',n) ORDER BY state,controller_type)
      FROM(SELECT state,controller_type,count(*)::text AS n FROM cvs GROUP BY state,controller_type) c),'[]'::jsonb) AS conversations FROM facts`)[0]!;
    await audited(tx,actor,request,'OVERVIEW');return {...row,basis:'CURRENT_LEAD_CREATED_COHORT',paymentMode:q.paymentMode,
@@ -57,14 +71,13 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
   reply.header('Cache-Control','private, no-store');
   return db.begin(async tx=>{
    const {q,field}=await access(tx,actor,request.query,request);
-   const rows=await tx`WITH selected AS MATERIALIZED (
-    SELECT l.id,l.branch_id,l.campaign_id FROM lead l LEFT JOIN contact c ON c.id=l.contact_id WHERE ${leadPredicate(tx,actor,q,field)}
-   ), reported_payments AS (${reportingPayments(tx,actor,q,'selected')})
+   const rows=await tx`WITH reporting_scope AS MATERIALIZED (
+    SELECT l.id,l.branch_id,l.campaign_id FROM lead l LEFT JOIN contact c ON c.id=l.contact_id WHERE ${leadPredicate(tx,actor,financialCohortScope(q),field)}
+   ), reported_payments AS (${reportingPayments(tx,actor,q,'reporting_scope')})
    SELECT p.id,p.lead_id,p.provider,p.state,p.mode,p.currency,p.amount::text,p.confirmed_at,p.created_at,
-    p.created_at::text AS cursor_at,p.archived,b.name AS branch_name,c.name AS campaign_name,e.enrolled_at
+    p.created_at::text AS cursor_at,p.archived,b.name AS branch_name,c.name AS campaign_name,p.enrolled_at
    FROM reported_payments p JOIN branch b ON b.id=p.branch_id AND b.organization_id=p.organization_id
    JOIN campaign c ON (c.id,c.branch_id,c.organization_id)=(p.campaign_id,p.branch_id,p.organization_id)
-   LEFT JOIN enrollment e ON e.payment_id=p.id AND e.lead_id=p.lead_id AND p.state='CONFIRMED'
    WHERE (${cursor?.timestamp??null}::text::timestamptz IS NULL
     OR (p.created_at,p.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
    ORDER BY p.created_at DESC,p.id DESC LIMIT ${limit+1}`;
@@ -74,16 +87,18 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
     nextCursor:rows.length>limit&&last?encodeCursor({timestamp:last.cursor_at,id:last.id}):null};
   });
  });
- app.get<{Querystring:LeadFilter&{metric?:AnalyticsMetric;limit?:number;cursor?:string}}>('/api/analytics/leads',{schema:{querystring:{...querySchema,properties:{...operationalFilterProperties,
-  metric:{enum:analyticsMetrics},limit:{type:'integer',minimum:1,maximum:50},cursor:{type:'string',maxLength:256}}}}},async request=>{
+ app.get<{Querystring:LeadFilter&{metric?:AnalyticsMetric;financialMetricMode?:FinancialMode;limit?:number;cursor?:string}}>('/api/analytics/leads',{schema:{querystring:{...querySchema,properties:{...operationalFilterProperties,
+  metric:{enum:analyticsMetrics},financialMetricMode:{enum:financialModes},limit:{type:'integer',minimum:1,maximum:50},cursor:{type:'string',maxLength:256}}}}},async request=>{
   const actor=await principalFromRequest(request,db),metric=request.query.metric??'ALL',cursor=decodeCursor(request.query.cursor),limit=request.query.limit??20;
   return db.begin(async tx=>{
    const {q,field}=await access(tx,actor,request.query,request);
+   const metricMode=q.paymentMode==='ALL' ? request.query.financialMetricMode : q.paymentMode;
+   if(!metricMode&&metric!=='CONVERTED'&&modeSpecificAnalyticsMetrics.has(metric))throw new HttpError(400,'ANALYTICS_METRIC_MODE_REQUIRED');
    const includeQualification=metric==='QUALIFICATION_COMPLETE'||metric==='QUALIFICATION_INCOMPLETE';
    const rows=await tx`${analyticsCtes(tx,actor,q,field,includeQualification)}
     SELECT f.id,f.campaign_id,f.campaign_name,f.branch_name,f.lifecycle,f.created_at,f.created_at::text AS cursor_at,c.name AS contact_name,
      f.first_platform,f.first_ai,f.first_human,f.first_inbound,f.first_customer_response,f.ai_attempts::text,f.human_attempts::text,f.ai_response_seconds::text,f.human_response_seconds::text
-    FROM facts f LEFT JOIN contact c ON c.id=f.contact_id WHERE ${analyticsMetricPredicate(tx,metric)} AND
+    FROM facts f LEFT JOIN contact c ON c.id=f.contact_id WHERE ${analyticsMetricPredicate(tx,metric,metricMode,q.paymentMode==='ALL')} AND
      (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (f.created_at,f.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY f.created_at DESC,f.id DESC LIMIT ${limit+1}`;
    await audited(tx,actor,request,'LEADS');const items=rows.slice(0,limit),last=items.at(-1);
@@ -97,8 +112,13 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
    const {q,field}=await access(tx,actor,request.query,request),id=tx.unsafe(by==='BRANCH'?'f.branch_id::text':by==='CAMPAIGN'?'f.campaign_id::text':'f.source_kind'),
     name=tx.unsafe(by==='BRANCH'?'f.branch_name':by==='CAMPAIGN'?'f.campaign_name':'f.source_kind');
    const rows=await tx`${analyticsCtes(tx,actor,q,field,by==='SOURCE')} SELECT ${id} AS id,max(${name}) AS name,count(*)::text AS leads,
-    (count(*) FILTER(WHERE converted))::text AS converted,(count(*) FILTER(WHERE conversion_defined))::text AS configured_leads,
-    round(100.0*count(*) FILTER(WHERE converted)/nullif(count(*) FILTER(WHERE conversion_defined),0),2)::text AS rate,
+    CASE WHEN ${q.paymentMode}<>'ALL' THEN (count(*) FILTER(WHERE converted))::text END AS converted,
+    (count(*) FILTER(WHERE conversion_defined))::text AS configured_leads,
+    CASE WHEN ${q.paymentMode}<>'ALL' THEN round(100.0*count(*) FILTER(WHERE converted)/nullif(count(*) FILTER(WHERE conversion_defined),0),2)::text END AS rate,
+    CASE WHEN ${q.paymentMode}='ALL' THEN jsonb_build_array(
+      jsonb_build_object('mode','LIVE','conversion',${analyticsConversion(tx,'LIVE')}),
+      jsonb_build_object('mode','TEST','conversion',${analyticsConversion(tx,'TEST')})) END AS conversion_by_mode,
+    CASE WHEN ${q.paymentMode}='ALL' THEN ${analyticsConversion(tx,'FIELD')} END AS field_conversion,
     CASE WHEN count(qualification_complete)>0 THEN (count(*) FILTER(WHERE qualification_complete IS TRUE))::text END AS qualification_complete,
     CASE WHEN count(qualification_complete)>0 THEN (count(*) FILTER(WHERE qualification_complete IS FALSE))::text END AS qualification_incomplete,
     ${by==='CAMPAIGN'?tx.unsafe('max(f.conversion_type)'):tx.unsafe('NULL::text')} AS definition,

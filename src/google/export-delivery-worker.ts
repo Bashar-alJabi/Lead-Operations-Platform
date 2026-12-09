@@ -12,7 +12,7 @@ async function context(tx:Tx,id:string){
  const ref=(await tx`SELECT j.connection_id FROM google_export_delivery d JOIN google_export_job j ON j.id=d.job_id WHERE d.id=${id}`)[0]!;
  const c=(await tx`SELECT * FROM integration_connection WHERE id=${ref.connection_id} FOR UPDATE`)[0]!,d=(await tx`SELECT *,lease_until>clock_timestamp() live FROM google_export_delivery WHERE id=${id} FOR UPDATE`)[0]!,
   j=(await tx`SELECT *,expires_at<=clock_timestamp() expired FROM google_export_job WHERE id=${d.job_id} FOR SHARE`)[0]!,
-  allowed=(await tx`SELECT google_export_delivery_allowed(d) ok FROM google_export_delivery d WHERE id=${id}`)[0]!.ok as boolean;
+  allowed=j.actor_role!=='AGENT'&&(await tx`SELECT google_export_delivery_allowed(d) ok FROM google_export_delivery d WHERE id=${id}`)[0]!.ok as boolean;
  return {c,d,j,allowed};
 }
 async function failure(db:Database,id:string,lease:string,error:string,retryable:boolean,delay:number|undefined){

@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import type postgres from 'postgres';
 import type {FastifyRequest} from 'fastify';
 import type {Database} from '../db.js';
-import {HttpError,type Principal} from '../security.js';
+import {HttpError,principalFromRequest,requireRole,type Principal} from '../security.js';
 import {bulkHash} from '../bulk-actions.js';
 import {currentPaymentSession} from '../payments/access.js';
 import {prepareLeadFilter,leadPredicate,type LeadFilter} from '../lead-query.js';
@@ -18,12 +18,16 @@ export type ExportInput={format?:ExportFormat;filters:LeadFilter&{sort?:'CREATED
 export type ExportJob={id:string;organization_id:string;actor_id:string;actor_role:Principal['role'];branch_scope:string|null;format:ExportFormat;filters:ExportInput['filters'];columns:ExportColumn[];field_ids:string[];selected_ids:string[];state:string;row_count:number;version:number;failure_count:number;error_code:string|null;cursor_text:string|null;cursor_id:string|null;created_text:string;expired:boolean};
 type Field={id:string;key:string;label:string;field_type:string;calculation:{kind:CalculationKind}|null;definition_version:number;binding_version:number};
 export async function exportLimits(tx:postgres.TransactionSql){await tx`SET LOCAL statement_timeout='8s'`;await tx`SET LOCAL lock_timeout='750ms'`;}
+export async function exportPrincipalFromRequest(request:FastifyRequest,db:Database){
+ const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');return actor;
+}
 export async function exportSession(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest){
+ requireRole(actor,'SUPER_ADMIN','MANAGER');
  await exportLimits(tx);const session=await currentPaymentSession(tx,actor,request);if(!session)throw new HttpError(403,'EXPORT_ACCESS_REVOKED');return session;
 }
 export async function exportActor(tx:postgres.TransactionSql,j:ExportJob):Promise<Principal>{
  const u=(await tx`SELECT id,organization_id,branch_id,role,name,email FROM user_account WHERE id=${j.actor_id} AND organization_id=${j.organization_id}
-  AND active AND role=${j.actor_role} AND branch_id IS NOT DISTINCT FROM ${j.branch_scope}::uuid FOR SHARE`)[0];
+  AND active AND role IN ('SUPER_ADMIN','MANAGER') AND role=${j.actor_role} AND branch_id IS NOT DISTINCT FROM ${j.branch_scope}::uuid FOR SHARE`)[0];
  if(!u)throw new HttpError(403,'EXPORT_AUTHORITY_REVOKED');
  return {id:u.id,organizationId:u.organization_id,branchId:u.branch_id,role:u.role,name:u.name,email:u.email};
 }
@@ -36,9 +40,7 @@ export function validateExportInput(input:ExportInput){
 export function exportFieldScope(tx:postgres.TransactionSql,actor:Principal,campaignId:string|null){
  return tx`c.id=${campaignId} AND c.organization_id=${actor.organizationId} AND fd.organization_id=c.organization_id
   AND (fd.branch_id IS NULL OR fd.branch_id=c.branch_id) AND (fd.campaign_id IS NULL OR fd.campaign_id=c.id) AND cf.active AND fd.active
-  AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId} AND (${actor.role==='MANAGER'} OR ${actor.role==='AGENT'}
-   AND EXISTS(SELECT 1 FROM lead l WHERE l.campaign_id=c.id AND l.branch_id=c.branch_id AND l.assigned_agent_id=${actor.id})))
-  AND (${actor.role==='SUPER_ADMIN'} OR ${actor.role==='MANAGER'} AND cf.visible_to_manager OR ${actor.role==='AGENT'} AND cf.visible_to_agent)`;
+  AND (${actor.role==='SUPER_ADMIN'} OR ${actor.role==='MANAGER'} AND c.branch_id=${actor.branchId} AND cf.visible_to_manager)`;
 }
 // Read permissions, not editability. Metadata and values use the same current boundary.
 export async function exportFields(tx:postgres.TransactionSql,actor:Principal,input:ExportInput):Promise<Field[]>{

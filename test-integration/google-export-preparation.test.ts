@@ -8,18 +8,22 @@ test('Google export preparation reuses current scoped export cells, creates one 
  for(let n=0;n<4;n++)await Promise.all([f.worker(),f.worker()]);const detail=await api('GET',root);assert.equal(detail.statusCode,200,detail.body);const j=detail.json();assert.equal(j.state,'READY');assert.equal(j.preparedRows,62);assert.ok(j.sheetId>0);assert.ok(j.header.includes('=long <img> (google_export_long)'));
  const first=(await api('GET',root+'/rows')).json();assert.equal(first.items.length,25);assert.equal(first.nextCursor,25);assert.equal(first.items[0].cells[1],'=UNTRUSTED()');assert.equal(first.items[0].cells[4],f.long);assert.equal(first.items[0].cells[5],0);
  const last=(await api('GET',root+'/rows?after=50')).json();assert.equal(last.items.length,12);assert.equal(last.nextCursor,null);assert.equal(f.calls(),before,'no Google HTTP during preparation');
- for(const who of ['admin','agent','second','other'])assert.equal((await api('GET',root,undefined,who)).statusCode,404);
+ for(const who of ['admin','other'])assert.equal((await api('GET',root,undefined,who)).statusCode,404);
+ for(const who of ['agent','second'])assert.equal((await api('GET',root,undefined,who)).statusCode,403);
  const exposed=JSON.stringify([j,first,(await api('GET','/api/lead-exports/'+s+'/google-targets')).json()]);for(const secret of ['SyntheticExportClientSecret','SyntheticExportAccess','SyntheticExportRefresh','SYNTHETIC HIDDEN'])assert.ok(!exposed.includes(secret));
  assert.equal((await api('POST','/api/lead-exports/'+s+'/google-preparations',{...input,reason:'Different intent'})).statusCode,409);
  await assert.rejects(db`UPDATE google_export_row SET cells='["forged"]'::jsonb WHERE job_id=${id}`,/GOOGLE_EXPORT_ROWS_IMMUTABLE/);await assert.rejects(db`DELETE FROM google_export_row WHERE job_id=${id}`,/GOOGLE_EXPORT_ROWS_RETAINED/);await assert.rejects(db`UPDATE google_export_history SET reason='forged' WHERE job_id=${id}`,/GOOGLE_EXPORT_HISTORY_IMMUTABLE/);
  assert.equal((await db`SELECT count(*)::int n FROM google_export_job`)[0]!.n,1);assert.equal((await db`SELECT count(*)::int n FROM google_export_row`)[0]!.n,62);
 });
 
-test('Google target availability covers every actual export Branch and grants Agent only their own export without Organization connection configuration',async t=>{
+test('Google target availability covers every actual export Branch and denies Agent export workflows',async t=>{
  const f=await setup(t),{api}=f;const s=await f.source('admin',true);assert.equal((await api('GET','/api/lead-exports/'+s+'/google-targets',undefined,'admin')).json().items.length,0);assert.equal((await api('POST','/api/lead-exports/'+s+'/google-preparations',f.intent(),'admin')).statusCode,409);
  await f.sharing(f.b,0,true);assert.equal((await api('GET','/api/lead-exports/'+s+'/google-targets',undefined,'admin')).json().items.length,1);await f.create(s,'admin');while(await f.worker()){}
- const own=await f.source('agent'),targets=await api('GET','/api/lead-exports/'+own+'/google-targets',undefined,'agent');assert.equal(targets.statusCode,200,targets.body);assert.equal(targets.json().items.length,1);assert.ok(!targets.body.includes('clientId'));assert.ok(!targets.body.includes('connection_id'));
- const job=await f.create(own,'agent');while(await f.worker()){}const rows=(await api('GET','/api/google/exports/'+job.id+'/rows',undefined,'agent')).json().items;assert.equal(rows.length,1);assert.equal(rows[0].cells[0],f.leads[0]);assert.equal((await api('GET','/api/google/connections/'+f.cid,undefined,'agent')).statusCode,403);
+ const own=await f.source(),targets=await api('GET','/api/lead-exports/'+own+'/google-targets');assert.equal(targets.statusCode,200,targets.body);assert.equal(targets.json().items.length,1);assert.ok(!targets.body.includes('clientId'));assert.ok(!targets.body.includes('connection_id'));
+ const job=await f.create(own);while(await f.worker()){}assert.equal((await api('GET','/api/google/exports/'+job.id+'/rows')).json().items.length,2);
+ assert.equal((await api('GET','/api/google/connections/'+f.cid,undefined,'agent')).statusCode,403);
+ assert.equal((await api('GET','/api/lead-exports/'+own+'/google-targets',undefined,'agent')).statusCode,403);
+ assert.equal((await api('POST','/api/lead-exports/'+own+'/google-preparations',f.intent(),'agent')).statusCode,403);
  await f.sharing(f.a,1,false);assert.equal((await api('GET','/api/google/exports/'+job.id+'/rows',undefined,'agent')).statusCode,403);assert.equal((await api('GET','/api/google/exports/'+job.id+'/rows',undefined,'other')).statusCode,404);
 });
 
@@ -35,8 +39,9 @@ test('Google preparation atomically rolls back an Audit outage, bounds retries, 
 });
 
 test('Google preparation rechecks source ownership and actual expiry, permits authorized purge after resource revocation, and retains only immutable historical metadata',async t=>{
- const f=await setup(t),{db,api}=f,s=await f.source('agent'),job=await f.create(s,'agent'),root='/api/google/exports/'+job.id;
- await db`UPDATE lead SET assigned_agent_id=${f.actors.second!.id} WHERE id=${f.leads[0]!}`;await f.worker();assert.equal((await db`SELECT state FROM google_export_job WHERE id=${job.id}`)[0]!.state,'NEEDS_ATTENTION');const denied=await api('GET',root,undefined,'agent');assert.equal(denied.statusCode,404);assert.equal(denied.json().error,'EXPORT_FIELDS_NOT_AVAILABLE');assert.equal((await db`SELECT 1 FROM google_export_row`).length,0);
+ const f=await setup(t),{db,api}=f,s=await f.source(),job=await f.create(s),root='/api/google/exports/'+job.id;
+ await db`UPDATE user_account SET role='AGENT' WHERE id=${f.actors.manager!.id}`;await f.worker();assert.equal((await db`SELECT state FROM google_export_job WHERE id=${job.id}`)[0]!.state,'NEEDS_ATTENTION');const denied=await api('GET',root);assert.equal(denied.statusCode,403);assert.equal((await db`SELECT 1 FROM google_export_row`).length,0);
+ await db`UPDATE user_account SET role='MANAGER' WHERE id=${f.actors.manager!.id}`;
  const managerSource=await f.source(),prepared=await f.create(managerSource);await f.worker();await f.sharing(f.a,1,false);assert.equal((await api('GET','/api/google/exports/'+prepared.id+'/rows')).statusCode,403);
  const current=(await db`SELECT version FROM google_export_job WHERE id=${prepared.id}`)[0]!;assert.equal((await api('POST','/api/google/exports/'+prepared.id+'/cancel',{version:current.version,reason:'Purge private export after access revoked'})).statusCode,200);assert.equal((await db`SELECT 1 FROM google_export_row WHERE job_id=${prepared.id}`).length,0);assert.ok((await db`SELECT 1 FROM google_export_history WHERE job_id=${prepared.id}`).length>=3);
  await f.sharing(f.a,2,true);process.env.GOOGLE_EXPORT_TTL_SECONDS='5';const exp=await f.create(managerSource);await f.worker();const duration=(await db`SELECT extract(epoch FROM expires_at-created_at)::text seconds FROM google_export_job WHERE id=${exp.id}`)[0]!;assert.equal(Number(duration.seconds),5);await new Promise(r=>setTimeout(r,5100));assert.equal((await api('GET','/api/google/exports/'+exp.id+'/rows')).statusCode,410);await f.worker();assert.equal((await db`SELECT state FROM google_export_job WHERE id=${exp.id}`)[0]!.state,'EXPIRED');assert.equal((await db`SELECT 1 FROM google_export_row WHERE job_id=${exp.id}`).length,0);

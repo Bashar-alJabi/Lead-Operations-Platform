@@ -4,6 +4,7 @@ import type { Database } from '../db.js';
 import { HttpError,principalFromRequest,requireBranch,requireLead,requireRole,type Principal } from '../security.js';
 import { decodeCursor,encodeCursor } from '../pagination.js';
 import { currentPaymentActor } from '../payments/access.js';
+import { agentFinancialLiveOnly } from '../payments/visibility.js';
 import { normalizePaymentMethod,paymentCurrencies,type PaymentMethodInput } from '../payments/methods.js';
 import { paymentPreparation } from '../payments/link-intent.js';
 import { paymentMethodReadinessSql } from '../payments/readiness.js';
@@ -124,8 +125,11 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
   app.get<{ Params:{ id:string };Querystring:Page&{ currency?:string } }>('/api/leads/:id/payment-methods',{
     schema:{ params,querystring:{ ...pageSchema,properties:{ limit:pageSchema.properties.limit,cursor:pageSchema.properties.cursor,currency:{ type:'string',enum:paymentCurrencies } } } },
   },async(request)=> {
-    const actor=await principalFromRequest(request,db);await requireLead(db,actor,request.params.id);const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 30;
-    const rows=await db`SELECT m.id,m.name,m.currencies,m.version,m.active,m.created_at,c.provider,c.status AS connection_status,c.capabilities,c.config,b.active AS branch_active,${paymentMethodReadinessSql(db)}
+    const actor=await principalFromRequest(request,db);const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 30;
+    return db.begin(async tx=>{
+    await requireLead(tx,actor,request.params.id,true);
+    if(!await currentPaymentActor(tx,actor,request))throw new HttpError(403,'PAYMENT_ACCESS_REVOKED');
+    const rows=await tx`SELECT m.id,m.name,m.currencies,m.version,m.active,m.created_at,c.provider,c.status AS connection_status,c.capabilities,c.config,b.active AS branch_active,${paymentMethodReadinessSql(tx)}
       FROM lead l JOIN payment_method m ON m.branch_id=l.branch_id AND m.organization_id=l.organization_id
       JOIN integration_connection c ON c.id=m.connection_id AND c.organization_id=m.organization_id AND c.kind='PAYMENT' AND (c.branch_id IS NULL OR c.branch_id=m.branch_id)
       JOIN branch b ON b.id=m.branch_id JOIN user_account u ON u.id=${actor.id} AND u.active AND u.role=${actor.role} AND u.organization_id=${actor.organizationId}
@@ -134,6 +138,7 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
         AND (${actor.role==='SUPER_ADMIN'} OR (${actor.role==='MANAGER'} AND l.branch_id=${actor.branchId}) OR (${actor.role==='AGENT'} AND l.assigned_agent_id=${actor.id} AND u.branch_id=l.branch_id))
         AND (m.campaign_mode='ALL' OR m.campaign_ids ? l.campaign_id::text)
         AND campaign_accepts_payment_mode(l.campaign_id,c.config->>'mode')
+        AND (${!agentFinancialLiveOnly(actor)} OR c.config->>'mode'='LIVE')
         AND (${actor.role!=='AGENT'} OR m.agent_mode='ALL' OR m.agent_ids ? ${actor.id}::text)
         AND (${request.query.currency ?? null}::text IS NULL OR m.currencies ? ${request.query.currency ?? null}::text)
         AND (${cursor?.timestamp ?? null}::timestamptz IS NULL OR (m.created_at,m.id)<(${cursor?.timestamp ?? null}::timestamptz,${cursor?.id ?? null}::uuid))
@@ -143,5 +148,6 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
       if(!issues.length && request.query.currency && !currencies.includes(request.query.currency))issues.push('PAYMENT_CURRENCY_NOT_OFFERED');
       return { id:row.id,name:row.name,currencies,version:row.version,provider:row.provider,available:issues.length===0,preparationAvailable:issues.length===0,issues };
     }),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.created_at.toISOString(),id:last.id }) : null };
+    });
   });
 }

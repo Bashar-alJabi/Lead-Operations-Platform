@@ -19,3 +19,12 @@ test('Bank feed verifies raw signature, clock window and strict settled evidence
     const s=signed({ ...event,...change });assert.throws(()=>parseBankSettlement(s.raw,s.header,key,now));
   }
 });
+test('Authenticated bank settlement fingerprints are stable across JSON object order',()=> {
+  const original=signed(event);
+  const reordered=signed(Object.fromEntries(Object.entries(event).reverse()));
+  const changed=signed({...event,transactionId:'bank-2'});
+  const fingerprint=(message:ReturnType<typeof signed>)=>parseBankSettlement(message.raw,message.header,key,now).hash;
+  assert.deepEqual(fingerprint(original),fingerprint(reordered));
+  assert.notDeepEqual(fingerprint(original),fingerprint(changed));
+  assert.throws(()=>parseBankSettlement(reordered.raw,original.header,key,now),/BANK_SIGNATURE_INVALID/);
+});
