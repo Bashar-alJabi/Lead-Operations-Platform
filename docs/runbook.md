@@ -9,7 +9,7 @@
 | Preview المعزولة | [start-preview.cmd](../start-preview.cmd) | [stop-preview.cmd](../stop-preview.cmd) | [localhost:5174](http://localhost:5174) |
 | Development | [start-development.cmd](../start-development.cmd) | [stop-development.cmd](../stop-development.cmd) | [127.0.0.1:5173](http://127.0.0.1:5173) |
 
-**المعاينة.** سجّل الدخول بالحساب `preview.admin@example.test` وافتح `.local/preview/login.json` محليًا لقراءة كلمة المرور. يلزم إبقاء ملفات `.local/preview/` ووحدة `lop-visual-preview_preview_pgdata` الموجودة. تُقرأ إعدادات Docker من `docker.env` ورابط القاعدة ومفتاحها الأصلي من `config.json` دون طباعتها. إذا فقدت هذه الملفات أو الـvolume، استعد النسخة المعتمدة قبل التشغيل. الـAPI على `3300` وقاعدة المعاينة على `55432` على loopback.
+**المعاينة.** سجّل الدخول بالحساب `preview.admin@example.test` وافتح `.local/preview/login.json` محليًا لقراءة كلمة المرور. يلزم إبقاء ملفات `.local/preview/` ووحدة `lop-visual-preview_preview_pgdata` الموجودة. تُقرأ إعدادات Docker من `docker.env` ورابط القاعدة ومفتاحها الأصلي من `config.json` دون طباعتها. إذا فقدت هذه الملفات أو الـvolume، استعد النسخة المعتمدة قبل التشغيل. يبقى عنوان الواجهة `http://localhost:5174` والـAPI على `3300`. يعيد المشغّل استخدام منفذ قاعدة Preview القائم أو يفحص المنفذ المُعدّ و`55432` ثم `55550–55581` على loopback. عند الحاجة، اضبط `$env:LOP_PREVIEW_DB_PORT='55551'` في PowerShell وشغّل `scripts\local-platform.cmd start preview --no-browser`. يتحقق المشغّل من المنفذ المطلوب ويترك إعدادات Windows كما هي. يحتفظ Docker ببيانات وحدة Preview عند تبديل المنفذ. يتطلب ملف تجاوز Compose إصدارًا يدعم `!override` ‏(2.24.4 فأحدث).
 
 **التطوير.** يلزم Docker Desktop بحاويات Linux وNode.js 24 أو أحدث. تستخدم نافذة التشغيل `.env` مع Compose، و`.local/database-url` مع الـBackend. يبدأ المشغّل PostgreSQL التطوير على `5432` وClamAV على `3310`، ويخدم الـAPI على `3000`. في قاعدة تطوير فارغة فقط، افتح صفحة التهيئة وأدخل رمز `.local/platform/development/bootstrap-token` محليًا، أو استخدم `BOOTSTRAP_TOKEN` الذي ضبطته مسبقًا في جلسة المشغّل. يعيد التطبيق التحقق من عدم وجود مستخدم ويمنع استخدام الرمز بعد إنشاء أول Super Admin. عند وجود سجلات مشفّرة، احفظ **مفتاح التطوير الأصلي** في الملف المحلي المتجاهل `.local/platform/development/encryption-key` أو مرّره عبر `CREDENTIAL_ENCRYPTION_KEY`. بعد تغيير الإعدادات، استخدم ملف الإيقاف ثم التشغيل لتحميلها. لرابط قاعدة أو حاوية تطوير غير مهيّأة بعد، اتبع [الإعداد الأولي في هذا الدليل](#تشغيل-محلي). قواعد الاختبار وبيانات Browser E2E منفصلة عن البيئتين.
 
@@ -20,6 +20,16 @@
 **الإيقاف والتشخيص.** يُغلق مشرف Node خادمي الواجهة والـAPI للبيئة المطلوبة ثم يوقف PostgreSQL الخاصة بها. وتبقى ClamAV المشتركة متاحة للاختبارات، ويبقى PostgreSQL قيد التشغيل إذا كشف المشغّل عملاء لقاعدة أخرى في الحاوية نفسها. الحاويات والـvolumes محفوظة. عند تعارض منفذ، يعرض المشغّل المنفذ ويترك العملية الموجودة لصاحبها. اقرأ `.local/platform/<environment>/runtime.log` للتشخيص. مسارا التشغيل المحليّان يقيّدان نقل الـAPI إلى الموارد المحلية ولا يشغّلان الـworkers. فحص ClamAV متاح في Development.
 
 **الصيانة.** عند تعديل Node أو Docker أو Vite أو مسارات الإعداد أو قاعدة البيانات، راجع `scripts/local-platform.cmd` و`scripts/local-platform.mjs` و`scripts/local-platform-runtime.mjs` والأوامر الأربعة في العمل نفسه. أعد اختبار البدء والإيقاف وإعادة التشغيل للبيئتين، وفتح الواجهة عبر المنفذ الموثّق، ورفض تعارض منفذ، وتطابق قاعدة البيئة ووحدتها، وصلاحية النسخة الاحتياطية عند تطبيق ترحيل. يمكن تشغيل الفحص من الطرفية باستخدام `scripts\local-platform.cmd start preview --no-browser` ومثيله `development`، ثم `scripts\local-platform.cmd stop preview`. اترك المعاينة قيد التشغيل فقط عندما يكون ذلك مطلوبًا.
+
+### بنية Docker والاختبارات المعزولة
+
+| مشروع Compose | الموارد المحفوظة |
+|---|---|
+| `lead-operations-platform` | PostgreSQL على `127.0.0.1:5432` في `lead-operations-platform_postgres_data`، وClamAV على `127.0.0.1:3310` مع `lead-operations-platform_clamav_signatures`. |
+| `lop-visual-preview` | PostgreSQL على المنفذ المحلي الذي يعلنه المشغّل، في `lop-visual-preview_preview_pgdata` وعلى شبكة منفصلة. |
+| `n8n-local` | مشروع مستقل وبياناته خارج دورة تشغيل المنصة. |
+
+استخدم `node scripts/isolated-test-docker.mjs -- node --test dist/test-integration/<name>.test.js` بعد البناء، أو `node scripts/isolated-test-docker.mjs -- node node_modules/@playwright/test/cli.js test <spec>` بعد بناء الـAPI والواجهة. ينشئ المشغّل قاعدة `lead_operations_test` من الصفر على منفذ loopback يختاره Docker، ويطبّق الترحيلات ويعرض تمرير متغيّرات الاختبار للعملية التابعة فقط. بيانات PostgreSQL في `tmpfs`، وتُزال الحاوية تلقائيًا عند الخروج المعتاد أو الإيقاف المنظّم. إذا قُتلت العملية قسرًا، تحقّق من اسم الحاوية ووسم `lead-operations.disposable-test` وهويتها قبل إيقاف تلك الحاوية وحدها. لا تُستخدم عمليات التنظيف العامة.
 
 ## تعطيل وكيل وتحويل الأعمال النشطة
 

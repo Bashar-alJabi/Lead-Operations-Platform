@@ -1,0 +1,7 @@
+services:
+  postgres:
+    ports: !override
+      - target: 5432
+        published: "${LOP_SELECTED_PREVIEW_DB_PORT:?The local platform launcher selects this port}"
+        host_ip: 127.0.0.1
+        protocol: tcp

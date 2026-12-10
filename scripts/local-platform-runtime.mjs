@@ -1,12 +1,13 @@
 import net from 'node:net';
 import {syncBuiltinESMExports} from 'node:module';
+import {developmentDatabasePort, parsePreviewPort, scopedDatabaseUrl} from './local-platform-ports.mjs';
 
 const [service, environment] = process.argv.slice(2);
 if (!process.send || !['preview', 'development'].includes(environment)) throw new Error('Invalid local runtime');
 const preview = environment === 'preview';
 const apiPort = preview ? 3300 : 3000;
 const webPort = preview ? 5174 : 5173;
-const dbPort = preview ? 55432 : 5432;
+const dbPort = preview ? parsePreviewPort(process.env.LOP_SELECTED_PREVIEW_DB_PORT) : developmentDatabasePort;
 
 let shutdown;
 let stopRequested = false;
@@ -23,8 +24,8 @@ process.on('message', message => { if (message === 'stop') void stop(); });
 process.once('disconnect', stop);
 
 if (service === 'api') {
-  const db = new URL(process.env.DATABASE_URL);
-  if (db.hostname !== '127.0.0.1' || Number(db.port) !== dbPort) throw new Error('Invalid local database target');
+  const db = scopedDatabaseUrl(process.env.DATABASE_URL,preview,dbPort);
+  if(Number(new URL(process.env.DATABASE_URL).port)!==Number(db.port)) throw new Error('Invalid local database target');
 
   // Keep provider transport off on both local API instances. Vite runs in a separate process.
   const connect = net.Socket.prototype.connect;

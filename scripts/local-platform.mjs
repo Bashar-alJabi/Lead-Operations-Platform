@@ -3,6 +3,7 @@ import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {createReadStream, existsSync, mkdirSync, openSync, closeSync, readFileSync, writeFileSync, readdirSync, renameSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {sourceRevision} from './local-platform-revision.mjs';
+import {canBindLoopback, parsePreviewPort, scopedDatabaseUrl, selectPreviewPort} from './local-platform-ports.mjs';
 import net from 'node:net';
 import {setTimeout as pause} from 'node:timers/promises';
 
@@ -11,7 +12,7 @@ if (!['start','stop','supervise'].includes(action) || !['preview','development']
   throw new Error('Use the project launchers or scripts/local-platform.cmd.');
 }
 const preview = name === 'preview';
-const ports = preview ? {api:3300, web:5174, db:55432} : {api:3000, web:5173, db:5432};
+const ports = preview ? {api:3300, web:5174, db:undefined} : {api:3000, web:5173, db:5432};
 const url = preview ? 'http://localhost:5174' : 'http://127.0.0.1:5173';
 const project = preview ? 'lop-visual-preview' : 'lead-operations-platform';
 const databaseName = preview ? 'lead_operations_preview' : 'lead_operations';
@@ -37,8 +38,8 @@ const dockerExe = [
   resolve(process.env.ProgramFiles ?? '.','Docker/Docker/resources/bin/docker.exe'),
 ].find(existsSync) ?? 'docker.exe';
 
-function docker(args, {optional=false, timeout=30_000, stdio}={}) {
-  const result = spawnSync(dockerExe,args,{windowsHide:true,timeout,stdio,encoding:'utf8'});
+function docker(args, {optional=false, timeout=30_000, stdio, env}={}) {
+  const result = spawnSync(dockerExe,args,{windowsHide:true,timeout,stdio,encoding:'utf8',env});
   if (!optional && result.status !== 0) {
     const details = stdio ? '' : '\n'+(result.stderr ?? '').trim();
     throw new Error('Docker command failed: '+args[0]+details);
@@ -95,12 +96,63 @@ function pgRunning() {
   return verifyContainer() && docker(['inspect','-f','{{.State.Running}}',dbContainer]) === 'true';
 }
 
-function checkPort(port) {
-  return new Promise((done,reject) => {
-    const server = net.createServer();
-    server.once('error',()=>reject(new Error(`Port ${port} is already in use. Existing processes were left alone.`)));
-    server.listen({host:'127.0.0.1',port,exclusive:true},()=>server.close(done));
-  });
+async function checkPort(port) {
+  if (!await canBindLoopback(port)) throw new Error(`Port ${port} is excluded or in use. Existing processes were left alone.`);
+}
+
+function previewBinding() {
+  if (!verifyContainer()) return undefined;
+  const bindings=JSON.parse(docker(['inspect','-f','{{json .HostConfig.PortBindings}}',dbContainer]));
+  const list=bindings?.['5432/tcp'];
+  if (Object.keys(bindings??{}).length!==1 || list?.length!==1 || list[0].HostIp!=='127.0.0.1') {
+    throw new Error('Preview PostgreSQL must have exactly one loopback port binding.');
+  }
+  return parsePreviewPort(list[0].HostPort);
+}
+
+function previewCompose() {
+  const command=[...compose,'-f','scripts/preview-port.compose.yaml'];
+  const env={...process.env,LOP_SELECTED_PREVIEW_DB_PORT:String(ports.db)};
+  const model=JSON.parse(docker([...command,'config','--format','json'],{env}));
+  const postgres=model.services?.postgres;
+  const [binding]=postgres?.ports ?? [];
+  const [storage]=postgres?.volumes ?? [];
+  if (model.name!==project || Object.keys(model.services ?? {}).length!==1 ||
+      postgres.ports.length!==1 || binding.host_ip!=='127.0.0.1' ||
+      binding.target!==5432 || String(binding.published)!==String(ports.db) || binding.protocol!=='tcp' ||
+      postgres.volumes.length!==1 || storage.type!=='volume' || storage.target!=='/var/lib/postgresql' ||
+      model.volumes?.[storage.source]?.name!==volume) {
+    throw new Error('The Preview Compose configuration does not match the verified database and volume.');
+  }
+  return {command,env};
+}
+
+function startDevelopmentScanner() {
+  const scanner=project+'-clamav-1';
+  const inspected=docker(['inspect','-f','{{json .}}',scanner],{optional:true});
+  let recreate=false;
+  if (inspected) {
+    const container=JSON.parse(inspected);
+    const labels=container.Config.Labels;
+    const signatures=container.Mounts.find(mount=>mount.Destination==='/var/lib/clamav');
+    const config=container.Mounts.find(mount=>mount.Destination==='/etc/clamav/clamd.conf');
+    if (labels?.['com.docker.compose.project']!==project || labels?.['com.docker.compose.service']!=='clamav' ||
+        signatures?.Name!==project+'_clamav_signatures' || config?.Type!=='bind' || config.RW) {
+      throw new Error('Development scanner identity or signature volume differs from this environment.');
+    }
+    const settings=docker([...compose,'config','--format','json']);
+    const expected=JSON.parse(settings).services.clamav.volumes.find(mount=>mount.target===config.Destination);
+    const current=labels['com.docker.compose.project.working_dir'];
+    const sameCheckout=current && resolve(current).toLowerCase()===resolve('.').toLowerCase();
+    if (!sameCheckout) {
+      if (container.State.Running || expected?.type!=='bind' || !existsSync(expected.source)) {
+        throw new Error('Development scanner belongs to another checkout and was left in place.');
+      }
+      recreate=true;
+    }
+  }
+  docker([...compose,'up','-d','--no-deps',recreate?'--force-recreate':'--no-recreate','--wait','clamav'],
+    {timeout:240_000});
 }
 
 function scopedConfig() {
@@ -110,12 +162,7 @@ function scopedConfig() {
   const config = preview ? readJson(file) : {databaseUrl:readFileSync(file,'utf8').trim(),
     encryptionKey:process.env.CREDENTIAL_ENCRYPTION_KEY ||
       (existsSync(developmentKey) ? readFileSync(developmentKey,'utf8').trim() : undefined)};
-  let db;
-  try { db = new URL(config.databaseUrl); } catch { throw new Error('Invalid local database URL.'); }
-  if (!['postgres:','postgresql:'].includes(db.protocol) || db.hostname !== '127.0.0.1' ||
-      Number(db.port) !== ports.db || db.pathname !== '/'+databaseName || db.username !== role || db.search || db.hash) {
-    throw new Error('Database settings point outside the selected local environment.');
-  }
+  scopedDatabaseUrl(config.databaseUrl,preview,ports.db);
   if ((preview || config.encryptionKey) && !/^[a-f\d]{64}$/i.test(config.encryptionKey ?? '')) {
     throw new Error('The original encryption key is missing or invalid. See docs/runbook.md.');
   }
@@ -158,6 +205,7 @@ function apiEnv(config) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key])=>
     /^(PATH|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|USERPROFILE|LOCALAPPDATA|APPDATA|SYSTEMDRIVE)$/i.test(key)));
   return {...env,NODE_ENV:'development',DATABASE_URL:config.databaseUrl,APP_ORIGIN:url,
+    ...(preview && {LOP_SELECTED_PREVIEW_DB_PORT:String(ports.db)}),
     MEDIA_STORAGE_BACKEND:'local',MEDIA_LOCAL_ROOT:resolve(preview ? '.local/preview/media' : '.local/media'),
     ...(config.encryptionKey && {CREDENTIAL_ENCRYPTION_KEY:config.encryptionKey}),
     ...(!preview && {CLAMAV_HOST:'127.0.0.1',CLAMAV_PORT:'3310'}),
@@ -244,14 +292,16 @@ function stopDatabase() {
     console.log('PostgreSQL was kept running for clients of another database in this container.');
     return;
   }
-  docker([...compose,'stop','postgres']);
+  docker(['stop',dbContainer]);
 }
 
 async function start() {
   const selected=sourceRevision();
+  const requested=preview&&process.env.LOP_PREVIEW_DB_PORT!==undefined
+    ? parsePreviewPort(process.env.LOP_PREVIEW_DB_PORT) : undefined;
   const current=readState();
   if (current?.status==='running' && processAlive(current.pid) && await healthy()) {
-    if (current.revision===selected) {
+    if (current.revision===selected && (requested===undefined || requested===current.dbPort)) {
       console.log(`Already running: ${url}`);
       return;
     }
@@ -266,10 +316,24 @@ async function start() {
   await ensureLocalDocker();
   docker(['volume','inspect','--format','{{.Name}}',volume]);
   const wasRunning=pgRunning();
+  const bound=preview ? previewBinding() : undefined;
+  if (preview) {
+    ports.db=await selectPreviewPort({override:requested,configured:Number(new URL(config.databaseUrl).port),bound,running:wasRunning});
+    config.databaseUrl=scopedDatabaseUrl(config.databaseUrl,true,ports.db).href;
+  }
   ensureDependencies();
+  const previewSettings=preview ? previewCompose() : null;
   try {
-    docker([...compose,'up','-d','--no-recreate','--wait',...(preview?['postgres']:['postgres','clamav'])],
-      {timeout:180_000});
+    const remap=preview && bound!==undefined && bound!==ports.db;
+    if(remap&&wasRunning){
+      stopDatabase();
+      if(pgRunning()) throw new Error('Preview database still has other clients; its port was left unchanged.');
+    }
+    if(preview) console.log(`Preview PostgreSQL: 127.0.0.1:${ports.db} (${volume})`);
+    docker([...(previewSettings?.command ?? compose),
+      'up','-d',remap?'--force-recreate':'--no-recreate','--wait','postgres'],
+      {timeout:180_000,env:previewSettings?.env});
+    if (!preview) startDevelopmentScanner();
     if (!verifyContainer() || docker(['port',dbContainer,'5432/tcp'])!==`127.0.0.1:${ports.db}`) {
       throw new Error('Expected PostgreSQL container and loopback port were not started.');
     }
@@ -306,14 +370,18 @@ async function start() {
     }
     console.log(`Ready: ${url}`);
   } catch(error) {
-    if (!wasRunning) stopDatabase();
+    if (!wasRunning) {
+      try { stopDatabase(); }
+      catch { console.warn('Automatic database shutdown could not be verified; see the original startup error below.'); }
+    }
     throw error;
   }
 }
 
 async function supervise() {
   if (!/^[a-f\d-]{36}$/.test(supervisorId ?? '')) throw new Error('Invalid supervisor identifier.');
-  const state={id:supervisorId,pid:process.pid,status:'starting',revision};
+  const dbPort=preview ? parsePreviewPort(process.env.LOP_SELECTED_PREVIEW_DB_PORT) : ports.db;
+  const state={id:supervisorId,pid:process.pid,status:'starting',revision,dbPort};
   save(state);
   if (existsSync(stopSignal(supervisorId))) { save({...state,status:'stopped'}); return; }
   const children=['api','web'].map(service=>fork(resolve('scripts/local-platform-runtime.mjs'),[service,name],{
