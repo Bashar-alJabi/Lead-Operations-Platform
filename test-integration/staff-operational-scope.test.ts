@@ -102,7 +102,8 @@ test('Staff scope changes revoke prior sessions, preserve assignments and audit,
     let waiting=false;
     for(let attempt=0;attempt<160 && !waiting;attempt++) {
       waiting=(await db`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
-        AND query LIKE '%operational_scope_version%FOR SHARE%' AND pid<>pg_backend_pid()) AS waiting`)[0]!.waiting;
+        AND (query LIKE '%operational_scope_version%FOR UPDATE%' OR query LIKE '%operational_scope_version%FOR SHARE%')
+        AND pid<>pg_backend_pid()) AS waiting`)[0]!.waiting;
       if(!waiting) await delay(25);
     }
     assert.equal(waiting,true);

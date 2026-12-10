@@ -113,11 +113,12 @@ test('Human qualification answers are collected through authorized typed Fields 
     await expect(ownerAnalytics.locator('[data-analytics-metric="ALL"] strong')).toHaveText('1');
     await expect(ownerAnalytics.locator('[data-analytics-metric="QUALIFICATION_COMPLETE"] strong')).toHaveText('0');
     await expect(ownerAnalytics.locator('[data-analytics-metric="QUALIFICATION_INCOMPLETE"] strong')).toHaveText('0');
-    const ownerGroups=ownerAnalytics.locator('[data-analytics-groups]');
-    await ownerGroups.getByRole('combobox',{name:'Group by',exact:true}).selectOption('SOURCE');
-    await ownerGroups.getByRole('button',{name:'Refresh analytics',exact:true}).click();
-    const ownerSource=ownerGroups.locator('article').filter({has:second.getByRole('heading',{name:'MANUAL',exact:true})});
-    await expect(ownerSource.locator('strong')).toHaveText(['—','—']);
+    await expect(ownerAnalytics.locator('[data-analytics-groups]')).toHaveCount(0);
+    const groupsRead=await second.request.get('/api/analytics/groups?by=SOURCE&campaignId='+campaign.id);
+    expect(groupsRead.ok(),await groupsRead.text()).toBeTruthy();
+    expect((await groupsRead.json()).items).toEqual(expect.arrayContaining([
+      expect.objectContaining({name:'MANUAL',qualification_complete:null,qualification_incomplete:null}),
+    ]));
     await ownerAnalytics.locator('[data-analytics-metric="QUALIFICATION_COMPLETE"]').click();
     await expect(ownerAnalytics.locator('[data-analytics-drilldown]')).toContainText('No records in this scope.');
     expect(errors).toEqual([]);
