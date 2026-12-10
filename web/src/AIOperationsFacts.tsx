@@ -20,9 +20,9 @@ const missingCopy={
   en:{id:'Lead ID',heading:'Missing lead data',restricted:'Your permissions prevent assessing some requirements.',
     empty:'No missing data among the requirements you can view.',qualification:'Qualification',required:'Required now',
     stages:{LEAD_CREATION:'Lead creation',CLOSE:'Closing',ENROLLMENT:'Enrollment'},notFound:'No lead is available with that ID in your current scope.'},
-  ar:{id:'معرّف الفرصة',heading:'البيانات الناقصة في الفرصة',restricted:'صلاحياتك لا تتيح تقييم بعض المتطلبات.',
+  ar:{id:'معرّف العميل المحتمل',heading:'البيانات الناقصة في العميل المحتمل',restricted:'صلاحياتك لا تتيح تقييم بعض المتطلبات.',
     empty:'لا توجد بيانات ناقصة ضمن المتطلبات التي يمكنك الاطلاع عليها.',qualification:'التأهيل',required:'مطلوب حاليًا',
-    stages:{LEAD_CREATION:'إنشاء الفرصة',CLOSE:'إغلاق الفرصة',ENROLLMENT:'التسجيل'},notFound:'لا توجد فرصة متاحة بهذا المعرّف في نطاقك الحالي.'},
+    stages:{LEAD_CREATION:'إنشاء العميل المحتمل',CLOSE:'إغلاق العميل المحتمل',ENROLLMENT:'التسجيل'},notFound:'لا توجد عميل محتمل متاحة بهذا المعرّف في نطاقك الحالي.'},
   fr:{id:'Identifiant du prospect',heading:'Données manquantes du prospect',restricted:'Vos droits limitent l’évaluation de certaines exigences.',
     empty:'Aucune donnée manquante parmi les exigences auxquelles vous avez accès.',qualification:'Qualification',required:'Requis maintenant',
     stages:{LEAD_CREATION:'Création du prospect',CLOSE:'Clôture',ENROLLMENT:'Inscription'},notFound:'Aucun prospect ne correspond à cet identifiant dans votre périmètre actuel.'},
@@ -36,20 +36,20 @@ const topicCopy={
   en:{heading:'Analysis of conversation topics',sample:(a:string,b:string)=>`Analyzed ${a} of ${b} excerpts in the sample.`,limited:'Limited to the latest 40 matching inbound messages.',empty:'No questions or objections identified in this sample.',disabled:'Conversation analysis is unavailable while live AI transfer is disabled.',profile:'The campaign needs an active Analysis profile.',
     performance:(total:string,staff:string,ai:string,replied:string)=>`In this cohort of ${total} ${total==='1'?'lead':'leads'}, staff contacted ${staff} and AI contacted ${ai}. Customer replies came from ${replied}.`},
   ar:{heading:'تحليل موضوعات المحادثات',sample:(a:string,b:string)=>`حُلّلت ${a} من ${b} مقتطفات في العينة.`,limited:'العينة محدودة بأحدث 40 رسالة واردة مطابقة.',empty:'لم يُحدّد التحليل أسئلة أو اعتراضات في هذه العينة.',disabled:'تحليل المحادثات غير متاح ما دام النقل الحي لبيانات AI معطّلًا.',profile:'تحتاج الحملة إلى ملف Analysis نشط.',
-    performance:(total:string,staff:string,ai:string,replied:string)=>`من أصل ${total} فرصة في هذه الفترة، تواصل الموظفون مع ${staff} وتواصل AI مع ${ai}. رد أصحاب ${replied} فرص.`},
+    performance:(total:string,staff:string,ai:string,replied:string)=>`من أصل ${total} عميل محتمل في هذه الفترة، تواصل الموظفون مع ${staff} وتواصل AI مع ${ai}. رد أصحاب ${replied} عملاء محتملون.`},
   fr:{heading:'Analyse des sujets de conversation',sample:(a:string,b:string)=>`${a} extraits analysés sur ${b} dans l’échantillon.`,limited:'Limité aux 40 derniers messages entrants correspondants.',empty:'Aucune question ni objection relevée dans cet échantillon.',disabled:'L’analyse est indisponible tant que le transfert IA réel est désactivé.',profile:'La campagne nécessite un profil Analysis actif.',
     performance:(total:string,staff:string,ai:string,replied:string)=>`Sur ${total} prospects, le personnel en a contacté ${staff} et l’IA ${ai}. ${replied} prospects ont répondu.`},
 } as const;
 
 const labels = {
   ar: { title:'مساعد العمليات', question:'السؤال التشغيلي', examples:'أسئلة مدعومة', branch:'الفرع', campaign:'الحملة', all:'النطاق المتاح',
-    from:'من', to:'إلى', ask:'اعرض النتيجة', source:'المصدر · تحليلات المنصة', matching:'الفرص المطابقة', period:'فترة إنشاء الفرص',
-    allDates:'كل التواريخ', at:'حسب البيانات حتى', lead:'الفرصة', more:'المزيد من الفرص', moreCampaigns:'المزيد من الحملات',
+    from:'من', to:'إلى', ask:'اعرض النتيجة', source:'المصدر · تحليلات المنصة', matching:'العملاء المحتملون المطابقة', period:'فترة إنشاء العملاء المحتملين',
+    allDates:'كل التواريخ', at:'حسب البيانات حتى', lead:'العميل المحتمل', more:'المزيد من العملاء المحتملين', moreCampaigns:'المزيد من الحملات',
     unsupported:'جرّب سؤالًا عن أحد المواضيع المدعومة، أو اختر مثالًا.', chooseCampaign:'اختر الحملة المراد تلخيصها.',
     owners:'متابعات متأخرة حسب الوكيل', moreOwners:'المزيد من الوكلاء', noOwners:'لا متابعات متأخرة لوكلاء في هذا النطاق.',
     dateConflict:'يعتمد سؤال اليوم على الفترة الحالية للفرع. امسح التواريخ المحددة.', performance:'أداء الحملة',
-    aiContacted:'فرص تواصل معها AI', humanContacted:'فرص تواصل معها موظف', customerResponded:'فرص ردّ أصحابها',
-    converted:'تحويلات', conversionConfigured:'فرص ينطبق عليها تعريف التحويل', aiAttempts:'محاولات AI', humanAttempts:'محاولات الموظفين' },
+    aiContacted:'عملاء محتملون تواصل معها AI', humanContacted:'عملاء محتملون تواصل معها موظف', customerResponded:'عملاء محتملون ردّ أصحابها',
+    converted:'تحويلات', conversionConfigured:'عملاء محتملون ينطبق عليها تعريف التحويل', aiAttempts:'محاولات AI', humanAttempts:'محاولات الموظفين' },
   en: { title:'Operations Assistant', question:'Operational question', examples:'Supported questions', branch:'Branch', campaign:'Campaign',all:'Available scope',
     from:'From', to:'To', ask:'Show answer', source:'Source · Platform analytics', matching:'Matching leads', period:'Lead creation period',
     allDates:'All dates', at:'Data as of', lead:'Lead', more:'More leads', moreCampaigns:'More campaigns',
@@ -83,6 +83,9 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   const [answer,setAnswer]=useState<Answer|null>(null);
   const [topicAnswer,setTopicAnswer]=useState<TopicAnswer|null>(null);
   const [leadId,setLeadId]=useState('');
+  const [leadSearch,setLeadSearch]=useState('');
+  const [leadChoices,setLeadChoices]=useState<{id:string;contact_name:string|null;campaign_name:string}[]>([]);
+  const [leadSearchLoading,setLeadSearchLoading]=useState(false);
   const [missingAnswer,setMissingAnswer]=useState<MissingAnswer|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -103,6 +106,24 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   },[api,branchId]);
 
   const missingData=isOperationsMissingDataQuestion(question);
+  const chooser={
+    ar:{search:'بحث عن عميل بالاسم أو الهاتف',pick:'العميل المحتمل',empty:'لا سجلات مطابقة',waiting:'جارٍ البحث',hint:'تجيب الأداة عن الأسئلة التشغيلية المدعومة من بيانات المنصة.'},
+    en:{search:'Find a lead by name or phone',pick:'Lead',empty:'No matching records',waiting:'Searching',hint:'The assistant uses platform data to answer supported operations questions.'},
+    fr:{search:'Rechercher par nom ou téléphone',pick:'Prospect',empty:'Aucun enregistrement correspondant',waiting:'Recherche en cours',hint:'L’assistant répond aux questions opérationnelles prises en charge à partir des données de la plateforme.'},
+  }[locale];
+  useEffect(()=>{
+    if(!missingData||leadSearch.trim().length<2)return;
+    const request=new AbortController();
+    const timer=window.setTimeout(()=>{
+      setLeadSearchLoading(true);
+      const query=new URLSearchParams({q:leadSearch.trim(),limit:'10',...(campaignId?{campaignId}:{}),...(branchId?{branchId}:{})});
+      void api<{items:typeof leadChoices}>('/api/leads?'+query,{signal:request.signal}).then(result=>{
+        if(!request.signal.aborted)setLeadChoices(result.items);
+      }).catch(failure=>{if(!request.signal.aborted)setError(String(failure));})
+        .finally(()=>{if(!request.signal.aborted)setLeadSearchLoading(false);});
+    },280);
+    return ()=>{window.clearTimeout(timer);request.abort();};
+  },[api,missingData,leadSearch,branchId,campaignId]);
   function clearAnswer(){setAnswer(null);setTopicAnswer(null);setMissingAnswer(null);setError('');}
   async function ask(cursor?:string,afterOwner?:string) {
     setBusy(true);setError('');
@@ -136,6 +157,7 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
     OPERATIONS_CAMPAIGN_REQUIRED:t.chooseCampaign,OPERATIONS_DATE_CONFLICT:t.dateConflict,LEAD_NOT_FOUND:missing.notFound };
   return <section className="panel" data-operations-facts><h2>{t.title}</h2>
     {error&&<p className="error" role="alert">{localizedError[error]??error}</p>}
+    <p>{chooser.hint}</p>
     <form className="workflow-form operations-query" onSubmit={event=>{event.preventDefault();void ask();}}>
       <label className="operations-question">{t.question}<input value={question} maxLength={240} required disabled={busy}
         onChange={event=>{setQuestion(event.target.value);clearAnswer();}} /></label>
@@ -143,17 +165,24 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
         const example=questions.find(item=>item.key===event.target.value);
         if(example){setQuestion(example[locale]);if(example.key==='LEADS_TODAY'){setFrom('');setTo('');}clearAnswer();}
       }}><option value="">{t.examples}</option>{questions.map(item=><option key={item.key} value={item.key}>{item[locale]}</option>)}</select></label>
-      <label>{t.branch}<select value={branchId} disabled={busy} onChange={event=>{
-        setBranchId(event.target.value);setCampaignId('');setCampaigns([]);setCampaignCursor(null);clearAnswer();
-      }}><option value="">{t.all}</option>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
-      <label>{t.campaign}<select value={campaignId} disabled={busy} onChange={event=>{setCampaignId(event.target.value);clearAnswer();}}>
+      {branches.length>0&&<label>{t.branch}<select value={branchId} disabled={busy} onChange={event=>{
+        setBranchId(event.target.value);setCampaignId('');setCampaigns([]);setCampaignCursor(null);setLeadId('');setLeadChoices([]);clearAnswer();
+      }}><option value="">{t.all}</option>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>}
+      <label>{t.campaign}<select value={campaignId} disabled={busy} onChange={event=>{setCampaignId(event.target.value);setLeadId('');setLeadChoices([]);clearAnswer();}}>
         <option value="">{t.all}</option>{campaigns.map(campaign=><option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
-      {missingData ? <label>{missing.id}<input value={leadId} dir="ltr" maxLength={36} required disabled={busy}
-        pattern="[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}" onChange={event=>{setLeadId(event.target.value);clearAnswer();}} /></label> : <>
+      {missingData ? <>
+        <label>{chooser.search}<input type="search" value={leadSearch} maxLength={200} disabled={busy} onChange={event=>{
+          setLeadSearch(event.target.value);setLeadChoices([]);setLeadId('');setLeadSearchLoading(false);clearAnswer();
+        }}/></label>
+        <label>{chooser.pick}<select value={leadId} required disabled={busy||leadChoices.length===0} onChange={event=>{setLeadId(event.target.value);clearAnswer();}}>
+          <option value="">{leadSearchLoading?chooser.waiting:leadSearch.trim().length>=2&&!leadChoices.length?chooser.empty:chooser.pick}</option>
+          {leadChoices.map(item=><option value={item.id} key={item.id}>{item.contact_name??chooser.pick} · {item.campaign_name}</option>)}
+        </select></label>
+      </> : <>
         <label>{t.from}<input type="datetime-local" value={from} disabled={busy} onChange={event=>{setFrom(event.target.value);clearAnswer();}} /></label>
         <label>{t.to}<input type="datetime-local" value={to} disabled={busy} onChange={event=>{setTo(event.target.value);clearAnswer();}} /></label>
       </>}
-      <button disabled={busy||question.trim().length<3}>{t.ask}</button>
+      <button disabled={busy||question.trim().length<3||missingData&&!leadId}>{t.ask}</button>
     </form>
     {campaignCursor&&<button className="secondary" disabled={busy} onClick={()=>void moreCampaigns(campaignCursor)}>{t.moreCampaigns}</button>}
     {missingAnswer&&<section className="operations-result" data-operations-missing-data aria-live="polite">

@@ -44,8 +44,8 @@ export function Icon({name, directional=false}: {name:IconName;directional?:bool
 }
 
 const workflowStages = [
-  {icon:'source', name:{ar:'استقبال الفرص', en:'Lead intake', fr:'Réception'}, note:{
-    ar:'اجمع الفرص في سياق حملاتها.',en:'Bring leads into the right campaign.',fr:'Rattachez chaque prospect à sa campagne.'}},
+  {icon:'source', name:{ar:'استقبال العملاء المحتملين', en:'Lead intake', fr:'Réception'}, note:{
+    ar:'اجمع العملاء المحتملون في سياق حملاتها.',en:'Bring leads into the right campaign.',fr:'Rattachez chaque prospect à sa campagne.'}},
   {icon:'people', name:{ar:'الإسناد', en:'Assignment', fr:'Attribution'}, note:{
     ar:'حدّد المسؤول عن الخطوة التالية.',en:'Give each opportunity a clear owner.',fr:'Identifiez le responsable de chaque opportunité.'}},
   {icon:'clock', name:{ar:'المتابعة', en:'Follow-up', fr:'Suivi'}, note:{

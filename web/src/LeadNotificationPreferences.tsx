@@ -6,12 +6,12 @@ export const financialNotificationEvents=['PAYMENT_CONFIRMED','ENROLLMENT_CONFIR
 export type FinancialNotificationEvent=typeof financialNotificationEvents[number];
 export const financialNotificationLabels={ar:{PAYMENT_CONFIRMED:'تأكيد دفع',ENROLLMENT_CONFIRMED:'تأكيد تسجيل'},en:{PAYMENT_CONFIRMED:'Payment confirmed',ENROLLMENT_CONFIRMED:'Enrollment confirmed'},fr:{PAYMENT_CONFIRMED:'Paiement confirmé',ENROLLMENT_CONFIRMED:'Inscription confirmée'}};
 export const leadNotificationLabels={
- ar:{LEAD_CREATED:'فرصة جديدة',LEAD_ASSIGNED:'إسناد فرصة',LEAD_REASSIGNED:'تغيير الإسناد',CONVERSATION_NEEDS_ATTENTION:'محادثة تحتاج انتباهًا',AUTOMATION_NOTICE:'إشعار أتمتة',LEAD_NEEDS_ATTENTION:'فرصة تحتاج مراجعة'},
+ ar:{LEAD_CREATED:'عميل محتمل جديد',LEAD_ASSIGNED:'إسناد عميل محتمل',LEAD_REASSIGNED:'تغيير الإسناد',CONVERSATION_NEEDS_ATTENTION:'محادثة تحتاج انتباهًا',AUTOMATION_NOTICE:'إشعار أتمتة',LEAD_NEEDS_ATTENTION:'عميل محتمل يحتاج مراجعة'},
  en:{LEAD_CREATED:'New lead',LEAD_ASSIGNED:'Lead assigned',LEAD_REASSIGNED:'Lead ownership changed',CONVERSATION_NEEDS_ATTENTION:'Conversation needs attention',AUTOMATION_NOTICE:'Automation notice',LEAD_NEEDS_ATTENTION:'Lead needs review'},
  fr:{LEAD_CREATED:'Nouveau prospect',LEAD_ASSIGNED:'Prospect attribué',LEAD_REASSIGNED:'Attribution modifiée',CONVERSATION_NEEDS_ATTENTION:'Conversation à examiner',AUTOMATION_NOTICE:'Notification automatique',LEAD_NEEDS_ATTENTION:'Prospect à examiner'},
 };
 const words={
- ar:{title:'إشعارات الفرص والإسناد',event:'نوع تفضيل إشعارات الفرص',enabled:'تفعيل هذا الإشعار داخل المنصة',reload:'تحديث تفضيل إشعارات الفرص',save:'حفظ تفضيل إشعارات الفرص',note:'إشعارات داخل المنصة فقط. الكتم يحتفظ بالأحداث وسجل القراءة. الوصول يتبع صلاحيتك الحالية على الفرصة.'},
+ ar:{title:'إشعارات العملاء المحتملون والإسناد',event:'نوع تفضيل إشعارات العملاء المحتملون',enabled:'تفعيل هذا الإشعار داخل المنصة',reload:'تحديث تفضيل إشعارات العملاء المحتملون',save:'حفظ تفضيل إشعارات العملاء المحتملون',note:'إشعارات داخل المنصة فقط. الكتم يحتفظ بالأحداث وسجل القراءة. الوصول يتبع صلاحيتك الحالية على العميل المحتمل.'},
  en:{title:'Lead and assignment notifications',event:'Lead notification preference event',enabled:'Enable this In-App notification',reload:'Reload lead notification preference',save:'Save lead notification preference',note:'In-App only. Muting retains events and read history. Access follows your current lead permissions.'},
  fr:{title:'Notifications de prospect et d’attribution',event:'Événement de préférence du prospect',enabled:'Activer cette notification dans la plateforme',reload:'Actualiser la préférence du prospect',save:'Enregistrer la préférence du prospect',note:'Dans la plateforme uniquement. Les événements et l’historique restent conservés. L’accès suit vos droits actuels sur le prospect.'},
 };

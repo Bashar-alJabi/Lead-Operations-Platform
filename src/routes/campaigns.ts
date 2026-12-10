@@ -131,9 +131,10 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
       return {ready:issue===null,issue,items:fields.filter(field=>field.writable).map(({writable,...item})=>item)};
     });
   });
-  app.get<{ Querystring: { limit?: number; cursor?: string; branchId?: string } }>('/api/campaigns', {
+  app.get<{ Querystring: { limit?: number; cursor?: string; branchId?: string;q?:string } }>('/api/campaigns', {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: {
       limit: { type: 'integer', minimum: 1, maximum: 100 }, cursor: { type: 'string', maxLength: 256 }, branchId: { type: 'string', format: 'uuid' },
+      q:{type:'string',maxLength:200},
     } } },
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
@@ -141,10 +142,12 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     if (q.branchId) requireBranch(actor, q.branchId);
     const cursor = decodeCursor(q.cursor);
     const limit = q.limit ?? 30;
+    const search=q.q?.trim().normalize('NFKC').toLowerCase()??'';
     if (actor.role === 'AGENT') {
       const rows = await db`SELECT c.id, c.branch_id, c.name, c.status, c.created_at, c.created_at::text AS cursor_at
         FROM campaign c WHERE c.organization_id = ${actor.organizationId} AND c.branch_id = ${actor.branchId}
           AND (${q.branchId ?? null}::uuid IS NULL OR c.branch_id = ${q.branchId ?? null})
+          AND (${search}='' OR starts_with(lower(normalize(c.name,NFKC)),${search}))
           AND EXISTS (SELECT 1 FROM lead l WHERE l.campaign_id = c.id AND l.assigned_agent_id = ${actor.id})
           AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
             (c.created_at, c.id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
@@ -160,6 +163,7 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
       WHERE c.organization_id = ${actor.organizationId}
         AND (${actor.role === 'SUPER_ADMIN'} OR c.branch_id = ${actor.branchId})
         AND (${q.branchId ?? null}::uuid IS NULL OR c.branch_id = ${q.branchId ?? null})
+        AND (${search}='' OR starts_with(lower(normalize(c.name,NFKC)),${search}))
         AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
           (c.created_at, c.id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
       GROUP BY c.id ORDER BY c.created_at DESC, c.id DESC LIMIT ${limit + 1}`;

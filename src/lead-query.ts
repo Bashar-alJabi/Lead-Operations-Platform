@@ -3,11 +3,24 @@ import {HttpError,requireBranch,type Principal} from './security.js';
 import { financialReportMode } from './payments/visibility.js';
 import {calculationKinds,calculatedFilterType,validateFieldValue,type CalculationKind,type FieldType,type FieldOption,type FieldValidation} from './fields.js';
 
-export type LeadFilter={q?:string;branchId?:string;campaignId?:string;contactId?:string;assignedAgentId?:string;lifecycle?:string;sourceKind?:string;
+export function requiresStaffHandoff(tx:postgres.TransactionSql){
+ return tx`cv.state<>'CLOSED' AND (cv.state='AI_HANDOFF_REQUIRED'
+   OR EXISTS(SELECT 1 FROM current_ai_handoff_reception r WHERE r.conversation_id=cv.id))`;
+}
+
+export function awaitingStaffReply(tx:postgres.TransactionSql,actor:Principal){
+ return tx`cv.state='HUMAN_ACTIVE' AND (${actor.role!=='AGENT'} OR cv.controller_user_id=${actor.id}) AND
+   (SELECT max(m.received_at) FROM conversation_message m WHERE m.conversation_id=cv.id AND m.direction='INBOUND')
+    > COALESCE((SELECT max(m.sent_at) FROM conversation_message m WHERE m.conversation_id=cv.id
+        AND m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.sent_at IS NOT NULL),'-infinity'::timestamptz)`;
+}
+
+export type LeadFilter={assignedFrom?:string;assignedTo?:string;humanQueue?:'HANDOFF'|'REPLY';q?:string;branchId?:string;campaignId?:string;contactId?:string;assignedAgentId?:string;unassigned?:'YES';lifecycle?:string;sourceKind?:string;
  from?:string;to?:string;followup?:'NONE'|'OVERDUE'|'UPCOMING';fieldId?:string;fieldValue?:string;
  conversationState?:string;controller?:'AI'|'HUMAN'|'NONE';payment?:'CONFIRMED'|'NONE';enrollment?:'ENROLLED'|'NONE';attention?:'YES'|'NO';paymentMode?:'LIVE'|'TEST'|'ALL'};
 export const operationalFilterProperties={
- branchId:{type:'string',format:'uuid'},campaignId:{type:'string',format:'uuid'},contactId:{type:'string',format:'uuid'},assignedAgentId:{type:'string',format:'uuid'},
+ assignedFrom:{type:'string',format:'date-time'},assignedTo:{type:'string',format:'date-time'},humanQueue:{enum:['HANDOFF','REPLY']},
+ branchId:{type:'string',format:'uuid'},campaignId:{type:'string',format:'uuid'},contactId:{type:'string',format:'uuid'},assignedAgentId:{type:'string',format:'uuid'},unassigned:{enum:['YES']},
  lifecycle:{enum:['OPEN','CLOSED','ARCHIVED']},q:{type:'string',maxLength:200},sourceKind:{type:'string',maxLength:40},
  from:{type:'string',format:'date-time'},to:{type:'string',format:'date-time'},followup:{enum:['NONE','OVERDUE','UPCOMING']},
  fieldId:{type:'string',format:'uuid'},fieldValue:{type:'string',maxLength:2000},conversationState:{enum:['AI_ACTIVE','AI_WAITING_FOR_LEAD','AI_HANDOFF_REQUIRED','WAITING_FOR_HUMAN','HUMAN_ACTIVE','CLOSED']},
@@ -135,6 +148,13 @@ export function leadPredicate(tx:postgres.TransactionSql,actor:Principal,q:LeadF
   AND EXISTS(SELECT 1 FROM campaign ca WHERE ca.id=l.campaign_id AND ca.organization_id=l.organization_id AND ca.branch_id=l.branch_id)
   AND (${q.branchId??null}::uuid IS NULL OR l.branch_id=${q.branchId??null}) AND (${q.campaignId??null}::uuid IS NULL OR l.campaign_id=${q.campaignId??null})
   AND (${q.contactId??null}::uuid IS NULL OR l.contact_id=${q.contactId??null}) AND (${q.assignedAgentId??null}::uuid IS NULL OR l.assigned_agent_id=${q.assignedAgentId??null})
+  AND (${q.unassigned!=='YES'} OR l.assigned_agent_id IS NULL)
+  AND (${!q.assignedFrom&&!q.assignedTo} OR EXISTS(SELECT 1 FROM assignment_history ah
+   WHERE ah.lead_id=l.id AND ah.new_agent_id=l.assigned_agent_id
+    AND (${q.assignedFrom??null}::text::timestamptz IS NULL OR ah.created_at>=${q.assignedFrom??null}::text::timestamptz)
+    AND (${q.assignedTo??null}::text::timestamptz IS NULL OR ah.created_at<=${q.assignedTo??null}::text::timestamptz)))
+  AND (${!q.humanQueue} OR EXISTS(SELECT 1 FROM operational_conversation cv WHERE cv.lead_id=l.id
+   AND (${q.humanQueue==='HANDOFF'} AND ${requiresStaffHandoff(tx)} OR ${q.humanQueue==='REPLY'} AND ${awaitingStaffReply(tx,actor)})))
   AND (${q.lifecycle??null}::text IS NULL OR l.lifecycle=${q.lifecycle??null}) AND (${q.sourceKind??null}::text IS NULL OR l.source_kind=${q.sourceKind??null})
   AND (${search}='' OR starts_with(lower(c.name),${search}) OR starts_with(c.email_normalized,${search})
     OR (${phone!==''} AND starts_with(c.phone_normalized,${phone})) OR l.id=${id}::uuid
@@ -149,8 +169,8 @@ export function leadPredicate(tx:postgres.TransactionSql,actor:Principal,q:LeadF
     OR ${searchCurrentLeadFields(tx,actor,search,phone,asOf)})
   AND (${q.from??null}::text::timestamptz IS NULL OR l.created_at>=${q.from??null}::text::timestamptz) AND (${q.to??null}::text::timestamptz IS NULL OR l.created_at<=${q.to??null}::text::timestamptz)
   AND (${q.followup??null}::text IS NULL OR ${q.followup==='NONE'} AND NOT EXISTS(SELECT 1 FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN')
-   OR ${q.followup==='OVERDUE'} AND EXISTS(SELECT 1 FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN' AND f.due_at<statement_timestamp())
-   OR ${q.followup==='UPCOMING'} AND EXISTS(SELECT 1 FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN' AND f.due_at>=statement_timestamp()))
+   OR ${q.followup==='OVERDUE'} AND EXISTS(SELECT 1 FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN' AND f.due_at<transaction_timestamp())
+   OR ${q.followup==='UPCOMING'} AND EXISTS(SELECT 1 FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN' AND f.due_at>=transaction_timestamp()))
   AND ${fieldPredicate(tx,actor,q,field,asOf)}
   AND (${!q.conversationState&&!q.controller} OR EXISTS(SELECT 1 FROM operational_conversation cv WHERE cv.lead_id=l.id
    AND (${q.conversationState??null}::text IS NULL OR cv.state=${q.conversationState??null}) AND (${q.controller??null}::text IS NULL OR cv.controller_type=${q.controller??null})))

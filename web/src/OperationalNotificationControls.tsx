@@ -8,7 +8,7 @@ export const operationalEventLabels={
  fr:{INBOUND_REVIEW_REQUIRED:'Révision entrante',INTEGRATION_ALERT:'Alerte d’intégration',SYSTEM_ALERT:'Alerte système'},
 };
 export const operationalConditionLabels={
- ar:{UNRESOLVED:'رسالة تحتاج مراجعة',ERROR:'خطأ في الاتصال',WARNING:'تحذير في الاتصال',DISCONNECTED:'الاتصال منقطع',AUTH_EXPIRED:'انتهت صلاحية المصادقة',LEAD_NOTIFICATION_FAILED:'تعذّر تجهيز تنبيه فرصة',BANK_SETTLEMENT_CONFLICT:'تسوية مصرفية متعارضة تستدعي المراجعة'},
+ ar:{UNRESOLVED:'رسالة تحتاج مراجعة',ERROR:'خطأ في الاتصال',WARNING:'تحذير في الاتصال',DISCONNECTED:'الاتصال منقطع',AUTH_EXPIRED:'انتهت صلاحية المصادقة',LEAD_NOTIFICATION_FAILED:'تعذّر تجهيز تنبيه عميل محتمل',BANK_SETTLEMENT_CONFLICT:'تسوية مصرفية متعارضة تستدعي المراجعة'},
  en:{UNRESOLVED:'Message needs review',ERROR:'Connection error',WARNING:'Connection warning',DISCONNECTED:'Disconnected',AUTH_EXPIRED:'Authorization expired',LEAD_NOTIFICATION_FAILED:'Lead alert preparation failed',BANK_SETTLEMENT_CONFLICT:'Conflicting bank settlement needs review'},
  fr:{UNRESOLVED:'Message à examiner',ERROR:'Erreur de connexion',WARNING:'Avertissement de connexion',DISCONNECTED:'Connexion interrompue',AUTH_EXPIRED:'Autorisation expirée',LEAD_NOTIFICATION_FAILED:'Échec de la préparation d’une alerte prospect',BANK_SETTLEMENT_CONFLICT:'Règlement bancaire contradictoire à examiner'},
 };
@@ -22,8 +22,8 @@ type Preference={version:number;enabled:boolean;mandatory:boolean};
 type Failure={id:string;eventType:EventType;version:number;changedAt:string};
 const failuresPath='/api/notifications/operational/failures';
 
-export function OperationalNotificationControls({locale,api,onChanged}:{
- locale:NotificationLocale;api:NotificationApi;onChanged:()=>void;
+export function OperationalNotificationControls({locale,api,onChanged,view}:{
+ locale:NotificationLocale;api:NotificationApi;onChanged:()=>void;view:'preferences'|'failures';
 }) {
  const t=words[locale];
  const [event,setEvent]=useState<EventType>('INBOUND_REVIEW_REQUIRED');
@@ -34,17 +34,19 @@ export function OperationalNotificationControls({locale,api,onChanged}:{
  const path='/api/notification-preferences/'+event;
  const value=preference?.event===event?preference.value:null;
  useEffect(()=>{
+  if(view!=='preferences')return;
   let active=true;
   void api<Preference>(path).then(value=>{if(active)setPreference({event,value});})
    .catch(failure=>{if(active)setError(String(failure));});
   return()=>{active=false;};
- },[event]);
+ },[event,view]);
  useEffect(()=>{
+  if(view!=='failures')return;
   let active=true;
   void api<{items:Failure[]}>(failuresPath).then(result=>{if(active)setFailures(result.items);})
    .catch(failure=>{if(active)setError(String(failure));});
   return()=>{active=false;};
- },[]);
+ },[view]);
  async function save() {
   if(!value || value.mandatory)return;
   await run(async()=>{
@@ -66,7 +68,7 @@ export function OperationalNotificationControls({locale,api,onChanged}:{
   });
  }
  return <section data-operational-notification-controls>
-  <fieldset><legend>{t.title}</legend>
+  {view==='preferences'&&<fieldset><legend>{t.title}</legend>
    <label>{t.event}<select value={event} disabled={busy} onChange={e=>{setError('');setEvent(e.target.value as EventType);}}>
     {operationalEventTypes.map(type=><option key={type} value={type}>{operationalEventLabels[locale][type]}</option>)}
    </select></label>
@@ -76,12 +78,12 @@ export function OperationalNotificationControls({locale,api,onChanged}:{
     {!value.mandatory && <button disabled={busy} onClick={()=>void save()}>{t.save}</button>}
     {(event==='INTEGRATION_ALERT' || value.mandatory) && <p>{{ar:'تبقى التنبيهات الحرجة مفعّلة داخل المنصة.',en:'Critical in-app alerts stay enabled.',fr:'Les alertes critiques restent actives dans la plateforme.'}[locale]}</p>}
    </>}
-  </fieldset>
+  </fieldset>}
   {error&&<p role="alert">{error}</p>}
-  <button disabled={busy} onClick={()=>void reloadFailures()}>{t.reload}</button>
+  {view==='failures'&&<><button disabled={busy} onClick={()=>void reloadFailures()}>{t.reload}</button>
   {failures.length>0&&<><h3>{t.failures}</h3><ul>{failures.map(failure=><li key={failure.id}>
    {operationalEventLabels[locale][failure.eventType]} · <time dateTime={failure.changedAt}>{new Date(failure.changedAt).toLocaleString(locale)}</time>{' '}
    <button disabled={busy} onClick={()=>void reloadFailures(failure)}>{t.retry}</button>
-  </li>)}</ul></>}
+  </li>)}</ul></>}</>}
  </section>;
 }

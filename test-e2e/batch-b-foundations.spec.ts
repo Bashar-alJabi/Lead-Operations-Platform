@@ -39,6 +39,7 @@ test('Lead creation reaches campaigns past page 1 and discards fields from the f
   await activate(oldest);
   let newest='';
   for(let i=1;i<=31;i++){newest=await createCampaign(page,branch.id,'Batch B newer '+i);await activate(newest);}
+  await page.locator('.sidebar nav').getByRole('button',{name:'Operations',exact:true}).click();
   await page.getByRole('button',{name:'New lead',exact:true}).click();
   const form=page.locator('.form-panel');
   const branchPicker=form.getByRole('combobox',{name:'Branch',exact:true});
@@ -79,6 +80,13 @@ test('Lead creation reaches campaigns past page 1 and discards fields from the f
     await form.getByRole('button',{name:'Save',exact:true}).click();
     const response=await created;
     expect(response.status(),await response.text()).toBe(201);
+    await expect(form).toHaveCount(0);
+    const filters=page.locator('.lead-query-panel');
+    await filters.getByRole('button',{name:'Search campaigns',exact:true}).click();
+    await filters.getByRole('searchbox',{name:'Search campaigns',exact:true}).fill('Batch B older');
+    const campaignFilter=filters.getByRole('combobox',{name:'Campaign',exact:true});
+    await campaignFilter.selectOption(oldest);
+    await expect(page.getByRole('row').filter({hasText:'Batch B synthetic contact'})).toBeVisible();
   } finally {release();}
 });
 
@@ -90,10 +98,11 @@ test('Follow-up scheduling uses one campaign instant across browser timezones',a
     try {
       const page=await context.newPage();
       await login(page,'manager@browser.test',password);
+      await page.locator('.sidebar nav').getByRole('button',{name:'Leads',exact:true}).click();
       const search=page.locator('.lead-search-form');
       await search.getByLabel('Name, phone, email or lead ID',{exact:true}).fill(leadId);
-      await search.getByRole('button',{name:'Apply filters',exact:true}).click();
       await page.locator(`[data-lead-row="${leadId}"]`).getByRole('button',{name:'Details',exact:true}).click();
+      await page.getByRole('tab',{name:'Follow-ups',exact:true}).click();
       const panel=page.getByRole('heading',{name:'Follow-ups',exact:true}).locator('..');
       const form=panel.locator('form').first();
       const note='Synthetic timezone '+timezoneId;
@@ -109,10 +118,11 @@ test('Follow-up scheduling uses one campaign instant across browser timezones',a
       dueTimes.push(await lookup());
       const row=panel.getByRole('row').filter({hasText:note});
       await row.getByRole('button',{name:'Edit',exact:true}).click();
-      await expect(row.getByLabel('Due at',{exact:true})).toHaveValue('2031-02-20T15:15');
-      await row.getByLabel('Task details',{exact:true}).fill(note+' updated');
+      const dialog=page.getByRole('dialog',{name:'Edit follow-up'});
+      await expect(dialog.getByLabel('Due at',{exact:true})).toHaveValue('2031-02-20T15:15');
+      await dialog.getByRole('textbox',{name:'Task details',exact:true}).fill(note+' updated');
       const updated=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url().endsWith('/api/followups/'+id));
-      await row.getByRole('button',{name:'Save',exact:true}).click();
+      await dialog.getByRole('button',{name:'Save',exact:true}).click();
       const patch=await updated;
       expect(patch.ok(),await patch.text()).toBe(true);
       expect(patch.request().postDataJSON()).not.toHaveProperty('dueLocal');
@@ -130,7 +140,7 @@ test('Missing campaign sender shows localized next steps to the branch manager',
   const name='Synthetic missing sender';
   await createCampaign(page,branchId,name);
   await page.getByRole('button',{name:'Campaigns',exact:true}).click();
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await page.getByRole('button',{name:'Refresh',exact:true}).click();
   await (await campaignRow(page,name)).getByRole('button',{name:'Details',exact:true}).click();
   const state=page.locator('[data-sender-readiness]');
   for(const [language,action] of [['en','Open Messaging setup'],['fr','Ouvrir la messagerie'],['ar','فتح إعدادات المراسلة']]) {

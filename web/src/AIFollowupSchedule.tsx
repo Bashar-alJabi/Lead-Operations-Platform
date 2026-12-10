@@ -11,7 +11,7 @@ const labels = {
     automation:'بدأت بواسطة Automation',AUTOMATION_FOLLOWUP_APPROVAL_CHANGED:'تغيّر اعتماد قاعدة Automation',
     next:'موعد إعادة الفحص',OUTSIDE_SENDING_WINDOW:'خارج نافذة الإرسال',FREQUENCY_LIMIT:'الفاصل بين الرسائل لم ينتهِ',
     QUEUED:'في طابور الإرسال',BLOCKED:'منعتها السياسة',FAILED:'تعذر الإرسال',UNKNOWN:'نتيجة الإرسال غير مؤكدة',SENT:'قبلها المزوّد',DELIVERED:'تم التسليم',READ:'تمت القراءة',
-    CUSTOMER_REPLIED:'ردّ العميل',AI_CONTROL_CHANGED:'تغير التحكم بالمحادثة',LEAD_NOT_OPEN:'الفرصة غير مفتوحة',CONVERSATION_NOT_ELIGIBLE:'المحادثة غير متاحة للمتابعة'},
+    CUSTOMER_REPLIED:'ردّ العميل',AI_CONTROL_CHANGED:'تغير التحكم بالمحادثة',LEAD_NOT_OPEN:'سجل العميل المحتمل غير مفتوح',CONVERSATION_NOT_ELIGIBLE:'المحادثة غير متاحة للمتابعة'},
   en:{title:'Scheduled AI follow-ups',review:'Review AI follow-ups',more:'More',due:'Due',WAITING:'Scheduled',READY:'Due',STOPPED:'Stopped',
     attempt:'Attempt',PENDING:'Final action pending',COMPLETE:'Follow-up cycle completed',HANDOFF:'Waiting for staff follow-up',
     automation:'Started by automation',AUTOMATION_FOLLOWUP_APPROVAL_CHANGED:'Automation rule approval changed',

@@ -6,6 +6,7 @@ import { resolveConfiguredSender } from '../messaging/sender-resolution.js';
 import { decodeCursor, timestampPage } from '../pagination.js';
 import { metaMediaCapabilities } from '../media/meta-outbound.js';
 import { currentPaymentSession } from '../payments/access.js';
+import { assertExternalContactFinished, registerExternalContactRoutes } from './external-contact.js';
 
 function withMediaRules(row:Record<string,unknown>) {
   const { sender_provider,...conversation }=row;
@@ -32,7 +33,7 @@ async function lockConversationLead(tx:postgres.TransactionSql,actor:Principal,c
       AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) FOR SHARE OF b`;
   if(!branch) throw new HttpError(404,'CONVERSATION_NOT_FOUND');
   if(!branch.active) throw new HttpError(409,'BRANCH_DISABLED');
-  const [lead]=await tx`SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.lifecycle FROM operational_conversation cv
+  const [lead]=await tx<{id:string;branch_id:string;campaign_id:string;contact_id:string|null;lifecycle:string}[]>`SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.lifecycle FROM operational_conversation cv
     JOIN lead l ON l.id=cv.lead_id WHERE cv.id=${conversationId} AND l.organization_id=${actor.organizationId}
       AND (${actor.role==='SUPER_ADMIN'} OR l.branch_id=${actor.branchId})
       AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) FOR UPDATE OF l`;
@@ -42,6 +43,7 @@ async function lockConversationLead(tx:postgres.TransactionSql,actor:Principal,c
 }
 
 export function registerConversationRoutes(app: FastifyInstance, db: Database): void {
+  registerExternalContactRoutes(app,db,lockConversationLead);
   app.post<{ Params: { id: string } }>('/api/leads/:id/conversations', {
     schema: { params: idParam },
   }, async (request, reply) => {
@@ -286,6 +288,7 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
       if(conversation.version!==request.body.version)throw new HttpError(409,'CONVERSATION_VERSION_CONFLICT');
       if(conversation.state!=='HUMAN_ACTIVE'||conversation.controller_type!=='HUMAN'||conversation.controller_user_id!==actor.id)
         throw new HttpError(403,'CONVERSATION_CLOSE_CONTROLLER_REQUIRED');
+      await assertExternalContactFinished(tx,lead.id);
       const [closed]=await tx`UPDATE operational_conversation SET state='CLOSED',controller_type='NONE',controller_user_id=NULL,
         closed_at=clock_timestamp(),version=version+1 WHERE id=${conversation.id} RETURNING version,closed_at::text AS closed_at`;
       await tx`INSERT INTO conversation_handoff(conversation_id,from_controller,from_user_id,to_controller,reason,requested_by,created_at)
@@ -316,6 +319,7 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
       if(cv.version!==request.body.version) throw new HttpError(409,'CONVERSATION_VERSION_CONFLICT');
       if(lead.lifecycle!=='OPEN'||cv.state!=='HUMAN_ACTIVE'||cv.controller_type!=='HUMAN') throw new HttpError(409,'AI_RETURN_REQUIRES_HUMAN_CONTROL');
       if(actor.role==='AGENT'&&cv.controller_user_id!==actor.id) throw new HttpError(403,'AI_RETURN_CONTROLLER_REQUIRED');
+      await assertExternalContactFinished(tx,lead.id);
       if(!campaign||campaign.status!=='ACTIVE'||campaign.ai_config?.enabled!==true||campaign.messaging_config?.enabled!==true)
         throw new HttpError(409,'AI_RETURN_CAMPAIGN_NOT_ENABLED');
       if(cv.needs_attention_reason) throw new HttpError(409,'AI_RETURN_ATTENTION_REQUIRED');

@@ -156,7 +156,7 @@ function PublicationRecovery({api,locale,path}:Pick<Props,'api'|'locale'>&{path:
  </section>;
 }
 
-function PersonalPreference({api,locale}:Props) {
+export function PersonalStaffMessagingPreferences({api,locale}:Pick<Props,'api'|'locale'>) {
  const t=labels[locale],path=root+'/preferences';
  const [data,setData]=useState<{consented:boolean;items:Preference[]}|null>(null),[event,setEvent]=useState('LEAD_ASSIGNED');
  const [draft,setDraft]=useState<Preference|null>(null),[history,setHistory]=useState<History|null>(null);
@@ -234,10 +234,10 @@ function StaffMessagingActivity({api,locale}:Props) {
  </section>;
 }
 
-export function StaffMessagingConfiguration(props:Props) {
+export function StaffMessagingConfiguration(props:Props&{hidePreferences?:boolean}) {
  const [open,setOpen]=useState(false);
  return <details className="workspace-disclosure" onToggle={event=>setOpen(event.currentTarget.open)}><summary>{labels[props.locale].title}</summary>
   {open&&props.user.role!=='AGENT'&&<BranchBinding {...props}/>}
-  {open&&props.user.role!=='SUPER_ADMIN'&&<><PersonalPreference {...props}/><StaffMessagingActivity {...props}/></>}
+  {open&&props.user.role!=='SUPER_ADMIN'&&<>{!props.hidePreferences&&<PersonalStaffMessagingPreferences {...props}/>}<StaffMessagingActivity {...props}/></>}
  </details>;
 }

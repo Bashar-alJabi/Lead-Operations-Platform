@@ -11,6 +11,8 @@ import { ManualCampaignPicker } from './ManualCampaignPicker.js';
 import { LeadIntakeOrigin } from './LeadIntakeOrigin.js';
 import { campaignGuideLabels,type CampaignSetupStep } from './CampaignSetupGuide.js';
 import { LeadSearch, defaultLeadColumns, type LeadColumn } from './LeadSearch.js';
+import { leadLabel } from './LeadLabels.js';
+import type { LeadDetailTab } from './LeadCustomerOperations.js';
 import { BranchTimeWorkspace } from './BranchTimeWorkspace.js';
 import { AgentProfileWorkspace,agentProfileLabel } from './AgentProfileWorkspace.js';
 import { StaffOperationalScope,staffOperationalScopeLabel } from './StaffOperationalScope.js';
@@ -19,10 +21,10 @@ import { UserPasswordReset,passwordResetLabel } from './UserPasswordReset.js';
 import { AIHumanHandoffQueue } from './AIHumanHandoffQueue.js';
 import { WorkingHoursEditor } from './WorkingHoursEditor.js';
 import { StaffMessagingDestination, staffMessagingLabel } from './StaffMessagingDestination.js';
-import { NotificationCenter, integrationPages } from './NotificationCenter.js';
+import { integrationPages } from './IntegrationDestinations.js';
 import {IntegrationCatalog,type IntegrationWorkspace} from './IntegrationCatalog.js';
-import {Dashboard} from './Dashboard.js';
-import {Appearance} from './Appearance.js';
+import {Dashboard,type DashboardDrillDown} from './Dashboard.js';
+import { Appearance, applyAppearance, type AppearanceMode } from './Appearance.js';
 import {Brand,WorkspaceShell,type WorkspacePage as Page} from './WorkspaceShell.js';
 import {DiscardDialog} from './DiscardDialog.js';
 import {Icon,WorkflowMotif} from './WorkspaceIcons.js';
@@ -42,6 +44,11 @@ const AIOperationsFacts = lazy(() => import('./AIOperationsFacts.js').then(modul
 const AuditWorkspace = lazy(() => import('./AuditWorkspace.js').then(module => ({default:module.AuditWorkspace})));
 const CampaignWorkspace = lazy(() => import('./CampaignWorkspace.js').then(module => ({default:module.CampaignWorkspace})));
 const MessagingSetup = lazy(() => import('./MessagingSetup.js').then(module => ({default:module.MessagingSetup})));
+const PersonalAccount=lazy(()=>import('./PersonalAccount.js').then(module=>({default:module.PersonalAccount})));
+const NotificationCenter=lazy(()=>import('./NotificationCenter.js').then(module=>({default:module.NotificationCenter})));
+const ExternalContactPolicy=lazy(()=>import('./ExternalContact.js').then(module=>({default:module.ExternalContactPolicy})));
+const AuthenticatorField=lazy(()=>import('./PersonalAccount.js').then(module=>({default:module.AuthenticatorField})));
+const AuthenticatorEnrollment=lazy(()=>import('./PersonalAccount.js').then(module=>({default:module.AuthenticatorEnrollment})));
 const LeadCustomerOperations = lazy(() => import('./LeadCustomerOperations.js').then(module => ({default:module.LeadCustomerOperations})));
 const MetaSourceSetup = lazy(() => import('./MetaSourceSetup.js').then(module => ({default:module.MetaSourceSetup})));
 const GenericSourceWorkspace = lazy(() => import('./GenericSourceWorkspace.js').then(module => ({default:module.GenericSourceWorkspace})));
@@ -58,7 +65,8 @@ function LeadTool({label,loading,children,autoOpen=false}:{label:string;loading:
 }
 
 type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
-type User = { id: string; organizationId: string; branchId: string | null; role: Role; name: string; email: string; testFinancialVisibility?: boolean };
+type AccountPreferences={locale:Locale|null;appearance:AppearanceMode|null};
+type User = { id: string; organizationId: string; branchId: string | null; role: Role; name: string; email: string; testFinancialVisibility?: boolean; preferences?:AccountPreferences;profilePhotoUrl?:string|null };
 type Branch = { id: string; name: string; timezone: string; active: boolean };
 type Campaign = { id: string; branch_id: string; name: string; status: string; routing_method?: string; agents?: { agentId: string; name: string }[] };
 type Lead = { id: string; branch_id: string; campaign_id: string; campaign_name?: string; assigned_agent_id: string | null; lifecycle: string; source_kind: string;
@@ -66,16 +74,16 @@ type Lead = { id: string; branch_id: string; campaign_id: string; campaign_name?
   automation_review_pending?: boolean; created_at: string; next_followup_at: string | null; version: number;
   tableValues?: Record<string,unknown> };
 type CampaignTableField = { id: string; label: string; fieldType: string };
-type LeadPage = { items: Lead[]; nextCursor: string | null; tableFields?: CampaignTableField[] };
+type LeadPage = { items: Lead[]; total: number; tableFields?: CampaignTableField[] };
 
-function leadListUrl(filters: string, fieldColumns: string[] | null, cursor?: string) {
+function leadListUrl(filters: string, fieldColumns: string[] | null, page: number, size: number) {
   const query = new URLSearchParams(filters);
-  query.set('limit', '50');
+  query.set('limit', String(size));
+  query.set('page',String(page));
   if (query.has('campaignId') && fieldColumns?.length!==0) {
     query.set('tableFields', 'true');
     for (const fieldId of fieldColumns??[]) query.append('fieldColumn',fieldId);
   }
-  if (cursor) query.set('cursor', cursor);
   return '/api/leads?' + query;
 }
 type ManagedUser = { id: string; branch_id: string | null; role: Role; name: string; email: string; active: boolean; credential_state: 'INVITED'|'READY' };
@@ -96,7 +104,7 @@ const googleReturn=new URLSearchParams(window.location.search).get('google');
 const initialGoogleId=googleReturn&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(googleReturn)?googleReturn:null;
 
 const labels = {
-  ar: { app: 'إدارة العملاء والعمليات', login: 'تسجيل الدخول', setup: 'إعداد المسؤول الأول', email: 'البريد الإلكتروني', password: 'كلمة المرور', token: 'رمز التهيئة', organization: 'اسم المؤسسة', name: 'الاسم', enter: 'دخول', save: 'حفظ', create: 'إنشاء', logout: 'خروج', leads: 'الفرص', campaigns: 'الحملات', branches: 'الفروع', users: 'المستخدمون', noData: 'لا توجد سجلات بعد.', loading: 'جاري التحميل…', branch: 'الفرع', campaign: 'الحملة', contact: 'جهة الاتصال', phone: 'الهاتف', timezone: 'المنطقة الزمنية', role: 'الدور', status: 'الحالة', routing: 'التوزيع', details: 'التفاصيل', active: 'نشط', inactive: 'غير نشط', source: 'المصدر', newLead: 'فرصة جديدة', newCampaign: 'حملة جديدة', newBranch: 'فرع جديد', newUser: 'مستخدم جديد', lifecycle: 'حالة الفرصة', assign: 'المسؤول', actions: 'إجراءات', close: 'إغلاق', reopen: 'إعادة فتح', archive: 'أرشفة', activity: 'النشاط', back: 'عودة', initialSetup: 'أدخل رمز التهيئة الذي أنشأه مسؤول النشر.', accessDenied: 'غير مصرح لك بهذه العملية.', error: 'تعذّر إكمال الطلب.', retry: 'إعادة المحاولة', sourceManual: 'يدوي', activate: 'تفعيل', select: 'اختر', attention: 'بحاجة إلى متابعة' },
+  ar: { app: 'إدارة العملاء والعمليات', login: 'تسجيل الدخول', setup: 'إعداد المسؤول الأول', email: 'البريد الإلكتروني', password: 'كلمة المرور', token: 'رمز التهيئة', organization: 'اسم المؤسسة', name: 'الاسم', enter: 'دخول', save: 'حفظ', create: 'إنشاء', logout: 'خروج', leads: 'العملاء المحتملون', campaigns: 'الحملات', branches: 'الفروع', users: 'المستخدمون', noData: 'لا توجد سجلات بعد.', loading: 'جاري التحميل…', branch: 'الفرع', campaign: 'الحملة', contact: 'جهة الاتصال', phone: 'الهاتف', timezone: 'المنطقة الزمنية', role: 'الدور', status: 'الحالة', routing: 'التوزيع', details: 'التفاصيل', active: 'نشط', inactive: 'غير نشط', source: 'المصدر', newLead: 'عميل محتمل جديد', newCampaign: 'حملة جديدة', newBranch: 'فرع جديد', newUser: 'مستخدم جديد', lifecycle: 'حالة العميل المحتمل', assign: 'المسؤول', actions: 'إجراءات', close: 'إغلاق', reopen: 'إعادة فتح', archive: 'أرشفة', activity: 'النشاط', back: 'عودة', initialSetup: 'أدخل رمز التهيئة الذي أنشأه مسؤول النشر.', accessDenied: 'غير مصرح لك بهذه العملية.', error: 'تعذّر إكمال الطلب.', retry: 'إعادة المحاولة', sourceManual: 'يدوي', activate: 'تفعيل', select: 'اختر', attention: 'بحاجة إلى متابعة' },
   fr: { app: 'Opérations commerciales', login: 'Connexion', setup: 'Premier administrateur', email: 'Adresse e-mail', password: 'Mot de passe', token: 'Jeton initial', organization: 'Organisation', name: 'Nom', enter: 'Se connecter', save: 'Enregistrer', create: 'Créer', logout: 'Déconnexion', leads: 'Prospects', campaigns: 'Campagnes', branches: 'Agences', users: 'Utilisateurs', noData: 'Aucun élément pour le moment.', loading: 'Chargement…', branch: 'Agence', campaign: 'Campagne', contact: 'Contact', phone: 'Téléphone', timezone: 'Fuseau horaire', role: 'Rôle', status: 'État', routing: 'Attribution', details: 'Détails', active: 'Actif', inactive: 'Inactif', source: 'Source', newLead: 'Nouveau prospect', newCampaign: 'Nouvelle campagne', newBranch: 'Nouvelle agence', newUser: 'Nouvel utilisateur', lifecycle: 'Cycle', assign: 'Responsable', actions: 'Actions', close: 'Fermer', reopen: 'Rouvrir', archive: 'Archiver', activity: 'Activité', back: 'Retour', initialSetup: 'Saisissez le jeton créé par le responsable du déploiement.', accessDenied: 'Action non autorisée.', error: 'La demande a échoué.', retry: 'Réessayer', sourceManual: 'Manuel', activate: 'Activer', select: 'Choisir', attention: 'À examiner' },
   en: { app: 'Lead operations', login: 'Sign in', setup: 'First administrator', email: 'Email', password: 'Password', token: 'Setup token', organization: 'Organization', name: 'Name', enter: 'Sign in', save: 'Save', create: 'Create', logout: 'Sign out', leads: 'Leads', campaigns: 'Campaigns', branches: 'Branches', users: 'Users', noData: 'No records yet.', loading: 'Loading…', branch: 'Branch', campaign: 'Campaign', contact: 'Contact', phone: 'Phone', timezone: 'Time zone', role: 'Role', status: 'Status', routing: 'Routing', details: 'Details', active: 'Active', inactive: 'Inactive', source: 'Source', newLead: 'New lead', newCampaign: 'New campaign', newBranch: 'New branch', newUser: 'New user', lifecycle: 'Lead lifecycle', assign: 'Owner', actions: 'Actions', close: 'Close', reopen: 'Reopen', archive: 'Archive', activity: 'Activity', back: 'Back', initialSetup: 'Enter the one-time token from the deployment administrator.', accessDenied: 'You do not have access.', error: 'The request failed.', retry: 'Retry', sourceManual: 'Manual', activate: 'Activate', select: 'Select', attention: 'Needs attention' },
 } as const;
@@ -131,7 +139,7 @@ const deliveryLabels = {
 } as const;
 
 const contactLabels = {
-  ar: { contacts: 'جهات الاتصال', contactReviews: 'مراجعة المطابقة', reviewSaved: 'حُفظت الحالة للمراجعة؛ لم تُنشأ فرصة حتى اختيار جهة الاتصال.' },
+  ar: { contacts: 'جهات الاتصال', contactReviews: 'مراجعة المطابقة', reviewSaved: 'حُفظت الحالة للمراجعة؛ لم تُنشأ عميل محتمل حتى اختيار جهة الاتصال.' },
   fr: { contacts: 'Contacts', contactReviews: 'Correspondances à examiner', reviewSaved: 'Cas conservé pour examen ; aucun prospect créé avant le choix du contact.' },
   en: { contacts: 'Contacts', contactReviews: 'Match reviews', reviewSaved: 'Saved for review; no lead was created until a contact is selected.' },
 } as const;
@@ -149,6 +157,25 @@ function App() {
   const t: Record<LabelKey, string> = { ...labels[locale], ...profileLabels[locale], ...managementLabels[locale],
     ...identityLabels[locale], ...deliveryLabels[locale], ...contactLabels[locale], ...fieldLabels[locale], ...workflowLabels[locale] };
   const [user, setUser] = useState<User | null>(null);
+  const preferenceQueue=useRef(Promise.resolve());
+  const signedOutLanguage=useRef<Locale|undefined>(undefined);
+  function applyPreferences(preferences:AccountPreferences) {
+    if(preferences.locale)setLocale(preferences.locale);
+    if(preferences.appearance)applyAppearance(preferences.appearance);
+  }
+  function saveShellPreference(change:Partial<AccountPreferences>) {
+    if(!user)return;
+    const generation=sessionProbe.current;
+    preferenceQueue.current=preferenceQueue.current.then(async()=>{
+      if(generation!==sessionProbe.current)return;
+      const preferences=await api<AccountPreferences>('/api/auth/account/preferences',{method:'PATCH',body:JSON.stringify(change)});
+      if(generation===sessionProbe.current)setUser(current=>current?{...current,preferences}:current);
+    }).catch(failure=>{if(generation===sessionProbe.current)setError(String(failure));});
+  }
+  const [authenticatorRequired,setAuthenticatorRequired]=useState(false);
+  const [authenticatorCode,setAuthenticatorCode]=useState('');
+  const [setupGrant,setSetupGrant]=useState<string>();
+  const [accountSection,setAccountSection]=useState<'profile'|'notifications'>('profile');
   const [authMode, setAuthMode] = useState<AuthMode>(initialLinkMode);
   const [authToken] = useState(initialLinkToken);
   const [notice, setNotice] = useState('');
@@ -158,12 +185,13 @@ function App() {
   const [sessionSource,setSessionSource] = useState<'initial'|'signed-in'>('initial');
   const sessionProbe = useRef(0);
   const linkLogout = useRef<Promise<unknown> | null>(null);
-  const [selectedPage, setPage] = useState<Page>(initialGoogleId?'googleSetup':'leads');
+  const [selectedPage, setPage] = useState<Page>(initialGoogleId?'googleSetup':'dashboard');
   const page = user?.role==='AGENT' && (selectedPage==='contacts' || selectedPage==='contactReviews') ? 'leads' : selectedPage;
   const [campaignGuideStep,setCampaignGuideStep]=useState<CampaignSetupStep>();
   const [catalogTarget,setCatalogTarget]=useState<{workspace:IntegrationWorkspace;id:string}|null>(null);
   const [initialImportId,setInitialImportId]=useState<string|null>(null);
   const [notificationRevision,setNotificationRevision]=useState(0);
+  const [selectedNotification,setSelectedNotification]=useState<string>();
   const currentDetailScope = user ? `${user.id}:${user.role}:${user.branchId ?? ''}` : '';
   const hasUnreadNotifications = useNotificationIndicator(api,currentDetailScope,notificationRevision);
   useEffect(()=>{
@@ -175,6 +203,13 @@ function App() {
   const [scopeTarget,setScopeTarget] = useState<{id:string;operatorId:string}|null>(null);
   useEffect(()=>{setHoursResource(null);},[page,user?.id]);
   const [selectedLead, setSelectedLead] = useState<string | null>(null);
+  const [dashboardDrillDown,setDashboardDrillDown]=useState<DashboardDrillDown>();
+  const [leadFilterRevision,setLeadFilterRevision]=useState(0);
+  const [leadTab,setLeadTab] = useState<LeadDetailTab>('overview');
+  const [detailConversation,setDetailConversation]=useState<string>();
+  function openLead(id:string,tab:LeadDetailTab='overview',conversationId?:string) {
+    setError('');setSelectedLead(id);setLeadTab(tab);setDetailConversation(conversationId);setPage('leads');
+  }
   const [fieldRefresh, setFieldRefresh] = useState(0);
   const [leadActivityRevision, setLeadActivityRevision] = useState(0);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -183,9 +218,21 @@ function App() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [campaignTableFields, setCampaignTableFields] = useState<CampaignTableField[]>([]);
   const [leadFieldColumns, setLeadFieldColumns] = useState<string[] | null>(null);
-  const [nextLeadCursor, setNextLeadCursor] = useState<string | null>(null);
+  const [leadPage, setLeadPage] = useState(1);
+  const [leadPageSize, setLeadPageSize] = useState(30);
+  const [leadTotal, setLeadTotal] = useState(0);
+  const [leadLoading, setLeadLoading] = useState(false);
+  const [leadRetryAfter, setLeadRetryAfter] = useState(0);
+  const leadRequest = useRef<AbortController|null>(null);
+  const leadRevision = useRef(0);
+  const leadListLoaded=useRef(false);
+  useEffect(()=>{
+    if(leadRetryAfter<=0)return;
+    const timer=window.setTimeout(()=>setLeadRetryAfter(value=>Math.max(0,value-1)),1000);
+    return ()=>window.clearTimeout(timer);
+  },[leadRetryAfter]);
   const [leadQuery, setLeadQuery] = useState('');
-  const [leadColumns, setLeadColumns] = useState<LeadColumn[]>(defaultLeadColumns);
+  const [leadColumns, setLeadColumns] = useState<LeadColumn[]>(()=>defaultLeadColumns('SUPER_ADMIN'));
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [bulkAgentId, setBulkAgentId] = useState('');
   const [bulkReason, setBulkReason] = useState('');
@@ -230,7 +277,7 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
-    localStorage.setItem('lop-locale', locale);
+    try{localStorage.setItem('lop-locale',locale);}catch{/* The document still uses the selected language. */}
   }, [locale]);
 
   async function verifySession(source:typeof sessionSource) {
@@ -254,6 +301,11 @@ function App() {
       const setup = current ? {initialized:true} : await api<{initialized:boolean}>('/api/setup/status');
       if (attempt !== sessionProbe.current) return;
       setUser(current);
+      if(current?.preferences)applyPreferences({
+        ...current.preferences,
+        locale:signedOutLanguage.current??current.preferences.locale,
+      });
+      if(current)signedOutLanguage.current=undefined;
       setInitialized(setup.initialized);
     } catch (failure) {
       if (attempt === sessionProbe.current) {
@@ -275,11 +327,12 @@ function App() {
   async function refresh() {
     if (!user) return;
     const sequence = ++refreshSequence.current;
+    const revision = leadRevision.current;
     setBusy(true); setError('');
     try {
       const [branchResult, campaignResult, leadResult, userResult] = await Promise.allSettled([
         api<{ items: Branch[] }>('/api/branches'), api<{ items: Campaign[]; nextCursor: string | null }>('/api/campaigns'),
-        api<LeadPage>(leadListUrl(leadQuery,leadFieldColumns)),
+        leadListLoaded.current ? api<LeadPage>(leadListUrl(leadQuery,leadFieldColumns,leadPage,leadPageSize)) : Promise.resolve(null),
         user.role === 'AGENT' ? Promise.resolve({ items: [] as ManagedUser[], nextCursor: null }) : api<{ items: ManagedUser[]; nextCursor: string | null }>('/api/users'),
       ]);
       if (sequence !== refreshSequence.current) return;
@@ -290,11 +343,15 @@ function App() {
         setCampaigns(campaignResult.status === 'fulfilled' ? campaignResult.value.items : []);
         setNextCampaignCursor(campaignResult.status === 'fulfilled' ? campaignResult.value.nextCursor : null);
       }
-      if (!limited(leadResult)) {
-        setLeads(leadResult.status === 'fulfilled' ? leadResult.value.items : []);
-        setNextLeadCursor(leadResult.status === 'fulfilled' ? leadResult.value.nextCursor : null);
-        setCampaignTableFields(leadResult.status === 'fulfilled' ? leadResult.value.tableFields ?? [] : []);
+      if (revision === leadRevision.current && leadResult.status === 'fulfilled' && leadResult.value) {
+        setLeads(leadResult.value.items);
+        setLeadTotal(leadResult.value.total);
+        setCampaignTableFields(leadResult.value.tableFields ?? []);
         setSelectedLeadIds([]);
+      }
+      if (revision === leadRevision.current && leadResult.status === 'rejected' &&
+          leadResult.reason instanceof ApiError && leadResult.reason.status===429) {
+        setLeadRetryAfter(leadResult.reason.retryAfter??5);
       }
       if (!limited(userResult)) {
         setUsers(userResult.status === 'fulfilled' ? userResult.value.items : []);
@@ -305,9 +362,11 @@ function App() {
     } catch (failure) { if (sequence === refreshSequence.current) setError(String(failure)); } finally { if (sequence === refreshSequence.current) setBusy(false); }
   }
   useEffect(() => {
-    setBranches([]); setCampaigns([]); setLeads([]); setCampaignTableFields([]); setLeadFieldColumns(null); setUsers([]); setNextCampaignCursor(null); setNextLeadCursor(null); setNextUserCursor(null);
+    leadListLoaded.current=false;
+    setBranches([]); setCampaigns([]); setLeads([]); setCampaignTableFields([]); setLeadFieldColumns(null); setUsers([]); setNextCampaignCursor(null); setLeadTotal(0); setNextUserCursor(null); setLeadRetryAfter(0); setLeadLoading(false);
+    if(user)setLeadColumns(defaultLeadColumns(user.role));
     setHoursResource(null); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null);
-    void refresh(); return () => { refreshSequence.current++; };
+    void refresh(); return () => { refreshSequence.current++; leadRevision.current++; leadRequest.current?.abort(); };
   }, [user?.id]);
   async function refreshDeliveryJobs() {
     const result = await api<{ items: DeliveryJob[]; nextCursor: string | null }>('/api/identity/deliveries');
@@ -333,9 +392,10 @@ function App() {
   }, [selectedLead, currentDetailScope]);
 
   function endSession() {
+    sessionProbe.current++;
     setSelectedLead(null); setDetail(null); setDetailScope(''); setSelectedLeadIds([]); setSelectedCampaign(null);
     setDiscardAction(null); setShowForm(false); setLeadFieldValues({});
-    setInitialImportId(null); setCatalogTarget(null); setDeactivationTarget(null); setUser(null); setForm({}); setPage('leads');
+    setInitialImportId(null); setCatalogTarget(null); setDeactivationTarget(null); setUser(null); setForm({}); setLeadQuery(''); setLeadPage(1); setPage('dashboard');
   }
 
   async function submit(path: string, payload: unknown, after?: () => void) {
@@ -347,24 +407,62 @@ function App() {
     catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
 
-  async function searchLeads(query: string, fieldColumns: string[] | null) {
-    const result = await api<LeadPage>(leadListUrl(query,fieldColumns));
-    setLeadFieldColumns(fieldColumns);
-    setCampaignTableFields(result.tableFields ?? []);
-    setLeadQuery(query); setLeads(result.items); setNextLeadCursor(result.nextCursor); setSelectedLeadIds([]);
+  function invalidateLeadSearch() {
+    leadRevision.current++;
+    leadRequest.current?.abort();
+    setLeadLoading(false);
   }
 
+  async function searchLeads(query: string, fieldColumns: string[] | null, number = 1, size = leadPageSize) {
+    if(leadRetryAfter>0)return;
+    leadRequest.current?.abort();
+    const request=new AbortController();
+    leadRequest.current=request;
+    leadRevision.current++;
+    setLeadLoading(true); setError('');
+    try {
+      const result = await api<LeadPage>(leadListUrl(query,fieldColumns,number,size),{signal:request.signal});
+      if(request.signal.aborted)return;
+      leadListLoaded.current=true;
+      setLeadFieldColumns(fieldColumns);
+      setCampaignTableFields(result.tableFields ?? []);
+      setLeadQuery(query); setLeads(result.items); setLeadTotal(result.total);
+      setLeadPage(number); setLeadPageSize(size); setSelectedLeadIds([]);
+    } catch (failure) {
+      if(request.signal.aborted)return;
+      if(failure instanceof ApiError && failure.status===429) setLeadRetryAfter(failure.retryAfter??5);
+      throw failure;
+    } finally {
+      if(!request.signal.aborted)setLeadLoading(false);
+    }
+  }
+
+  function visitDashboardRecord(destination:Page,drillDown?:DashboardDrillDown) {
+    setCatalogTarget(null); setSelectedLead(null); setDashboardDrillDown(drillDown);
+    if(destination==='leads'&&drillDown?.leadFilters){
+      if(leadRetryAfter>0)return;
+      const query=new URLSearchParams(drillDown.leadFilters).toString();
+      void searchLeads(query,null).then(()=>{
+        setLeadFilterRevision(value=>value+1);setPage(destination);
+      }).catch(failure=>setError(String(failure)));
+    } else setPage(destination);
+  }
+
+  useEffect(()=>{
+    if(!currentDetailScope||page!=='leads'||selectedLead||leadListLoaded.current)return;
+    void searchLeads(leadQuery,leadFieldColumns,leadPage,leadPageSize).catch(failure=>setError(String(failure)));
+  },[currentDetailScope,page,selectedLead]);
+
   function clearLeadSearchResults() {
-    setLeads([]);
-    setCampaignTableFields([]);
-    setNextLeadCursor(null);
-    setSelectedLeadIds([]);
+    invalidateLeadSearch();
+    setLeads([]); setCampaignTableFields([]); setLeadTotal(0); setSelectedLeadIds([]);
+    setLeadQuery(''); setLeadPage(1); setLeadFieldColumns(null);
   }
 
   async function bulkAssign() {
     const items = leads.filter((lead) => selectedLeadIds.includes(lead.id)).map((lead) => ({ id: lead.id, version: lead.version }));
     if (!items.length || items.length > 50) return;
-    const prompt = { ar: `تأكيد إعادة إسناد ${items.length} فرصة؟ ستُراجع صلاحية ونسخة كل فرصة على حدة.`,
+    const prompt = { ar: `تأكيد إعادة إسناد ${items.length} عميل محتمل؟ ستُراجع صلاحية ونسخة كل عميل محتمل على حدة.`,
       fr: `Confirmer la réattribution de ${items.length} prospects ?`,
       en: `Confirm reassignment of ${items.length} leads? Each lead is checked separately.` }[locale];
     if (!window.confirm(prompt)) return;
@@ -389,18 +487,33 @@ function App() {
         await api('/api/auth/forgot', { method: 'POST', body: JSON.stringify({ email: form.email }) });
         setNotice(t.recoveryNotice); return;
       } else if (authMode === 'reset' || authMode === 'invite') {
-        await api(authMode === 'reset' ? '/api/auth/reset' : '/api/auth/invitations/accept', {
+        const result=await api<{setupGrant?:string}>(authMode === 'reset' ? '/api/auth/reset' : '/api/auth/invitations/accept', {
           method: 'POST', body: JSON.stringify({ token: authToken, password: form.password }),
         });
-        setAuthMode('login'); setForm({}); setNotice(t.passwordSet); return;
+        setAuthMode('login'); setForm({});
+        if(result.setupGrant)setSetupGrant(result.setupGrant);else setNotice(t.passwordSet);
+        return;
       } else {
-        await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: form.email, password: form.password }) });
+        await api('/api/auth/login', { method:'POST', body:JSON.stringify({ email:form.email, password:form.password,
+          ...(authenticatorCode.trim()?{authenticatorCode:authenticatorCode.trim()}:{}),
+        }) });
       }
+      setAuthenticatorRequired(false);setAuthenticatorCode('');
       setForm({});
       setInitialized(null);
       setSessionSource('signed-in');
       await verifySession('signed-in');
-    } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
+    } catch (failure) {
+      if(failure instanceof ApiError&&failure.code==='AUTHENTICATOR_REQUIRED'){
+        setAuthenticatorRequired(true);setAuthenticatorCode('');
+      } else if(failure instanceof ApiError&&failure.code==='AUTHENTICATOR_SETUP_REQUIRED'){
+        setError({
+          ar:'يتطلب حسابك تطبيق مصادقة. استخدم رابط الدعوة أو استعادة كلمة المرور لإعداده.',
+          en:'Your account requires an authenticator. Use your invitation or password recovery link to set it up.',
+          fr:'Votre compte requiert une application d’authentification. Utilisez votre lien d’invitation ou de récupération.',
+        }[locale]);
+      } else setError(String(failure));
+    } finally { setBusy(false); }
   }
 
   async function saveIdentityEmail() {
@@ -430,16 +543,28 @@ function App() {
     onChange={(event) => setForm({ ...form, [key]: event.target.value })}><option value="">{t.select}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.text}</option>)}</select></label>;
   const branchOptions = branches.map((branch) => ({ value: branch.id, text: branch.name }));
   const setCreationCampaign=(id:string)=>{setForm(current=>({...current,campaignId:id}));setLeadFieldValues({});setLeadCreationReady(false);};
-  const language = <select aria-label="Language" value={locale} onChange={(event) => setLocale(event.target.value as Locale)}><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>;
+  const language = <select className="workspace-language" aria-label="Language" value={locale} onChange={(event) => {
+    const language=event.target.value as Locale;
+    setLocale(language);
+    if(user)saveShellPreference({locale:language});
+    else signedOutLanguage.current=language;
+  }}>
+    <option value="en" label="EN" title="English">EN</option>
+    <option value="ar" label="AR" title="العربية">AR</option>
+    <option value="fr" label="FR" title="Français">FR</option>
+  </select>;
   const authCopy = {
-    ar:{story:'من استقبال الفرصة إلى خطوتها التالية',login:'ادخل ببريد عملك للوصول إلى مساحة فريقك.',forgot:'أدخل بريد حسابك لتلقي رابط الاستعادة.',reset:'اختر كلمة مرور جديدة لحسابك.',invite:'عيّن كلمة مرور لقبول دعوة الانضمام.'},
+    ar:{story:'من استقبال العميل المحتمل إلى خطوتها التالية',login:'ادخل ببريد عملك للوصول إلى مساحة فريقك.',forgot:'أدخل بريد حسابك لتلقي رابط الاستعادة.',reset:'اختر كلمة مرور جديدة لحسابك.',invite:'عيّن كلمة مرور لقبول دعوة الانضمام.'},
     en:{story:'From lead intake to the next conversation',login:'Use your work email to access your team workspace.',forgot:'Enter your account email to request a reset link.',reset:'Choose a new password for your account.',invite:'Set a password to accept your team invitation.'},
     fr:{story:'De la réception du prospect au prochain échange',login:'Utilisez votre adresse professionnelle pour accéder à votre espace d’équipe.',forgot:'Saisissez l’adresse du compte pour demander un lien de réinitialisation.',reset:'Choisissez un nouveau mot de passe pour votre compte.',invite:'Créez un mot de passe pour accepter votre invitation.'},
   }[locale];
   const credentialField = (key:'email'|'password',type:'email'|'password',autoComplete:string) =>
     <label>{t[key]}<span className="auth-input"><Icon name={key==='email'?'mail':'lock'}/>
       <input required type={type} autoComplete={autoComplete} value={form[key] ?? ''}
-        onChange={event=>setForm({...form,[key]:event.target.value})}/></span></label>;
+        onChange={event=>{
+          if(key==='email'){setAuthenticatorRequired(false);setAuthenticatorCode('');}
+          setForm({...form,[key]:event.target.value});
+        }}/></span></label>;
 
   if (initialized === null) return <main className="center">
     {sessionFailure ? <section className="panel session-recovery"><Brand label={t.app}/>
@@ -462,15 +587,30 @@ function App() {
     </header>
     {error && <div role="alert" className="error">{error}</div>}
     {notice && <div role="status" className="panel">{notice}</div>}
+    <Suspense fallback={<p role="status">{t.loading}</p>}>
+    {setupGrant?<AuthenticatorEnrollment api={api} locale={locale} setupGrant={setupGrant} onCompleted={()=>{setSetupGrant(undefined);setNotice(t.passwordSet);}}/>:<>
     <form onSubmit={(event) => { event.preventDefault(); void submitAuthentication(); }}>
       {!initialized && <>{field('token', t.token, 'password')}{field('organizationName', t.organization)}{field('name', t.name)}</>}
       {(!initialized || authMode === 'login' || authMode === 'forgot') && credentialField('email','email','username')}
       {(!initialized || authMode !== 'forgot') && credentialField('password','password',initialized&&authMode==='login'?'current-password':'new-password')}
+      {authenticatorRequired&&authMode==='login'&&<AuthenticatorField locale={locale} value={authenticatorCode} onChange={setAuthenticatorCode} autoFocus/>}
       <button className="auth-submit" disabled={busy}>{busy ? t.loading : !initialized ? t.create : authMode === 'forgot' ? t.sendReset : authMode === 'login' ? t.enter : t.save}<Icon name="arrow" directional/></button>
-    </form>{initialized && <button className="link" onClick={() => { setAuthMode(authMode === 'login' ? 'forgot' : 'login'); setError(''); setNotice(''); setForm({}); }}>{authMode === 'login' ? t.forgot : t.backToLogin}</button>}</div></div></main>;
+    </form>{initialized && <button className="link" onClick={() => { setAuthMode(authMode === 'login' ? 'forgot' : 'login'); setAuthenticatorRequired(false);setAuthenticatorCode('');setError(''); setNotice(''); setForm({}); }}>{authMode === 'login' ? t.forgot : t.backToLogin}</button>}</>}
+    </Suspense></div></div></main>;
 
   const isAdmin = user.role === 'SUPER_ADMIN';
   const canManage = user.role !== 'AGENT';
+  const scopedLeadColumns = user.role==='SUPER_ADMIN'?leadColumns:leadColumns.filter(column=>column!=='branch' && (user.role!=='AGENT'||column!=='owner'));
+  const visibleLeadColumns:LeadColumn[]=scopedLeadColumns.length?scopedLeadColumns:['contact'];
+  const leadPages=Math.ceil(leadTotal/leadPageSize)||1;
+  const pageWords={
+    ar:{label:'صفحات العملاء المحتملين',total:'عدد النتائج',size:'الصفوف لكل صفحة',previous:'السابقة',next:'التالية',page:'صفحة'},
+    en:{label:'Lead pages',total:'Matching leads',size:'Rows per page',previous:'Previous',next:'Next',page:'Page'},
+    fr:{label:'Pages des prospects',total:'Prospects correspondants',size:'Lignes par page',previous:'Précédente',next:'Suivante',page:'Page'},
+  }[locale];
+  const formatCount=new Intl.NumberFormat(locale);
+  const leadPageNumbers=[...new Set([1,leadPage-1,leadPage,leadPage+1,leadPages])].filter(number=>number>=1&&number<=leadPages).sort((a,b)=>a-b);
+  const changeLeadPage=(number:number,size=leadPageSize)=>void searchLeads(leadQuery,leadFieldColumns,number,size).catch(failure=>setError(String(failure)));
   const leadColumnLabels: Record<LeadColumn, string> = { contact: t.contact, campaign: t.campaign,
     branch: t.branch, lifecycle: t.lifecycle, owner: t.assign, source: t.source,
     created_at: { ar: 'تاريخ الإنشاء', fr: 'Créé le', en: 'Created' }[locale], followup: t.followups };
@@ -478,24 +618,34 @@ function App() {
     switch (column) {
       case 'contact': {
         const name=contactLabel(lead,locale);
-        const initials=name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('');
-        return <span className="lead-identity"><span className="account-avatar" aria-hidden="true">{initials.toLocaleUpperCase(locale)}</span>
-          <span><strong dir="auto">{name}</strong><small dir="auto">{lead.phone || lead.email}</small></span></span>;
+        return <span className="lead-identity">
+          <span><strong dir="auto">{name}</strong>{(lead.phone||lead.email)&&<small dir="auto">{lead.phone||lead.email}</small>}</span>
+        </span>;
       }
       case 'campaign': return lead.campaign_name || campaigns.find((item) => item.id === lead.campaign_id)?.name || lead.campaign_id;
       case 'branch': return branches.find((item) => item.id === lead.branch_id)?.name || '—';
-      case 'lifecycle': return <><span className="badge" data-tone={lead.lifecycle==='OPEN'?'positive':'neutral'}>{lead.lifecycle}</span>{(lead.needs_attention_reason || lead.automation_review_pending) && <small className="attention">{t.attention}</small>}</>;
+      case 'lifecycle': return <><span className="badge" data-tone={lead.lifecycle==='OPEN'?'positive':'neutral'}>{leadLabel(lead.lifecycle,locale)}</span>{(lead.needs_attention_reason || lead.automation_review_pending) && <small className="attention">{t.attention}</small>}</>;
       case 'owner': return users.find((item) => item.id === lead.assigned_agent_id)?.name ||
-        (lead.assigned_agent_id === user.id ? user.name : lead.assigned_agent_id) || '—';
-      case 'source': return lead.source_kind;
+        (lead.assigned_agent_id === user.id ? user.name : '—');
+      case 'source': return leadLabel(lead.source_kind,locale);
       case 'created_at': return new Date(lead.created_at).toLocaleString(locale);
       case 'followup': return lead.next_followup_at ? new Date(lead.next_followup_at).toLocaleString(locale) : '—';
     }
   };
   return <WorkspaceShell locale={locale} user={user} branchName={branches.find(branch=>branch.id===user.branchId)?.name}
-    page={page} title={selectedLead ? t.details : t[page]} labels={t} language={language} unread={hasUnreadNotifications} busy={busy}
-    onNavigate={item=>guardCreation(()=>{ setPage(item); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setCampaignGuideStep(undefined); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setDeactivationTarget(null); setShowForm(false); setForm({}); setLeadFieldValues({}); setNotice(''); })}
-    onRefresh={()=>void (page === 'identityEmail' ? refreshDeliveryJobs() : page === 'contacts' || page === 'contactReviews' || page === 'fields' ? setWorkspaceRefresh((value) => value + 1) : refresh())}
+    page={page} title={selectedLead ? t.details : t[page]} labels={t} language={language} unread={hasUnreadNotifications}
+    busy={busy||page==='leads'&&(leadLoading||leadRetryAfter>0)} api={api}
+    onNavigate={item=>guardCreation(()=>{ setPage(item); if(item==='profile')setAccountSection('profile'); setDashboardDrillDown(undefined); setSelectedNotification(undefined); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setCampaignGuideStep(undefined); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setDeactivationTarget(null); setShowForm(false); setForm({}); setLeadFieldValues({}); setNotice(''); })}
+    onNotification={id=>guardCreation(()=>{setSelectedNotification(id);setSelectedLead(null);setPage('notifications');setShowForm(false);setForm({});setLeadFieldValues({});})}
+    onRefresh={!selectedLead && (['leads','campaigns','branches','users','identityEmail','contacts','contactReviews','fields'] as Page[]).includes(page)
+      ? ()=>void (page==='leads'?changeLeadPage(leadPage):page === 'identityEmail' ? refreshDeliveryJobs() : page === 'contacts' || page === 'contactReviews' || page === 'fields' ? setWorkspaceRefresh((value) => value + 1) : refresh())
+      : undefined}
+    onNotificationPreferences={()=>guardCreation(()=>{setAccountSection('notifications');setSelectedLead(null);setPage('profile');})}
+    onAppearance={appearance=>saveShellPreference({appearance})}
+    assistant={close=><Suspense fallback={<p role="status">{t.loading}</p>}>
+      <AIOperationsFacts key={currentDetailScope} locale={locale} api={api} branches={user.role==='SUPER_ADMIN'?branches:[]}
+        onOpenLead={id=>guardCreation(()=>{close();openLead(id);setShowForm(false);setForm({});setLeadFieldValues({});})}/>
+    </Suspense>}
     onSignOut={()=>void api('/api/auth/logout', { method: 'POST' }).then(endSession).catch(failure => setError(String(failure)))}>
     {discardAction&&<DiscardDialog locale={locale} onCancel={()=>setDiscardAction(null)} onDiscard={()=>{setDiscardAction(null);discardAction();}}/>}
     <Suspense fallback={<div className="loading" role="status">{t.loading}</div>}>
@@ -521,8 +671,8 @@ function App() {
       <button className="link" onClick={()=>setStaffDestination(null)}>{t.back}</button>
       <StaffMessagingDestination key={user.id+':'+staffDestination.id} staffId={staffDestination.id} locale={locale} api={api}/></section>}
     {page==='dashboard' ? <Dashboard key={currentDetailScope} locale={locale} role={user.role} testFinancialVisibility={user.testFinancialVisibility} api={api}
-      onNavigate={destination=>{setPage(destination);setCatalogTarget(null);}}
-      onOpenLead={id=>{setSelectedLead(id);setPage('leads');}}/>
+      name={user.name} branchName={branches.find(branch=>branch.id===user.branchId)?.name}
+      onNavigate={visitDashboardRecord} onOpenLead={openLead}/>
       : page==='integrationCatalog'&&canManage ? <IntegrationCatalog key={currentDetailScope} locale={locale} api={api}
       branches={branches} organizationAccess={isAdmin} onOpen={(workspace,id)=>{
         const destination=catalogPages[workspace];
@@ -556,54 +706,89 @@ function App() {
       : page === 'aiSetup' && canManage ? <AISetup locale={locale} role={user.role as 'SUPER_ADMIN'|'MANAGER'} branches={branches} api={api}
         initialId={catalogTarget?.workspace==='AI'?catalogTarget.id:undefined}/>
       : page === 'googleSetup' && canManage ? <GoogleSetup key={currentDetailScope} locale={locale} user={{...user,role:user.role as 'SUPER_ADMIN'|'MANAGER'}} branches={branches} api={api} initialId={catalogTarget?.workspace==='GOOGLE'?catalogTarget.id:initialGoogleId} onImport={id=>{setInitialImportId(id);setSelectedLead(null);setPage('leads');}}/>
-      : page === 'analytics' ? <AnalyticsWorkspace key={user.id} locale={locale} api={api} user={user} branches={branches} onOpenLead={id=>{setPage('leads');setSelectedLead(id);}}/>
-      : page === 'operationsAssistant' ? <AIOperationsFacts key={currentDetailScope} locale={locale} api={api} branches={branches}
-        onOpenLead={id=>{setPage('leads');setSelectedLead(id);}}/>
+      : page === 'analytics' ? <AnalyticsWorkspace key={user.id} locale={locale} api={api} user={user} branches={branches} onOpenLead={openLead}
+        initialView={dashboardDrillDown?.achievement?{basis:'ACHIEVEMENT',period:'MONTH',metric:dashboardDrillDown.achievement,paymentMode:dashboardDrillDown.paymentMode}:undefined}/>
+      : page === 'operationsAssistant' ? <AIOperationsFacts key={currentDetailScope} locale={locale} api={api} branches={isAdmin?branches:[]}
+        onOpenLead={id=>{openLead(id);}}/>
       : page === 'audit' && canManage ? <AuditWorkspace key={user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} organizationAccess={isAdmin} branches={branches}/>
-      : page === 'automations' && canManage ? <AutomationWorkspace key={user.id} locale={locale} api={api} user={{...user,role:user.role as 'SUPER_ADMIN'|'MANAGER'}} branches={branches} onOpenLead={id=>{setPage('leads');setSelectedLead(id);}}/>
-      : page === 'notifications' ? <NotificationCenter key={user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} user={user} branches={branches} onOpenLead={id=>{setPage('leads');setSelectedLead(id);}} onOpenIntegration={kind=>setPage(integrationPages[kind])} onChanged={()=>setNotificationRevision(n=>n+1)}/>
+      : page === 'automations' && canManage ? <>
+        {isAdmin&&<ExternalContactPolicy locale={locale} api={api}/>}
+        <AutomationWorkspace key={user.id} locale={locale} api={api} user={{...user,role:user.role as 'SUPER_ADMIN'|'MANAGER'}} branches={branches} onOpenLead={openLead}/>
+      </>
+      : page === 'notifications' ? <NotificationCenter key={user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} user={user} branches={branches} onOpenLead={openLead} onOpenIntegration={kind=>setPage(integrationPages[kind])} onChanged={()=>setNotificationRevision(n=>n+1)} selectedNotification={selectedNotification} onPreferences={()=>{setAccountSection('notifications');setPage('profile');}}/>
       : page === 'metaSources' && canManage ? <MetaSourceSetup locale={locale} role={user.role as 'SUPER_ADMIN'|'MANAGER'} branches={branches} api={api}
         initialId={catalogTarget?.workspace==='META'?catalogTarget.id:undefined}/>
       : page === 'genericSources' && canManage ? <GenericSourceWorkspace key={currentDetailScope} locale={locale} branches={branches} api={api}
         initialId={catalogTarget?.workspace==='GENERIC_SOURCE'?catalogTarget.id:undefined}/>
       : page === 'messagingSetup' && canManage ? <MessagingSetup locale={locale} role={user.role as 'SUPER_ADMIN'|'MANAGER'}
       branchId={user.branchId} branches={branches} api={api} initialId={catalogTarget?.workspace==='MESSAGING'?catalogTarget.id:undefined}/>
-      : canManage && (page === 'contacts' || page === 'contactReviews') ? <><ContactWorkspace key={`${page}-${workspaceRefresh}`} mode={page === 'contacts' ? 'contacts' : 'reviews'} locale={locale} canManage={canManage} api={api} onOpenLead={(id) => { setPage('leads'); setSelectedLead(id); setNotice(''); }} />
-       {page==='contactReviews'&&canManage&&<ImportContactReviewWorkspace key={'import-reviews:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} onOpenLead={id=>{setPage('leads');setSelectedLead(id);}}/>}</>
+      : canManage && (page === 'contacts' || page === 'contactReviews') ? <><ContactWorkspace key={`${page}-${workspaceRefresh}`} mode={page === 'contacts' ? 'contacts' : 'reviews'} locale={locale} canManage={canManage} api={api} onOpenLead={(id) => { openLead(id); setNotice(''); }} />
+       {page==='contactReviews'&&canManage&&<ImportContactReviewWorkspace key={'import-reviews:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} onOpenLead={id=>{openLead(id);}}/>}</>
       : page === 'fields' ? <FieldWorkspace key={`fields-${workspaceRefresh}`} locale={locale} campaigns={campaigns} role={user.role} api={api} />
       : page === 'campaigns' && selectedCampaign ? <CampaignWorkspace key={selectedCampaign} id={selectedCampaign} locale={locale} api={api} role={user.role}
         initialStep={campaignGuideStep} onRelatedSetup={destination=>{setCampaignGuideStep(destination==='paymentSetup'?'payment':destination==='messagingSetup'?'messaging':'automation');setPage(destination);}}
         onBack={() => {setSelectedCampaign(null);setCampaignGuideStep(undefined);}} onChanged={refresh} />
-      : page === 'followups' ? <FollowupQueue locale={locale} api={api} onOpenLead={(id) => { setPage('leads'); setSelectedLead(id); }} />
-      : page === 'profile' ? <><section className="panel form-panel"><h2>{t.profile}</h2><p>{t.passwordChanged}</p>
-      <form onSubmit={(event) => { event.preventDefault(); setBusy(true); setError('');
-        void api('/api/auth/password', { method: 'POST', body: JSON.stringify({ currentPassword: form.currentPassword, newPassword: form.newPassword }) })
-          .then(endSession).catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>
-        {field('currentPassword', t.currentPassword, 'password')}{field('newPassword', t.newPassword, 'password')}
-        <button disabled={busy}>{t.save}</button></form></section>
-      {!isAdmin && <StaffMessagingDestination key={user.id} locale={locale} api={api}/>}</> : selectedLead && detail?.lead.id===selectedLead && detailScope===currentDetailScope ? <section className="panel"><button className="link" onClick={() => setSelectedLead(null)}>{t.back}</button><h2>{contactLabel(detail.lead,locale)}</h2>
+      : page === 'followups' ? <FollowupQueue key={currentDetailScope+':'+(dashboardDrillDown?.bucket??'')}
+        role={user.role} locale={locale} api={api} initialBucket={dashboardDrillDown?.bucket}
+        onOpenLead={id=>openLead(id,'followups')} onOpenChat={id=>openLead(id,'conversation')}/>
+      : page === 'profile' ? <PersonalAccount key={currentDetailScope+':'+accountSection} locale={locale} api={api} user={user} initialSection={accountSection}
+        onPhotoChanged={profilePhotoUrl=>setUser(current=>current?{...current,profilePhotoUrl}:current)}
+        onPreferencesChanged={preferences=>{applyPreferences(preferences);setUser(current=>current?{...current,preferences}:current);}}
+        onNotificationChanged={()=>setNotificationRevision(n=>n+1)} onSessionEnded={endSession}/> : selectedLead && detail?.lead.id===selectedLead && detailScope===currentDetailScope ? <article className="lead-workspace">
+      <section className="panel lead-workspace-summary">
+      <button className="link" onClick={()=>setSelectedLead(null)}>{t.back}</button>
+      <div className="lead-workspace-title">
+        <h2 dir="auto">{contactLabel(detail.lead,locale)}</h2>
+        <div className="actions">
+          <button type="button" className="secondary" onClick={()=>setLeadTab('conversation')}><Icon name="chat"/>{{ar:'فتح المحادثة',en:'Open conversation',fr:'Ouvrir la conversation'}[locale]}</button>
+          <button type="button" className="secondary" onClick={()=>setLeadTab('followups')}><Icon name="clock"/>{{ar:'عرض المتابعات',en:'View follow-ups',fr:'Voir les suivis'}[locale]}</button>
+        </div>
+      </div>
       <div className="facts"><div><small>{t.phone}</small><strong>{detail.lead.phone || '—'}</strong></div><div><small>{t.email}</small><strong>{detail.lead.email || '—'}</strong></div>
-      <div><small>{t.lifecycle}</small><strong>{detail.lead.lifecycle}</strong></div><div><small>{t.assign}</small><strong>{leadCell(detail.lead,'owner')}</strong></div></div>
+      <div><small>{t.lifecycle}</small><strong>{leadLabel(detail.lead.lifecycle,locale)}</strong></div><div><small>{t.assign}</small><strong>{leadCell(detail.lead,'owner')}</strong></div>
+      <div><small>{t.campaign}</small><strong>{leadCell(detail.lead,'campaign')}</strong></div>
+      <div><small>{t.followups}</small><strong>{leadCell(detail.lead,'followup')}</strong></div></div>
       {detail.relatedLeads?.length > 0 && <details data-related-leads>
         <summary>{{ar:'العملاء المحتملون المرتبطون', en:'Related leads', fr:'Prospects associés'}[locale]}</summary>
         <ul>{detail.relatedLeads.map(related => <li key={related.id}>
-          <button type="button" className="link" onClick={()=>setSelectedLead(related.id)}>{related.campaign_name} · {new Date(related.created_at).toLocaleDateString(locale)}</button>
+          <button type="button" className="link" onClick={()=>openLead(related.id)}>{related.campaign_name} · {new Date(related.created_at).toLocaleDateString(locale)}</button>
         </li>)}</ul>
       </details>}
       {canManage && <div className="actions">{(['OPEN','CLOSED','ARCHIVED'] as const).filter((state) => state !== detail.lead.lifecycle).map((state) =>
         <button key={state} className="secondary" onClick={() => { setBusy(true); api(`/api/leads/${selectedLead}/lifecycle`, { method: 'POST', body: JSON.stringify({ lifecycle: state }) })
           .then(() => api<typeof detail>(`/api/leads/${selectedLead}`)).then(result => {setDetail(result);setDetailScope(currentDetailScope);}).catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{state === 'OPEN' ? t.reopen : state === 'CLOSED' ? t.close : t.archive}</button>)}</div>}
-      <LeadWorkflow lead={detail.lead} role={user.role} locale={locale} api={api} activityRevision={leadActivityRevision}
-        onChanged={async () => { const current = await api<typeof detail>(`/api/leads/${selectedLead}`); setDetail(current); setDetailScope(currentDetailScope); }} />
-      <LeadQualification key={`${selectedLead}:${detail.lead.campaign_id}:qualification`} leadId={selectedLead} locale={locale} api={api} onChanged={() => setFieldRefresh(n => n + 1)} />
-      <LeadIntakeOrigin leadId={selectedLead} revision={detail.lead.version} locale={locale} api={api} />
-      <LeadFields key={`${selectedLead}:${detail.lead.campaign_id}:fields:${fieldRefresh}`} leadId={selectedLead} locale={locale} api={api} />
-      <LeadPaymentMethods key={`${selectedLead}:${detail.lead.campaign_id}:payment-methods`} leadId={selectedLead} locale={locale} api={api} />
-      <LeadCustomerOperations key={`${selectedLead}:${detail.lead.campaign_id}:customer-operations`} leadId={selectedLead} lifecycle={detail.lead.lifecycle}
-        role={user.role} actorId={user.id} locale={locale} api={api} onConversationClosed={()=>setLeadActivityRevision(n=>n+1)} />
+      </section>
+      <LeadCustomerOperations key={currentDetailScope+':'+selectedLead+':'+detail.lead.campaign_id}
+        leadId={selectedLead} lifecycle={detail.lead.lifecycle} role={user.role} actorId={user.id} locale={locale} api={api}
+        tab={leadTab} onTab={setLeadTab} initialConversationId={detailConversation} onConversationClosed={()=>setLeadActivityRevision(n=>n+1)}
+        sections={section=>{
+          if(section==='payment')return <LeadPaymentMethods leadId={selectedLead} locale={locale} api={api}/>;
+          if(section==='qualification')return <>
+            <LeadQualification leadId={selectedLead} locale={locale} api={api} onChanged={()=>setFieldRefresh(n=>n+1)}/>
+            <LeadFields key={fieldRefresh} leadId={selectedLead} locale={locale} api={api}/>
+          </>;
+          if(section==='conversation')return null;
+          return <>
+            {section==='overview'&&canManage&&<LeadIntakeOrigin leadId={selectedLead} revision={detail.lead.version} locale={locale} api={api}/>}
+            <LeadWorkflow lead={detail.lead} role={user.role} locale={locale} api={api} activityRevision={leadActivityRevision}
+              section={section} onChanged={async()=>{
+                const result=await api<typeof detail>('/api/leads/'+selectedLead);
+                setDetail(current=>current?.lead.id===selectedLead?result:current);
+                setLeadActivityRevision(n=>n+1);
+              }}/>
+          </>;
+        }}/>
+    </article> : selectedLead ? <section className="panel">
+      <button type="button" className="link" onClick={()=>setSelectedLead(null)}>{t.back}</button>
+      {!error&&<p role="status">{t.loading}</p>}
     </section> : <>
-      {page === 'leads' && <LeadSearch locale={locale} branches={branches} campaigns={campaigns} users={users} currentUser={user}
-        api={api} onSearch={searchLeads} onClearResults={clearLeadSearchResults} columns={leadColumns} onColumns={setLeadColumns} />}
+      {page === 'leads' && <LeadSearch key={currentDetailScope+':'+leadFilterRevision} locale={locale} branches={branches} campaigns={campaigns} users={users} currentUser={user}
+        api={api} onSearch={searchLeads} onClearResults={clearLeadSearchResults} columns={visibleLeadColumns} onColumns={setLeadColumns}
+        appliedQuery={leadQuery} appliedFieldColumns={leadFieldColumns} pending={leadLoading} retryAfter={leadRetryAfter} onInvalidate={invalidateLeadSearch} />}
+      {page==='leads'&&<LeadTool key={'handoff:'+currentDetailScope} loading={t.loading}
+        label={{ar:'محادثات تتطلب التدخل',en:'Conversations requiring intervention',fr:'Conversations à reprendre'}[locale]}>
+        <AIHumanHandoffQueue locale={locale} api={api} onOpenLead={id=>openLead(id,'conversation')}/>
+      </LeadTool>}
       <div className="toolbar">{canManage && (page !== 'branches' || isAdmin) && <button
         aria-expanded={showForm} onClick={()=>guardCreation(()=>{setShowForm(!showForm);setForm(page==='leads'&&user.branchId?{branchId:user.branchId}:{});setLeadFieldValues({});setLeadCreationReady(false);})}>
         <Icon name="plus"/>{page === 'leads' ? t.newLead : page === 'campaigns' ? t.newCampaign : page === 'branches' ? t.newBranch : t.newUser}
@@ -624,7 +809,9 @@ function App() {
              {form.campaignId && <LeadCreationFields key={form.campaignId} campaignId={form.campaignId} locale={locale} api={api} values={leadFieldValues} onChange={setLeadFieldValues} onReady={setLeadCreationReady} />}</>}
           {page === 'users' && <>{field('name', t.name)}{field('email', t.email, 'email')}{select('role', t.role, (isAdmin ? ['SUPER_ADMIN','MANAGER','AGENT'] : ['AGENT']).map((value) => ({ value, text: value })))}{form.role !== 'SUPER_ADMIN' && select('branchId', t.branch, branchOptions)}</>}
           <button disabled={busy || page==='leads' && (!form.branchId || !form.campaignId || !leadCreationReady)}>{t.save}</button></form></section>}
-      <section className={page==='campaigns' ? 'campaign-catalog' : 'panel table-panel'}><div className={page==='campaigns' ? undefined : 'table-scroll'}><table role="table"><thead role="rowgroup"><tr role="row">{page === 'leads' ? <>{canManage && <th>{locale === 'ar' ? 'تحديد' : locale === 'fr' ? 'Choisir' : 'Select'}</th>}{leadColumns.map((column) =>
+      <section className={page==='campaigns' ? 'campaign-catalog' : 'panel table-panel'}><div className={page==='campaigns' ? undefined : 'table-scroll'}><table role="table"><thead role="rowgroup"><tr role="row">{page === 'leads' ? <>{canManage && <th scope="col"><input type="checkbox" aria-label={{ar:'تحديد حتى 50 سجلًا ظاهرًا',en:'Select up to 50 shown',fr:'Sélectionner jusqu’à 50 lignes'}[locale]}
+          checked={leads.length>0&&leads.slice(0,50).every(item=>selectedLeadIds.includes(item.id))}
+          disabled={!leads.length} onChange={event=>setSelectedLeadIds(event.target.checked?leads.slice(0,50).map(item=>item.id):[])}/></th>}{visibleLeadColumns.map((column) =>
         <th key={column}>{leadColumnLabels[column]}</th>)}{campaignTableFields.map(field =>
         <th key={field.id} data-lead-table-field={field.id}>{field.label}</th>)}<th>{t.actions}</th></> :
         page === 'campaigns' ? <><th>{t.name}</th><th>{t.branch}</th><th>{t.status}</th><th>{t.routing}</th><th>{t.actions}</th></> :
@@ -632,9 +819,9 @@ function App() {
         <><th>{t.name}</th><th>{t.email}</th><th>{t.role}</th><th>{t.branch}</th><th>{t.status}</th><th>{t.actions}</th></>}</tr></thead><tbody role="rowgroup">
         {page === 'leads' && leads.map((lead) => <tr key={lead.id} data-lead-row={lead.id}>{canManage && <td><input type="checkbox" aria-label={`${t.contact}: ${contactLabel(lead,locale)}`}
           checked={selectedLeadIds.includes(lead.id)} disabled={selectedLeadIds.length >= 50 && !selectedLeadIds.includes(lead.id)}
-          onChange={(event) => setSelectedLeadIds((current) => event.target.checked ? [...current, lead.id] : current.filter((id) => id !== lead.id))} /></td>}{leadColumns.map((column) =>
+          onChange={(event) => setSelectedLeadIds((current) => event.target.checked ? [...current, lead.id] : current.filter((id) => id !== lead.id))} /></td>}{visibleLeadColumns.map((column) =>
           <td key={column}>{leadCell(lead, column)}</td>)}{campaignTableFields.map(field =>
-          <td key={field.id} data-lead-table-field={field.id}>{formatValue(lead.tableValues?.[field.id])}</td>)}<td><button className="link" onClick={() => setSelectedLead(lead.id)}>{t.details}<Icon name="chevron" directional/></button></td></tr>)}
+          <td key={field.id} data-lead-table-field={field.id}>{formatValue(lead.tableValues?.[field.id])}</td>)}<td><button className="link" onClick={() => openLead(lead.id)}>{t.details}<Icon name="chevron" directional/></button></td></tr>)}
         {page === 'campaigns' && campaigns.map((campaign) => <tr key={campaign.id} role="row">
           <td role="cell" className="campaign-card-name"><span className="campaign-card-icon"><Icon name="campaign"/></span><strong dir="auto">{campaign.name}</strong></td>
           <td role="cell" className="campaign-card-branch"><small aria-hidden="true">{t.branch}</small><bdi>{branches.find((item) => item.id === campaign.branch_id)?.name || '—'}</bdi></td>
@@ -662,10 +849,22 @@ function App() {
           <button className="link" data-hours-open={item.id} onClick={()=>{setResetTarget(null);setScopeTarget(null);setAgentProfile(null);setHoursResource({scope:'USER',id:item.id,name:item.name});}}>{locale==='ar'?'إعداد ساعات العمل':locale==='fr'?'Configurer les horaires':'Configure working hours'}</button>
           <button className="link" onClick={()=>{setResetTarget(null);setScopeTarget(null);setAgentProfile(null);setStaffDestination({id:item.id,name:item.name});}}>{staffMessagingLabel(locale)}</button></>}</td></tr>)}
         </tbody></table></div>{(page === 'leads' ? leads : page === 'campaigns' ? campaigns : page === 'branches' ? branches : users).length === 0 && <div className="empty">{t.noData}</div>}
-        {page === 'leads' && nextLeadCursor && <div className="load-more"><button className="secondary" disabled={busy} onClick={() => { setBusy(true);
-          api<LeadPage>(leadListUrl(leadQuery,leadFieldColumns,nextLeadCursor))
-            .then((result) => { setCampaignTableFields(result.tableFields ?? []); setLeads((existing) => [...existing, ...result.items]); setNextLeadCursor(result.nextCursor); })
-            .catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{locale === 'ar' ? 'تحميل المزيد' : locale === 'fr' ? 'Afficher plus' : 'Load more'}</button></div>}
+        {page === 'leads' && <nav className="lead-pagination" aria-label={pageWords.label}>
+          <div aria-live="polite"><strong>{pageWords.total} · {formatCount.format(leadTotal)}</strong>
+            {leadRetryAfter>0&&<small role="status">{t.retry} · {formatCount.format(leadRetryAfter)} s</small>}</div>
+          <label>{pageWords.size}<select value={leadPageSize} disabled={leadLoading||leadRetryAfter>0} onChange={event=>changeLeadPage(1,Number(event.target.value))}>
+            {[10,30,50,100].map(size=><option key={size} value={size}>{formatCount.format(size)}</option>)}
+          </select></label>
+          <div className="actions">
+            <button type="button" className="secondary" disabled={leadPage<=1||leadLoading||leadRetryAfter>0} onClick={()=>changeLeadPage(leadPage-1)}>{pageWords.previous}</button>
+            {leadPageNumbers.map((number,index)=><React.Fragment key={number}>
+              {index>0&&number-leadPageNumbers[index-1]!>1&&<span aria-hidden="true">…</span>}
+              <button type="button" className="secondary" aria-label={pageWords.page+' '+formatCount.format(number)} aria-current={leadPage===number?'page':undefined}
+                disabled={leadLoading||leadRetryAfter>0} onClick={()=>{if(leadPage!==number)changeLeadPage(number);}}>{formatCount.format(number)}</button>
+            </React.Fragment>)}
+            <button type="button" className="secondary" disabled={leadPage>=leadPages||leadLoading||leadRetryAfter>0} onClick={()=>changeLeadPage(leadPage+1)}>{pageWords.next}</button>
+          </div>
+        </nav>}
         {page === 'campaigns' && nextCampaignCursor && <div className="load-more"><button className="secondary" data-campaign-next-page disabled={busy} onClick={() => { setBusy(true);
           void api<{ items: Campaign[]; nextCursor: string | null }>(`/api/campaigns?cursor=${encodeURIComponent(nextCampaignCursor)}`)
             .then((result) => { setCampaigns((current) => [...current, ...result.items]); setNextCampaignCursor(result.nextCursor); })
@@ -674,27 +873,27 @@ function App() {
           void api<{ items: ManagedUser[]; nextCursor: string | null }>(`/api/users?cursor=${encodeURIComponent(nextUserCursor)}`)
             .then((result) => { setUsers((current) => [...current, ...result.items]); setNextUserCursor(result.nextCursor); })
             .catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{locale === 'ar' ? 'تحميل المزيد' : locale === 'fr' ? 'Afficher plus' : 'Load more'}</button></div>}</section>
-      {page === 'leads' && <AIHumanHandoffQueue locale={locale} api={api} onOpenLead={id => setSelectedLead(id)} />}
-      {page === 'leads' && canManage && <section className="panel"><div className="actions">
+
+      {page === 'leads' && canManage && (selectedLeadIds.length>0 || bulkResults.length>0) && <section className="panel"><div className="actions">
         <strong>{locale === 'ar' ? `المحدد: ${selectedLeadIds.length} / 50` : locale === 'fr' ? `Sélection : ${selectedLeadIds.length} / 50` : `Selected: ${selectedLeadIds.length} / 50`}</strong>
         <button type="button" className="secondary" onClick={() => setSelectedLeadIds(leads.slice(0, 50).map((lead) => lead.id))}>{locale === 'ar' ? 'تحديد أول 50 ظاهرة' : locale === 'fr' ? 'Sélectionner les 50 premiers' : 'Select first 50 shown'}</button>
         <button type="button" className="secondary" onClick={() => setSelectedLeadIds([])}>{locale === 'ar' ? 'إزالة التحديد' : locale === 'fr' ? 'Effacer' : 'Clear selection'}</button>
-      </div><div className="workflow-form">
+      </div>{selectedLeadIds.length>0&&<div className="workflow-form">
         <label>{t.assign}<select value={bulkAgentId} onChange={(event) => setBulkAgentId(event.target.value)}>
           <option value="">{locale === 'ar' ? 'بلا إسناد' : locale === 'fr' ? 'Non attribué' : 'Unassigned'}</option>
           {users.filter((item) => item.role === 'AGENT' && item.active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
         <label>{locale === 'ar' ? 'سبب الإسناد' : locale === 'fr' ? 'Motif' : 'Reason'}<input maxLength={500} value={bulkReason} onChange={(event) => setBulkReason(event.target.value)} /></label>
         <button type="button" disabled={busy || !selectedLeadIds.length} onClick={() => void bulkAssign()}>{locale === 'ar' ? 'إسناد المحدد' : locale === 'fr' ? 'Attribuer la sélection' : 'Assign selected'}</button>
-      </div>{bulkResults.length > 0 && <div role="status"><h3>{locale === 'ar' ? 'نتيجة كل فرصة' : locale === 'fr' ? 'Résultat par prospect' : 'Result by lead'}</h3>
+      </div>}{bulkResults.length > 0 && <div role="status"><h3>{locale === 'ar' ? 'نتيجة كل عميل محتمل' : locale === 'fr' ? 'Résultat par prospect' : 'Result by lead'}</h3>
         <ul>{bulkResults.map((item) => <li key={item.id}>{item.id}: {item.status}{item.error ? ` (${item.error})` : ''}</li>)}</ul></div>}
       </section>}
-      {page==='leads'&&canManage&&<BulkFieldsWorkspace key={'bulk-fields:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,label:contactLabel(l,locale)}))}/>}
-      {page==='leads'&&canManage&&<BulkFollowupsWorkspace key={'bulk-followups:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} role={user.role} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,branchId:l.branch_id,label:contactLabel(l,locale)}))} onOpenLead={id=>setSelectedLead(id)}/>}
+      {page==='leads'&&canManage&&selectedLeadIds.length>0&&<BulkFieldsWorkspace key={'bulk-fields:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,label:contactLabel(l,locale)}))}/>}
+      {page==='leads'&&canManage&&selectedLeadIds.length>0&&<BulkFollowupsWorkspace key={'bulk-followups:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} role={user.role} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,branchId:l.branch_id,label:contactLabel(l,locale)}))} onOpenLead={id=>openLead(id)}/>}
       {page==='leads'&&canManage&&<LeadTool key={'lead-exports:'+currentDetailScope} loading={t.loading} label={{en:'Lead exports',fr:'Exporter des prospects',ar:'تصدير العملاء المحتملين'}[locale]}>
         <ExportWorkspace locale={locale} api={api} query={leadQuery} columns={leadColumns} selectedIds={selectedLeadIds}/></LeadTool>}
       {page==='leads'&&canManage&&<LeadTool key={'lead-imports:'+currentDetailScope} loading={t.loading} label={{en:'Lead imports',fr:'Importer des prospects',ar:'استيراد العملاء المحتملين'}[locale]} autoOpen={Boolean(initialImportId)}>
-        <ImportWorkspace locale={locale} api={api} branchScope={user.role==='SUPER_ADMIN'?null:user.branchId} initialId={initialImportId} onOpenLead={id=>setSelectedLead(id)} onContactReviews={()=>{setPage('contactReviews');setSelectedLead(null);}}/></LeadTool>}
+        <ImportWorkspace locale={locale} api={api} branchScope={user.role==='SUPER_ADMIN'?null:user.branchId} initialId={initialImportId} onOpenLead={id=>openLead(id)} onContactReviews={()=>{setPage('contactReviews');setSelectedLead(null);}}/></LeadTool>}
     </>}
     </Suspense>
   </WorkspaceShell>;

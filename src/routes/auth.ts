@@ -244,20 +244,27 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database, mediaScan
     return {...actor,...await accountPresentation(db,actor.id)};
   });
 
-  app.get<{ Querystring: { limit?: number; cursor?: string } }>('/api/users', {
+  app.get<{ Querystring: { limit?: number; cursor?: string; q?:string;role?:'AGENT';branchId?:string } }>('/api/users', {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: {
       limit: { type: 'integer', minimum: 1, maximum: 100 }, cursor: { type: 'string', maxLength: 256 },
+      q:{type:'string',maxLength:200},role:{enum:['AGENT']},branchId:{type:'string',format:'uuid'},
     } } },
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     const cursor = decodeCursor(request.query.cursor);
     const limit = request.query.limit ?? 50;
+    const {role,branchId}=request.query;
+    const search=request.query.q?.trim().normalize('NFKC').toLowerCase()??'';
     return db.begin(async tx => {
       if (!await lockCurrentSession(tx,actor,request)) throw new HttpError(403,'STAFF_SCOPE_ACCESS_REVOKED');
+      if(search)await tx`SET LOCAL statement_timeout='5s'`;
       const rows = await tx`SELECT id,branch_id,role,name,email,active,credential_state,capacity,working_hours,created_at,created_at::text AS cursor_at
         FROM user_account WHERE organization_id=${actor.organizationId}
         AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${actor.branchId})
+        AND (${branchId??null}::uuid IS NULL OR branch_id=${branchId??null})
+        AND (${role??null}::text IS NULL OR role=${role??null})
+        AND (${search}='' OR starts_with(lower(normalize(name,NFKC)),${search}))
         AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
         ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
       return timestampPage(rows,limit);

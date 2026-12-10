@@ -32,7 +32,7 @@ function ChangeHistory({history,locale}:{history:History;locale:NotificationLoca
   {h.reason&&<p dir="auto">{h.reason}</p>}
  </article>)}</>;
 }
-function EmailPreferences({locale,api,user}:Props){
+export function EmailPreferences({locale,api,user}:Pick<Props,'locale'|'api'|'user'>){
  const t=words[locale],epoch=useRef(0),[data,setData]=useState<Preferences|null>(null),[event,setEvent]=useState('AI_HANDOFF_REQUESTED'),
   [history,setHistory]=useState<History|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const pref=data?.items.find(p=>p.eventType===event);
@@ -91,9 +91,9 @@ function EmailBranchSettings({locale,api,user,branches}:Props){
   </fieldset>}
  </section>;
 }
-export function EmailNotificationSettings(props:Props){
+export function EmailNotificationSettings(props:Props&{hidePreferences?:boolean}){
  return <section className="panel" data-email-notification-settings style={{minWidth:0,overflowWrap:'anywhere'}}>
-  <EmailPreferences {...props}/>{props.user.role!=='AGENT'&&<><EmailBranchSettings {...props}/><NotificationTemplates locale={props.locale} api={props.api}
+  {!props.hidePreferences&&<EmailPreferences {...props}/>} {props.user.role!=='AGENT'&&<><EmailBranchSettings {...props}/><NotificationTemplates locale={props.locale} api={props.api}
    user={{...props.user,role:props.user.role}} branches={props.branches} channel="EMAIL"/></>}
   <EmailNotificationOutbox locale={props.locale} api={props.api} userId={props.user.id} eventLabel={eventLabel} canManage={props.user.role!=='AGENT'}/>
  </section>;

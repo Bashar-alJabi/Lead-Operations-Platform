@@ -141,6 +141,12 @@ test('Analytics computes scoped exact financial cohort totals from real trusted 
   return {requestId:r.id,paymentId:confirmations[0]!.json().payment_id};
  };
  const settled=await confirm(leads[0]!,'90071992547409.91','EUR');await confirm(leads[0]!,'90071992547409.91','EUR');await confirm(leads[0]!,'0.10','EUR');await confirm(leads[0]!,'0.20','EUR');await confirm(leads[2]!,'300','JPY');
+ const summaryPath='/api/leads/'+leads[0]+'/financial-summary';
+ const summary=await api('GET',summaryPath);
+ assert.equal(summary.statusCode,200,summary.body);
+ assert.deepEqual(summary.json().items,[{mode:'TEST',currency:'EUR',amount:'180143985094820.12',payments:'4',enrollments:'4'}]);
+ assert.equal((await api('GET',summaryPath,undefined,'second')).statusCode,404);
+ assert.equal((await api('GET',summaryPath,undefined,'other')).statusCode,404);
  const live=await overview();assert.equal(live.leads.paid,'0');assert.deepEqual(live.revenue,[]);assert.equal(live.paymentMode,'LIVE');
  const r=await overview('paymentMode=TEST');assert.equal(r.basis,'CURRENT_LEAD_CREATED_COHORT');assert.equal(r.leads.paid,'2');assert.equal(r.leads.enrolled,'2');assert.equal(r.enrollment_records,'5');
  assert.deepEqual(r.revenue,[{mode:'TEST',currency:'EUR',amount:'180143985094820.12',payments:'4'},{mode:'TEST',currency:'JPY',amount:'300',payments:'1'}]);

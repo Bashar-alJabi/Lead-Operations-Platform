@@ -30,11 +30,13 @@ test('Agent navigation and Lead actions reflect current access on desktop and mo
       expect(assign.ok(), await assign.text()).toBeTruthy();
     }
 
-    await expect(manager.getByRole('button', { name: 'Contacts', exact: true })).toBeVisible();
+    await expect(manager.getByRole('button', { name: 'Contacts & identity', exact: true })).toBeVisible();
+    await manager.locator('.sidebar nav').getByRole('button',{name:'Leads',exact:true}).click();
     await manager.locator('summary').filter({hasText:/^Lead exports$/}).click();await expect(manager.locator('[data-lead-exports]')).toBeVisible();
     const direct = await agent.goto('/contacts');
     if (direct?.status()===404) await agent.goto('/');
     await expect(agent.getByRole('button', { name: 'Leads', exact: true })).toBeVisible();
+    await agent.locator('.sidebar nav').getByRole('button',{name:'Leads',exact:true}).click();
     await expect(agent.getByRole('button', { name: 'Contacts', exact: true })).toHaveCount(0);
     await expect(agent.locator('[data-lead-exports],[data-bulk-fields],[data-bulk-followups]')).toHaveCount(0);
     const row = agent.locator(`[data-lead-row="${id}"]`);
@@ -49,8 +51,8 @@ test('Agent navigation and Lead actions reflect current access on desktop and mo
     await expect(agent.getByRole('heading', { name: 'Synthetic Agent contact', exact: true })).toBeVisible();
     await expect(agent.getByText(email, { exact: true }).first()).toBeVisible();
 
-    await agent.getByRole('button', { name: /^Appearance:/ }).click();
-    await agent.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
+    const appearance=agent.getByRole('button',{name:/^Appearance:/});
+    if(await appearance.getAttribute('aria-pressed')!=='true')await appearance.click();
     await expect(agent.locator('html')).toHaveAttribute('data-appearance', 'dark');
     await agent.getByRole('combobox', { name: 'Language', exact: true }).selectOption('ar');
     await agent.setViewportSize({ width: 390, height: 844 });

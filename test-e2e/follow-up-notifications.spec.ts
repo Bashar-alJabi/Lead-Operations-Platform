@@ -5,7 +5,7 @@ const headers={origin:'http://127.0.0.1:4100'};
 async function login(page:Page,password:string,name='manager'){
  await page.goto('/');await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
  await page.getByLabel('Email',{exact:true}).fill(name+'@browser.test');await page.getByLabel('Password',{exact:true}).fill(password);
- await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Account menu',exact:true})).toBeVisible();
 }
 async function createLead(page:Page,phone:string,agentId?:string){
  const me=await(await page.request.get('/api/auth/me')).json(),c=await page.request.post('/api/campaigns',{headers,data:{branchId:me.branchId,name:'Browser due follow-ups',routingMethod:'MANUAL'}});
@@ -14,13 +14,31 @@ async function createLead(page:Page,phone:string,agentId?:string){
  if(agentId)expect((await page.request.post('/api/leads/'+id+'/assignment',{headers,data:{version:1,agentId,reason:'Task notification journey'}})).status()).toBe(200);
  return id as string;
 }
+async function openNotificationCenter(page:Page){
+ await page.getByRole('button',{name:'Open notification center',exact:true}).click();
+ await page.getByRole('button',{name:'View all notifications',exact:true}).click();
+ const center=page.locator('[data-notification-center]');
+ await expect(center).toBeVisible();
+ return center;
+}
+async function openFollowUpPreferences(page:Page){
+ const center=page.locator('[data-notification-center]');
+ await center.getByRole('button',{name:'Notification preferences',exact:true}).click();
+ await page.locator('.personal-account-nav').getByRole('button',{name:'Notifications',exact:true}).click();
+ return page.locator('[data-follow-up-notification-preference]');
+}
 async function openLead(page:Page,lead:string){
- await page.getByRole('button',{name:'Notifications',exact:true}).click();const center=page.locator('[data-notification-center]');await center.getByRole('button',{name:'Refresh notifications',exact:true}).click();
+ const center=await openNotificationCenter(page);
  const notices=(await(await page.request.get('/api/notifications?language=en&limit=50')).json()).items;
  const notice=notices.find((n:any)=>n.leadId===lead);expect(notice).toBeTruthy();
- await center.locator('[data-notification="'+notice.id+'"]').getByRole('button',{name:'Open Lead',exact:true}).click();await expect(page.locator('.lead-workflow')).toBeVisible();
+ await center.locator('[data-notification="'+notice.id+'"]').getByRole('button',{name:'Open Lead',exact:true}).click();
+ await page.getByRole('tab',{name:'Follow-ups',exact:true}).click();
+ await expect(page.getByRole('tabpanel',{name:'Follow-ups',exact:true}).locator('.lead-workflow')).toBeVisible();
 }
-function localInput(value:number){const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+function localInput(value:number,timezone:string){
+ return new Intl.DateTimeFormat('sv-SE',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value)).replace(' ','T');
+}
 
 test('A real follow-up created in UI becomes a deduplicated due notice with wording, preferences, history and current vs historical status in three languages',async({browser})=>{
  const f=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;testToken:string};
@@ -29,7 +47,8 @@ test('A real follow-up created in UI becomes a deduplicated due notice with word
  try{
   await login(page,f.password);await login(agent,f.password,'agent');const owner=await(await agent.request.get('/api/auth/me')).json(),lead=await createLead(page,'+15553337910',owner.id);
   await openLead(agent,lead);const form=agent.getByRole('button',{name:'Create follow-up',exact:true}).locator('..');
-  await form.getByLabel('Due at',{exact:true}).fill(localInput(Date.now()-3600000));await form.getByLabel('Task details',{exact:true}).fill('Browser internal due task');
+  const {timezone}=await (await agent.request.get('/api/leads/'+lead+'/followups')).json();
+  await form.getByLabel('Due at',{exact:true}).fill(localInput(Date.now()-3600000,timezone));await form.getByLabel('Task details',{exact:true}).fill('Browser internal due task');
   const saved=agent.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/api/leads/'+lead+'/followups'));
   await form.getByRole('button',{name:'Create follow-up',exact:true}).click();expect((await saved).status()).toBe(201);
   await expect(form.getByLabel('Task details',{exact:true})).toHaveValue('');
@@ -38,22 +57,30 @@ test('A real follow-up created in UI becomes a deduplicated due notice with word
   const control=()=>page.request.post('/__test__/follow-up-notifications',{headers:{...headers,authorization:'Bearer '+f.testToken},data:{process:true}});
   expect((await control()).status()).toBe(200);expect((await control()).status()).toBe(200);
   await status.getByRole('button',{name:'Refresh notification status',exact:true}).click();await expect(status).toContainText('Notification recorded');
-  await page.getByRole('button',{name:'Notifications',exact:true}).click();const editor=page.locator('[data-notification-templates]');await editor.getByLabel('Notification event',{exact:true}).selectOption('FOLLOW_UP_DUE');await editor.getByRole('button',{name:'Load wording',exact:true}).click();
+  await openNotificationCenter(page);const editor=page.locator('[data-notification-templates]');await editor.getByLabel('Notification event',{exact:true}).selectOption('FOLLOW_UP_DUE');await editor.getByRole('button',{name:'Load wording',exact:true}).click();
   await editor.getByLabel('Use this wording',{exact:true}).check();await editor.getByLabel('Notification title',{exact:true}).fill('Due task {{campaign}}');await editor.getByLabel('Notification body',{exact:true}).fill('Task owner {{owner}} <img src=x onerror="window.dueXss=1">');await editor.getByLabel('Wording change reason',{exact:true}).fill('Approved due wording');await editor.getByRole('button',{name:'Save notification wording',exact:true}).click();await expect(editor.getByLabel('Wording change reason',{exact:true})).toHaveValue('');
   await editor.getByRole('button',{name:'Wording history',exact:true}).click();await expect(editor).toContainText('Approved due wording');
-  await agent.getByRole('button',{name:'Notifications',exact:true}).click();const center=agent.locator('[data-notification-center]');await center.getByRole('button',{name:'Refresh notifications',exact:true}).click();
+  const center=await openNotificationCenter(agent);
   const dueEvents=async()=>(await(await agent.request.get('/api/notifications?language=en&limit=50')).json()).items.filter((n:any)=>n.followUp?.id===task.id);
   expect((await dueEvents()).length).toBe(1);const noticeId=(await dueEvents())[0].id,notice=center.locator('[data-notification="'+noticeId+'"]');
   await expect(notice).toContainText('Due task Browser due follow-ups');await expect(notice).toContainText('Currently due follow-up');await expect(notice).toContainText('<img');await expect(notice.locator('img')).toHaveCount(0);
-  await notice.getByRole('button',{name:'Mark read',exact:true}).click();await notice.getByRole('button',{name:'Read status history',exact:true}).click();await expect(center.locator('[data-notification-history]')).toContainText('Version 1');
-  const pref=agent.locator('[data-follow-up-notification-preference]');await pref.getByLabel('Enable In-App follow-up due notifications',{exact:true}).uncheck();await pref.getByRole('button',{name:'Save follow-up notification preference',exact:true}).click();await expect(notice).toHaveCount(0);
-  await pref.getByLabel('Enable In-App follow-up due notifications',{exact:true}).check();await pref.getByRole('button',{name:'Save follow-up notification preference',exact:true}).click();await expect(notice).toBeVisible();
+  await notice.getByRole('button',{name:'Mark read',exact:true}).click();await expect(notice.getByRole('button',{name:'Mark unread',exact:true})).toBeVisible();
+  const history=await agent.request.get('/api/notifications/'+noticeId+'/history');
+  expect(history.status()).toBe(200);expect((await history.json()).items[0].version).toBe(1);
+  const pref=await openFollowUpPreferences(agent);await pref.getByLabel('Enable In-App follow-up due notifications',{exact:true}).uncheck();
+  await pref.getByRole('button',{name:'Save follow-up notification preference',exact:true}).click();
+  await expect.poll(async()=> (await dueEvents()).length).toBe(0);
+  await pref.getByLabel('Enable In-App follow-up due notifications',{exact:true}).check();await pref.getByRole('button',{name:'Save follow-up notification preference',exact:true}).click();
+  await expect.poll(async()=> (await dueEvents()).length).toBe(1);
+  await openNotificationCenter(agent);await expect(notice).toBeVisible();
   expect((await page.request.patch('/api/followups/'+task.id,{headers,data:{version:1,dueAt:new Date(Date.now()+3600000).toISOString()}})).status()).toBe(200);
   await center.getByRole('button',{name:'Refresh notifications',exact:true}).click();await expect(notice).toContainText('Historical due notice');
   expect((await page.request.patch('/api/followups/'+task.id,{headers,data:{version:2,status:'COMPLETED'}})).status()).toBe(200);
-  await center.getByRole('button',{name:'Refresh notifications',exact:true}).click();await expect(notice).toContainText('Completed');
+  await center.getByRole('button',{name:'Refresh notifications',exact:true}).click();await expect(notice).toContainText('Historical due notice');
+  expect((await dueEvents())[0].followUp.status).toBe('COMPLETED');
   await agent.getByRole('combobox',{name:'Language',exact:true}).selectOption('fr');await expect(notice).toContainText('Notification d’échéance historique');await agent.getByRole('combobox',{name:'Language',exact:true}).selectOption('ar');await agent.setViewportSize({width:390,height:844});await expect(notice).toContainText('تنبيه استحقاق سابق');await center.screenshot({path:'.local/e2e/follow-up-notifications-ar.png'});expect(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-  await agent.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');await agent.route('**/api/notification-preferences/FOLLOW_UP_DUE',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'NOTIFICATION_ACCESS_REVOKED'})}));await pref.getByRole('button',{name:'Reload follow-up notification preference',exact:true}).click();await expect(pref.getByRole('alert')).toBeVisible();await expect(pref.getByLabel('Enable In-App follow-up due notifications',{exact:true})).toHaveCount(0);
+  await agent.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');await openFollowUpPreferences(agent);
+  await agent.route('**/api/notification-preferences/FOLLOW_UP_DUE',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'NOTIFICATION_ACCESS_REVOKED'})}));await pref.getByRole('button',{name:'Reload follow-up notification preference',exact:true}).click();await expect(pref.getByRole('alert')).toBeVisible();await expect(pref.getByLabel('Enable In-App follow-up due notifications',{exact:true})).toHaveCount(0);
   expect(errors).toEqual([]);expect(await agent.evaluate(()=>Boolean((window as unknown as {dueXss?:unknown}).dueXss))).toBe(false);
  }finally{await context.close();await other.close();}
 });

@@ -15,7 +15,7 @@ export const campaignGuideLabels={
     ready:'مكتملة',incomplete:'تحتاج إعدادًا',optional:'غير مطلوبة',workflow:'متطلب الدفع للحملة',
     modes:{NONE:'الدفع اختياري',TEST:'تتطلب وسيلة دفع اختبارية',LIVE:'تتطلب وسيلة دفع حية'},
     paySetup:'فتح إعداد الدفع',automationSetup:'فتح إعداد الأتمتة',resume:'العودة إلى إعداد الحملة',
-    steps:{basics:'إعدادات الحملة',fields:'حقول الحملة',source:'استقبال الفرص',routing:'توزيع الفرص',messaging:'المراسلة',
+    steps:{basics:'إعدادات الحملة',fields:'حقول الحملة',source:'استقبال العملاء المحتملين',routing:'توزيع العملاء المحتملين',messaging:'المراسلة',
       assistant:'المساعد والمعرفة',payment:'الدفع',automation:'الأتمتة',review:'المراجعة والتفعيل'}},
   fr:{guide:'Configuration guidée de la campagne',all:'Afficher tous les paramètres',back:'Étape précédente',next:'Étape suivante',skip:'Passer l’étape facultative',
     ready:'Terminée',incomplete:'Configuration requise',optional:'Facultative',workflow:'Exigence de paiement de la campagne',

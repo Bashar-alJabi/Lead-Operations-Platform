@@ -1,0 +1,29 @@
+.personal-account{display:grid;gap:var(--space-4,1rem);min-inline-size:0}
+.personal-account h2,.personal-account-panel h3{margin:0}
+.personal-account-nav{display:flex;flex-wrap:wrap;gap:var(--space-2,.5rem)}
+.personal-account-nav [aria-current=page]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.personal-account-content{display:grid;gap:var(--space-4,1rem);min-inline-size:0}
+.personal-account-panel{display:grid;gap:var(--space-3,.75rem)}
+.personal-account-panel p{margin:0}
+.account-photo-row{display:flex;gap:var(--space-3,.75rem);align-items:center;flex-wrap:wrap}
+.account-photo{display:grid;place-items:center;overflow:hidden;inline-size:4rem;block-size:4rem;flex:none;border-radius:50%;background:var(--accent-soft);color:var(--accent)}
+.account-photo img{inline-size:100%;block-size:100%;object-fit:cover}
+.account-photo svg{inline-size:1.55rem;block-size:1.55rem}
+.account-upload{display:grid;gap:.3rem}
+.account-upload input{max-inline-size:100%}
+.personal-account-facts,.account-hours{display:grid;margin:0;gap:var(--space-3,.75rem);grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+.personal-account-facts dt,.account-hours dt{color:var(--muted)}
+.personal-account-facts dd,.account-hours dd{display:flex;gap:.5rem;flex-wrap:wrap;margin:0;overflow-wrap:anywhere}
+.personal-account-form{display:grid;gap:var(--space-3,.75rem);justify-items:start;max-inline-size:36rem}
+.personal-account-form>label{inline-size:100%}
+.account-appearance,.account-handoff{margin:0;min-inline-size:0;display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3,.75rem)}
+.account-appearance label,.account-handoff label{display:flex;align-items:center;gap:.45rem}
+.account-appearance label input,.account-handoff label input{inline-size:auto}
+.account-session-list{display:grid;gap:var(--space-3,.75rem);list-style:none;padding:0;margin:0}
+.account-session-list li{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3,.75rem);flex-wrap:wrap;border-block-end:1px solid var(--border);padding-block:.65rem}
+.account-current{margin-inline-start:.55rem;border-radius:1rem;background:var(--accent-soft);color:var(--accent);padding:.15rem .55rem}
+.account-session-actions{display:flex;align-items:center;gap:var(--space-2,.5rem);flex-wrap:wrap}
+.account-recovery-codes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.5rem;list-style:none;padding:0}
+.account-recovery-codes code,.account-setup-key{display:inline-block;background:var(--accent-soft);color:var(--text);padding:.35rem .55rem;overflow-wrap:anywhere;user-select:all;max-inline-size:100%}
+.account-checkbox{display:flex;align-items:center;gap:.45rem}
+.account-checkbox input{inline-size:auto}

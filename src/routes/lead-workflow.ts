@@ -7,6 +7,8 @@ import { HttpError, principalFromRequest, requireLead, requireRole, type Princip
 import { decodeCursor, encodeCursor, timestampPage } from '../pagination.js';
 import { financialActivityVisible, leadActivityBoundary } from '../lead-activity.js';
 import { effectiveFollowUpTimezone, followUpLocalTimeProperties, resolveFollowUpTime, type FollowUpTimeInput } from '../follow-up-time.js';
+import { followUpBuckets, followUpPermissions, followUpPriorities, followUpStatuses, followUpTerminalDetail,
+  isManualFollowUp, listAssignedFollowUpLeads, listFollowUpWorkspace, type FollowUpQueueQuery } from '../follow-up-workspace.js';
 
 const leadParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const followupParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
@@ -124,6 +126,7 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
           case 'LEAD_VERSION_CONFLICT':
           case 'LEAD_TRANSFER_CONVERSATION_REVIEW':
           case 'LEAD_TRANSFER_PAYMENT_REVIEW':
+          case 'EXTERNAL_CONTACT_OUTCOME_REQUIRED':
           case 'LEAD_TRANSFER_HUMAN_REVIEW_PENDING': throw new HttpError(409, error.message);
         }
       }
@@ -221,8 +224,9 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
     });
   });
 
-  app.get<{ Params: { id: string }; Querystring: { before?: number; limit?: number } }>('/api/leads/:id/activity', {
-    schema: { params: leadParam, querystring: historyQuery },
+  app.get<{ Params: { id: string }; Querystring: { before?: number; limit?: number; category?:'NOTES'|'ASSIGNMENT'|'CONVERSATION'|'TASK'|'FINANCE' } }>('/api/leads/:id/activity', {
+    schema: { params: leadParam, querystring:{...historyQuery,properties:{...historyQuery.properties,
+      category:{enum:['NOTES','ASSIGNMENT','CONVERSATION','TASK','FINANCE']}}} },
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
     const limit = request.query.limit ?? 30;
@@ -240,6 +244,14 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
         )::uuid AND r.lead_id=a.lead_id AND r.organization_id=${actor.organizationId}
           AND r.branch_id=${lead.branch_id} AND r.campaign_id=${lead.campaign_id} AND r.resolved_at IS NOT NULL
         WHERE a.lead_id=${lead.id} AND (${request.query.before ?? null}::bigint IS NULL OR a.id<${request.query.before ?? null})
+          AND CASE ${request.query.category??null}::text
+            WHEN 'NOTES' THEN a.event_type='NOTE_ADDED'
+            WHEN 'ASSIGNMENT' THEN a.event_type LIKE '%ASSIGN%' OR a.event_type LIKE '%BRANCH_TRANSFER%'
+            WHEN 'CONVERSATION' THEN a.event_type LIKE 'CONVERSATION_%' OR a.event_type LIKE 'AI_CONTROL_%'
+              OR a.event_type='EXTERNAL_CONTACT_RECORDED'
+            WHEN 'TASK' THEN a.event_type LIKE '%FOLLOW_UP%'
+            WHEN 'FINANCE' THEN a.event_type LIKE '%PAYMENT%' OR a.event_type LIKE 'BANK_%' OR a.event_type LIKE 'ENROLLMENT_%'
+            ELSE true END
           AND (${boundary}::bigint IS NULL OR a.id>=${boundary}::bigint OR a.event_type NOT IN
             ('PAYMENT_LINK_REQUESTED','BANK_TRANSFER_REQUESTED','PAYMENT_STATE_CHANGED','ENROLLMENT_CONFIRMED','CONVERSATION_CLOSED','AI_CONTROL_RESUMED'))
           AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_activity_protected(a.detail))
@@ -344,12 +356,18 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
       const lead=await requireLead(tx,actor,request.params.id,true);
       if (!await currentPaymentSession(tx,actor,request)) throw new HttpError(403,'FOLLOW_UP_ACCESS_REVOKED');
       const timezone=await effectiveFollowUpTimezone(tx,lead.campaign_id,lead.branch_id);
-      const rows = await tx`SELECT id, lead_id, owner_user_id, due_at, status, kind, note, priority, version,
-        created_by, completed_by, completed_at, cancelled_by, cancelled_at, created_at,created_at::text AS cursor_at FROM follow_up
-      WHERE lead_id = ${lead.id} AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
-        (created_at, id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
-      ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}`;
-      return {...timestampPage(rows,limit),timezone};
+      const rows = await tx`SELECT f.id,f.lead_id,f.owner_user_id,f.due_at,f.status,f.kind,f.note,f.priority,f.version,
+        f.created_by,f.completed_by,f.completed_at,completer.name AS completed_by_name,
+        f.cancelled_by,f.cancelled_at,canceller.name AS cancelled_by_name,
+        terminal.detail->>'outcome' AS outcome,terminal.detail->>'reason' AS cancellation_reason,
+        f.created_at,f.created_at::text AS cursor_at
+      FROM follow_up f JOIN lead l ON l.id=f.lead_id
+      ${followUpTerminalDetail(tx)}
+      WHERE f.lead_id = ${lead.id} AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
+        (f.created_at, f.id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
+      ORDER BY f.created_at DESC, f.id DESC LIMIT ${limit + 1}`;
+      const page = timestampPage(rows, limit);
+      return {...page, items: page.items.map(row => ({...row,...followUpPermissions(actor,row)})),timezone};
     });
   });
 
@@ -374,11 +392,11 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
   });
 
   app.patch<{ Params: { id: string }; Body: FollowUpTimeInput & { version: number; note?: string;
-    priority?: 'LOW'|'NORMAL'|'HIGH'; ownerUserId?: string; status?: 'COMPLETED'|'CANCELLED' } }>('/api/followups/:id', {
+    priority?: 'LOW'|'NORMAL'|'HIGH'; ownerUserId?: string; status?: 'COMPLETED'|'CANCELLED'; reason?: string; outcome?: string } }>('/api/followups/:id', {
     schema: { params: followupParam, body: { type: 'object', additionalProperties: false, required: ['version'], properties: {
       version: { type: 'integer', minimum: 1 }, dueAt: dueSchema, ...followUpLocalTimeProperties,note: { type: 'string', maxLength: 4000 },
       priority: { enum: ['LOW','NORMAL','HIGH'] }, ownerUserId: { type: 'string', format: 'uuid' },
-      status: { enum: ['COMPLETED','CANCELLED'] },
+      status: { enum: ['COMPLETED','CANCELLED'] }, reason: {type:'string',maxLength:4000}, outcome: {type:'string',maxLength:4000},
     } } },
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
@@ -387,7 +405,15 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
       if (!await currentPaymentSession(tx,actor,request)) throw new HttpError(403,'FOLLOW_UP_ACCESS_REVOKED');
       if (item.version !== request.body.version) throw new HttpError(409, 'FOLLOW_UP_VERSION_CONFLICT');
       if (item.status !== 'OPEN') throw new HttpError(409, 'FOLLOW_UP_NOT_OPEN');
-      if (request.body.status === 'CANCELLED' && actor.role === 'AGENT') throw new HttpError(403, 'FOLLOW_UP_CANCEL_DENIED');
+      const reason = request.body.reason?.trim();
+      const outcome = request.body.outcome?.trim();
+      if (request.body.status === 'CANCELLED') {
+        if (actor.role === 'AGENT' && !isManualFollowUp(item.kind)) throw new HttpError(403, 'FOLLOW_UP_CANCEL_DENIED');
+        if (!reason) throw new HttpError(400, 'FOLLOW_UP_CANCEL_REASON_REQUIRED');
+      }
+      if ((request.body.reason !== undefined && request.body.status !== 'CANCELLED') ||
+        (request.body.outcome !== undefined && request.body.status !== 'COMPLETED'))
+        throw new HttpError(400, 'FOLLOW_UP_INVALID_TRANSITION_DETAIL');
       const owner = request.body.ownerUserId ?? item.owner_user_id;
       if (request.body.ownerUserId && actor.role === 'AGENT' && owner !== actor.id) throw new HttpError(403, 'FOLLOW_UP_OWNER_DENIED');
       if (owner!==item.owner_user_id) await requireHumanFollowUpOwner(tx,actor,lead as FollowUpLead,owner);
@@ -399,8 +425,8 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
       const changed = await tx`UPDATE follow_up SET due_at = COALESCE(${dueAt ?? null}::text::timestamptz,due_at),
         note = ${request.body.note === undefined ? item.note : request.body.note.trim()},
         priority = ${request.body.priority ?? item.priority}, owner_user_id = ${owner}, status = ${status},
-        completed_by = ${status === 'COMPLETED' ? actor.id : null}, completed_at = ${status === 'COMPLETED' ? new Date() : null},
-        cancelled_by = ${status === 'CANCELLED' ? actor.id : null}, cancelled_at = ${status === 'CANCELLED' ? new Date() : null},
+        completed_by = ${status === 'COMPLETED' ? actor.id : null}, completed_at = CASE WHEN ${status === 'COMPLETED'} THEN now() END,
+        cancelled_by = ${status === 'CANCELLED' ? actor.id : null}, cancelled_at = CASE WHEN ${status === 'CANCELLED'} THEN now() END,
         version = version + 1, updated_at = now() WHERE id = ${item.id}
         RETURNING version,to_char(due_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS exact_due_at`;
       const event = status === 'COMPLETED' ? 'COMPLETED' : status === 'CANCELLED' ? 'CANCELLED' : 'UPDATED';
@@ -408,7 +434,7 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
         VALUES (${item.id}, ${actor.id}, ${event},
           ${tx.json({ before, after: { dueAt: changed[0]!.exact_due_at,
             note: request.body.note === undefined ? item.note : request.body.note.trim(), priority: request.body.priority ?? item.priority,
-            owner, status } })})`;
+            owner, status }, ...(reason ? {reason} : {}), ...(outcome ? {outcome} : {}) })})`;
       await tx`INSERT INTO lead_activity (lead_id, actor_user_id, event_type, detail)
         VALUES (${lead.id}, ${actor.id}, ${'FOLLOW_UP_' + event}, ${tx.json({ followUpId: item.id })})`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
@@ -421,42 +447,49 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
     schema: { params: followupParam, querystring: historyQuery },
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
-    const found = await db`SELECT lead_id FROM follow_up WHERE id = ${request.params.id}`;
-    if (!found[0]) throw new HttpError(404, 'FOLLOW_UP_NOT_FOUND');
-    await requireLead(db, actor, found[0].lead_id);
-    const limit = request.query.limit ?? 30;
-    const rows = await db`SELECT h.id,h.actor_user_id,u.name AS actor_name,h.event_type,h.detail,h.created_at FROM follow_up_history h
-      LEFT JOIN user_account u ON u.id=h.actor_user_id AND u.organization_id=${actor.organizationId}
-      WHERE h.follow_up_id=${request.params.id} AND (${request.query.before??null}::bigint IS NULL OR h.id<${request.query.before??null})
-      ORDER BY h.id DESC LIMIT ${limit+1}`;
-    return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1]!.id : null };
+    return db.begin(async tx => {
+      const [found] = await tx`SELECT lead_id FROM follow_up WHERE id = ${request.params.id}`;
+      if (!found) throw new HttpError(404, 'FOLLOW_UP_NOT_FOUND');
+      await requireLead(tx, actor, found.lead_id, true);
+      if (!await currentPaymentSession(tx,actor,request)) throw new HttpError(403,'FOLLOW_UP_ACCESS_REVOKED');
+      const limit = request.query.limit ?? 30;
+      const rows = await tx`SELECT h.id,h.actor_user_id,u.name AS actor_name,h.event_type,h.detail,h.created_at FROM follow_up_history h
+        LEFT JOIN user_account u ON u.id=h.actor_user_id AND u.organization_id=${actor.organizationId}
+        WHERE h.follow_up_id=${request.params.id} AND (${request.query.before??null}::bigint IS NULL OR h.id<${request.query.before??null})
+        ORDER BY h.id DESC LIMIT ${limit+1}`;
+      return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1]!.id : null };
+    });
   });
 
-  app.get<{ Querystring: { cursor?: string; limit?: number; branchId?: string; dueBefore?: string; status?: string } }>('/api/followups', {
+  app.get<{ Querystring: FollowUpQueueQuery }>('/api/followups', {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: {
+      page:{type:'integer',minimum:1,maximum:1000000},
       cursor: { type: 'string', maxLength: 256 }, limit: { type: 'integer', minimum: 1, maximum: 100 },
       branchId: { type: 'string', format: 'uuid' }, dueBefore: dueSchema,
-      status: { enum: ['OPEN','COMPLETED','CANCELLED'] },
+      leadId: {type:'string',format:'uuid'}, status: { enum: [...followUpStatuses,'ALL'] }, bucket: {enum:followUpBuckets},
+      from:{type:'string',format:'date'},to:{type:'string',format:'date'},priority:{enum:followUpPriorities},q:{type:'string',maxLength:200},
     } } },
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
     if (request.query.branchId && actor.role !== 'SUPER_ADMIN' && request.query.branchId !== actor.branchId)
       throw new HttpError(403, 'FORBIDDEN');
-    const cursor = decodeCursor(request.query.cursor);
-    const limit = request.query.limit ?? 30;
-    const status = request.query.status ?? 'OPEN';
-    const rows = await db`SELECT f.id, f.lead_id, f.owner_user_id, f.due_at, f.status, f.priority, f.note,f.due_at::text AS cursor_at,
-        f.version, f.created_at, l.branch_id, l.campaign_id, c.name AS contact_name,COALESCE(ca.follow_up_timezone,b.timezone) AS timezone
-      FROM follow_up f JOIN lead l ON l.id = f.lead_id LEFT JOIN contact c ON c.id = l.contact_id
-      JOIN campaign ca ON ca.id=l.campaign_id JOIN branch b ON b.id=l.branch_id
-      WHERE l.organization_id = ${actor.organizationId}
-        AND (${actor.role === 'SUPER_ADMIN'} OR (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId})
-          OR (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id} AND f.owner_user_id = ${actor.id}))
-        AND (${request.query.branchId ?? null}::uuid IS NULL OR l.branch_id = ${request.query.branchId ?? null})
-        AND f.status = ${status} AND (${request.query.dueBefore ?? null}::text::timestamptz IS NULL OR f.due_at <= ${request.query.dueBefore ?? null}::text::timestamptz)
-        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR
-          (f.due_at, f.id) > (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
-      ORDER BY f.due_at, f.id LIMIT ${limit + 1}`;
-    return timestampPage(rows,limit);
+    return db.begin(async tx => {
+      if (!await currentPaymentSession(tx,actor,request)) throw new HttpError(403,'FOLLOW_UP_ACCESS_REVOKED');
+      if (request.query.page||request.query.q?.trim()) await tx`SET LOCAL statement_timeout='8s'`;
+      return listFollowUpWorkspace(tx,actor,request.query);
+    });
+  });
+
+  app.get<{ Querystring: {cursor?:string; limit?:number; q?:string} }>('/api/followups/assigned-leads', {
+    schema: {querystring:{type:'object',additionalProperties:false,properties:{
+      cursor:{type:'string',maxLength:256},limit:{type:'integer',minimum:1,maximum:50},q:{type:'string',maxLength:200},
+    }}},
+  }, async request => {
+    const actor = await principalFromRequest(request, db);
+    return db.begin(async tx => {
+      if (!await currentPaymentSession(tx,actor,request)) throw new HttpError(403,'FOLLOW_UP_ACCESS_REVOKED');
+      if (request.query.q?.trim()) await tx`SET LOCAL statement_timeout='8s'`;
+      return listAssignedFollowUpLeads(tx,actor,request.query);
+    });
   });
 }

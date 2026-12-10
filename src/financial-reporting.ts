@@ -27,7 +27,7 @@ export function currentFinancialPayments(tx: postgres.TransactionSql, actor: Pri
 // Each of these filters describes mutable operations in the current Lead scope.
 // It cannot select a protected original record through work done after transfer.
 function filtersCurrentOperations(q: LeadFilter): boolean {
-  return Boolean(q.fieldId || q.followup || q.conversationState || q.controller || q.attention);
+  return Boolean(q.fieldId || q.followup || q.conversationState || q.controller || q.attention || q.humanQueue || q.assignedFrom || q.assignedTo || q.unassigned);
 }
 
 export function reportingPayments(tx: postgres.TransactionSql, actor: Principal, q: LeadFilter, cohort: 'reporting_scope' | 'scoped') {

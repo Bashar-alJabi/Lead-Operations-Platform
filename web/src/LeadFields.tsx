@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from './api.js';
 
 export type FieldOption = { value: string; label: string; active: boolean };
@@ -54,20 +54,55 @@ export function LeadFields({ leadId, locale, api }: { leadId: string; locale: Lo
   const [history, setHistory] = useState<{ fieldId: string; items: HistoryItem[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function reload() {
+  const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
+  const dialog=useRef<HTMLDialogElement>(null);
+  const historyTitle=useId();
+  const historyTrigger=useRef<HTMLButtonElement|null>(null);
+  const lifecycle=useRef(0);
+  const words={
+    ar:{save:'حفظ الحقول المعدّلة',close:'إغلاق',current:'القيمة المحفوظة حاليًا',saved:'حُفظت الحقول'},
+    en:{save:'Save changed fields',close:'Close',current:'Currently saved',saved:'Fields saved'},
+    fr:{save:'Enregistrer les champs modifiés',close:'Fermer',current:'Valeur enregistrée',saved:'Champs enregistrés'},
+  }[locale];
+  const [notice,setNotice]=useState('');
+  async function reload(preserve?:Record<string,unknown>) {
     const result = await api<{ items: FieldRow[] }>(`/api/leads/${leadId}/fields`);
     setFields(result.items);
-    setDrafts(Object.fromEntries(result.items.map((field) => [field.id, field.value ?? null])));
+    setDrafts(Object.fromEntries(result.items.map(field=>[field.id,
+      preserve&&Object.hasOwn(preserve,field.id)?preserve[field.id]:field.value??null])));
   }
-  useEffect(() => { void reload().catch((failure) => setError(String(failure))); }, [leadId]);
-  async function save(field: FieldRow) {
-    setBusy(true); setError('');
+  useEffect(() => { void reload().catch((failure) => setError(String(failure)));return ()=>{lifecycle.current++;}; }, [leadId]);
+  useEffect(()=>{
+    if(history&&!dialog.current?.open)dialog.current?.showModal();
+  },[history]);
+  const visible=fields.filter(field=>field.show_in_details);
+  const changed=visible.filter(field=>field.editable&&JSON.stringify(drafts[field.id]??null)!==JSON.stringify(field.value??null));
+  async function save() {
+    const revision=lifecycle.current;
+    setBusy(true);setError('');setNotice('');
+    const unsaved:Record<string,unknown>={};
+    const errors:Record<string,string>={};
+    let rateError:ApiError|undefined;
     try {
-      const raw = drafts[field.id] ?? null;
-      const value = field.field_type === 'DATETIME' && typeof raw === 'string' ? new Date(raw).toISOString() : raw;
-      await api(`/api/leads/${leadId}/fields/${field.id}`, { method: 'PUT', body: JSON.stringify({ value,
-        ...(field.value_version ? { version: field.value_version } : {}) }) });
-      await reload();
+      for(const field of changed){
+        if(revision!==lifecycle.current)return;
+        if(rateError){unsaved[field.id]=drafts[field.id];continue;}
+        try {
+          const raw=drafts[field.id]??null;
+          const value=field.field_type==='DATETIME'&&typeof raw==='string'?new Date(raw).toISOString():raw;
+          await api(`/api/leads/${leadId}/fields/${field.id}`,{method:'PUT',body:JSON.stringify({
+            value,...(field.value_version?{version:field.value_version}:{}),
+          })});
+        }catch(failure){
+          unsaved[field.id]=drafts[field.id];errors[field.id]=String(failure);
+          if(failure instanceof ApiError&&failure.status===429)rateError=failure;
+        }
+      }
+      if(revision!==lifecycle.current)return;
+      setFieldErrors(errors);
+      if(!rateError)await reload(unsaved);
+      else setError(rateError.message);
+      if(!Object.keys(errors).length)setNotice(words.saved);
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
   async function showHistory(field: FieldRow) {
@@ -78,18 +113,30 @@ export function LeadFields({ leadId, locale, api }: { leadId: string; locale: Lo
       setHistory({ fieldId: field.id, items: result.items });
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
-  return <section className="lead-fields"><h3>{t.title}</h3>{error && <div role="alert" className="error">{error}</div>}
-    {fields.filter((field) => field.show_in_details).length === 0 && <p>{t.noData}</p>}
-    {fields.filter((field) => field.show_in_details).map((field) => <div className="lead-field" key={field.id}>
+  return <section className="panel lead-fields"><h3>{t.title}</h3>{error && <div role="alert" className="error">{error}</div>}
+    {notice&&<p role="status">{notice}</p>}
+    {visible.length===0&&<p>{t.noData}</p>}
+    {visible.map((field) => <div className="lead-field" key={field.id}>
       <label>{field.label}{field.required_stage !== 'NONE' && <small>{t.required}: {field.required_stage}</small>}
         {field.editable ? <FieldInput field={field} value={drafts[field.id]} onChange={(value) => setDrafts((current) => ({ ...current, [field.id]: value }))} />
           : <strong>{formatValue(field.value)}</strong>}</label>
-      <div className="actions">{field.editable && <button disabled={busy} onClick={() => void save(field)}>{t.save}</button>}
-        <button className="link" disabled={busy} onClick={() => void showHistory(field)}>{t.history}</button></div>
+      {fieldErrors[field.id]&&<p role="alert" className="error">{fieldErrors[field.id]} · {words.current} · {formatValue(field.value)}</p>}
+      <div className="actions"><button type="button" className="link" disabled={busy} onClick={event=>{
+        historyTrigger.current=event.currentTarget;void showHistory(field);
+      }}>{t.history}</button></div>
     </div>)}
-    {history && <div className="panel"><h4>{t.history}: {fields.find((field) => field.id === history.fieldId)?.label}</h4>
+    {visible.some(field=>field.editable)&&<button type="button" disabled={busy||!changed.length} onClick={()=>void save()}>{words.save}</button>}
+    <dialog className="workspace-assistant" ref={dialog} aria-labelledby={historyTitle} onClose={()=>{
+      setHistory(null);historyTrigger.current?.focus();
+    }}>
+      <header className="command-heading">
+        <h4 id={historyTitle}>{t.history}{history&&<> · {fields.find(field=>field.id===history.fieldId)?.label}</>}</h4>
+        <button type="button" className="secondary" onClick={()=>dialog.current?.close()}>{words.close}</button>
+      </header>
+      {history&&
       <ul className="timeline">{history.items.map((item) => <li key={item.id}><span>{t.old}: {formatValue(item.old_value)} → {t.next}: {formatValue(item.new_value)}<small>{t.source}: {item.source}</small></span>
-        <time>{new Date(item.created_at).toLocaleString(locale)}</time></li>)}</ul></div>}
+        <time>{new Date(item.created_at).toLocaleString(locale)}</time></li>)}</ul>}
+    </dialog>
   </section>;
 }
 

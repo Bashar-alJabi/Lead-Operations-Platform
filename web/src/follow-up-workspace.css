@@ -1,0 +1,194 @@
+.followup-workspace {
+  display: grid;
+  min-inline-size: 0;
+  gap: 1rem;
+}
+
+.follow-up-heading, .follow-up-pagination, .follow-up-dialog > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.follow-up-heading p, .follow-up-dialog h2, .follow-up-form p {
+  margin: 0;
+}
+
+.follow-up-heading p {
+  margin-block-start: .35rem;
+  color: var(--muted);
+}
+
+.follow-up-counters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: clip;
+}
+
+.follow-up-counters > button.secondary {
+  display: grid;
+  justify-content: stretch;
+  justify-items: start;
+  gap: .25rem;
+  min-inline-size: 0;
+  border: 0;
+  border-inline-end: 1px solid var(--line);
+  border-radius: 0;
+  padding: .8rem;
+  text-align: start;
+  background: var(--surface);
+}
+
+.follow-up-counters > button:last-child {
+  border-inline-end: 0;
+}
+
+.follow-up-counters > button:focus-visible {
+  outline-offset: -3px;
+}
+
+.follow-up-counters > button > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  inline-size: 100%;
+  gap: .2rem;
+  overflow-wrap: anywhere;
+}
+
+.follow-up-counters .ui-icon {
+  color: var(--accent);
+}
+
+.follow-up-counters > button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.follow-up-counters strong {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.follow-up-results {
+  display: grid;
+  gap: 1rem;
+}
+
+.follow-up-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  align-items: end;
+  gap: 1rem;
+}
+
+.follow-up-filters label, .follow-up-form label {
+  display: grid;
+  gap: .5rem;
+  min-inline-size: 0;
+}
+
+.follow-up-filters :is(input, select), .follow-up-form :is(input, select, textarea) {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.follow-up-results tbody :is(td, small, time) {
+  vertical-align: top;
+}
+
+.follow-up-results td:first-child {
+  min-inline-size: 11rem;
+  max-inline-size: 21rem;
+  overflow-wrap: anywhere;
+}
+
+.follow-up-results td small {
+  display: block;
+}
+
+.follow-up-row-actions > summary {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 1.15rem;
+  color: var(--accent);
+}
+
+.follow-up-row-actions > summary::-webkit-details-marker {
+  display: none;
+}
+
+.follow-up-row-actions > summary:is(:hover, :focus-visible), .follow-up-row-actions[open] > summary {
+  background: var(--accent-soft);
+}
+
+.follow-up-row-commands .actions {
+  gap: var(--space-1);
+}
+
+.follow-up-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .5rem;
+  margin-block-start: .35rem;
+  color: var(--muted);
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+
+.follow-up-dialog {
+  inline-size: min(32rem, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.follow-up-dialog::backdrop {
+  background: rgb(16 13 28 / .55);
+}
+
+.follow-up-form {
+  display: grid;
+  margin-block-start: 1rem;
+  gap: 1rem;
+}
+
+.follow-up-form > button.link {
+  justify-self: start;
+}
+
+@media (max-width: 720px) {
+  .follow-up-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .follow-up-filters > label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 540px) {
+  .follow-up-counters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .follow-up-counters > button:nth-child(2) {
+    border-inline-end: 0;
+  }
+  .follow-up-counters > button:nth-child(-n+2) {
+    border-block-end: 1px solid var(--line);
+  }
+}
+.follow-up-pagination button[aria-current=page]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.follow-up-pagination label{flex-direction:row;align-items:center;gap:var(--space-2)}

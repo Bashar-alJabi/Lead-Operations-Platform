@@ -32,14 +32,14 @@ const labels={
   states:{QUEUED:'Queued',DONE:'Matching complete',SUCCEEDED:'Applied',SKIPPED:'Skipped',DEAD_LETTER:'Needs recovery'},
   results:{APPLIED:'Action applied',RULE_CHANGED:'Rule edited or disabled',SCOPE_CHANGED:'Lead scope changed',APPROVAL_REVOKED:'Approver no longer authorized',SCOPE_INACTIVE:'Branch or campaign inactive',CONDITIONS_NOT_MET:'Conditions do not match',LEAD_NOT_OPEN:'Lead is not open',NO_ELIGIBLE_OWNER:'No eligible current owner',DATABASE_OPERATION_FAILED:'Database operation failed'}},
  ar:{loading:'جاري التحميل…',title:'الأتمتة',new:'قاعدة أتمتة جديدة',reload:'إعادة تحميل الأتمتة',name:'اسم القاعدة',scope:'نطاق الفرع',system:'المؤسسة كاملة',campaign:'نطاق الحملة',all:'كل الحملات ضمن النطاق',moreCampaigns:'حملات إضافية',
-  trigger:'الحدث المحفز',conditions:'الشروط',lifecycle:'شرط حالة الفرصة',any:'أي حالة',owner:'شرط المالك',action:'الإجراء',delay:'الدقائق بعد وقت الحدث',priority:'الأولوية',note:'ملاحظة المهمة أو نص الإشعار الداخلي',
+  trigger:'الحدث المحفز',conditions:'الشروط',lifecycle:'شرط حالة العميل المحتمل',any:'أي حالة',owner:'شرط المالك',action:'الإجراء',delay:'الدقائق بعد وقت الحدث',priority:'الأولوية',note:'ملاحظة المهمة أو نص الإشعار الداخلي',
   reason:'سبب الاعتماد',enabled:'تفعيل هذه القاعدة',save:'اعتماد وحفظ الأتمتة',edit:'تعديل الأتمتة',history:'تاريخ القاعدة',version:'النسخة',more:'المزيد',empty:'لا توجد سجلات.',error:'تعذّر إكمال الطلب.',
   cancel:'إلغاء التعديل',processing:'تنفيذ الأتمتة',kind:'مرحلة المعالجة',sources:'مطابقة المصادر',executions:'تنفيذ الإجراءات',refresh:'تحديث المعالجة',retry:'إعادة محاولة المعالجة المتعثرة',processingHistory:'تاريخ المعالجة',
   warning:'تُفحص الصلاحية والنطاق الحاليان عند التنفيذ. تعمل كل قاعدة مرة واحدة في سلسلة الأحداث نفسها.',
-  timing:'موعد المتابعة هو وقت الحدث مضافًا إليه التأخير، والمالك هو المسؤول الحالي المؤهل. تعديل القاعدة أو تعطيلها يمنع التنفيذ المعلق من استخدام نسختها القديمة. النص ظاهر للمخولين بالفرصة؛ لا تضع أسرارًا.',
-  created:'إنشاء فرصة',assigned:'إسناد فرصة',reassigned:'تغيير إسناد الفرصة',assignedCondition:'مسندة',unassigned:'غير مسندة',follow:'إنشاء متابعة',notify:'إرسال إشعار داخل المنصة',openLead:'فتح الفرصة',
+  timing:'موعد المتابعة هو وقت الحدث مضافًا إليه التأخير، والمالك هو المسؤول الحالي المؤهل. تعديل القاعدة أو تعطيلها يمنع التنفيذ المعلق من استخدام نسختها القديمة. النص ظاهر للمخولين بالعميل المحتمل؛ لا تضع أسرارًا.',
+  created:'إنشاء عميل محتمل',assigned:'إسناد عميل محتمل',reassigned:'تغيير إسناد العميل المحتمل',assignedCondition:'مسندة',unassigned:'غير مسندة',follow:'إنشاء متابعة',notify:'إرسال إشعار داخل المنصة',openLead:'فتح العميل المحتمل',
   states:{QUEUED:'في الانتظار',DONE:'اكتملت المطابقة',SUCCEEDED:'نُفذ الإجراء',SKIPPED:'تم التخطي',DEAD_LETTER:'تحتاج استعادة'},
-  results:{APPLIED:'تم تنفيذ الإجراء',RULE_CHANGED:'عُدلت القاعدة أو عُطلت',SCOPE_CHANGED:'تغير نطاق الفرصة',APPROVAL_REVOKED:'فقد المعتمد صلاحية التنفيذ',SCOPE_INACTIVE:'الفرع أو الحملة غير نشط',CONDITIONS_NOT_MET:'الشروط غير متحققة',LEAD_NOT_OPEN:'الفرصة غير مفتوحة',NO_ELIGIBLE_OWNER:'لا مالك حالي مؤهل',DATABASE_OPERATION_FAILED:'فشلت عملية قاعدة البيانات'}},
+  results:{APPLIED:'تم تنفيذ الإجراء',RULE_CHANGED:'عُدلت القاعدة أو عُطلت',SCOPE_CHANGED:'تغير نطاق العميل المحتمل',APPROVAL_REVOKED:'فقد المعتمد صلاحية التنفيذ',SCOPE_INACTIVE:'الفرع أو الحملة غير نشط',CONDITIONS_NOT_MET:'الشروط غير متحققة',LEAD_NOT_OPEN:'سجل العميل المحتمل غير مفتوح',NO_ELIGIBLE_OWNER:'لا مالك حالي مؤهل',DATABASE_OPERATION_FAILED:'فشلت عملية قاعدة البيانات'}},
  fr:{loading:'Chargement…',title:'Automatisations',new:'Nouvelle automatisation',reload:'Recharger les automatisations',name:'Nom de la règle',scope:'Périmètre agence',system:'Toute l’organisation',campaign:'Périmètre campagne',all:'Toutes les campagnes du périmètre',moreCampaigns:'Autres campagnes',
   trigger:'Déclencheur',conditions:'Conditions',lifecycle:'Condition de cycle du prospect',any:'Tous',owner:'Condition du responsable',action:'Action',delay:'Minutes après l’événement source',priority:'Priorité',note:'Note de suivi ou texte de notification interne',
   reason:'Motif d’approbation',enabled:'Activer cette règle',save:'Approuver et enregistrer',edit:'Modifier l’automatisation',history:'Historique de la règle',version:'Version',more:'Plus',empty:'Aucun élément.',error:'La demande a échoué.',
@@ -233,7 +233,7 @@ export function AutomationWorkspace({locale,api,user,branches,onOpenLead}:{local
    basis:'Date condition',from:'From date (UTC)',through:'Through date (UTC)',lead:'Lead creation date',event:'Source event capture date',
    invalid:'Enter at least one date and keep the start on or before the end.'},
   ar:{agent:'شرط الموظف المعيّن',search:'البحث عن موظف',more:'المزيد من الموظفين',unavailable:'الموظف غير متاح لهذه القاعدة',
-   basis:'شرط التاريخ',from:'من تاريخ (UTC)',through:'حتى تاريخ شامل (UTC)',lead:'تاريخ إنشاء الفرصة',event:'تاريخ التقاط الحدث',
+   basis:'شرط التاريخ',from:'من تاريخ (UTC)',through:'حتى تاريخ شامل (UTC)',lead:'تاريخ إنشاء العميل المحتمل',event:'تاريخ التقاط الحدث',
    invalid:'أدخل تاريخًا واحدًا على الأقل، واجعل البداية تسبق النهاية أو تساويها.'},
   fr:{agent:'Condition d’agent attribué',search:'Rechercher un agent',more:'Autres agents',unavailable:'Agent indisponible pour cette règle',
    basis:'Condition de date',from:'À partir du (UTC)',through:'Jusqu’au inclus (UTC)',lead:'Date de création du prospect',event:'Date de capture de l’événement',
@@ -249,11 +249,11 @@ export function AutomationWorkspace({locale,api,user,branches,onOpenLead}:{local
  }[locale];
  const assignment={
   en:{action:'Assign lead',recipient:'Assignment agent',choose:'Choose an agent',unavailable:'Assignment agent is unavailable or ineligible',already:'Lead already has this owner'},
-  ar:{action:'إسناد الفرصة',recipient:'الموظف الذي ستُسند إليه الفرصة',choose:'اختر موظفًا',unavailable:'الموظف غير متاح أو غير مؤهل للإسناد',already:'الفرصة مسندة إلى الموظف نفسه'},
+  ar:{action:'إسناد العميل المحتمل',recipient:'الموظف الذي سيُسند إليه العميل المحتمل',choose:'اختر موظفًا',unavailable:'الموظف غير متاح أو غير مؤهل للإسناد',already:'العميل المحتمل مسند إلى الموظف نفسه'},
   fr:{action:'Attribuer le prospect',recipient:'Agent destinataire',choose:'Choisir un agent',unavailable:'Agent indisponible ou non admissible',already:'Le prospect est déjà attribué à cet agent'},
  }[locale];
  const handoff={
-  ar:{action:'تحويل المحادثة إلى موظف',help:'تُنقل المحادثة التي يتحكم بها AI إلى انتظار موظف إذا كانت أداة التحويل معتمدة للحملة. يبقى مالك الفرصة كما هو.',
+  ar:{action:'تحويل المحادثة إلى موظف',help:'تُنقل المحادثة التي يتحكم بها AI إلى انتظار موظف إذا كانت أداة التحويل معتمدة للحملة. يبقى مالك العميل المحتمل كما هو.',
    unavailable:'تعذّر تحديد محادثة واحدة للتحويل',changed:'لم تعد المحادثة تحت تحكم AI',denied:'أداة تحويل المحادثة غير معتمدة للحملة'},
   en:{action:'Hand conversation to staff',help:'An AI-controlled conversation moves to waiting for staff when the campaign has approved handoff. The lead keeps its current owner.',
    unavailable:'No single conversation is available for handoff',changed:'The conversation is no longer controlled by AI',denied:'The campaign has not approved the handoff tool'},
@@ -271,14 +271,14 @@ export function AutomationWorkspace({locale,api,user,branches,onOpenLead}:{local
   fr:{action:'Démarrer un suivi IA',help:'Démarre la séquence approuvée pour la campagne après un message IA confirmé dans la conversation actuelle.',unavailable:'Conversation non admissible au suivi IA',duplicate:'Un suivi a déjà été planifié pour ce message'},
  }[locale];
  const classification={
-  ar:{action:'طلب تصنيف الفرصة',field:'حقل تصنيف الحملة',help:'يقترح AI تصنيفًا من الخيارات النشطة في الحقل المحدد.',unavailable:'لم تتوفر خيارات معتمدة أو محادثة مؤهلة للتصنيف',duplicate:'يوجد طلب تصنيف قيد المعالجة لهذا الحقل'},
+  ar:{action:'طلب تصنيف العميل المحتمل',field:'حقل تصنيف الحملة',help:'يقترح AI تصنيفًا من الخيارات النشطة في الحقل المحدد.',unavailable:'لم تتوفر خيارات معتمدة أو محادثة مؤهلة للتصنيف',duplicate:'يوجد طلب تصنيف قيد المعالجة لهذا الحقل'},
   en:{action:'Request lead classification',field:'Campaign classification field',help:'AI recommends a label from the active options in the selected field.',unavailable:'Approved options or an eligible conversation were unavailable',duplicate:'A classification request is already pending for this field'},
   fr:{action:'Demander la classification du prospect',field:'Champ de classification de la campagne',help:'L’IA recommande une catégorie parmi les options actives du champ choisi.',unavailable:'Options approuvées ou conversation admissible indisponibles',duplicate:'Une demande de classification est déjà en cours pour ce champ'},
  }[locale];
  const actionLabels={CREATE_FOLLOW_UP:t.follow,SEND_IN_APP_NOTIFICATION:t.notify,SET_FIELD_VALUE:fieldAction.action,ADD_TAGS:fieldAction.addTags,
   ASSIGN_LEAD:assignment.action,REQUEST_HUMAN_ATTENTION:{
    ar:'طلب مراجعة بشرية',en:'Request human review',fr:'Demander une vérification humaine',
-  }[locale],CLOSE_LEAD:{ar:'إغلاق الفرصة',en:'Close lead',fr:'Clôturer le prospect'}[locale],REQUEST_CONVERSATION_HANDOFF:handoff.action,
+  }[locale],CLOSE_LEAD:{ar:'إغلاق العميل المحتمل',en:'Close lead',fr:'Clôturer le prospect'}[locale],REQUEST_CONVERSATION_HANDOFF:handoff.action,
   REQUEST_CONVERSATION_SUMMARY:automationSummary.action,START_AI_FOLLOWUP:aiFollowup.action,REQUEST_LEAD_CLASSIFICATION:classification.action};
  const causal={
   ar:{AUTOMATION_CAUSAL_REPEAT:'نُفذت القاعدة سابقًا في هذه السلسلة',AUTOMATION_CAUSAL_LIMIT:'بلغت السلسلة حد إجراءات الأتمتة'},

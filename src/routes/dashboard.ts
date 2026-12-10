@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { pendingPaymentLead, reportingPayments } from '../financial-reporting.js';
-import { leadPredicate, prepareLeadFilter } from '../lead-query.js';
+import { awaitingStaffReply, leadPredicate, prepareLeadFilter, requiresStaffHandoff } from '../lead-query.js';
 import { agentFinancialLiveOnly } from '../payments/visibility.js';
 import { HttpError, lockCurrentSession, principalFromRequest } from '../security.js';
 
@@ -40,17 +40,16 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
       ), open_leads AS MATERIALIZED (
         SELECT * FROM scoped WHERE lifecycle='OPEN'
       ), tasks AS MATERIALIZED (
-        SELECT f.id, f.lead_id, f.due_at, f.priority, l.contact_id, l.campaign_id
-        FROM open_leads l JOIN follow_up f ON f.lead_id=l.id
+        SELECT f.id, f.lead_id, f.due_at, f.priority, l.contact_id, l.campaign_id,
+          COALESCE(ca.follow_up_timezone,b.timezone) AS timezone
+        FROM scoped l JOIN follow_up f ON f.lead_id=l.id
+        JOIN campaign ca ON (ca.id,ca.branch_id,ca.organization_id)=(l.campaign_id,l.branch_id,${actor.organizationId})
+        JOIN branch b ON (b.id,b.organization_id)=(l.branch_id,${actor.organizationId})
         WHERE f.status='OPEN' AND (${!personal} OR f.owner_user_id=${actor.id})
       ), conversations AS MATERIALIZED (
         SELECT cv.id, cv.lead_id,
-          cv.state='AI_HANDOFF_REQUIRED' OR EXISTS(SELECT 1 FROM current_ai_handoff_reception r WHERE r.conversation_id=cv.id) AS handoff,
-          CASE WHEN cv.state='HUMAN_ACTIVE' AND (${!personal} OR cv.controller_user_id=${actor.id}) THEN (
-            SELECT max(m.received_at) FROM conversation_message m WHERE m.conversation_id=cv.id AND m.direction='INBOUND'
-          ) > COALESCE((SELECT max(m.sent_at) FROM conversation_message m WHERE m.conversation_id=cv.id
-            AND m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.sent_at IS NOT NULL), '-infinity'::timestamptz)
-          ELSE false END AS needs_reply
+          (${requiresStaffHandoff(tx)}) AS handoff,
+          (${awaitingStaffReply(tx,actor)}) AS needs_reply
         FROM open_leads l JOIN operational_conversation cv ON cv.lead_id=l.id
         WHERE cv.state<>'CLOSED'
       ), pending AS MATERIALIZED (
@@ -78,7 +77,7 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
         SELECT b.id,b.name,count(l.id)::text AS leads FROM scoped l JOIN branch b ON b.id=l.branch_id
         WHERE ${organizationWide} GROUP BY b.id,b.name ORDER BY count(l.id) DESC,b.id LIMIT ${previewSize}
       )
-      SELECT day.now AS "asOf",day.timezone,
+      SELECT day.now AS "asOf",day.start AS "todayFrom",day.timezone,
         jsonb_build_object(
           'total',(SELECT count(*)::text FROM scoped),
           'active',(SELECT count(*)::text FROM open_leads),
@@ -87,13 +86,18 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
               AND a.created_at>=day.start AND a.created_at<=day.now
           ) ELSE l.created_at>=day.start AND l.created_at<=day.now END),
           'unassigned',(SELECT count(*)::text FROM open_leads WHERE assigned_agent_id IS NULL),
-          'handoffs',(SELECT count(*)::text FROM conversations WHERE handoff),
-          'awaitingReply',(SELECT count(*)::text FROM conversations WHERE needs_reply),
-          'dueToday',(SELECT count(*)::text FROM tasks WHERE due_at>=day.now AND due_at<day.tomorrow),
+          'handoffs',(SELECT count(DISTINCT lead_id)::text FROM conversations WHERE handoff),
+          'awaitingReply',(SELECT count(DISTINCT lead_id)::text FROM conversations WHERE needs_reply),
+          'dueToday',(SELECT count(*)::text FROM tasks WHERE due_at>=day.now AND
+            (due_at AT TIME ZONE tasks.timezone)::date=(day.now AT TIME ZONE tasks.timezone)::date),
           'overdue',(SELECT count(*)::text FROM tasks WHERE due_at<day.now),
           'pendingPayment',(SELECT count(*)::text FROM pending),
           'confirmedPayments',(SELECT count(*)::text FROM reported_payments WHERE state='CONFIRMED'),
           'enrollments',(SELECT count(enrolled_at)::text FROM reported_payments),
+          'monthlyEnrollments',(SELECT count(*)::text FROM reported_payments WHERE state='CONFIRMED' AND
+            (enrolled_at AT TIME ZONE day.timezone)::date BETWEEN date_trunc('month',day.now AT TIME ZONE day.timezone)::date AND (day.now AT TIME ZONE day.timezone)::date),
+          'monthlyConfirmedPayments',(SELECT count(*)::text FROM reported_payments WHERE state='CONFIRMED' AND
+            (confirmed_at AT TIME ZONE day.timezone)::date BETWEEN date_trunc('month',day.now AT TIME ZONE day.timezone)::date AND (day.now AT TIME ZONE day.timezone)::date),
           'integrationAlerts',CASE WHEN ${!personal} THEN (SELECT count(*)::text FROM integration_connection ic
             WHERE ic.organization_id=${actor.organizationId} AND (${organizationWide} OR ic.branch_id=${actor.branchId})
               AND ic.status IN ('ERROR','WARNING','AUTH_EXPIRED','DISCONNECTED')) END

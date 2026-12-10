@@ -33,7 +33,7 @@ test('Bulk Follow-ups create once under eight concurrent requests and never revi
  assert.equal((await db`SELECT count(*)::int n FROM bulk_follow_up_receipt`)[0]!.n,2);assert.equal((await db`SELECT count(*)::int n FROM follow_up_notification_queue`)[0]!.n,2);
  const tasks=await db`SELECT *,due_at::text AS exact_due FROM follow_up ORDER BY lead_id`;assert.equal(tasks.length,2);for(const f of tasks){assert.equal(f.kind,'HUMAN');assert.equal(f.priority,'HIGH');assert.equal(f.note,'Call <img src=x onerror=alert(1)>');assert.ok(f.exact_due.includes('.123456'));}
  assert.equal((await api('PATCH','/api/followups/'+tasks[0]!.id,{version:1,status:'COMPLETED'})).statusCode,200);
- assert.equal((await api('PATCH','/api/followups/'+tasks[1]!.id,{version:1,status:'CANCELLED'})).statusCode,200);
+ assert.equal((await api('PATCH','/api/followups/'+tasks[1]!.id,{version:1,status:'CANCELLED',reason:'Duplicate follow-up'})).statusCode,200);
  const retry=await api('POST','/api/leads/bulk/followups',input);assert.equal(retry.statusCode,200,retry.body);assert.ok(retry.json().results.every((r:any)=>r.status==='REPLAYED'));
  assert.deepEqual(new Set(retry.json().results.map((r:any)=>r.followUpId)),new Set(tasks.map(f=>f.id)));assert.equal((await db`SELECT count(*)::int n FROM follow_up`)[0]!.n,2);
  const history=await api('GET','/api/followups/'+tasks[0]!.id+'/history');assert.equal(history.statusCode,200);assert.ok(history.json().items.some((r:any)=>r.event_type==='CREATED'&&r.detail.priority==='HIGH'&&r.detail.note===tasks[0]!.note));

@@ -8,11 +8,11 @@ type Preview = { scopeVersion: number; counts: { leads: number; followups: numbe
 type Outcome = { reassigned: number; review: number };
 
 const labels = {
-  ar: { title: 'تعطيل الوكيل', leads: 'الفرص المفتوحة المسندة', followups: 'المتابعات المفتوحة', conversations: 'المحادثات التي يديرها',
+  ar: { title: 'تعطيل الوكيل', leads: 'العملاء المحتملون المفتوحة المسندة', followups: 'المتابعات المفتوحة', conversations: 'المحادثات التي يديرها',
     plan: 'خطة العمل النشط', review: 'إحالة إلى مراجعة الإدارة', routing: 'إعادة توزيع وفق قواعد الحملة', target: 'النقل إلى وكيل مؤهل',
     agent: 'الوكيل البديل', choose: 'اختر وكيلًا', more: 'عرض مزيد من الوكلاء', reason: 'سبب التعطيل', submit: 'تأكيد التعطيل',
     cancel: 'إغلاق', note: 'ينهي التعطيل جلسات الوكيل. يُحال ما تعذّر إسناده إلى الإدارة، ويبقى التحكم البشري في المحادثة أو ينتظر موظفًا.',
-    outcome: (r: Outcome) => `عُطّل الحساب. الفرص المعاد إسنادها: ${r.reassigned}. المحالة للمراجعة: ${r.review}.`,
+    outcome: (r: Outcome) => `عُطّل الحساب. العملاء المحتملون المعاد إسنادها: ${r.reassigned}. المحالة للمراجعة: ${r.review}.`,
     changed: 'تغيّر نطاق الوكيل أو عبء العمل. أعد فتح المعاينة.', ineligible: 'تغيّرت أهلية الوكيل البديل. اختر مراجعة الإدارة أو أعد فتح المعاينة.' },
   en: { title: 'Disable agent', leads: 'Assigned open leads', followups: 'Open follow-ups', conversations: 'Conversations under their control',
     plan: 'Active workload plan', review: 'Send to management review', routing: 'Redistribute using campaign routing', target: 'Transfer to an eligible agent',

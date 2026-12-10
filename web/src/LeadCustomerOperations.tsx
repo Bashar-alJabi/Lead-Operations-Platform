@@ -1,35 +1,43 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { LeadPaymentRequests } from './LeadPaymentRequests';
 import { LeadConversations } from './LeadConversations';
 import { LeadBankTransfers } from './BankTransfers';
-import {Icon} from './WorkspaceIcons';
+import { WorkspaceTabs } from './WorkspaceTabs.js';
+import type { IconName } from './WorkspaceIcons.js';
+import { LeadFinancialSummary } from './LeadFinancialSummary.js';
 
 // Mounted per Lead: a selected link cannot become another Lead's message context.
-export function LeadCustomerOperations({ leadId,lifecycle,role,actorId,locale,api,onConversationClosed }: {
+export type LeadDetailTab = 'overview'|'conversation'|'followups'|'qualification'|'payment'|'activity';
+
+export function LeadCustomerOperations({ leadId,lifecycle,role,actorId,locale,api,onConversationClosed,tab,onTab,sections,initialConversationId }: {
   leadId:string;lifecycle:string;role:'SUPER_ADMIN'|'MANAGER'|'AGENT';actorId:string;locale:'ar'|'en'|'fr';
   api:<T>(path:string,options?:RequestInit)=>Promise<T>;onConversationClosed:()=>void;
+  tab:LeadDetailTab;onTab:(value:LeadDetailTab)=>void;
+  initialConversationId?:string;
+  sections:(value:LeadDetailTab)=>React.ReactNode;
 }) {
   const [paymentIntentId,setPaymentIntentId]=useState<string|null>(null);
   const t={
-    ar:{jump:'عمليات العميل',conversation:'المحادثة والمساعد',payments:'الدفع والتسجيل'},
-    en:{jump:'Customer operations',conversation:'Conversation and Copilot',payments:'Payments and enrollment'},
-    fr:{jump:'Opérations client',conversation:'Conversation et copilote',payments:'Paiements et inscription'},
+    ar:{jump:'أقسام العميل المحتمل',overview:'نظرة عامة',conversation:'المحادثات',followups:'المتابعات',qualification:'التأهيل',payment:'الدفع والتسجيل',activity:'سجل النشاط'},
+    en:{jump:'Lead sections',overview:'Overview',conversation:'Conversations',followups:'Follow-ups',qualification:'Qualification',payment:'Payments and enrollment',activity:'Activity'},
+    fr:{jump:'Sections du prospect',overview:'Vue d’ensemble',conversation:'Conversations',followups:'Suivis',qualification:'Qualification',payment:'Paiements et inscription',activity:'Activité'},
   }[locale];
-  const conversationAnchor='lead-conversation-'+leadId;
-  const paymentAnchor='lead-payment-'+leadId;
-  return <>
-    <nav className="section-links" aria-label={t.jump}>
-      <a href={'#'+conversationAnchor}><Icon name="chat"/>{t.conversation}</a>
-      <a href={'#'+paymentAnchor}><Icon name="money"/>{t.payments}</a>
-    </nav>
-    <div id={conversationAnchor} className="section-target" tabIndex={-1}>
-      <LeadConversations leadId={leadId} lifecycle={lifecycle} role={role} actorId={actorId} locale={locale} api={api}
-      paymentIntentId={paymentIntentId} onClearPayment={()=>setPaymentIntentId(null)} onClosed={onConversationClosed} />
-    </div>
-    <section className="panel section-target" id={paymentAnchor} tabIndex={-1}>
-      <h3>{t.payments}</h3>
-      <LeadBankTransfers key={leadId} leadId={leadId} role={role} locale={locale} api={api} />
-      <LeadPaymentRequests leadId={leadId} locale={locale} api={api} onPrepareMessage={setPaymentIntentId} />
-    </section>
-  </>;
+  const definition:readonly [LeadDetailTab,IconName][]=[
+    ['overview','leads'],['conversation','chat'],['followups','clock'],['qualification','field'],['payment','money'],['activity','table'],
+  ];
+  return <WorkspaceTabs label={t.jump} selected={tab} onSelect={onTab}
+    items={definition.map(([id,icon])=>({id,icon,label:t[id]}))}>
+    {item=>item==='conversation'?<LeadConversations leadId={leadId} lifecycle={lifecycle} role={role} active={tab==='conversation'} initialConversationId={initialConversationId}
+      actorId={actorId} locale={locale} api={api} paymentIntentId={paymentIntentId}
+      onClearPayment={()=>setPaymentIntentId(null)} onClosed={onConversationClosed}/>
+      :item==='payment'?<Fragment>
+        <LeadFinancialSummary leadId={leadId} locale={locale} api={api} active={tab==='payment'}/>
+        {sections(item)}
+        <section className="panel"><h3>{t.payment}</h3>
+          <LeadBankTransfers key={leadId} leadId={leadId} role={role} locale={locale} api={api}/>
+          <LeadPaymentRequests leadId={leadId} locale={locale} api={api}
+            onPrepareMessage={id=>{setPaymentIntentId(id);onTab('conversation');}}/>
+        </section>
+      </Fragment>:sections(item)}
+  </WorkspaceTabs>;
 }

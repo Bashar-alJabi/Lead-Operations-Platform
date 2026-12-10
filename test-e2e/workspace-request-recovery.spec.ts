@@ -24,12 +24,12 @@ test('a throttled session probe can recover the current session without resubmit
   await expect(page.getByRole('button',{name:'Sign in',exact:true})).toHaveCount(0);
   await page.unroute('**/api/auth/me');
   await recovery.getByRole('button',{name:'Retry',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+  await expect(page.locator('.app-shell')).toBeVisible();
   expect(logins).toBe(1);
 
   await page.context().clearCookies();
   await page.reload();
-  await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
+  await expect(page.locator('button.auth-submit')).toBeVisible();
 });
 
 test('navigation does not poll unread state again and throttled refresh keeps the lead list and session',async ({page}) => {
@@ -41,12 +41,13 @@ test('navigation does not poll unread state again and throttled refresh keeps th
   await login(page,'manager@browser.test',password);
   await expect.poll(()=>indicatorRequests).toBe(1);
   const nav=page.locator('.sidebar nav');
-  for (const destination of ['Dashboard','Follow-ups','Contacts','Leads']) {
+  for (const destination of ['Branch dashboard','Tasks & interventions','Contacts & identity','Leads']) {
     await nav.getByRole('button',{name:destination,exact:true}).click();
     await expect(page.getByRole('heading',{name:destination,level:1,exact:true})).toBeVisible();
   }
   expect(indicatorRequests).toBe(1);
-  await nav.getByRole('button',{name:'Notifications',exact:true}).click();
+  await page.getByRole('button',{name:'Open notification center',exact:true}).click();
+  await page.getByRole('button',{name:'View all notifications',exact:true}).click();
   await expect.poll(()=>indicatorRequests).toBe(2);
   await nav.getByRole('button',{name:'Leads',exact:true}).click();
   const {branchId} = await (await page.request.get('/api/auth/me')).json();
@@ -63,17 +64,17 @@ test('navigation does not poll unread state again and throttled refresh keeps th
   expect(lead.status()).toBe(201);
   const {id:leadId} = await lead.json();
   await page.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(name);
-  await page.getByRole('button',{name:'Apply filters',exact:true}).click();
   const customer=page.locator(`[data-lead-row="${leadId}"]`);
   await expect(customer).toBeVisible();
   const leadListURL = (url:URL)=>url.pathname==='/api/leads';
   await page.route(leadListURL,route=>route.fulfill(limitResponse));
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  const refresh=page.getByRole('button',{name:'Refresh',exact:true});
+  await refresh.click();
   await expect(page.getByRole('alert').filter({hasText:'The request limit was reached temporarily.'})).toBeVisible();
   await expect(customer).toBeVisible();
-  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+  await expect(page.locator('.app-shell')).toBeVisible();
   await page.unroute(leadListURL);
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await refresh.click();
   await expect(page.getByRole('alert').filter({hasText:'The request limit was reached temporarily.'})).toHaveCount(0);
   await expect(customer).toBeVisible();
 });

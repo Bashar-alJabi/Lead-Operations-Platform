@@ -10,7 +10,7 @@ type Scope = Omit<Edit,'reason'> & { items: Change[]; nextBefore: number | null 
 const labels = {
   ar: { title:'الدور والفرع', role:'دور الموظف', branch:'فرع الموظف', reason:'سبب تغيير النطاق', save:'حفظ الدور والفرع',
     history:'سجل الدور والفرع', more:'المزيد من السجل', sessions:'ينهي الحفظ جلسات الموظف السابقة.',
-    blocked:'أعد إسناد الفرص والمتابعات المفتوحة أو سلّم التحكم في المحادثات النشطة للمتابعة.', stale:'تغيّر نطاق الموظف. أعد فتح الإعدادات قبل الحفظ.' },
+    blocked:'أعد إسناد العملاء المحتملون والمتابعات المفتوحة أو سلّم التحكم في المحادثات النشطة للمتابعة.', stale:'تغيّر نطاق الموظف. أعد فتح الإعدادات قبل الحفظ.' },
   en: { title:'Role and branch', role:'Staff role', branch:'Staff branch', reason:'Scope change reason', save:'Save role and branch',
     history:'Role and branch history', more:'More history', sessions:'Saving signs the staff member out of their previous sessions.',
     blocked:'Reassign the owned leads and open follow-ups or transfer active conversation control before continuing.', stale:'The staff scope changed. Reopen these settings before saving.' },

@@ -4,7 +4,7 @@ import {attentionReasonLabel} from './notification-attention.js';
 
 type Failure={id:string;leadId:string;reasonCode:string;version:number;changedAt:string};
 const words={
- ar:{title:'تنبيهات فرص تعذّر تجهيزها',refresh:'تحديث إخفاقات التنبيه',retry:'إعادة تجهيز التنبيه',open:'مراجعة الفرصة'},
+ ar:{title:'تنبيهات عملاء محتملون تعذّر تجهيزها',refresh:'تحديث إخفاقات التنبيه',retry:'إعادة تجهيز التنبيه',open:'مراجعة العميل المحتمل'},
  en:{title:'Lead alerts needing recovery',refresh:'Refresh failed alerts',retry:'Retry alert preparation',open:'Review lead'},
  fr:{title:'Alertes prospect à rétablir',refresh:'Actualiser les alertes en échec',retry:'Relancer la préparation',open:'Examiner le prospect'},
 };

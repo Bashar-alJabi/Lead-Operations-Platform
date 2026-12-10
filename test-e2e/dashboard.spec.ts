@@ -35,18 +35,20 @@ test('Dashboards show current work by role and open the authorized lead', async 
     expect(followUp.status(), await followUp.text()).toBe(201);
     const { id: taskId } = await followUp.json();
 
-    await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+    await page.locator('.sidebar nav').getByRole('button', { name: 'Branch dashboard', exact: true }).click();
+    await page.locator('[data-dashboard]').getByRole('button',{name:'Refresh dashboard'}).click();
     const manager = page.locator('[data-dashboard]');
     await expect(manager.getByRole('heading', { name: 'Active leads by agent' })).toBeVisible();
     await expect(manager.getByRole('heading', { name: 'Leads by branch' })).toHaveCount(0);
     await manager.getByRole('button', { name: 'Open integrations', exact: true }).click();
     await expect(page.locator('[data-integration-catalog]')).toBeVisible();
 
-    await admin.getByRole('button', { name: 'Dashboard', exact: true }).click();
+    await admin.locator('.sidebar nav').getByRole('button', { name: 'Organization dashboard', exact: true }).click();
+    await admin.locator('[data-dashboard]').getByRole('button',{name:'Refresh dashboard'}).click();
     await expect(admin.locator('[data-dashboard]').getByRole('heading', { name: 'Leads by branch' })).toBeVisible();
     await expect(admin.locator('[data-dashboard]')).toContainText('Browser Branch');
 
-    await agent.getByRole('button', { name: 'Dashboard', exact: true }).click();
+    await agent.locator('[data-dashboard]').getByRole('button',{name:'Refresh dashboard'}).click();
     const dashboard = agent.locator('[data-dashboard]');
     const task = dashboard.locator(`[data-dashboard-task="${taskId}"]`);
     await expect(task).toBeVisible();
@@ -54,6 +56,7 @@ test('Dashboards show current work by role and open the authorized lead', async 
     await expect(dashboard.getByRole('button', { name: 'Open integrations', exact: true })).toHaveCount(0);
     await task.getByRole('button', { name, exact: true }).click();
     await expect(agent.getByRole('heading', { name, exact: true })).toBeVisible();
+    await expect(agent.getByRole('tab',{name:'Follow-ups',exact:true})).toHaveAttribute('aria-selected','true');
 
     const completed = await agent.request.patch(`/api/followups/${taskId}`, { headers, data: { version: 1, status: 'COMPLETED' } });
     expect(completed.ok(), await completed.text()).toBeTruthy();
@@ -62,13 +65,13 @@ test('Dashboards show current work by role and open the authorized lead', async 
     } });
     expect(unassign.ok(), await unassign.text()).toBeTruthy();
     await agent.getByRole('button', { name: 'Dashboard', exact: true }).click();
-    await expect(dashboard.locator('[data-dashboard-metric="active"]')).toBeVisible();
+    await expect(dashboard.locator('[data-dashboard-metric="monthlyEnrollments"]')).toBeVisible();
     await expect(task).toHaveCount(0);
     await expect(dashboard.locator(`[data-dashboard-lead="${leadId}"]`)).toHaveCount(0);
     expect((await agent.request.get('/api/leads/' + leadId)).status()).toBe(404);
     await agent.getByRole('combobox', { name: 'Language', exact: true }).selectOption('ar');
     await agent.setViewportSize({ width: 390, height: 844 });
-    await expect(dashboard).toContainText('الفرص النشطة');
+    await expect(dashboard).toContainText('التسجيلات هذا الشهر');
     expect(await agent.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   } finally {
     await Promise.all([agent.close(), admin.close()]);

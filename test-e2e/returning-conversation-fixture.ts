@@ -9,7 +9,7 @@ export async function login(tab:Page,email:string,password:string) {
   await tab.getByLabel('Email',{exact:true}).fill(email);
   await tab.getByLabel('Password',{exact:true}).fill(password);
   await tab.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(tab.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+  await expect(tab.locator('.app-shell')).toBeVisible();
 }
 
 export async function createCampaign(manager:Page,name:string,scope?:string) {
@@ -31,11 +31,11 @@ export async function createCampaign(manager:Page,name:string,scope?:string) {
 }
 
 export async function showConversation(page:Page,leadId:string) {
-  await page.getByRole('button',{name:'Leads',exact:true}).click();
+  await page.locator('.sidebar nav').getByRole('button',{name:/^(Leads|Operations)$/}).click();
   const search=page.locator('.lead-search-form');
   await search.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(leadId);
-  await search.getByRole('button',{name:'Apply filters',exact:true}).click();
   await page.locator(`[data-lead-row="${leadId}"]`).getByRole('button',{name:'Details',exact:true}).click();
+  await page.getByRole('tab',{name:'Conversations',exact:true}).click();
   const panel=page.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
   const thread=panel.getByRole('row').filter({hasText:'Browser Intake Sender'});
   await thread.getByRole('button',{name:'View messages',exact:true}).click();

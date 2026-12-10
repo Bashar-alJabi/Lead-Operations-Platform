@@ -40,7 +40,7 @@ async function fixture(){
 test('Follow-up due notifications use DB-clock current tasks, durable idempotency, scoped owner access, preferences, wording and immutable history',async t=>{
  const f=await fixture();t.after(f.close);const {db,api,task,feed,queue,users,lead,past,future,branch}=f;
  const due=await task(),upcoming=await task(future),completed=await task(),cancelled=await task(),rescheduled=await task();
- for(const [id,body] of [[completed,{status:'COMPLETED'}],[cancelled,{status:'CANCELLED'}],[rescheduled,{dueAt:future}]] as const)
+ for(const [id,body] of [[completed,{status:'COMPLETED'}],[cancelled,{status:'CANCELLED',reason:'Customer resolved'}],[rescheduled,{dueAt:future}]] as const)
   assert.equal((await api('PATCH','/api/followups/'+id,{version:1,...body})).statusCode,200);
  assert.equal((await queue(due)).queue.state,'WAITING');assert.equal((await queue(completed)).queue.state,'CANCELLED');
  const work=await Promise.all(Array.from({length:8},()=>processOneFollowUpNotification(db)));

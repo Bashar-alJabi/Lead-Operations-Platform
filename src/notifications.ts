@@ -15,7 +15,7 @@ export function requireNotificationBodyTypes(value:unknown,flag:string,strings:r
   ||strings.some(k=>typeof body[k]!=='string'))throw new HttpError(400,'INVALID_NOTIFICATION_REQUEST');
 }
 export const notificationDefaults = {
- ar:{title:'متابعة بشرية مطلوبة — {{campaign}}',body:'طلبت المحادثة متابعة من الفريق البشري. افتح الفرصة لمراجعة التفاصيل.',owner:'غير مسندة'},
+ ar:{title:'متابعة بشرية مطلوبة — {{campaign}}',body:'طلبت المحادثة متابعة من الفريق البشري. افتح العميل المحتمل لمراجعة التفاصيل.',owner:'غير مسندة'},
  en:{title:'Human follow-up requested — {{campaign}}',body:'The conversation needs human follow-up. Open the lead to review the details.',owner:'Unassigned'},
  fr:{title:'Suivi humain demandé — {{campaign}}',body:'La conversation nécessite un suivi humain. Ouvrez le prospect pour consulter les détails.',owner:'Non attribué'},
 } as const;
@@ -36,27 +36,27 @@ export const notificationDefaultsByEvent:Record<NotificationEventType,Record<Not
   fr:{...notificationDefaults.fr,title:'Alerte système',body:'La préparation d’une alerte prospect a atteint sa limite de tentatives. Consultez les alertes en échec.'},
  },
  LEAD_NEEDS_ATTENTION:{
-  ar:{...notificationDefaults.ar,title:'فرصة تحتاج مراجعة · {{campaign}}',body:'تغيّرت حالة الفرصة. افتحها لمراجعة صلاحية الإسناد والحالة الحالية.'},
+  ar:{...notificationDefaults.ar,title:'عميل محتمل يحتاج مراجعة · {{campaign}}',body:'تغيّرت حالة العميل المحتمل. افتح سجله لمراجعة صلاحية الإسناد والحالة الحالية.'},
   en:{...notificationDefaults.en,title:'Lead needs review · {{campaign}}',body:'The lead was flagged for review. Open it to check its current status and assignment.'},
   fr:{...notificationDefaults.fr,title:'Prospect à examiner · {{campaign}}',body:'Le prospect a été signalé. Ouvrez-le pour vérifier son état actuel et son attribution.'},
  },
  AUTOMATION_NOTICE:{
-  ar:{...notificationDefaults.ar,title:'إشعار أتمتة — {{campaign}}',body:'نفذت قاعدة تشغيل معتمدة إشعارًا داخليًا. افتح الفرصة لمراجعة الحالة الحالية.'},
+  ar:{...notificationDefaults.ar,title:'إشعار أتمتة — {{campaign}}',body:'نفذت قاعدة تشغيل معتمدة إشعارًا داخليًا. افتح العميل المحتمل لمراجعة الحالة الحالية.'},
   en:{...notificationDefaults.en,title:'Automation notice — {{campaign}}',body:'An approved operational rule recorded an internal notification. Open the lead to review its current state.'},
   fr:{...notificationDefaults.fr,title:'Notification automatique — {{campaign}}',body:'Une règle approuvée a enregistré une notification interne. Ouvrez le prospect pour examiner son état actuel.'},
  },
  CONVERSATION_NEEDS_ATTENTION:{
-  ar:{...notificationDefaults.ar,title:'محادثة تحتاج انتباهًا — {{campaign}}',body:'سُجلت حالة تحتاج مراجعة في المحادثة. افتح الفرصة وراجع الحالة الحالية والسجل قبل أي إجراء. قراءة التنبيه لا تعالج السبب ولا تعيد إرسال الرسالة.'},
+  ar:{...notificationDefaults.ar,title:'محادثة تحتاج انتباهًا — {{campaign}}',body:'سُجلت حالة تحتاج مراجعة في المحادثة. افتح العميل المحتمل وراجع الحالة الحالية والسجل قبل أي إجراء. قراءة التنبيه لا تعالج السبب ولا تعيد إرسال الرسالة.'},
   en:{...notificationDefaults.en,title:'Conversation needs attention — {{campaign}}',body:'A conversation condition requires review. Open the lead and check its current state and history before acting. Reading this notice does not resolve the issue or resend a message.'},
   fr:{...notificationDefaults.fr,title:'Conversation à examiner — {{campaign}}',body:'Une situation de la conversation nécessite une vérification. Consultez son état actuel et son historique. Lire cette notification ne résout pas la situation et ne renvoie aucun message.'},
  },
  PAYMENT_CONFIRMED:{
-  ar:{...notificationDefaults.ar,title:'تأكيد دفع — {{campaign}}',body:'حُفظ دفع مؤكد من مصدر معتمد. راجع سجل الدفع في الفرصة للمبلغ ومصدر التأكيد؛ التسجيل سجل منفصل.'},
+  ar:{...notificationDefaults.ar,title:'تأكيد دفع — {{campaign}}',body:'حُفظ دفع مؤكد من مصدر معتمد. راجع سجل الدفع في العميل المحتمل للمبلغ ومصدر التأكيد؛ التسجيل سجل منفصل.'},
   en:{...notificationDefaults.en,title:'Payment confirmed — {{campaign}}',body:'A confirmed payment was recorded from an authorized source. Review the lead payment history for its amount and confirmation source; enrollment is a separate record.'},
   fr:{...notificationDefaults.fr,title:'Paiement confirmé — {{campaign}}',body:'Un paiement confirmé a été enregistré depuis une source autorisée. Consultez son montant et sa source dans le prospect ; l’inscription est un enregistrement distinct.'},
  },
  ENROLLMENT_CONFIRMED:{
-  ar:{...notificationDefaults.ar,title:'تأكيد تسجيل — {{campaign}}',body:'حُفظ تسجيل مستقل مرتبط بدفع مؤكد. افتح الفرصة لمراجعة سجل التسجيل والدفع المرتبط به.'},
+  ar:{...notificationDefaults.ar,title:'تأكيد تسجيل — {{campaign}}',body:'حُفظ تسجيل مستقل مرتبط بدفع مؤكد. افتح العميل المحتمل لمراجعة سجل التسجيل والدفع المرتبط به.'},
   en:{...notificationDefaults.en,title:'Enrollment confirmed — {{campaign}}',body:'A separate enrollment record was saved against a confirmed payment. Open the lead to review the enrollment and its linked payment.'},
   fr:{...notificationDefaults.fr,title:'Inscription confirmée — {{campaign}}',body:'Une inscription distincte a été enregistrée pour un paiement confirmé. Consultez l’inscription et le paiement lié dans le prospect.'},
  },
@@ -66,23 +66,23 @@ export const notificationDefaultsByEvent:Record<NotificationEventType,Record<Not
   fr:{...notificationDefaults.fr,title:'Suivi arrivé à échéance — {{campaign}}',body:'Une tâche de suivi a atteint son échéance. Vérifiez son état et son échéance actuels ; cette notification reste conservée après la clôture ou la reprogrammation.'},
  },
  LEAD_CREATED:{
-  ar:{...notificationDefaults.ar,title:'فرصة جديدة — {{campaign}}',body:'وصلت فرصة جديدة إلى الحملة. افتح الفرصة لمراجعة بياناتها ومالكها الحالي.'},
+  ar:{...notificationDefaults.ar,title:'عميل محتمل جديد — {{campaign}}',body:'وصل عميل محتمل جديد إلى الحملة. افتح سجله لمراجعة بياناته والمسؤول عنه.'},
   en:{...notificationDefaults.en,title:'New lead — {{campaign}}',body:'A new lead arrived in this campaign. Open the lead to review its details and current owner.'},
   fr:{...notificationDefaults.fr,title:'Nouveau prospect — {{campaign}}',body:'Un nouveau prospect a été reçu pour cette campagne. Consultez ses détails et son propriétaire actuel.'},
  },
  LEAD_ASSIGNED:{
-  ar:{...notificationDefaults.ar,title:'إسناد فرصة — {{campaign}}',body:'أُسندت الفرصة إلى موظف. افتحها لمراجعة المالك الحالي والمتابعة المطلوبة.'},
+  ar:{...notificationDefaults.ar,title:'إسناد عميل محتمل — {{campaign}}',body:'أُسند العميل المحتمل إلى موظف. افتح سجله لمراجعة المسؤول الحالي والمتابعة المطلوبة.'},
   en:{...notificationDefaults.en,title:'Lead assigned — {{campaign}}',body:'This lead was assigned to an agent. Open it to review the current owner and required follow-up.'},
   fr:{...notificationDefaults.fr,title:'Prospect attribué — {{campaign}}',body:'Ce prospect a été attribué à un agent. Consultez son propriétaire actuel et le suivi nécessaire.'},
  },
  LEAD_REASSIGNED:{
-  ar:{...notificationDefaults.ar,title:'تغيير إسناد الفرصة — {{campaign}}',body:'تغير إسناد الفرصة. افتحها لمراجعة المالك الحالي؛ قد تكون الآن دون موظف.'},
+  ar:{...notificationDefaults.ar,title:'تغيير إسناد العميل المحتمل — {{campaign}}',body:'تغيّر إسناد العميل المحتمل. راجع المسؤول الحالي؛ قد يكون السجل غير مسند.'},
   en:{...notificationDefaults.en,title:'Lead ownership changed — {{campaign}}',body:'The lead assignment changed. Open it to review the current owner; it may now be unassigned.'},
   fr:{...notificationDefaults.fr,title:'Attribution du prospect modifiée — {{campaign}}',body:'L’attribution du prospect a changé. Consultez son propriétaire actuel ; il peut maintenant être non attribué.'},
  },
  AI_HANDOFF_REQUESTED:notificationDefaults,
  AI_HANDOFF_SLA_EXCEEDED:{
-  ar:{...notificationDefaults.ar,title:'تجاوز مدة الاستجابة البشرية — {{campaign}}',body:'تجاوزت المحادثة مدة الاستجابة البشرية المهيأة. افتح الفرصة لمراجعة حالتها الحالية؛ التنبيه متاح للمالك الحالي ومديري الفرع.'},
+  ar:{...notificationDefaults.ar,title:'تجاوز مدة الاستجابة البشرية — {{campaign}}',body:'تجاوزت المحادثة مدة الاستجابة البشرية المهيأة. افتح العميل المحتمل لمراجعة حالتها الحالية؛ التنبيه متاح للمالك الحالي ومديري الفرع.'},
   en:{...notificationDefaults.en,title:'Human response target exceeded — {{campaign}}',body:'The conversation exceeded its configured human response target. Open the lead to review its current state. This alert is available to the current owner and branch managers.'},
   fr:{...notificationDefaults.fr,title:'Objectif de réponse humaine dépassé — {{campaign}}',body:'La conversation a dépassé son objectif de réponse humaine. Consultez l’état actuel du prospect. Cette alerte est accessible au propriétaire actuel et aux responsables autorisés de l’agence.'},
  },

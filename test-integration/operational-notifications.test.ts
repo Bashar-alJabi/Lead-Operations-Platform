@@ -138,7 +138,16 @@ test('Verified unmatched inbound alerts share the notification feed, current ACL
  assert.equal(stillVisible.some((item:{operational:{condition:string}})=>item.operational.condition==='WARNING'),false);
  assert.equal((await api('GET','/api/notifications/indicator')).json().hasUnread,true);
  const critical=stillVisible.find((item:{eventType:string})=>item.eventType==='INTEGRATION_ALERT');
- assert.equal((await api('PUT','/api/notifications/'+critical.id+'/state','manager',{version:0,isRead:true})).statusCode,200);
+ const filtered=await api('GET','/api/notifications?withUnreadCount=true&eventType=INTEGRATION_ALERT');
+ assert.equal(filtered.statusCode,200,filtered.body);
+ assert.equal(filtered.json().unreadCount,1);
+ assert.deepEqual(filtered.json().items.map((item:{id:string})=>item.id),[critical.id]);
+ assert.deepEqual((await api('POST','/api/notifications/read-all','other')).json(),{marked:0});
+ const mark=await api('POST','/api/notifications/read-all');
+ assert.equal(mark.statusCode,200,mark.body);
+ assert.deepEqual(mark.json(),{marked:1});
+ assert.deepEqual((await api('POST','/api/notifications/read-all')).json(),{marked:0});
+ assert.equal((await api('GET','/api/notifications/'+critical.id+'/history')).json().items.length,1);
  assert.equal((await api('GET','/api/notifications/indicator')).json().hasUnread,false);
 });
 

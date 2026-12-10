@@ -17,7 +17,7 @@ const labels={
     reason:'سبب تغيير طريقة الدفع',save:'حفظ طريقة الدفع',add:'طريقة دفع جديدة',edit:'تعديل طريقة الدفع',refresh:'تحديث طرق الدفع',more:'المزيد من طرق الدفع',
     history:'تاريخ طريقة الدفع',moreHistory:'المزيد من تاريخ الطريقة',connectionsMore:'المزيد من اتصالات الطريقة',agentsMore:'المزيد من وكلاء الدفع',campaignsMore:'المزيد من حملات الدفع',
     empty:'لا طرق دفع.',choose:'اختر',version:'النسخة',disabled:'معطلة',state:'الحالة',note:'تفعيل الطريقة يحدد إتاحتها. رابط الدفع يتطلب تدفق دفع متحققًا؛ Authentication وحدها لا تكفي. يجب التحقق من دعم العملة لدى المزود أيضًا.',
-    leadTitle:'طرق الدفع المتاحة',leadRefresh:'تحديث طرق دفع الفرصة',leadMore:'المزيد من طرق دفع الفرصة',leadEmpty:'لا طرق مسموحة لهذه الفرصة والمستخدم.',ready:'جاهزة' },
+    leadTitle:'طرق الدفع المتاحة',leadRefresh:'تحديث طرق دفع العميل المحتمل',leadMore:'المزيد من طرق دفع العميل المحتمل',leadEmpty:'لا طرق مسموحة لهذه العميل المحتمل والمستخدم.',ready:'جاهزة' },
   fr:{ title:'Moyens de paiement des agences',name:'Nom du moyen de paiement',branch:'Agence du moyen',connection:'Connexion du moyen',currencies:'Devises du moyen',active:'Moyen activé',
     agents:'Disponibilité des agents',campaigns:'Disponibilité des campagnes',all:'Tous dans cette agence',selected:'Sélection uniquement',agentChoices:'Agents autorisés au paiement',campaignChoices:'Campagnes autorisées au paiement',
     reason:'Motif de modification du moyen',save:'Enregistrer le moyen',add:'Nouveau moyen de paiement',edit:'Modifier le moyen',refresh:'Actualiser les moyens',more:'Autres moyens',

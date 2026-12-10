@@ -7,7 +7,7 @@ type Entry={version:number;previousName:string;name:string;previousCapacity:numb
 type History={items:Entry[];nextBefore:number|null};
 const empty:History={items:[],nextBefore:null};
 const labels={
-  ar:{title:'ملف الوكيل',name:'اسم الوكيل',capacity:'السعة الافتراضية',open:'الفرص المفتوحة المعيّنة',reason:'سبب تعديل الملف',
+  ar:{title:'ملف الوكيل',name:'اسم الوكيل',capacity:'السعة الافتراضية',open:'العملاء المحتملون المسندون النشطون',reason:'سبب تعديل الملف',
     save:'حفظ ملف الوكيل',refresh:'تحديث الملف وعبء العمل',history:'سجل ملف الوكيل',more:'تغييرات أقدم',
     active:'نشط',inactive:'معطّل',invited:'بانتظار قبول الدعوة',unlimited:'بلا حد',
     note:'اترك السعة فارغة عند عدم تحديد حد. القيمة صفر توقف الإسناد التلقائي عند تطبيق السعة الافتراضية.',

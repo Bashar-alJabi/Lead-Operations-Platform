@@ -12,7 +12,7 @@ test('Lead assignment, notes, and human follow-up preserve history and permissio
   process.env.APP_ORIGIN = 'http://127.0.0.1:5173';
   process.env.BOOTSTRAP_TOKEN = randomBytes(32).toString('base64url');
   const db = createDatabase(url);
-  const app = await buildApp(db, { logger: false });
+  const app = await buildApp(db, { logger: false, globalRateLimitMax: 240 });
   t.after(async () => { await app.close(); await db.end(); });
   await db.begin(async (tx) => { await tx`SET LOCAL client_min_messages TO warning`; await tx`TRUNCATE organization CASCADE`; });
   const send = async (method: 'GET'|'POST'|'PUT'|'PATCH'|'DELETE', path: string, body?: object, cookie?: string) => app.inject({
@@ -67,11 +67,26 @@ test('Lead assignment, notes, and human follow-up preserve history and permissio
   const taskResponse = await send('POST', `/api/leads/${leadId}/followups`, { dueAt, note: 'Call customer', priority: 'HIGH' }, agent1);
   assert.equal(taskResponse.statusCode, 201, taskResponse.body);
   const taskId = taskResponse.json().id as string;
+  const queue = await send('GET', '/api/followups?priority=HIGH&q=Call%20customer&limit=1', undefined, agent1);
+  assert.equal(queue.statusCode, 200, queue.body);
+  assert.equal(queue.json().total, 1);
+  assert.equal(queue.json().items[0].id, taskId);
+  assert.equal(queue.json().counts.today + queue.json().counts.upcoming, 1);
   assert.equal((await send('GET', '/api/followups', undefined, agent1)).json().items[0].id, taskId);
   assert.deepEqual((await send('GET', '/api/followups', undefined, agent2)).json().items, []);
   assert.deepEqual((await send('GET', '/api/followups', undefined, managerB)).json().items, []);
   assert.equal((await send('GET', `/api/leads/${leadId}/followups`, undefined, agent1)).json().items[0].priority, 'HIGH');
   assert.equal((await send('GET', '/api/leads?q=customer', undefined, managerA)).json().items[0].id, leadId);
+  const ownPage = await send('GET', '/api/leads?q=customer&page=1&limit=1', undefined, agent1);
+  assert.equal(ownPage.statusCode, 200, ownPage.body);
+  assert.deepEqual({ ids: ownPage.json().items.map((item:{id:string})=>item.id), total:ownPage.json().total }, { ids:[leadId],total:1 });
+  const beyondPage = await send('GET', '/api/leads?q=customer&page=2&limit=1', undefined, managerA);
+  assert.deepEqual({ ids:beyondPage.json().items, total:beyondPage.json().total }, { ids:[],total:1 });
+  for (const blocked of [agent2,managerB]) {
+    const response = await send('GET', '/api/leads?q=customer&page=1&limit=1', undefined, blocked);
+    assert.deepEqual({ ids:response.json().items, total:response.json().total }, { ids:[],total:0 });
+  }
+  assert.equal((await send('GET', '/api/leads?page=1&cursor=ignored', undefined, agent1)).statusCode, 400);
   const exactSearch = (await send('GET', `/api/leads?q=${leadId}`, undefined, managerA)).json().items[0];
   assert.equal(exactSearch.id, leadId);
   assert.equal(exactSearch.campaign_name, 'Campaign');
@@ -141,7 +156,7 @@ test('Lead assignment, notes, and human follow-up preserve history and permissio
   assert.equal(changedView.json().version, 2);
   assert.equal((await send('DELETE', `/api/lead-views/${agentViewId}`, undefined, agent2)).statusCode, 404);
   assert.equal((await send('GET', fieldSearch, undefined, agent1)).json().items[0].id, leadId);
-  assert.equal((await send('PATCH', `/api/followups/${taskId}`, { version: 1, status: 'CANCELLED' }, agent1)).statusCode, 403);
+  assert.equal((await send('PATCH', `/api/followups/${taskId}`, { version: 1, status: 'CANCELLED' }, agent1)).statusCode, 400);
   assert.equal((await send('PATCH', `/api/followups/${taskId}`, { version: 1, note: 'Denied' }, agent2)).statusCode, 404);
   const patch = await send('PATCH', `/api/followups/${taskId}`, { version: 1, note: 'Updated' }, agent1);
   assert.equal(patch.statusCode, 200, patch.body);
@@ -222,7 +237,7 @@ test('Lead assignment, notes, and human follow-up preserve history and permissio
   const completed = await send('PATCH', `/api/followups/${taskId}`, { version: patch.json().version + 1, status: 'COMPLETED' }, agent2);
   assert.equal(completed.statusCode, 200, completed.body);
   assert.equal((await send('PATCH', `/api/followups/${taskId}`, { version: completed.json().version, note: 'Too late' }, agent2)).statusCode, 409);
-  const cancelled = await send('PATCH', `/api/followups/${secondId}`, { version: 2, status: 'CANCELLED' }, managerA);
+  const cancelled = await send('PATCH', `/api/followups/${secondId}`, { version: 2, status: 'CANCELLED', reason: 'Duplicate task' }, managerA);
   assert.equal(cancelled.statusCode, 200, cancelled.body);
   assert.equal((await db`SELECT count(*)::integer AS n FROM audit_log WHERE target_id = ${leadId} AND action = 'LEAD_REASSIGNED'`)[0]!.n, 1);
   const secondLead = await send('POST', '/api/leads', { branchId: branchA, campaignId: campaign,
@@ -285,4 +300,63 @@ test('Lead assignment, notes, and human follow-up preserve history and permissio
       items: [{ id: secondLeadId, version: 2 }], agentId }, managerA)));
   assert.deepEqual(concurrent.map((response) => response.json().results[0].status).sort(), ['FAILED','UPDATED']);
   assert.equal((await db`SELECT count(*)::integer AS n FROM assignment_history WHERE lead_id = ${secondLeadId}`)[0]!.n, 3);
+
+  const selectedLead = await send('GET', '/api/followups/assigned-leads?q=Customer', undefined, agent2);
+  assert.equal(selectedLead.statusCode, 200, selectedLead.body);
+  assert.ok(selectedLead.json().items.some((item: { id: string; timezone: string }) => item.id === leadId && item.timezone === 'UTC'));
+  assert.deepEqual((await send('GET', '/api/followups/assigned-leads?q=Customer', undefined, managerB)).json().items, []);
+
+  const makeTask = async (text: string, due: string, options: { ownerUserId?: string; priority?: string } = {}) => {
+    const result = await send('POST', `/api/leads/${leadId}/followups`, { dueAt: due, note: text, ...options }, managerA);
+    assert.equal(result.statusCode, 201, result.body);
+    return result.json().id as string;
+  };
+  await db`UPDATE campaign SET follow_up_timezone='Pacific/Kiritimati' WHERE id=${campaign}`;
+  const overdueTaskId = await makeTask('Queue contact', '2020-01-02T18:09:10.123456Z');
+  const reschedule = await makeTask('Queue reschedule', '2042-01-02T18:09:10.123457Z');
+  const finish = await makeTask('Queue completion', '2042-01-02T18:09:10.123458Z');
+  const otherOwner = await makeTask('Queue other owner', '2042-01-02T18:09:10.123459Z', { ownerUserId: agent1Id });
+  const automated = await makeTask('Background follow-up', '2042-01-02T18:09:10.123460Z');
+  await db`UPDATE follow_up SET kind='AI' WHERE id=${automated}`;
+  const today = await db`SELECT (((now() AT TIME ZONE 'Pacific/Kiritimati')::date + time '00:00') AT TIME ZONE 'Pacific/Kiritimati')::text AS boundary`;
+  const localToday = await makeTask('Queue today', new Date(new Date(today[0]!.boundary).getTime() + 86_399_999).toISOString());
+
+  const overdue = (await send('GET', '/api/followups?bucket=OVERDUE&q=queue&from=2020-01-03&to=2020-01-03', undefined, agent2)).json();
+  assert.equal(overdue.total, 1);
+  assert.equal(overdue.items[0].id, overdueTaskId);
+  assert.equal(overdue.items[0].timezone, 'Pacific/Kiritimati');
+  assert.deepEqual(overdue.counts, { overdue: 1, today: 0, upcoming: 0, completed: 0 });
+  const todayPage = (await send('GET', '/api/followups?bucket=TODAY&q=queue', undefined, agent2)).json();
+  assert.deepEqual(todayPage.items.map((row: { id: string }) => row.id), [localToday]);
+  const upcomingUrl = '/api/followups?bucket=UPCOMING&q=queue&limit=1';
+  const upcoming = (await send('GET', upcomingUrl, undefined, agent2)).json();
+  assert.equal(upcoming.total, 2);
+  assert.equal(upcoming.items[0].id, reschedule);
+  const next = (await send('GET', upcomingUrl + '&cursor=' + encodeURIComponent(upcoming.nextCursor), undefined, agent2)).json();
+  assert.equal(next.total, 2);
+  assert.equal(next.items[0].id, finish);
+  assert.equal(next.nextCursor, null);
+  assert.equal((await send('GET', '/api/followups?from=2042-01-04&to=2042-01-03', undefined, agent2)).statusCode, 400);
+
+  assert.equal((await send('PATCH', `/api/followups/${automated}`, { version: 1, status: 'CANCELLED', reason: 'Ineligible source' }, agent2)).statusCode, 403);
+  assert.equal((await send('PATCH', `/api/followups/${otherOwner}`, { version: 1, status: 'CANCELLED', reason: 'Other owner' }, agent2)).statusCode, 403);
+  assert.equal((await send('PATCH', `/api/followups/${overdueTaskId}`, { version: 1, status: 'CANCELLED', reason: 'Other branch' }, managerB)).statusCode, 404);
+  assert.equal((await send('PATCH', `/api/followups/${overdueTaskId}`, { version: 1, status: 'CANCELLED', reason: '   ' }, agent2)).statusCode, 400);
+  const cancel = () => send('PATCH', `/api/followups/${overdueTaskId}`, { version: 1, status: 'CANCELLED', reason: ' Customer already responded ' }, agent2);
+  assert.deepEqual((await Promise.all([cancel(), cancel()])).map(result => result.statusCode).sort(), [200, 409]);
+  const cancelledTask = (await db`SELECT status, cancelled_by, cancelled_at FROM follow_up WHERE id=${overdueTaskId}`)[0]!;
+  assert.equal(cancelledTask.status, 'CANCELLED');
+  assert.equal(cancelledTask.cancelled_by, agent2Id);
+  assert.ok(cancelledTask.cancelled_at instanceof Date);
+  assert.equal((await db`SELECT state FROM follow_up_notification_queue WHERE follow_up_id=${overdueTaskId}`)[0]!.state, 'CANCELLED');
+  assert.equal((await db`SELECT count(*)::int AS count FROM audit_log WHERE action='FOLLOW_UP_CANCELLED' AND target_id=${overdueTaskId}`)[0]!.count, 1);
+  assert.equal((await send('GET', `/api/followups/${overdueTaskId}/history`, undefined, agent2)).json().items[0].detail.reason, 'Customer already responded');
+  assert.equal((await send('PATCH', `/api/followups/${finish}`, { version: 1, status: 'COMPLETED', outcome: ' Booked a visit ' }, agent2)).statusCode, 200);
+  const completedPage = (await send('GET', '/api/followups?bucket=COMPLETED&q=queue', undefined, agent2)).json();
+  assert.equal(completedPage.items[0].outcome, 'Booked a visit');
+  assert.equal(completedPage.items[0].completed_by, agent2Id);
+  assert.ok(completedPage.items[0].completed_at);
+  const cancelledPage = (await send('GET', '/api/followups?status=CANCELLED&q=queue', undefined, agent2)).json();
+  assert.equal(cancelledPage.items[0].cancellation_reason, 'Customer already responded');
+  assert.ok(cancelledPage.items[0].cancelled_at);
 });

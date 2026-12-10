@@ -11,9 +11,9 @@ type Page<T, Cursor = string> = { items: T[]; nextCursor: Cursor | null };
 
 const labels = {
   ar: { title: 'نقل إلى فرع آخر', branch: 'الفرع الوجهة', campaign: 'الحملة الوجهة', agent: 'الوكيل الوجهة',
-    none: 'دون إسناد', reason: 'سبب النقل', submit: 'نقل الفرصة', history: 'سجل النقل', pick: 'اختر',
+    none: 'دون إسناد', reason: 'سبب النقل', submit: 'نقل العميل المحتمل', history: 'سجل النقل', pick: 'اختر',
     moreCampaigns: 'المزيد من الحملات', moreAgents: 'المزيد من الوكلاء', moreHistory: 'المزيد من سجل النقل',
-    conflict: 'تغيّرت الفرصة. حدّث تفاصيلها قبل المحاولة مجددًا.', conversation: 'توجد رسالة قيد الإرسال. انتظر حسم الإرسال قبل النقل.',
+    conflict: 'تغيّر سجل العميل المحتمل. حدّث تفاصيله قبل المحاولة مجددًا.', conversation: 'توجد رسالة قيد الإرسال. انتظر حسم الإرسال قبل النقل.',
     payment: 'احسم طلبات الدفع في الفرع الأصلي بنتيجة موثوقة قبل النقل.', review: 'أكمل المراجعة البشرية المفتوحة قبل النقل.' },
   en: { title: 'Transfer to another branch', branch: 'Destination branch', campaign: 'Destination campaign', agent: 'Destination agent',
     none: 'Unassigned', reason: 'Transfer reason', submit: 'Transfer lead', history: 'Transfer history', pick: 'Select',

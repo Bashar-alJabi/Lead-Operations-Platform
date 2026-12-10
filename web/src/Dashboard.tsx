@@ -5,12 +5,18 @@ type Locale = 'ar' | 'en' | 'fr';
 type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Destination = 'leads' | 'followups' | 'analytics' | 'notifications' | 'integrationCatalog';
+export type DashboardDrillDown = {
+  leadFilters?:Record<string,string>;
+  bucket?:'OVERDUE'|'TODAY';
+  achievement?:'ENROLLMENTS'|'PAYMENT_CONFIRMATIONS';
+  paymentMode?:'LIVE'|'TEST';
+};
 type PaymentMode = 'LIVE' | 'TEST';
 type LeadPreview = { id: string; contactName: string | null; campaignName: string; updatedAt: string };
 type Snapshot = {
-  asOf: string; timezone: string;
+  asOf: string; todayFrom:string; timezone: string;
   counts: Record<'total' | 'active' | 'newToday' | 'unassigned' | 'handoffs' | 'awaitingReply' | 'dueToday' | 'overdue'
-    | 'pendingPayment' | 'confirmedPayments' | 'enrollments', string> & { integrationAlerts: string | null };
+    | 'pendingPayment' | 'monthlyConfirmedPayments' | 'monthlyEnrollments', string> & { integrationAlerts: string | null };
   recent: LeadPreview[];
   needsHuman: (LeadPreview & { handoff: boolean; needsReply: boolean })[];
   nextTasks: { id: string; leadId: string; dueAt: string; priority: string; contactName: string | null; campaignName: string }[];
@@ -22,26 +28,26 @@ const words = {
   en: { refresh: 'Refresh dashboard', loading: 'Loading dashboard', error: 'Could not load the dashboard. Try refreshing.',
     empty: 'No items in this scope.', mode: 'Financial record mode', live: 'Live records', test: 'Test records', asOf: 'Updated',
     total: 'Total leads', active: 'Active leads', newToday: 'New leads today', assignedToday: 'Assigned to me today', unassigned: 'Unassigned leads',
-    handoffs: 'AI handoffs', awaitingReply: 'Conversations awaiting reply', dueToday: 'Follow-ups due today', overdue: 'Overdue follow-ups',
-    pendingPayment: 'Leads with payment pending', confirmedPayments: 'Confirmed payments', enrollments: 'Enrollments', integrationAlerts: 'Integration alerts',
+    handoffs: 'Leads needing a handoff', awaitingReply: 'Leads awaiting a reply', dueToday: 'Follow-ups due today', overdue: 'Overdue follow-ups',
+    pendingPayment: 'Leads with payment pending', monthlyConfirmedPayments: 'Payments confirmed this month', monthlyEnrollments: 'Enrollments this month', integrationAlerts: 'Integration alerts',
     recent: 'Recently updated leads', conversations: 'Conversations needing staff', tasks: 'Next follow-ups', workload: 'Active leads by agent',
     branches: 'Leads by branch', lead: 'Lead', time: 'Time', priority: 'Priority', reply: 'Reply needed',
     leads: 'Open leads', followups: 'Open follow-ups', analytics: 'View analytics and performance', notifications: 'Open notifications',
     integrationCatalog: 'Open integrations', anonymous: 'Lead without a contact name', LOW: 'Low', NORMAL: 'Normal', HIGH: 'High' },
   ar: { refresh: 'تحديث لوحة العمل', loading: 'جارٍ تحميل لوحة العمل', error: 'تعذّر تحميل لوحة العمل. حاول التحديث.',
     empty: 'لا عناصر في هذا النطاق.', mode: 'وضع السجلات المالية', live: 'السجلات الحية', test: 'سجلات الاختبار', asOf: 'آخر تحديث',
-    total: 'إجمالي الفرص', active: 'الفرص النشطة', newToday: 'فرص جديدة اليوم', assignedToday: 'أُسندت إليّ اليوم', unassigned: 'فرص غير مسندة',
-    handoffs: 'إحالات الذكاء الاصطناعي', awaitingReply: 'محادثات تنتظر ردًا', dueToday: 'متابعات تستحق اليوم', overdue: 'متابعات متأخرة',
-    pendingPayment: 'فرص تنتظر الدفع', confirmedPayments: 'مدفوعات مؤكدة', enrollments: 'التسجيلات', integrationAlerts: 'تنبيهات التكاملات',
-    recent: 'الفرص المحدّثة مؤخرًا', conversations: 'محادثات تحتاج موظفًا', tasks: 'المتابعات التالية', workload: 'الفرص النشطة حسب الوكيل',
-    branches: 'الفرص حسب الفرع', lead: 'الفرصة', time: 'الوقت', priority: 'الأولوية', reply: 'بانتظار الرد',
-    leads: 'فتح الفرص', followups: 'فتح المتابعات', analytics: 'عرض التحليلات والأداء', notifications: 'فتح الإشعارات',
-    integrationCatalog: 'فتح التكاملات', anonymous: 'فرصة دون اسم جهة اتصال', LOW: 'منخفضة', NORMAL: 'عادية', HIGH: 'مرتفعة' },
+    total: 'إجمالي العملاء المحتملين', active: 'العملاء المحتملون النشطون', newToday: 'عملاء محتملون جدد اليوم', assignedToday: 'أُسندت إليّ اليوم', unassigned: 'عملاء محتملون غير مسندين',
+    handoffs: 'عملاء بانتظار تسلّم المحادثة', awaitingReply: 'عملاء ينتظرون ردًا', dueToday: 'متابعات تستحق اليوم', overdue: 'متابعات متأخرة',
+    pendingPayment: 'عملاء محتملون تنتظر الدفع', monthlyConfirmedPayments: 'المدفوعات المؤكدة هذا الشهر', monthlyEnrollments: 'التسجيلات هذا الشهر', integrationAlerts: 'تنبيهات التكاملات',
+    recent: 'سجلات جرى تحديثها مؤخرًا', conversations: 'محادثات تحتاج موظفًا', tasks: 'المتابعات التالية', workload: 'العملاء المحتملون النشطون حسب الوكيل',
+    branches: 'العملاء المحتملون حسب الفرع', lead: 'العميل المحتمل', time: 'الوقت', priority: 'الأولوية', reply: 'بانتظار الرد',
+    leads: 'فتح العملاء المحتملين', followups: 'فتح المتابعات', analytics: 'عرض التحليلات والأداء', notifications: 'فتح الإشعارات',
+    integrationCatalog: 'فتح التكاملات', anonymous: 'عميل محتمل دون اسم جهة اتصال', LOW: 'منخفضة', NORMAL: 'عادية', HIGH: 'مرتفعة' },
   fr: { refresh: 'Actualiser le tableau de bord', loading: 'Chargement du tableau de bord', error: 'Impossible de charger le tableau de bord. Réessayez.',
     empty: 'Aucun élément dans ce périmètre.', mode: 'Mode des données financières', live: 'Données réelles', test: 'Données de test', asOf: 'Actualisé',
     total: 'Total des prospects', active: 'Prospects actifs', newToday: 'Nouveaux prospects aujourd’hui', assignedToday: 'Attribués à moi aujourd’hui', unassigned: 'Prospects non attribués',
-    handoffs: 'Transferts IA', awaitingReply: 'Conversations en attente de réponse', dueToday: 'Suivis dus aujourd’hui', overdue: 'Suivis en retard',
-    pendingPayment: 'Prospects avec paiement en attente', confirmedPayments: 'Paiements confirmés', enrollments: 'Inscriptions', integrationAlerts: 'Alertes d’intégration',
+    handoffs: 'Prospects à transférer', awaitingReply: 'Prospects en attente d’une réponse', dueToday: 'Suivis dus aujourd’hui', overdue: 'Suivis en retard',
+    pendingPayment: 'Prospects avec paiement en attente', monthlyConfirmedPayments: 'Paiements confirmés ce mois-ci', monthlyEnrollments: 'Inscriptions ce mois-ci', integrationAlerts: 'Alertes d’intégration',
     recent: 'Prospects récemment actualisés', conversations: 'Conversations nécessitant un agent', tasks: 'Prochains suivis', workload: 'Prospects actifs par agent',
     branches: 'Prospects par agence', lead: 'Prospect', time: 'Heure', priority: 'Priorité', reply: 'Réponse attendue',
     leads: 'Ouvrir les prospects', followups: 'Ouvrir les suivis', analytics: 'Voir les analyses et les performances', notifications: 'Ouvrir les notifications',
@@ -52,8 +58,10 @@ const snapshotTitle={ar:'حالة العمل',en:'Workload snapshot',fr:'Aperçu
 const financialTitle={ar:'الدفع والتسجيل',en:'Payments and enrollments',fr:'Paiements et inscriptions'};
 const priorityLead={ar:'راجع المحادثات التي تنتظر ردًا والمتابعات المتأخرة.',en:'Review conversations awaiting a reply and overdue follow-ups.',fr:'Consultez les conversations en attente de réponse et les suivis en retard.'};
 
-export function Dashboard({ locale, role, api, onNavigate, onOpenLead, testFinancialVisibility }: {
-  locale: Locale; role: Role; api: Api; onNavigate: (destination: Destination) => void; onOpenLead: (id: string) => void;
+export function Dashboard({ locale, role, name, branchName, api, onNavigate, onOpenLead, testFinancialVisibility }: {
+  locale: Locale; role: Role; name:string; branchName?:string; api: Api;
+  onNavigate: (destination:Destination, drillDown?:DashboardDrillDown) => void;
+  onOpenLead: (id:string, section?:'overview'|'conversation'|'followups') => void;
   testFinancialVisibility?: boolean;
 }) {
   const t = words[locale];
@@ -61,6 +69,7 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead, testFinan
   const [mode, setMode] = useState<PaymentMode>('LIVE');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [snapshotMode,setSnapshotMode]=useState<PaymentMode>();
   const current = useRef<AbortController | null>(null);
   const personal = role === 'AGENT';
   const canChooseFinancialMode = !personal || testFinancialVisibility;
@@ -72,10 +81,9 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead, testFinan
     current.current = request;
     setBusy(true);
     setFailed(false);
-    setData(null);
     try {
       const result = await api<Snapshot>('/api/dashboard?paymentMode=' + paymentMode, { signal: request.signal });
-      if (!request.signal.aborted) setData(result);
+      if (!request.signal.aborted){setData(result);setSnapshotMode(paymentMode);}
     } catch {
       if (!request.signal.aborted) setFailed(true);
     } finally {
@@ -86,28 +94,57 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead, testFinan
   useEffect(() => { void load(reportMode); return () => current.current?.abort(); }, [api, reportMode]);
 
   const number = (value: string) => new Intl.NumberFormat(locale).format(BigInt(value));
-  const time = (value: string) => new Date(value).toLocaleString(locale, { timeZone: data?.timezone });
+  const timing=new Intl.DateTimeFormat(locale,{timeZone:data?.timezone,dateStyle:'short',timeStyle:'short'});
+  const time=(value:string)=>timing.format(new Date(value));
   const destinations: Destination[] = ['leads', 'notifications', 'analytics'];
   if (!personal) destinations.push('integrationCatalog');
   const metrics: (keyof Snapshot['counts'])[] = personal ? [] : ['total','active','unassigned','integrationAlerts'];
-  const financial: (keyof Snapshot['counts'])[] = personal ? ['pendingPayment'] : ['pendingPayment','confirmedPayments'];
+  const financial: (keyof Snapshot['counts'])[] = personal ? ['pendingPayment','monthlyConfirmedPayments'] : ['pendingPayment','monthlyConfirmedPayments','monthlyEnrollments'];
   const headline: {name:keyof Snapshot['counts']; icon:IconName; tone:string}[] = [
     {name:'newToday',icon:'people',tone:'violet'}, {name:'handoffs',icon:'spark',tone:'cyan'},
     {name:'dueToday',icon:'clock',tone:'amber'}, personal
-      ? {name:'active',icon:'leads',tone:'green'} : {name:'enrollments',icon:'check',tone:'green'},
+      ? {name:'monthlyEnrollments',icon:'check',tone:'green'} : {name:'unassigned',icon:'leads',tone:'green'},
   ];
   const workloadMax = data?.workload.reduce((max,item)=>Math.max(max,Number(item.openLeads)),1) ?? 1;
-  const openLead = (id: string, name: string | null, campaign: string) => <>
-    <button className="link" onClick={() => onOpenLead(id)}>{name ?? t.anonymous}</button><small>{campaign}</small>
+  const openLead = (id: string, name: string | null, campaign: string, tab?:'conversation'|'followups') => <>
+    <button className="link" onClick={() => onOpenLead(id,tab)}>{name ?? t.anonymous}</button><small>{campaign}</small>
   </>;
 
-  const metric=(name:keyof Snapshot['counts'],icon?:IconName,tone?:string)=><div key={name} data-dashboard-metric={name} data-tone={tone}>
+  function metric(name:keyof Snapshot['counts'],icon?:IconName,tone?:string){
+    const monthly=name==='monthlyEnrollments'||name==='monthlyConfirmedPayments';
+    const amount=data?.counts[name];
+    const action=drillDown(name);
+    const content=<>
     <span className="dashboard-metric-label">
       <small>{personal&&name==='newToday'?t.assignedToday:t[name]}</small>
       {icon&&<span className="dashboard-metric-icon"><Icon name={icon}/></span>}
     </span>
-    <strong>{data?.counts[name]===null?'—':number(data?.counts[name]??'0')}</strong>
-  </div>;
+    <strong>{amount==null || (monthly||name==='pendingPayment') && snapshotMode!==reportMode ?'—':number(amount)}</strong>
+    </>;
+    return action?<button key={name} type="button" className="secondary dashboard-metric-action" data-dashboard-metric={name} data-tone={tone}
+      disabled={monthly&&snapshotMode!==reportMode} onClick={action}>{content}</button>
+      :<div key={name} data-dashboard-metric={name} data-tone={tone}>{content}</div>;
+  }
+  function drillDown(name:keyof Snapshot['counts']):(()=>void)|undefined {
+    const leads=(leadFilters:Record<string,string>)=>()=>onNavigate('leads',{leadFilters});
+    switch(name){
+      case 'total':return leads({});
+      case 'active':return leads({lifecycle:'OPEN'});
+      case 'unassigned':return leads({lifecycle:'OPEN',unassigned:'YES'});
+      case 'newToday':return data
+        ? leads(personal?{lifecycle:'OPEN',assignedFrom:data.todayFrom,assignedTo:data.asOf}:{from:data.todayFrom,to:data.asOf})
+        : undefined;
+      case 'handoffs':return leads({lifecycle:'OPEN',humanQueue:'HANDOFF'});
+      case 'awaitingReply':return leads({lifecycle:'OPEN',humanQueue:'REPLY'});
+      case 'dueToday':return ()=>onNavigate('followups',{bucket:'TODAY'});
+      case 'overdue':return ()=>onNavigate('followups',{bucket:'OVERDUE'});
+      case 'monthlyEnrollments':return ()=>onNavigate('analytics',{achievement:'ENROLLMENTS',paymentMode:reportMode});
+      case 'monthlyConfirmedPayments':return ()=>onNavigate('analytics',{achievement:'PAYMENT_CONFIRMATIONS',paymentMode:reportMode});
+      default:return undefined;
+    }
+  }
+  const greeting={ar:'مرحبًا،',en:'Welcome,',fr:'Bonjour,'}[locale];
+  const heading=personal?<>{greeting} <bdi>{name}</bdi></>:role==='MANAGER'&&branchName?<bdi>{branchName}</bdi>:priorityTitle[locale];
   return <section data-dashboard>
     <div className="dashboard-controls">
       {data&&<span>{t.asOf} <time dateTime={data.asOf}>{time(data.asOf)}</time> · <bdi>{data.timezone}</bdi></span>}
@@ -122,7 +159,7 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead, testFinan
     {failed && <p role="alert" className="error">{t.error}</p>}
     <section className="dashboard-focus">
       <div className="dashboard-focus-body">
-        <h2><Icon name="spark"/>{priorityTitle[locale]}</h2>
+        <h2><Icon name="spark"/>{heading}</h2>
         <p>{priorityLead[locale]}</p>
         {data&&<div className="dashboard-priorities">{(['awaitingReply','overdue'] as const).map(name=>metric(name))}</div>}
       </div>
@@ -137,13 +174,13 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead, testFinan
       <section className="panel dashboard-data"><h2><Icon name="clock"/>{t.tasks}</h2>
         {data.nextTasks.length ? <div className="table-scroll"><table><thead><tr><th scope="col">{t.lead}</th><th scope="col">{t.time}</th><th scope="col">{t.priority}</th></tr></thead>
           <tbody>{data.nextTasks.map(task => <tr key={task.id} data-dashboard-task={task.id}>
-            <td>{openLead(task.leadId, task.contactName, task.campaignName)}</td>
+            <td>{openLead(task.leadId, task.contactName, task.campaignName,'followups')}</td>
             <td><time dateTime={task.dueAt}>{time(task.dueAt)}</time></td><td>{t[task.priority as 'LOW' | 'NORMAL' | 'HIGH']}</td>
           </tr>)}</tbody></table></div> : <p>{t.empty}</p>}
       </section>
       <section className="panel dashboard-data"><h2><Icon name="chat"/>{t.conversations}</h2>
         {data.needsHuman.length ? <ul className="dashboard-queue">{data.needsHuman.map(lead => <li key={lead.id} data-dashboard-conversation={lead.id}>
-          <div>{openLead(lead.id, lead.contactName, lead.campaignName)}</div>
+          <div>{openLead(lead.id, lead.contactName, lead.campaignName,'conversation')}</div>
           <span className="badge" data-tone="attention">{[lead.handoff && t.handoffs, lead.needsReply && t.reply].filter(Boolean).join(' · ')}</span>
         </li>)}</ul> : <p>{t.empty}</p>}
       </section>
@@ -156,7 +193,7 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead, testFinan
           </tr>)}</tbody></table></div> : <p>{t.empty}</p>}
       </section>
       {!personal && <section className="panel dashboard-data"><h2><Icon name="people"/>{t.workload}</h2>{data.workload.length
-        ? <ul className="dashboard-count-list">{data.workload.map(agent => <li key={agent.id}><bdi>{agent.name}</bdi><strong>{number(agent.openLeads)}</strong>
+        ? <ul className="dashboard-count-list">{data.workload.map(agent => <li key={agent.id}><button className="link" onClick={()=>onNavigate('leads',{leadFilters:{lifecycle:'OPEN',assignedAgentId:agent.id}})}><bdi>{agent.name}</bdi></button><strong>{number(agent.openLeads)}</strong>
           <meter aria-hidden="true" max={workloadMax} value={Number(agent.openLeads)}/></li>)}</ul> : <p>{t.empty}</p>}</section>}
       </div>
       <div className="dashboard-lanes">
@@ -164,7 +201,7 @@ export function Dashboard({ locale, role, api, onNavigate, onOpenLead, testFinan
         <section className="panel dashboard-data"><h2><Icon name="money"/>{financialTitle[locale]}</h2><div className="dashboard-metrics">{financial.map(name=>metric(name))}</div></section>
       </div>
       {role === 'SUPER_ADMIN' && <section className="panel dashboard-data"><h2><Icon name="building"/>{t.branches}</h2>{data.branches.length
-        ? <ul className="dashboard-count-list">{data.branches.map(branch => <li key={branch.id}><bdi>{branch.name}</bdi><strong>{number(branch.leads)}</strong></li>)}</ul> : <p>{t.empty}</p>}</section>}
+        ? <ul className="dashboard-count-list">{data.branches.map(branch => <li key={branch.id}><button className="link" onClick={()=>onNavigate('leads',{leadFilters:{branchId:branch.id}})}><bdi>{branch.name}</bdi></button><strong>{number(branch.leads)}</strong></li>)}</ul> : <p>{t.empty}</p>}</section>}
     </>}
     <div className="dashboard-links">{destinations.map(destination=><button className="link" key={destination}
       onClick={()=>onNavigate(destination)}>{t[destination]}<Icon name="arrow" directional/></button>)}</div>

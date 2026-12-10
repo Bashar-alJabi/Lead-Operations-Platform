@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessageAttachment, type Attachment } from './MessageAttachment';
+import { leadLabel } from './LeadLabels.js';
+import { attentionReasonLabel } from './notification-attention.js';
+import { ExternalContact } from './ExternalContact.js';
+import { VoiceRecorder } from './VoiceRecorder.js';
 import { MessageDelivery } from './MessageDelivery';
 import { TemplateButtons, type TemplateButton } from './TemplateButtons';
 import { MessageSourceReference, type SourceReference } from './MessageSourceReference';
@@ -74,8 +78,8 @@ const labels = {
     mode: 'Message type', textMode: 'Freeform text in reply window', templateMode: 'Approved template', template: 'Template', noTemplates: 'No approved templates allowed for this campaign.', templateNote: 'Template approval and sending policy are checked again before contacting the provider.', takeover: 'Take over conversation', takeoverReason: 'Takeover reason' },
 } as const;
 
-export function LeadConversations({ leadId, lifecycle, role, actorId, locale, api,paymentIntentId,onClearPayment,onClosed }: { leadId: string; lifecycle: string;
-  role: 'SUPER_ADMIN'|'MANAGER'|'AGENT'; actorId: string; locale: Locale; api: Api;paymentIntentId:string|null;onClearPayment:()=>void;onClosed:()=>void }) {
+export function LeadConversations({ leadId, lifecycle, role, actorId, locale, api,paymentIntentId,onClearPayment,onClosed,active,initialConversationId }: { leadId: string; lifecycle: string;
+  role: 'SUPER_ADMIN'|'MANAGER'|'AGENT'; actorId: string; locale: Locale; api: Api;paymentIntentId:string|null;onClearPayment:()=>void;onClosed:()=>void;active:boolean;initialConversationId?:string }) {
   const t = labels[locale];
   const [items, setItems] = useState<Conversation[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -89,8 +93,14 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
   const selectedRef = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [loadingMessages,setLoadingMessages]=useState(false);
+  const [contextOpen,setContextOpen]=useState(false);
+  const messageViewport=useRef<HTMLDivElement>(null);
+  const messagePosition=useRef<{bottom:true}|{height:number;top:number}|null>(null);
+  const messageRevision=useRef(0);
   const [messageCursor, setMessageCursor] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const textDraft=useRef('');
   const [sendMode, setSendMode] = useState<'TEXT'|'TEMPLATE'|'ATTACHMENT'>('TEXT');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadKind,setUploadKind]=useState<MediaKind>('image');
@@ -166,6 +176,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       `/api/leads/${leadId}/conversations${next ? '?cursor=' + encodeURIComponent(next) : ''}`);
     setItems((current) => next ? [...current, ...page.items] : page.items);
     setCursor(page.nextCursor);
+    return page.items;
   }
   async function loadConsent() {
     const current = await api<Consent>(`/api/leads/${leadId}/messaging-consent`);
@@ -173,12 +184,18 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     setSource(current.source ?? ''); setEvidence(current.evidence ?? '');
   }
   useEffect(() => {
+    let active=true;
     setItems([]); setConsent(null); setCursor(null); setError('');
     selectedRef.current = null; setSelectedId(null); setMessages([]); setMessageCursor(null);
     setUploadFile(null); setUploadedAttachment(null); setUploadKey(crypto.randomUUID());
     setAttentionReviews([]); setReviewBefore(null);
-    void load().catch((failure) => setError(String(failure)));
+    void load().then(items=>{
+      const current=items.find(item=>item.id===initialConversationId)
+        ??items.find(item=>!item.archived&&item.state!=='CLOSED')??items.find(item=>!item.archived);
+      if(active&&current&&!selectedRef.current)return chooseConversation(current.id,current.archived===true);
+    }).catch((failure) => {if(active)setError(String(failure));});
     void loadConsent().catch((failure) => setError(String(failure)));
+    return ()=>{active=false;messageRevision.current++;};
   }, [leadId]);
   async function open() {
     setBusy(true); setError('');
@@ -187,22 +204,34 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
   async function loadMessages(id: string, next?: string) {
-    const [page, current] = await Promise.all([api<{ items: Message[]; nextCursor: string | null }>(
-      `/api/conversations/${id}/messages${next ? '?cursor=' + encodeURIComponent(next) : ''}`),
-      api<{ conversation: Conversation }>(`/api/conversations/${id}`)]);
-    if (selectedRef.current !== id) return;
-    setItems((prior) => prior.map((item) => item.id === id ? current.conversation : item));
-    setMessages((current) => next ? [...current, ...page.items] : page.items);
-    setMessageCursor(page.nextCursor);
+    const revision=++messageRevision.current;
+    setLoadingMessages(true);
+    try {
+      const [page,current]=await Promise.all([
+        api<{items:Message[];nextCursor:string|null}>(`/api/conversations/${id}/messages${next?'?cursor='+encodeURIComponent(next):''}`),
+        next?null:api<{conversation:Conversation}>(`/api/conversations/${id}`),
+      ]);
+      if(selectedRef.current!==id||revision!==messageRevision.current)return;
+      if(current)setItems(prior=>prior.map(item=>item.id===id?current.conversation:item));
+      const viewport=messageViewport.current;
+      messagePosition.current=next&&viewport?{height:viewport.scrollHeight,top:viewport.scrollTop}:{bottom:true};
+      setMessages(previous=>next?[...previous,...page.items.filter(item=>!previous.some(known=>known.id===item.id))]:page.items);
+      setMessageCursor(page.nextCursor);
+    } finally {if(revision===messageRevision.current)setLoadingMessages(false);}
   }
-  async function chooseConversation(id: string) {
-    const archived = items.some(item => item.id === id && item.archived);
+  useEffect(()=>{
+    const viewport=messageViewport.current,position=messagePosition.current;
+    if(!viewport||!position)return;
+    viewport.scrollTop='bottom' in position?viewport.scrollHeight:position.top+viewport.scrollHeight-position.height;
+    messagePosition.current=null;
+  },[messages]);
+  async function chooseConversation(id: string, archived = items.some(item=>item.id===id&&item.archived)) {
     if (selectedRef.current===id) {
       await Promise.all([loadMessages(id),archived ? Promise.resolve() : loadTemplates(id),role==='AGENT' ? Promise.resolve() : loadAttentionReviews(id)]);
       return;
     }
     selectedRef.current = id; setSelectedId(id); setMessages([]); setMessageCursor(null);
-    setDraft(''); setSendMode('TEXT'); setTemplates([]); setTemplateAfter(null); setTemplateId('');
+    textDraft.current='';setDraft('');setContextOpen(false);setSendMode('TEXT');setTemplates([]);setTemplateAfter(null);setTemplateId('');
     setUploadFile(null); setUploadedAttachment(null); setUploadKey(crypto.randomUUID());
     setTemplateParameters([]);setHeaderParameter('');setUrlParameter('');
     setAttentionReviews([]); setReviewBefore(null); setReviewNote(''); setReviewConfirmed(false); setReturnReason(''); setCloseReason('');
@@ -339,14 +368,17 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     <button disabled={busy || lifecycle !== 'OPEN'} onClick={() => void open()}>{t.open}</button>
     {!items.length && <p>{t.empty}</p>}
     <div className="table-scroll"><table><thead><tr><th>{t.sender}</th><th>{t.controller}</th><th>{t.state}</th><th>{t.attention}</th><th></th></tr></thead>
-      <tbody>{items.map((item) => <tr key={item.id}><td>{item.sender_name}{item.archived &&
+      <tbody>{items.map((item) => <tr key={item.id} data-selected={selectedId===item.id}><td>{item.sender_name}{item.archived &&
         <small className="muted"> · {item.origin_branch} / {item.origin_campaign} · {archiveLabel}</small>}</td>
-        <td>{item.controller_type}{item.controller_name && ` · ${item.controller_name}`}</td>
-        <td>{item.state}</td><td>{item.needs_attention_reason ?? '—'}</td><td><button className="link"
+        <td>{leadLabel(item.controller_type,locale)}{item.controller_name && ` · ${item.controller_name}`}</td>
+        <td>{leadLabel(item.state,locale)}</td><td>{item.needs_attention_reason ? attentionReasonLabel(item.needs_attention_reason,locale) : '—'}</td><td><button className="link"
           onClick={() => void chooseConversation(item.id).catch((failure) => setError(String(failure)))}>{t.showMessages}</button></td></tr>)}</tbody></table></div>
     {cursor && <button className="secondary" onClick={() => void load(cursor).catch((failure) => setError(String(failure)))}>{t.more}</button>}
     {selectedId && <div className="panel conversation-workspace"><header className="conversation-heading"><h4>{t.messages}</h4>
-      {selected&&<span className="badge">{selected.controller_type} · {selected.state}</span>}</header>
+      {selected&&<span className="badge">{leadLabel(selected.controller_type,locale)} · {leadLabel(selected.state,locale)}</span>}
+      {!archived&&<button type="button" className="secondary" aria-expanded={contextOpen} onClick={()=>setContextOpen(open=>!open)}>
+        {{ar:'المساعد والسجل',en:'Copilot and history',fr:'Copilote et historique'}[locale]}
+      </button>}</header>
       {archived ? <p>{archiveLabel} · {selected?.origin_branch} / {selected?.origin_campaign}</p> :
         <ConversationNotificationDelivery key={'notice-'+selectedId} conversationId={selectedId} locale={locale} api={api} role={role}/>}
       {reviewable && <div className="panel"><h5>{locale === 'ar' ? 'مراجعة سبب المنع' : locale === 'fr' ? 'Examen du blocage' : 'Review attention'}</h5>
@@ -384,13 +416,20 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           <button className="secondary" disabled={busy||closeReason.trim().length<3}
             onClick={()=>void closeConversation()}>{closeLabels.action}</button>
         </div>}
-      <div className="conversation-layout" data-archived={archived}>
+      {!archived&&selected&&<ExternalContact key={selectedId} locale={locale} api={api} conversationId={selectedId}
+        revision={selected.version} onRecorded={onClosed}/>}
+      <div className="conversation-layout" data-archived={archived} data-context-open={contextOpen}>
       <div className="conversation-thread">
-      {!messages.length && <p>{t.noMessages}</p>}
-      <ul className="conversation-messages">{messages.map((message) => <li key={message.id} id={'message-'+message.id} data-direction={message.direction} data-author={message.author_type}>
+      {!messages.length && <p role="status">{loadingMessages?{ar:'جارٍ تحميل الرسائل',en:'Loading messages',fr:'Chargement des messages'}[locale]:t.noMessages}</p>}
+      <div className="conversation-message-viewport" ref={messageViewport} tabIndex={messages.length?0:undefined} aria-label={t.messages}>
+      {messageCursor && <button className="secondary" disabled={busy||loadingMessages}
+        onClick={() => void loadMessages(selectedId, messageCursor).catch((failure) => setError(String(failure)))}>
+        {{ar:'تحميل الرسائل الأقدم',en:'Load older messages',fr:'Charger les messages précédents'}[locale]}
+      </button>}
+      <ul className="conversation-messages">{messages.slice().reverse().map((message) => <li key={message.id} id={'message-'+message.id} data-direction={message.direction} data-author={message.author_type}>
         <div className="message-meta">
-        <strong>{message.direction === 'INBOUND' ? t.customer : message.author_type}</strong>
-        {' · '}{message.message_kind}{' · '}{message.delivery_state}{message.last_error_code && ` · ${message.last_error_code}`}
+        <strong>{message.direction === 'INBOUND' ? t.customer : leadLabel(message.author_type,locale)}</strong>
+        {' · '}{leadLabel(message.delivery_state,locale)}{role!=='AGENT'&&message.last_error_code && ` · ${message.last_error_code}`}
         {' · '}<time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString(locale)}</time></div>
         <p className="message-body" dir="auto">{message.body}</p>
         <MessageSourceReference reference={message.source_reference} locale={locale} />
@@ -406,11 +445,11 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           conversationId={selectedId} messageId={message.id} locale={locale} api={api}
           refresh={() => loadMessages(selectedId)} />}
       </li>)}</ul>
-      {messageCursor && <button className="secondary" disabled={busy}
-        onClick={() => void loadMessages(selectedId, messageCursor).catch((failure) => setError(String(failure)))}>{t.more}</button>}
+      </div>
       {canCompose && <form className="workflow-form conversation-composer" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
         <label>{t.mode}<select aria-label={t.mode} value={sendMode} disabled={busy} onChange={(event) => {
-          setSendMode(event.target.value as 'TEXT'|'TEMPLATE'|'ATTACHMENT'); setDraft(''); setSendKey(crypto.randomUUID()); setSubmitted(false);
+          if(sendMode==='TEXT')textDraft.current=draft;
+          setSendMode(event.target.value as 'TEXT'|'TEMPLATE'|'ATTACHMENT'); setDraft(event.target.value==='TEXT'?textDraft.current:''); setSendKey(crypto.randomUUID()); setSubmitted(false);
           setUploadFile(null);setUploadedAttachment(null);setUploadKey(crypto.randomUUID());
         }}><option value="TEXT">{t.textMode}</option><option value="TEMPLATE">{t.templateMode}</option>
           {mediaKinds.length ? <option value="ATTACHMENT">{locale === 'ar' ? 'مرفق ضمن نافذة الرد' : locale === 'fr' ? 'Pièce jointe dans la fenêtre de réponse' : 'Attachment in reply window'}</option> : null}</select></label>
@@ -439,11 +478,17 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
             <p>{mediaRule?.mimes.join(' / ')} · {locale==='ar' ? 'أقصى حجم' : locale==='fr' ? 'Taille maximale' : 'Maximum size'}: {mediaRule ? (mediaRule.maxBytes/1024/1024).toFixed(2) : '—'} MiB
               {uploadKind==='audio' ? ' · OGG/Opus, MP3, M4A/AAC' : uploadKind==='video' ? ' · MP4/H.264 · AAC ≤ 1' : ''}
               {uploadKind==='sticker' && mediaRule ? ` · ${mediaRule.width}×${mediaRule.height} · static ≤ ${(mediaRule.staticMaxBytes ?? 0)/1024} KiB` : ''}</p>
+            {active&&uploadKind==='audio'&&mediaRule&&<VoiceRecorder key={selectedId} locale={locale} mimes={mediaRule.mimes}
+              maxBytes={mediaRule.maxBytes} disabled={busy} onRecording={file=>{
+                setUploadFile(file);setUploadedAttachment(null);setUploadKey(crypto.randomUUID());
+                setSendKey(crypto.randomUUID());setSubmitted(false);
+              }}/>}
             <label>{locale === 'ar' ? 'الملف' : locale === 'fr' ? 'Fichier' : 'File'}
             <input key={uploadKind} type="file" accept={(mediaRule?.mimes ?? []).join(',') + (uploadKind==='audio' ? ',.opus,.m4a' : '')} disabled={busy || !mediaRule} onChange={(event) => {
               setUploadFile(event.target.files?.[0] ?? null); setUploadedAttachment(null); setUploadKey(crypto.randomUUID());
               setSendKey(crypto.randomUUID()); setSubmitted(false);
-            }} /></label><button type="button" className="secondary" disabled={busy || !uploadFile || Boolean(uploadedAttachment)}
+            }} /></label>{uploadFile&&<small dir="auto">{uploadFile.name}</small>}
+            <button type="button" className="secondary" disabled={busy || !uploadFile || Boolean(uploadedAttachment)}
               onClick={() => void uploadAttachment()}>{locale === 'ar' ? 'رفع وفحص الملف' : locale === 'fr' ? 'Charger et analyser' : 'Upload and scan'}</button>
             {uploadedAttachment && <MessageAttachment key={uploadedAttachment.id} attachment={uploadedAttachment} locale={locale} api={api} />}
             {mediaRule?.caption ? <label>{locale === 'ar' ? 'تعليق اختياري' : locale === 'fr' ? 'Légende facultative' : 'Optional caption'}
@@ -490,7 +535,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           || Boolean(selected.needs_attention_reason)}>{t.send}</button>
       </form>}<p className="conversation-footnote">{t.queued} {t.sendBlocked}</p>
       </div>
-      {!archived&&<aside className="conversation-context" aria-label={locale==='ar'?'المساعد وسجل المحادثة':locale==='fr'?'Copilote et historique':'Copilot and conversation history'}>
+      {!archived&&contextOpen&&<aside className="conversation-context" aria-label={locale==='ar'?'المساعد وسجل المحادثة':locale==='fr'?'Copilote et historique':'Copilot and conversation history'}>
         <ConversationSummarySource key={selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} revision={messages.map(m=>m.id+':'+m.delivery_state).join(',')} />
         <ConversationCampaignKnowledge key={'knowledge-'+selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} />
         {canCompose && selected && <ConversationCopilotDrafts key={'drafts-'+selectedId} conversationId={selectedId}

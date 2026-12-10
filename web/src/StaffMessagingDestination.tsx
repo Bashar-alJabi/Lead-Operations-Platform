@@ -13,8 +13,8 @@ type History = { items: { version: number; operation: 'SET'|'GRANT'|'REVOKE'|'AC
 
 export function staffMessagingLabel(locale: NotificationLocale) { return words[locale].title; }
 
-export function StaffMessagingDestination({ api, locale, staffId }: {
-  api: NotificationApi; locale: NotificationLocale; staffId?: string;
+export function StaffMessagingDestination({ api, locale, staffId, onChanged }: {
+  api: NotificationApi; locale: NotificationLocale; staffId?: string; onChanged?: () => void;
 }) {
   const t = words[locale];
   const path = staffId ? `/api/users/${staffId}/notification-messaging-destination` : '/api/notification-messaging/destination';
@@ -46,6 +46,7 @@ export function StaffMessagingDestination({ api, locale, staffId }: {
         version: destination.version, phone: number, ...(staffId ? {} : { enabled }),
       }) }));
       setHistory(null);
+      onChanged?.();
     });
   }
 
