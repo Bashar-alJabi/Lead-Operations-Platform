@@ -171,7 +171,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
     await db`SELECT 1`;
     return { status: 'ok' };
   });
-  registerAuthRoutes(app, db);
+  registerAuthRoutes(app, db, options.mediaScanner);
   registerOperationsRoutes(app, db);
   registerLeadImportRoutes(app,db,options.mediaStorage);
   registerWorkingHoursRoutes(app, db);

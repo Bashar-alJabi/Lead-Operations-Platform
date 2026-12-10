@@ -8,6 +8,10 @@ import { decodeCursor, timestampPage } from '../pagination.js';
 import { registerAgentProfileRoutes } from './agent-profile.js';
 import { registerStaffOperationalScopeRoutes } from './staff-operational-scope.js';
 import { changeStaffStatus, previewStaffDeactivation, type WorkPlan } from '../staff-deactivation.js';
+import { accountPresentation, registerPersonalAccountRoutes } from './personal-account.js';
+import type { MediaScanner } from '../media/scanner.js';
+import {authenticatorCodeSchema,authenticatorRequired,issueAuthenticatorGrant,verifyAuthenticator} from '../authenticator.js';
+import {lockAuthenticatorPolicy,registerAuthenticatorRoutes} from './authenticator.js';
 
 const emailPattern = '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$';
 const passwordSchema = { type: 'string', minLength: 12, maxLength: 256 } as const;
@@ -31,7 +35,9 @@ async function queuePasswordReset(tx:postgres.TransactionSql,target:ResetAccount
   return true;
 }
 
-export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
+export function registerAuthRoutes(app: FastifyInstance, db: Database, mediaScanner?: MediaScanner): void {
+  registerPersonalAccountRoutes(app,db,mediaScanner);
+  registerAuthenticatorRoutes(app,db);
   registerAgentProfileRoutes(app,db);
   registerStaffOperationalScopeRoutes(app,db);
   app.get('/api/setup/status', async () => {
@@ -67,23 +73,30 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
       return { userId, initialized: true };
     });
 
-  app.post<{ Body: { email: string; password: string } }>('/api/auth/login', {
+  app.post<{ Body: { email: string; password: string; authenticatorCode?:string } }>('/api/auth/login', {
     config: { rateLimit: { max: 10, timeWindow: '15 minutes' } },
     schema: { body: { type: 'object', additionalProperties: false, required: ['email','password'], properties: {
-      email: { type: 'string', maxLength: 320 }, password: { type: 'string', maxLength: 256 },
+      email: { type: 'string', maxLength: 320 }, password: { type: 'string', maxLength: 256 }, authenticatorCode:authenticatorCodeSchema,
     } } },
   }, async (request, reply) => {
-    const rows = await db`SELECT id,password_hash,active,credential_state,operational_scope_version
+    const rows = await db`SELECT id,organization_id,password_hash,active,credential_state,operational_scope_version
       FROM user_account WHERE email_normalized=${request.body.email.trim().toLowerCase()} LIMIT 1`;
     const user = rows[0];
     const hash = user?.active && user.credential_state === 'READY' ? user.password_hash as string | null : null;
     if (!await verifyLoginPassword(hash, request.body.password) || !user) throw new HttpError(401, 'INVALID_CREDENTIALS');
     const token = newToken();
     await db.begin(async tx => {
-      const [current] = await tx`SELECT id FROM user_account WHERE id=${user.id} AND active AND credential_state='READY'
-        AND password_hash=${user.password_hash} AND operational_scope_version=${user.operational_scope_version} FOR SHARE`;
+      await lockAuthenticatorPolicy(tx,user.organization_id);
+      const [current] = await tx`SELECT id,role,organization_id,branch_id FROM user_account WHERE id=${user.id} AND active AND credential_state='READY'
+        AND password_hash=${user.password_hash} AND operational_scope_version=${user.operational_scope_version} FOR UPDATE`;
       if (!current) throw new HttpError(401,'INVALID_CREDENTIALS');
-      await tx`INSERT INTO user_session(user_id,token_hash,expires_at) VALUES(${current.id},${sha256(token)},now()+interval '12 hours')`;
+      const recovery=await verifyAuthenticator(tx,current.id,request.body.authenticatorCode,
+        await authenticatorRequired(tx,current.organization_id,current.role));
+      if(recovery)await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id)
+        VALUES(${current.organization_id},${current.branch_id},${current.id},'AUTHENTICATOR_RECOVERY_CODE_USED','USER',${current.id})`;
+      const device = request.headers['user-agent']?.replace(/[\x00-\x1f\x7f]/g,'').slice(0,200) || null;
+      await tx`INSERT INTO user_session(user_id,token_hash,expires_at,device_label)
+        VALUES(${current.id},${sha256(token)},now()+interval '12 hours',${device})`;
     });
     setSessionCookie(reply, token);
     return { ok: true };
@@ -96,10 +109,10 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
     return { ok: true };
   });
 
-  app.post<{ Body: { currentPassword: string; newPassword: string } }>('/api/auth/password', {
+  app.post<{ Body: { currentPassword: string; newPassword: string; authenticatorCode?:string } }>('/api/auth/password', {
     config: { rateLimit: { max: 10, timeWindow: '15 minutes' } },
     schema: { body: { type: 'object', additionalProperties: false, required: ['currentPassword','newPassword'], properties: {
-      currentPassword: { type: 'string', minLength: 1, maxLength: 256 }, newPassword: passwordSchema,
+      currentPassword: { type: 'string', minLength: 1, maxLength: 256 }, newPassword: passwordSchema, authenticatorCode:authenticatorCodeSchema,
     } } },
   }, async (request, reply) => {
     const actor = await principalFromRequest(request, db);
@@ -110,6 +123,7 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
         throw new HttpError(401, 'INVALID_CREDENTIALS');
       }
       if (!await lockCurrentSession(tx,actor,request)) throw new HttpError(403,'PASSWORD_CHANGE_ACCESS_REVOKED');
+      await verifyAuthenticator(tx,actor.id,request.body.authenticatorCode,false);
       await tx`UPDATE user_account SET password_hash = ${newHash}, updated_at = now() WHERE id = ${actor.id}`;
       await tx`UPDATE user_session SET revoked_at = now() WHERE user_id = ${actor.id} AND revoked_at IS NULL`;
       await tx`UPDATE credential_token SET used_at = now() WHERE user_id = ${actor.id} AND used_at IS NULL`;
@@ -176,11 +190,14 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
     schema: { body: { type: 'object', additionalProperties: false, required: ['token','password'], properties: {
       token: { type: 'string', minLength: 32, maxLength: 128 }, password: passwordSchema,
     } } },
-  }, async (request) => {
+  }, async (request,reply) => {
     const hashed = await passwordHash(request.body.password);
-    await db.begin(async (tx) => {
+    reply.header('Cache-Control','no-store');
+    return db.begin(async (tx) => {
       const tokenHash=sha256(request.body.token);
-      const [row]=await tx`SELECT u.id,u.organization_id,u.branch_id FROM user_account u JOIN credential_token t ON t.user_id=u.id
+      const [target]=await tx`SELECT u.organization_id FROM user_account u JOIN credential_token t ON t.user_id=u.id WHERE t.token_hash=${tokenHash}`;
+      if(target)await lockAuthenticatorPolicy(tx,target.organization_id);
+      const [row]=await tx`SELECT u.id,u.organization_id,u.branch_id,u.role FROM user_account u JOIN credential_token t ON t.user_id=u.id
         WHERE t.token_hash=${tokenHash} AND t.purpose='RESET' AND u.active AND u.credential_state='READY' FOR UPDATE OF u`;
       if (!row || !(await tx`SELECT 1 FROM credential_token WHERE user_id=${row.id} AND token_hash=${tokenHash} AND purpose='RESET'
         AND used_at IS NULL AND expires_at>clock_timestamp() FOR UPDATE`).length) throw new HttpError(400,'INVALID_RESET_TOKEN');
@@ -189,8 +206,8 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
       await tx`UPDATE user_session SET revoked_at = now() WHERE user_id = ${row.id} AND revoked_at IS NULL`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, action, target_type, target_id)
         VALUES (${row.organization_id}, ${row.branch_id}, 'PASSWORD_RESET_COMPLETED', 'USER', ${row.id})`;
+      return {ok:true,...await issueAuthenticatorGrant(tx,row.id,row.organization_id,row.role)};
     });
-    return { ok: true };
   });
 
   app.post<{ Body: { token: string; password: string } }>('/api/auth/invitations/accept', {
@@ -198,12 +215,16 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
     schema: { body: { type: 'object', additionalProperties: false, required: ['token','password'], properties: {
       token: { type: 'string', minLength: 32, maxLength: 128 }, password: passwordSchema,
     } } },
-  }, async (request) => {
+  }, async (request,reply) => {
     const hashed = await passwordHash(request.body.password);
-    await db.begin(async (tx) => {
-      const rows = await tx`SELECT t.id AS token_id, u.id AS user_id, u.organization_id, u.branch_id
+    reply.header('Cache-Control','no-store');
+    return db.begin(async (tx) => {
+      const hash=sha256(request.body.token);
+      const [target]=await tx`SELECT u.organization_id FROM user_account u JOIN credential_token t ON t.user_id=u.id WHERE t.token_hash=${hash}`;
+      if(target)await lockAuthenticatorPolicy(tx,target.organization_id);
+      const rows = await tx`SELECT t.id AS token_id, u.id AS user_id, u.organization_id, u.branch_id, u.role
         FROM credential_token t JOIN user_account u ON u.id = t.user_id
-        WHERE t.token_hash = ${sha256(request.body.token)} AND t.purpose = 'INVITATION'
+        WHERE t.token_hash = ${hash} AND t.purpose = 'INVITATION'
           AND t.used_at IS NULL AND t.expires_at > now() AND u.active = true AND u.credential_state = 'INVITED'
         FOR UPDATE OF t, u`;
       const row = rows[0];
@@ -213,11 +234,15 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database): void {
       await tx`UPDATE credential_token SET used_at = now() WHERE user_id = ${row.user_id} AND used_at IS NULL`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
         VALUES (${row.organization_id}, ${row.branch_id}, ${row.user_id}, 'INVITATION_ACCEPTED', 'USER', ${row.user_id})`;
+      return {ok:true,...await issueAuthenticatorGrant(tx,row.user_id,row.organization_id,row.role)};
     });
-    return { ok: true };
   });
 
-  app.get('/api/auth/me', async (request) => principalFromRequest(request, db));
+  app.get('/api/auth/me', async (request,reply) => {
+    const actor = await principalFromRequest(request,db);
+    reply.header('Cache-Control','no-store');
+    return {...actor,...await accountPresentation(db,actor.id)};
+  });
 
   app.get<{ Querystring: { limit?: number; cursor?: string } }>('/api/users', {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: {
