@@ -2,13 +2,15 @@ import {FieldFilterValue} from './FieldFilterValue.js';
 import type {FilterField} from './field-filter.js';
 import {fieldFilterValue} from './field-filter.js';
 import {useEffect,useRef,useState} from 'react';
+import {AchievementAnalytics,performanceCopy,rangeLabel,type AchievementMetric,type AchievementRecords,type AchievementReport,
+ type AchievementSelection,type AnalyticsBasis,type AnalyticsPreset,type CalendarRange} from './AchievementAnalytics.js';
 type Locale='ar'|'en'|'fr';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Filter=Record<'branchId'|'campaignId'|'assignedAgentId'|'sourceKind'|'lifecycle'|'conversationState'|'controller'|'followup'|'paymentMode'|'fieldId'|'fieldValue'|'from'|'to',string>;
 type FinancialMode='LIVE'|'TEST';
 type Conversion={configuredLeads:string;converted:string|null;unconfiguredLeads:string;rate:string|null};
 type ModeConversion={mode:FinancialMode;conversion:Conversion};
-type Report={as_of:string;paymentMode:FinancialMode|'ALL';humanAuthorId:string|null;leads:Record<string,string|null>;communication:Record<string,string|null>;follow_ups:Record<string,string>;
+type Report={as_of:string;paymentMode:FinancialMode|'ALL';humanAuthorId:string|null;timezone:string;period:CalendarRange;leads:Record<string,string|null>;communication:Record<string,string|null>;follow_ups:Record<string,string>;
  conversion:Conversion;field_conversion:Conversion|null;revenue:{currency:string;mode:string;amount:string;payments:string}[];
  payments:{mode:FinancialMode;state:string;count:string}[];conversations:{state:string;controller:string;count:string}[];enrollment_records:string|null;
  financial_by_mode:(ModeConversion&{paid:string;enrolled:string;enrollmentRecords:string})[]|null};
@@ -30,17 +32,17 @@ const words={
   currency:'Currency',revenue:'Confirmed revenue by currency and mode',amount:'Exact amount',records:'Records',payments:'Payment records by state',enrollmentRecords:'Enrollment records',conversations:'Conversations by state and controller',tasks:'Follow-up tasks',upcoming:'Upcoming',completed:'Completed',cancelled:'Cancelled',human:'Human',automation:'Automation',
   groups:'Scope breakdown',by:'Group by',authors:'Human author performance',leadsContacted:'Leads contacted by this author',asOf:'Overview calculated at',drill:'Filtered leads',metric:'Lead metric',more:'Next page',details:'Open lead',filter:'Filter this group',version:'Version',created:'Lead received',firstAi:'First AI contact',firstHuman:'First Human contact',firstPlatform:'First platform contact',firstResponse:'First customer response',
  },
- ar:{title:'التحليلات',basis:'السجلات الحالية للفرص التي أُنشئت خلال الفترة المختارة. التاريخ يرشّح وقت إنشاء الفرصة، وليس وقت الدفع أو الرسالة. يظل التاريخ المرتبط بهذه الفرص مشمولًا.',
+ ar:{title:'التحليلات',basis:'السجلات الحالية للفرص التي أُنشئت خلال الفترة المختارة. التاريخ يرشّح وقت إنشاء العميل المحتمل، وليس وقت الدفع أو الرسالة. يظل التاريخ المرتبط بهذه العملاء المحتملون مشمولًا.',
   qualificationComplete:'التأهيل مكتمل',qualificationIncomplete:'التأهيل غير مكتمل',
-  humanNote:'تُحسب محاولات وأزمنة الاستجابة البشرية من كاتب الرسالة الفعلي. اختيار وكيل يرشّح المالك الحالي للفرصة ونشاط ذلك الكاتب البشري. لا تُنسب سرعة AI إلى الموظف.',
-  financeNote:'الإيراد والتحويل المالي يعتمدان على Payment مؤكدة بمصدر موثوق. سجلات TEST وLIVE والعملات المختلفة لها مجاميع منفصلة. هذه مجاميع تشغيلية لمجموعة الفرص وليست إسنادًا محاسبيًا أو تحويل عملات.',
-  qualificationNote:'يُحسب اكتمال التأهيل وفق قواعد الحملة الحالية والحقول المتاحة لك.',from:'إنشاء الفرصة من',to:'إنشاء الفرصة إلى',zone:'المنطقة الزمنية للإدخال',apply:'تحميل التحليلات',refresh:'تحديث التحليلات',loading:'جاري تحميل التحليلات…',error:'تعذّر تحميل التحليلات. تحقق من الصلاحية وضيّق الفترة ثم أعد المحاولة.',empty:'لا توجد سجلات ضمن النطاق.',
-  branch:'الفرع',campaign:'الحملة',agent:'الوكيل المسند حاليًا',source:'المصدر',lifecycle:'حالة الفرصة',conversation:'حالة المحادثة',controller:'المتحكم بالمحادثة',followup:'شرط المتابعة',mode:'وضع السجلات المالية',field:'حقل الحملة',value:'قيمة الحقل',all:'الكل',moreCampaigns:'خيارات حملات إضافية',moreAgents:'خيارات وكلاء إضافية',none:'غير محدد',
-  overview:'مجموعة الفرص',total:'الفرص',open:'مفتوحة',closed:'مغلقة',archived:'مؤرشفة',unassigned:'غير مسندة',attention:'تحتاج انتباهًا',noFollowUp:'بلا متابعة مفتوحة',overdueFollowUp:'فرص بمهام متأخرة',paid:'فرص بدفع مؤكد',enrolled:'فرص بتسجيل مؤكد',aiAnswered:'فرص بإجابات ظاهرة جمعها AI',humanAnswered:'فرص بإجابات ظاهرة جمعها موظف',
+  humanNote:'تُحسب محاولات وأزمنة الاستجابة البشرية من كاتب الرسالة الفعلي. اختيار وكيل يرشّح المالك الحالي للعميل محتمل ونشاط ذلك الكاتب البشري. لا تُنسب سرعة AI إلى الموظف.',
+  financeNote:'الإيراد والتحويل المالي يعتمدان على Payment مؤكدة بمصدر موثوق. سجلات TEST وLIVE والعملات المختلفة لها مجاميع منفصلة. هذه مجاميع تشغيلية لمجموعة العملاء المحتملين وليست إسنادًا محاسبيًا أو تحويل عملات.',
+  qualificationNote:'يُحسب اكتمال التأهيل وفق قواعد الحملة الحالية والحقول المتاحة لك.',from:'إنشاء العميل المحتمل من',to:'إنشاء العميل المحتمل إلى',zone:'المنطقة الزمنية للإدخال',apply:'تحميل التحليلات',refresh:'تحديث التحليلات',loading:'جاري تحميل التحليلات…',error:'تعذّر تحميل التحليلات. تحقق من الصلاحية وضيّق الفترة ثم أعد المحاولة.',empty:'لا توجد سجلات ضمن النطاق.',
+  branch:'الفرع',campaign:'الحملة',agent:'الوكيل المسند حاليًا',source:'المصدر',lifecycle:'حالة العميل المحتمل',conversation:'حالة المحادثة',controller:'المتحكم بالمحادثة',followup:'شرط المتابعة',mode:'وضع السجلات المالية',field:'حقل الحملة',value:'قيمة الحقل',all:'الكل',moreCampaigns:'خيارات حملات إضافية',moreAgents:'خيارات وكلاء إضافية',none:'غير محدد',
+  overview:'مجموعة العملاء المحتملين',total:'العملاء المحتملون',open:'مفتوحة',closed:'مغلقة',archived:'مؤرشفة',unassigned:'غير مسندة',attention:'تحتاج انتباهًا',noFollowUp:'بلا متابعة مفتوحة',overdueFollowUp:'عملاء محتملون بمهام متأخرة',paid:'عملاء محتملون بدفع مؤكد',enrolled:'عملاء محتملون بتسجيل مؤكد',aiAnswered:'عملاء محتملون بإجابات ظاهرة جمعها AI',humanAnswered:'عملاء محتملون بإجابات ظاهرة جمعها موظف',
   communication:'التواصل',platformContacted:'أول تواصل للمنصة مسجل',aiContacted:'أول تواصل AI مسجل',humanContacted:'أول تواصل بشري مسجل',customerResponded:'رد العميل بعد تواصل المنصة',aiAttempts:'رسائل AI المقبولة',humanAttempts:'رسائل الموظف المقبولة بحسب الكاتب الفعلي',aiResponseSeconds:'متوسط أول استجابة AI بالثواني',humanResponseSeconds:'متوسط أول استجابة بشرية بالثواني',samples:'عينات الاستجابة',
-  conversion:'التحويل',configured:'فرص ذات تعريف تحويل صريح',converted:'فرص محوّلة',unconfigured:'فرص بلا تعريف تحويل',rate:'نسبة التحويل للفرص ذات التعريف',definition:'التعريف',payment:'تأكيد الدفع',enrollment:'تأكيد التسجيل',
+  conversion:'التحويل',configured:'عملاء محتملون بتعريف تحويل صريح',converted:'عملاء محتملون تحوّلوا',unconfigured:'عملاء محتملون بلا تعريف تحويل',rate:'نسبة التحويل للفرص ذات التعريف',definition:'التعريف',payment:'تأكيد الدفع',enrollment:'تأكيد التسجيل',
   currency:'العملة',revenue:'الإيراد المؤكد حسب العملة والوضع',amount:'المبلغ الدقيق',records:'السجلات',payments:'سجلات الدفع حسب الحالة',enrollmentRecords:'سجلات التسجيل',conversations:'المحادثات حسب الحالة والمتحكم',tasks:'مهام المتابعة',upcoming:'قادمة',completed:'مكتملة',cancelled:'ملغاة',human:'بشرية',automation:'أتمتة',
-  groups:'تفصيل النطاق',by:'التجميع حسب',authors:'أداء الكاتب البشري',leadsContacted:'فرص تواصل معها هذا الكاتب',asOf:'وقت احتساب الملخص',drill:'الفرص المرشحة',metric:'مقياس الفرص',more:'الصفحة التالية',details:'فتح الفرصة',filter:'ترشيح بهذه المجموعة',version:'النسخة',created:'استلام الفرصة',firstAi:'أول تواصل AI',firstHuman:'أول تواصل بشري',firstPlatform:'أول تواصل للمنصة',firstResponse:'أول رد للعميل',
+  groups:'تفصيل النطاق',by:'التجميع حسب',authors:'أداء الكاتب البشري',leadsContacted:'عملاء محتملون تواصل معها هذا الكاتب',asOf:'وقت احتساب الملخص',drill:'العملاء المحتملون المرشحة',metric:'مقياس العملاء المحتملون',more:'الصفحة التالية',details:'فتح العميل المحتمل',filter:'ترشيح بهذه المجموعة',version:'النسخة',created:'استلام العميل المحتمل',firstAi:'أول تواصل AI',firstHuman:'أول تواصل بشري',firstPlatform:'أول تواصل للمنصة',firstResponse:'أول رد للعميل',
  },
  fr:{title:'Analyses',basis:'Données actuelles des prospects créés pendant la période sélectionnée. Les dates filtrent la création du prospect, pas les paiements ou messages. Leur historique lié reste inclus.',
   humanNote:'Les tentatives et délais humains utilisent l’auteur réel du message. Le filtre agent sélectionne le responsable actuel et l’activité humaine de cet auteur. La vitesse IA n’est jamais attribuée à un humain.',
@@ -61,9 +63,18 @@ type FinancialRecord = {
  branch_name:string;campaign_name:string;archived:boolean;confirmed_at:string|null;enrolled_at:string|null;
 };
 type FinancialPage = { items:FinancialRecord[];nextCursor:string|null };
+const presets:AnalyticsPreset[]=['TODAY','WEEK','MONTH','CUSTOM'];
+export type AnalyticsInitialView = {
+ basis?:AnalyticsBasis;period?:AnalyticsPreset;from?:string;to?:string;metric?:AchievementMetric;cohortMetric?:string;paymentMode?:FinancialMode;
+};
 
-export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale:Locale;api:Api;user:{id:string;role:string;branchId:string|null;name:string;testFinancialVisibility?:boolean};branches:{id:string;name:string}[];onOpenLead:(id:string)=>void}){
- const t=words[locale],epoch=useRef(0),catalogEpoch=useRef(0),fieldEpoch=useRef(0),[form,setForm]=useState<Filter>(blank),[applied,setApplied]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead,initialView}:{locale:Locale;api:Api;user:{id:string;role:string;branchId:string|null;name:string;testFinancialVisibility?:boolean};branches:{id:string;name:string}[];onOpenLead:(id:string)=>void;initialView?:AnalyticsInitialView}){
+ const t=words[locale],epoch=useRef(0),catalogEpoch=useRef(0),fieldEpoch=useRef(0),[form,setForm]=useState<Filter>(blank),[applied,setApplied]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+ const p=performanceCopy[locale],personal=user.role==='AGENT';
+ const initialBasis=initialView?.basis??(personal?'ACHIEVEMENT':'COHORT'),initialPeriod=initialView?.period??'MONTH';
+ const [basis,setBasis]=useState<AnalyticsBasis>(initialBasis),[preset,setPreset]=useState<AnalyticsPreset>(initialPeriod);
+ const [achievement,setAchievement]=useState<AchievementReport|null>(null),[achievementRecords,setAchievementRecords]=useState<AchievementRecords|null>(null);
+ const [achievementSelection,setAchievementSelection]=useState<AchievementSelection|null>(null);
  const [report,setReport]=useState<Report|null>(null),[by,setBy]=useState<'CAMPAIGN'|'BRANCH'|'SOURCE'>('CAMPAIGN'),[groups,setGroups]=useState<{items:Group[];nextAfter:string|null}>({items:[],nextAfter:null}),
   [authors,setAuthors]=useState<{items:Author[];nextAfter:string|null}>({items:[],nextAfter:null}),[leads,setLeads]=useState<{items:Lead[];nextCursor:string|null}|null>(null),[metric,setMetric]=useState('ALL');
  const [campaigns,setCampaigns]=useState<{id:string;name:string}[]>([]),[agents,setAgents]=useState<{id:string;name:string}[]>([]),[nextCampaign,setNextCampaign]=useState<string|null>(null),[nextAgent,setNextAgent]=useState<string|null>(null),[fields,setFields]=useState<Field[]>([]);
@@ -79,34 +90,105 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
  const firstChoices={ar:{campaign:'أول خيارات الحملات',agent:'أول خيارات الوكلاء'},en:{campaign:'First campaign choices',agent:'First agent choices'},fr:{campaign:'Premiers choix de campagnes',agent:'Premiers choix d’agents'}}[locale];
  const selectedOptions=useRef<Partial<Record<keyof Filter,{value:string;label:string}>>>({});
  const count=(s:string|null|undefined)=>{try{return s==null?'—':new Intl.NumberFormat(locale).format(BigInt(s));}catch{return s??'—';}};
- const time=(s:string|null)=>s?new Date(s).toLocaleString(locale):'—';
- function clear(){setReport(null);setGroups({items:[],nextAfter:null});setAuthors({items:[],nextAfter:null});setLeads(null);setFinancial(null);}
+ const time=(s:string|null)=>s?new Date(s).toLocaleString(locale,{timeZone:report?.timezone}):'—';
+ function clear(){setReport(null);setGroups({items:[],nextAfter:null});setAuthors({items:[],nextAfter:null});setLeads(null);setFinancial(null);setAchievement(null);setAchievementRecords(null);}
  function change(k:keyof Filter,v:string){setForm(f=>({...f,[k]:v,...(k==='branchId'?{campaignId:'',assignedAgentId:'',fieldId:'',fieldValue:''}:{}),...(k==='campaignId'?{fieldId:'',fieldValue:''}:{}),...(k==='fieldId'?{fieldValue:''}:{})}));}
  async function catalog(kind:'campaigns'|'users',cursor?:string){const n=catalogEpoch.current,branch=form.branchId||user.branchId;
-  if(kind==='users'&&user.role==='AGENT'){setAgents([{id:user.id,name:user.name}]);setNextAgent(null);return;}
+  if(kind==='users'&&personal)return;
   try{const r=await api<{items:{id:string;name:string;role?:string;branch_id?:string}[];nextCursor:string|null}>('/api/'+kind+'?limit=25'+(kind==='campaigns'&&branch?'&branchId='+encodeURIComponent(branch):'')+(cursor?'&cursor='+encodeURIComponent(cursor):''));
    if(n!==catalogEpoch.current)return;if(kind==='campaigns'){setCampaigns(r.items);setNextCampaign(r.nextCursor);setCampaignPaged(Boolean(cursor));}else{setAgents(r.items.filter(a=>a.role==='AGENT'&&(!branch||a.branch_id===branch)));setNextAgent(r.nextCursor);setAgentPaged(Boolean(cursor));}}
-  catch{if(n===catalogEpoch.current){if(kind==='campaigns'){setCampaigns([]);setNextCampaign(null);}else{setAgents([]);setNextAgent(null);}clear();setError(t.error);}}}
+  catch{if(n===catalogEpoch.current){if(kind==='campaigns'){setCampaigns([]);setNextCampaign(null);}else{setAgents([]);setNextAgent(null);}clear();setError(true);}}}
  useEffect(()=>{catalogEpoch.current++;setCampaigns([]);setAgents([]);setNextCampaign(null);setNextAgent(null);setCampaignPaged(false);setAgentPaged(false);void catalog('campaigns');void catalog('users');return()=>{catalogEpoch.current++;};},[form.branchId,user.id,user.role,user.branchId]);
- useEffect(()=>{const n=++fieldEpoch.current;setFields([]);if(form.campaignId)void api<{items:Field[]}>('/api/campaigns/'+form.campaignId+'/filter-fields').then(r=>{if(n===fieldEpoch.current)setFields(r.items);}).catch(()=>{if(n===fieldEpoch.current){setFields([]);clear();setError(t.error);}});return()=>{fieldEpoch.current++;};},[form.campaignId,user.id]);
- function query(f:Filter){const p=new URLSearchParams();for(const [key,value] of Object.entries(f)){if(!value||['from','to','fieldValue'].includes(key)||key==='fieldId'&&f.fieldValue==='')continue;p.set(key,value);}
-  if(!canChooseFinancialMode)p.set('paymentMode','LIVE');
-  if(f.from)p.set('from',new Date(f.from).toISOString());if(f.to)p.set('to',new Date(f.to).toISOString());
-  if(f.fieldId&&f.fieldValue!==''){const field=fields.find(x=>x.id===f.fieldId);p.set('fieldValue',JSON.stringify(fieldFilterValue(field,f.fieldValue)));}
-  return p.toString();}
- async function load(f:Filter){const n=++epoch.current;setBusy(true);setError('');clear();try{const q=query(f);const results=await Promise.allSettled([
-   api<Report>('/api/analytics/overview?'+q),api<{items:Group[];nextAfter:string|null}>('/api/analytics/groups?'+q+'&by='+by),api<{items:Author[];nextAfter:string|null}>('/api/analytics/agents?'+q)]);
-   if(n!==epoch.current)return;if(results.some(r=>r.status==='rejected'))throw Error();setReport((results[0] as PromiseFulfilledResult<Report>).value);setGroups((results[1] as PromiseFulfilledResult<typeof groups>).value);setAuthors((results[2] as PromiseFulfilledResult<typeof authors>).value);setApplied(q);setForm(f);
-  }catch{if(n===epoch.current){clear();setError(t.error);}}finally{if(n===epoch.current)setBusy(false);}}
- async function page(kind:'groups'|'agents'|'leads',cursor?:string,m=metric,mode?:FinancialMode){const n=++epoch.current;setBusy(true);setError('');if(kind==='leads')setLeads(null);
+ useEffect(()=>{const n=++fieldEpoch.current;setFields([]);if(!personal&&form.campaignId)void api<{items:Field[]}>('/api/campaigns/'+form.campaignId+'/filter-fields').then(r=>{if(n===fieldEpoch.current)setFields(r.items);}).catch(()=>{if(n===fieldEpoch.current){setFields([]);clear();setError(true);}});return()=>{fieldEpoch.current++;};},[form.campaignId,user.id,personal]);
+ function query(f:Filter,view:AnalyticsBasis,period:AnalyticsPreset){
+  const params=new URLSearchParams();
+  for(const [key,value] of Object.entries(f)){
+   if(!value||['from','to','fieldValue'].includes(key)||key==='fieldId'&&f.fieldValue==='')continue;
+   params.set(key,value);
+  }
+  if(!canChooseFinancialMode)params.set('paymentMode','LIVE');
+  params.set(view==='COHORT'?'calendarPeriod':'period',period);
+  if(period==='CUSTOM'){
+   params.set(view==='COHORT'?'startDate':'from',f.from);
+   params.set(view==='COHORT'?'endDate':'to',f.to);
+  }
+  if(f.fieldId&&f.fieldValue!==''){
+   const field=fields.find(x=>x.id===f.fieldId);
+   params.set('fieldValue',JSON.stringify(fieldFilterValue(field,f.fieldValue)));
+  }
+  return params;
+ }
+ function freezePeriod(params:URLSearchParams,view:AnalyticsBasis,range:CalendarRange){
+  const frozen=new URLSearchParams(params);
+  frozen.set(view==='COHORT'?'calendarPeriod':'period','CUSTOM');
+  frozen.set(view==='COHORT'?'startDate':'from',range.from);
+  frozen.set(view==='COHORT'?'endDate':'to',range.to);
+  return frozen.toString();
+ }
+ function getAchievementRecords(base:string,target:AchievementSelection,cursor?:string){
+  const params=new URLSearchParams(base);
+  params.set('metric',target.metric);
+  if(target.mode)params.set('financialMetricMode',target.mode);
+  if(target.currency)params.set('currency',target.currency);
+  if(cursor)params.set('cursor',cursor);
+  return api<AchievementRecords>('/api/analytics/achievement-records?'+params);
+ }
+ async function load(f:Filter,view=basis,period=preset,open?:AnalyticsInitialView){
+  const n=++epoch.current;
+  setBusy(true);setError(false);clear();
+  try{
+   const params=query(f,view,period);
+   if(view==='ACHIEVEMENT'){
+    const data=await api<AchievementReport>('/api/analytics/achievements?'+params);
+    if(n!==epoch.current)return;
+    const frozen=freezePeriod(params,view,data.period);
+    setApplied(frozen);setAchievement(data);
+    if(open?.metric){
+     const target={metric:open.metric,mode:open.metric==='COMPLETED_FOLLOW_UPS'?undefined:data.financialByMode[0]?.mode};
+     const details=await getAchievementRecords(frozen,target);
+     if(n!==epoch.current)return;
+     setAchievementSelection(target);setAchievementRecords(details);
+    }
+   }else{
+    const [data,breakdown,people]=await Promise.all([
+     api<Report>('/api/analytics/overview?'+params),
+     personal?null:api<typeof groups>('/api/analytics/groups?'+params+'&by='+by),
+     personal?null:api<typeof authors>('/api/analytics/agents?'+params),
+    ]);
+    if(n!==epoch.current)return;
+    const frozen=freezePeriod(params,view,data.period);
+    setApplied(frozen);setReport(data);
+    if(breakdown)setGroups(breakdown);
+    if(people)setAuthors(people);
+    if(open?.cohortMetric){
+     const details=await api<{items:Lead[];nextCursor:string|null}>('/api/analytics/leads?'+frozen+'&metric='+encodeURIComponent(open.cohortMetric));
+     if(n!==epoch.current)return;
+     setMetric(open.cohortMetric);setMetricMode(undefined);setLeads(details);
+    }
+   }
+   setForm(f);
+  }catch{if(n===epoch.current){clear();setError(true);}}
+  finally{if(n===epoch.current)setBusy(false);}
+ }
+ async function openAchievement(target:AchievementSelection,cursor?:string){
+  const n=++epoch.current;
+  setBusy(true);setError(false);
+  try{
+   const details=await getAchievementRecords(applied,target,cursor);
+   if(n!==epoch.current)return;
+   setAchievementSelection(target);setAchievementRecords(details);
+  }catch{if(n===epoch.current){clear();setError(true);}}
+  finally{if(n===epoch.current)setBusy(false);}
+ }
+ async function page(kind:'groups'|'agents'|'leads',cursor?:string,m=metric,mode?:FinancialMode){const n=++epoch.current;setBusy(true);setError(false);if(kind==='leads')setLeads(null);
   try{const tail=kind==='groups'?'&by='+by+(cursor?'&after='+encodeURIComponent(cursor):''):kind==='agents'?(cursor?'&after='+cursor:''):'&metric='+m+(cursor?'&cursor='+encodeURIComponent(cursor):'');
    const r=await api<typeof groups|typeof authors|{items:Lead[];nextCursor:string|null}>('/api/analytics/'+kind+'?'+applied+tail+(mode?'&financialMetricMode='+mode:''));if(n!==epoch.current)return;
    if(kind==='groups')setGroups(r as typeof groups);else if(kind==='agents')setAuthors(r as typeof authors);else{setLeads(r as {items:Lead[];nextCursor:string|null});setMetric(m);setMetricMode(mode);}
-  }catch{if(n===epoch.current){clear();setError(t.error);}}finally{if(n===epoch.current)setBusy(false);}}
+  }catch{if(n===epoch.current){clear();setError(true);}}finally{if(n===epoch.current)setBusy(false);}}
  async function financialPage(cursor?:string) {
   const n=++epoch.current;
   setBusy(true);
-  setError('');
+  setError(false);
   setFinancial(null);
   try {
    const query=new URLSearchParams(applied);
@@ -114,12 +196,19 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
    const result=await api<FinancialPage>('/api/analytics/financial-records?'+query.toString());
    if(n===epoch.current) setFinancial(result);
   } catch {
-   if(n===epoch.current){clear();setError(t.error);}
+   if(n===epoch.current){clear();setError(true);}
   } finally {
    if(n===epoch.current) setBusy(false);
   }
  }
- useEffect(()=>{clear();setError('');setBusy(false);return()=>{epoch.current++;};},[user.id,user.role,user.branchId,locale]);
+ useEffect(()=>{
+  const f={...blank,from:initialView?.from??'',to:initialView?.to??'',
+   paymentMode:canChooseFinancialMode?initialView?.paymentMode??blank.paymentMode:blank.paymentMode};
+  setBasis(initialBasis);setPreset(initialPeriod);setForm(f);
+  void load(f,initialBasis,initialPeriod,initialView);
+  return()=>{epoch.current++;};
+ },[user.id,user.role,user.branchId,user.testFinancialVisibility,initialBasis,initialPeriod,initialView?.from,initialView?.to,
+  initialView?.metric,initialView?.cohortMetric,initialView?.paymentMode]);
  useEffect(()=>{selectedOptions.current={};},[user.id,user.role,user.branchId]);
  const select=(key:keyof Filter,label:string,options:{value:string;label:string}[])=> {
   const cached=selectedOptions.current[key],missing=form[key]&&!options.some(o=>o.value===form[key]);
@@ -134,21 +223,60 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
  const definition=(d:string|null)=>d==='PAYMENT_CONFIRMED'?t.payment:d==='ENROLLMENT_CONFIRMED'?t.enrollment:d==='FIELD_VALUE'
   ? {ar:'قيمة حقل في الحملة',en:'Campaign field value',fr:'Valeur d’un champ de campagne'}[locale]:t.none;
  const chosenField=fields.find(f=>f.id===form.fieldId);
- return <section className="panel" data-analytics-workspace><h2>{t.title}</h2><p>{t.basis}</p><p>{t.humanNote}</p><p>{t.financeNote}</p>
+ const currentReport=report??achievement;
+ function selectBasis(view:AnalyticsBasis){
+  if(view===basis)return;
+  setBasis(view);
+  if(preset==='CUSTOM'&&(!form.from||!form.to)){clear();return;}
+  void load(form,view);
+ }
+ function selectPeriod(period:AnalyticsPreset){
+  if(period===preset)return;
+  setPreset(period);
+  if(period==='CUSTOM'){
+   setForm(f=>({...f,from:f.from||currentReport?.period.from||'',to:f.to||currentReport?.period.to||''}));
+   return;
+  }
+  void load(form,basis,period);
+ }
+ return <section className="panel" data-analytics-workspace>
+  <h2>{personal?p.personal:t.title}</h2>{personal&&<p>{p.personalScope}</p>}
+  <div className="analytics-scope-buttons">
+   <button type="button" className="secondary" aria-pressed={basis==='COHORT'} disabled={busy} onClick={()=>selectBasis('COHORT')}>{p.cohort}</button>
+   <button type="button" className="secondary" aria-pressed={basis==='ACHIEVEMENT'} disabled={busy} onClick={()=>selectBasis('ACHIEVEMENT')}>{p.achievement}</button>
+  </div>
+  <div className="analytics-scope-buttons">
+   {presets.map(period=><button type="button" className="secondary" key={period} disabled={busy}
+    aria-pressed={preset===period} onClick={()=>selectPeriod(period)}>{p[period]}</button>)}
+  </div>
   <form className="lead-search-form" data-analytics-filters onSubmit={e=>{e.preventDefault();void load(form);}}>
-   {select('branchId',t.branch,branches.map(b=>({value:b.id,label:b.name})))}{select('campaignId',t.campaign,campaigns.map(c=>({value:c.id,label:c.name})))}
+   {!personal&&select('branchId',t.branch,branches.map(b=>({value:b.id,label:b.name})))}{select('campaignId',t.campaign,campaigns.map(c=>({value:c.id,label:c.name})))}
    {nextCampaign&&<button type="button" disabled={busy} onClick={()=>void catalog('campaigns',nextCampaign)}>{t.moreCampaigns}</button>}
    {campaignPaged&&<button type="button" disabled={busy} onClick={()=>void catalog('campaigns')}>{firstChoices.campaign}</button>}
-   {select('assignedAgentId',t.agent,agents.map(a=>({value:a.id,label:a.name})))}{nextAgent&&<button type="button" disabled={busy} onClick={()=>void catalog('users',nextAgent)}>{t.moreAgents}</button>}
-   {agentPaged&&<button type="button" disabled={busy} onClick={()=>void catalog('users')}>{firstChoices.agent}</button>}
-   {select('sourceKind',t.source,values(['MANUAL','META','GENERIC_SOURCE','IMPORT_CSV','IMPORT_EXCEL','IMPORT_GOOGLE_SHEETS','MESSAGING_INBOUND']))}{select('lifecycle',t.lifecycle,values(['OPEN','CLOSED','ARCHIVED']))}
-   {select('conversationState',t.conversation,values(['AI_ACTIVE','AI_WAITING_FOR_LEAD','AI_HANDOFF_REQUIRED','WAITING_FOR_HUMAN','HUMAN_ACTIVE','CLOSED']))}{select('controller',t.controller,values(['AI','HUMAN','NONE']))}
-   {select('followup',t.followup,values(['NONE','OVERDUE','UPCOMING']))}{canChooseFinancialMode&&select('paymentMode',t.mode,values(['LIVE','TEST','ALL']))}
-   <label>{t.from}<input type="datetime-local" value={form.from} onChange={e=>change('from',e.target.value)}/></label><label>{t.to}<input type="datetime-local" value={form.to} onChange={e=>change('to',e.target.value)}/></label>
-   {form.campaignId&&select('fieldId',t.field,fields.map(f=>({value:f.id,label:f.label})))}{chosenField&&<label>{t.value}<FieldFilterValue field={chosenField} value={form.fieldValue} onChange={v=>change('fieldValue',v)} label={t.value} all={t.all}/></label>}
-   <button disabled={busy}>{t.apply}</button><p>{t.zone}: {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
-  </form>{busy&&<p className="loading" role="status">{t.loading}</p>}{error&&<p className="error" role="alert">{error}</p>}
+   {!personal&&<>
+    {select('assignedAgentId',t.agent,agents.map(a=>({value:a.id,label:a.name})))}{nextAgent&&<button type="button" disabled={busy} onClick={()=>void catalog('users',nextAgent)}>{t.moreAgents}</button>}
+    {agentPaged&&<button type="button" disabled={busy} onClick={()=>void catalog('users')}>{firstChoices.agent}</button>}
+    {select('sourceKind',t.source,values(['MANUAL','META','GENERIC_SOURCE','IMPORT_CSV','IMPORT_EXCEL','IMPORT_GOOGLE_SHEETS','MESSAGING_INBOUND']))}{select('lifecycle',t.lifecycle,values(['OPEN','CLOSED','ARCHIVED']))}
+    {select('conversationState',t.conversation,values(['AI_ACTIVE','AI_WAITING_FOR_LEAD','AI_HANDOFF_REQUIRED','WAITING_FOR_HUMAN','HUMAN_ACTIVE','CLOSED']))}{select('controller',t.controller,values(['AI','HUMAN','NONE']))}
+    {select('followup',t.followup,values(['NONE','OVERDUE','UPCOMING']))}
+    {form.campaignId&&select('fieldId',t.field,fields.map(f=>({value:f.id,label:f.label})))}{chosenField&&<label>{t.value}<FieldFilterValue field={chosenField} value={form.fieldValue} onChange={v=>change('fieldValue',v)} label={t.value} all={t.all}/></label>}
+   </>}
+   {canChooseFinancialMode&&select('paymentMode',t.mode,values(['LIVE','TEST','ALL']))}
+   {preset==='CUSTOM'&&<>
+    <label>{p.from}<input type="date" required max={form.to||undefined} value={form.from} onChange={e=>change('from',e.target.value)}/></label>
+    <label>{p.to}<input type="date" required min={form.from||undefined} value={form.to} onChange={e=>change('to',e.target.value)}/></label>
+   </>}
+   <button disabled={busy}>{t.apply}</button>
+  </form>{busy&&<p className="loading" role="status">{t.loading}</p>}{error&&<p className="error" role="alert">{t.error}</p>}
+  {currentReport?.period&&<p className="analytics-report-criteria">
+   <strong>{rangeLabel(locale,currentReport.period.from,currentReport.period.to)}</strong>
+   <span>{p.timezone} <bdi>{currentReport.timezone}</bdi></span>
+   {achievement&&<button className="secondary" type="button" disabled={busy} onClick={()=>void load(form)}>{t.refresh}</button>}
+  </p>}
+  {achievement&&<AchievementAnalytics locale={locale} report={achievement} busy={busy} records={achievementRecords}
+   selection={achievementSelection} count={count} onRecords={(target,cursor)=>void openAchievement(target,cursor)} onOpenLead={onOpenLead}/>}
   {report&&<div data-analytics-report><header className="report-toolbar"><p>{t.asOf}: <time dateTime={report.as_of}>{time(report.as_of)}</time> · <bdi className="badge">{report.paymentMode}</bdi></p><button className="secondary" disabled={busy} onClick={()=>void load(form)}>{t.refresh}</button></header>
+   <details className="analytics-cohort-summary"><summary>{p.definition}</summary><p>{t.basis}</p><p>{t.humanNote}</p><p>{t.financeNote}</p></details>
    <section className="report-section">
     <h3>{t.overview}</h3><div className="analytics-metrics">{metrics.filter(([key])=>!report.financial_by_mode||key!=='paid'&&key!=='enrolled').map(([key,m])=><button key={key} data-analytics-metric={m} disabled={busy} onClick={()=>void page('leads',undefined,m)}><span>{t[key]}</span><strong>{count(report.leads[key])}</strong></button>)}</div><p>{t.qualificationNote}</p>
    </section>
@@ -192,14 +320,14 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead}:{locale
    <h3>{t.conversations}</h3>{report.conversations.map(c=><p key={c.state+':'+c.controller}>{c.state} · {c.controller}: {count(c.count)}</p>)}
    <h3>{t.tasks}</h3><dl>{(['open','overdue','upcoming','completed','cancelled','human','automation'] as const).map(k=><div key={k}><dt>{k==='overdue'?t.overdueFollowUp:t[k]}</dt><dd>{count(report.follow_ups[k])}</dd></div>)}</dl>
    </section>
-   <section data-analytics-groups><h3>{t.groups}</h3><label>{t.by}<select aria-label={t.by} value={by} disabled={busy} onChange={e=>{setBy(e.target.value as typeof by);setGroups({items:[],nextAfter:null});}}><option value="CAMPAIGN">{t.campaign}</option><option value="BRANCH">{t.branch}</option><option value="SOURCE">{t.source}</option></select></label><button disabled={busy} onClick={()=>void page('groups')}>{t.refresh}</button>
+   {!personal&&<><section data-analytics-groups><h3>{t.groups}</h3><label>{t.by}<select aria-label={t.by} value={by} disabled={busy} onChange={e=>{setBy(e.target.value as typeof by);setGroups({items:[],nextAfter:null});}}><option value="CAMPAIGN">{t.campaign}</option><option value="BRANCH">{t.branch}</option><option value="SOURCE">{t.source}</option></select></label><button disabled={busy} onClick={()=>void page('groups')}>{t.refresh}</button>
     {groups.items.map(g=><article key={g.id}><h4>{g.name}</h4><p>{t.total}: {count(g.leads)}{!g.conversion_by_mode&&<> · {t.converted}: {count(g.converted)} / {count(g.configured_leads)} · {g.rate===null?t.none:g.rate+'%'}</>}</p>
      {g.conversion_by_mode?.map(row=><p key={row.mode}><bdi>{row.mode}</bdi> · {t.converted}: {count(row.conversion.converted)} / {count(row.conversion.configuredLeads)} · {row.conversion.rate===null?t.none:row.conversion.rate+'%'}</p>)}
      {g.field_conversion&&g.field_conversion.configuredLeads!=='0'&&<p>{definition('FIELD_VALUE')} · {t.converted}: {count(g.field_conversion.converted)} / {count(g.field_conversion.configuredLeads)} · {g.field_conversion.rate===null?t.none:g.field_conversion.rate+'%'}</p>}
      {by==='CAMPAIGN'&&<p>{t.definition}: {definition(g.definition)} · {t.version} {g.definition_version}</p>}
      {by==='SOURCE'&&<p>{t.qualificationComplete} <strong>{count(g.qualification_complete)}</strong> · {t.qualificationIncomplete} <strong>{count(g.qualification_incomplete)}</strong></p>}
      <button disabled={busy} onClick={()=>filterGroup(g)}>{t.filter}</button></article>)}{groups.nextAfter&&<button disabled={busy} onClick={()=>void page('groups',groups.nextAfter!)}>{t.more}</button>}</section>
-   <section data-analytics-authors><h3>{t.authors}</h3>{authors.items.map(a=><article key={a.id}><h4>{a.name}</h4><p>{t.leadsContacted}: {count(a.contacted_leads)} · {t.humanAttempts}: {count(a.human_attempts)} · {t.samples}: {count(a.response_samples)} · {t.humanResponseSeconds}: {a.response_seconds??'—'}</p></article>)}{!authors.items.length&&<p>{t.empty}</p>}{authors.nextAfter&&<button disabled={busy} onClick={()=>void page('agents',authors.nextAfter!)}>{t.more}</button>}</section>
+   <section data-analytics-authors><h3>{t.authors}</h3>{authors.items.map(a=><article key={a.id}><h4>{a.name}</h4><p>{t.leadsContacted}: {count(a.contacted_leads)} · {t.humanAttempts}: {count(a.human_attempts)} · {t.samples}: {count(a.response_samples)} · {t.humanResponseSeconds}: {a.response_seconds??'—'}</p></article>)}{!authors.items.length&&<p>{t.empty}</p>}{authors.nextAfter&&<button disabled={busy} onClick={()=>void page('agents',authors.nextAfter!)}>{t.more}</button>}</section></>}
   </div>}
   {leads&&<section data-analytics-drilldown><h3>{t.drill} · {drillLabel?t[drillLabel]:metric}{metricMode&&<> · <bdi>{metricMode}</bdi></>}</h3>{leads.items.map(l=><article key={l.id} data-analytics-lead={l.id}><h4>{l.contact_name??l.id}</h4><p>{l.campaign_name} · {l.branch_name} · {l.lifecycle}</p><dl>{([['created_at','created'],['first_platform','firstPlatform'],['first_ai','firstAi'],['first_human','firstHuman'],['first_customer_response','firstResponse']] as const).map(([k,label])=><div key={k}><dt>{t[label]}</dt><dd>{time(l[k])}</dd></div>)}</dl><button disabled={busy} onClick={()=>onOpenLead(l.id)}>{t.details}</button></article>)}{!leads.items.length&&<p>{t.empty}</p>}{leads.nextCursor&&<button disabled={busy} onClick={()=>void page('leads',leads.nextCursor!,metric,metricMode)}>{t.more}</button>}</section>}
  </section>;

@@ -5,10 +5,20 @@ import {HttpError,principalFromRequest,type Principal} from '../security.js';
 import {currentPaymentSession} from '../payments/access.js';
 import {leadPredicate,operationalFilterProperties,prepareLeadFilter,type LeadFilter} from '../lead-query.js';
 import {analyticsConversion,analyticsCtes,analyticsMetrics,analyticsMetricPredicate,modeSpecificAnalyticsMetrics,type AnalyticsMetric} from '../analytics.js';
-import {decodeCursor,encodeCursor} from '../pagination.js';
+import {decodeCursor,encodeCursor,timestampPage} from '../pagination.js';
 import {financialCohortScope,financialModes,reportingPayments,type FinancialMode} from '../financial-reporting.js';
 import {financialReportMode} from '../payments/visibility.js';
-const querySchema={type:'object',additionalProperties:false,properties:operationalFilterProperties} as const;
+import {achievementCtes,achievementMetrics,achievementSummary,calendarDates,reportingPeriods,resolveAnalyticsPeriod,
+ type AchievementMetric,type ReportingPeriod} from '../achievement-analytics.js';
+
+type CohortFilter=LeadFilter&{calendarPeriod?:ReportingPeriod;startDate?:string;endDate?:string};
+type AchievementFilter=Omit<LeadFilter,'from'|'to'>&{period?:ReportingPeriod;from?:string;to?:string};
+const calendarDate={type:'string',format:'date'} as const;
+const cohortProperties={...operationalFilterProperties,calendarPeriod:{enum:reportingPeriods},startDate:calendarDate,endDate:calendarDate} as const;
+const querySchema={type:'object',additionalProperties:false,properties:cohortProperties} as const;
+const achievementProperties={...operationalFilterProperties,period:{enum:reportingPeriods},from:calendarDate,to:calendarDate} as const;
+const achievementSchema={type:'object',additionalProperties:false,properties:achievementProperties} as const;
+const recordPageProperties={limit:{type:'integer',minimum:1,maximum:50},cursor:{type:'string',maxLength:256}} as const;
 function financialModeAnalytics(tx:postgres.TransactionSql,mode:FinancialMode){
  const suffix=mode.toLowerCase();
  return tx`jsonb_build_object('mode',${mode}::text,
@@ -17,10 +27,13 @@ function financialModeAnalytics(tx:postgres.TransactionSql,mode:FinancialMode){
    'conversion',${analyticsConversion(tx,mode)},
    'enrollmentRecords',(SELECT count(enrolled_at)::text FROM reported_payments p WHERE p.mode=${mode}))`;
 }
-async function access(tx:postgres.TransactionSql,actor:Principal,q:LeadFilter,request:FastifyRequest){
+async function access(tx:postgres.TransactionSql,actor:Principal,{calendarPeriod,startDate,endDate,...q}:CohortFilter,request:FastifyRequest){
  await tx`SET LOCAL statement_timeout='8s'`;await tx`SET LOCAL lock_timeout='750ms'`;
  if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'ANALYTICS_ACCESS_REVOKED');
- const normalized={...q,paymentMode:financialReportMode(actor,q.paymentMode??'LIVE')},field=await prepareLeadFilter(tx,actor,normalized);return {q:normalized,field};
+ const normalized={...q,paymentMode:financialReportMode(actor,q.paymentMode??'LIVE')},field=await prepareLeadFilter(tx,actor,normalized);
+ if(calendarPeriod ? q.from||q.to : startDate||endDate)throw new HttpError(400,'INVALID_DATE_RANGE');
+ const period=calendarPeriod?await resolveAnalyticsPeriod(tx,actor,normalized,calendarPeriod,startDate,endDate):null;
+ return {q:period?{...normalized,from:period.startAt,to:period.endInclusiveAt}:normalized,field,period};
 }
 async function audited(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest,kind:string){
  if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'ANALYTICS_ACCESS_REVOKED');
@@ -28,9 +41,54 @@ async function audited(tx:postgres.TransactionSql,actor:Principal,request:Fastif
   VALUES(${actor.organizationId},${actor.branchId},${actor.id},'ANALYTICS_READ','USER',${actor.id},${tx.json({kind})})`;
 }
 export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
- app.get<{Querystring:LeadFilter}>('/api/analytics/overview',{schema:{querystring:querySchema}},async request=>{
+ app.get<{Querystring:AchievementFilter}>('/api/analytics/achievements',{schema:{querystring:achievementSchema}},async(request,reply)=>{
+  const actor=await principalFromRequest(request,db);
+  reply.header('Cache-Control','private, no-store');
+  return db.begin(async tx=>{
+   const {period:requested,from,to,...filters}=request.query;
+   const {q,field}=await access(tx,actor,filters,request);
+   const period=await resolveAnalyticsPeriod(tx,actor,q,requested??(from||to?'CUSTOM':'MONTH'),from,to);
+   const modes=q.paymentMode==='ALL'?financialModes:[q.paymentMode];
+   const summary=(await tx`${achievementCtes(tx,actor,q,field,period)} ${achievementSummary(tx,period,modes)}`)[0]!;
+   await audited(tx,actor,request,'ACHIEVEMENTS');
+   return {...summary,basis:'ACHIEVEMENT_DATE',paymentMode:q.paymentMode,timezone:period.timezone,period:calendarDates(period)};
+  });
+ });
+ app.get<{Querystring:AchievementFilter&{metric:AchievementMetric;financialMetricMode?:FinancialMode;currency?:string;limit?:number;cursor?:string}}>(
+  '/api/analytics/achievement-records',{schema:{querystring:{...achievementSchema,required:['metric'],properties:{
+   ...achievementProperties,...recordPageProperties,metric:{enum:achievementMetrics},financialMetricMode:{enum:financialModes},
+   currency:{type:'string',pattern:'^[A-Z]{3}$'},
+  }}}},async(request,reply)=>{
+   const actor=await principalFromRequest(request,db);
+   const {period:requested,from,to,metric,financialMetricMode,currency,limit=20,cursor:requestedCursor,...filters}=request.query;
+   const cursor=decodeCursor(requestedCursor);
+   reply.header('Cache-Control','private, no-store');
+   return db.begin(async tx=>{
+    const {q,field}=await access(tx,actor,filters,request);
+    const financial=metric!=='COMPLETED_FOLLOW_UPS';
+    const mode=q.paymentMode==='ALL'?financialMetricMode:q.paymentMode;
+    if(financial&&!mode)throw new HttpError(400,'ANALYTICS_METRIC_MODE_REQUIRED');
+    if(!financial&&currency)throw new HttpError(400,'ANALYTICS_METRIC_CURRENCY_INVALID');
+    const period=await resolveAnalyticsPeriod(tx,actor,q,requested??(from||to?'CUSTOM':'MONTH'),from,to);
+    const rows=await tx`${achievementCtes(tx,actor,financial&&mode?{...q,paymentMode:mode}:q,field,period,metric)}
+     SELECT e.id,e.lead_id,e.metric,e.mode,e.currency,e.amount::text,e.provider,e.archived, e.author_id,
+      to_char(e.event_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS event_at,e.event_at::text AS cursor_at,
+      b.name AS branch_name,ca.name AS campaign_name,c.name AS contact_name,u.name AS author_name
+     FROM events e JOIN lead l ON l.id=e.lead_id JOIN branch b ON b.id=e.branch_id
+     JOIN campaign ca ON (ca.id,ca.branch_id,ca.organization_id)=(e.campaign_id,e.branch_id,b.organization_id)
+     LEFT JOIN contact c ON c.id=l.contact_id AND NOT e.archived
+     LEFT JOIN user_account u ON (u.id,u.organization_id)=(e.author_id,l.organization_id)
+     WHERE (${currency??null}::text IS NULL OR e.currency=${currency??null})
+       AND (${cursor?.timestamp??null}::text::timestamptz IS NULL
+         OR (e.event_at,e.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
+     ORDER BY e.event_at DESC,e.id DESC LIMIT ${limit+1}`;
+    await audited(tx,actor,request,'ACHIEVEMENT_RECORDS');
+    return {...timestampPage(rows,limit),metric,paymentMode:financial?mode:null,timezone:period.timezone,period:calendarDates(period)};
+   });
+ });
+ app.get<{Querystring:CohortFilter}>('/api/analytics/overview',{schema:{querystring:querySchema}},async request=>{
   const actor=await principalFromRequest(request,db);return db.begin(async tx=>{
-   const {q,field}=await access(tx,actor,request.query,request);
+   const {q,field,period}=await access(tx,actor,request.query,request);
    const row=(await tx`${analyticsCtes(tx,actor,q,field,true)}, reported_payments AS MATERIALIZED (
     ${reportingPayments(tx,actor,q,'reporting_scope')}
    ) SELECT statement_timestamp() AS as_of,
@@ -61,11 +119,12 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
     coalesce((SELECT jsonb_agg(jsonb_build_object('state',state,'controller',controller_type,'count',n) ORDER BY state,controller_type)
      FROM(SELECT state,controller_type,count(*)::text AS n FROM cvs GROUP BY state,controller_type) c),'[]'::jsonb) AS conversations FROM facts`)[0]!;
    await audited(tx,actor,request,'OVERVIEW');return {...row,basis:'CURRENT_LEAD_CREATED_COHORT',paymentMode:q.paymentMode,
+    ...(period?{timezone:period.timezone,period:calendarDates(period)}:{}),
     humanAuthorId:actor.role==='AGENT'?actor.id:q.assignedAgentId??null,from:q.from??null,to:q.to??null};
   });
  });
- app.get<{Querystring:LeadFilter&{limit?:number;cursor?:string}}>('/api/analytics/financial-records',{schema:{querystring:{
-  ...querySchema,properties:{...operationalFilterProperties,limit:{type:'integer',minimum:1,maximum:50},cursor:{type:'string',maxLength:256}},
+ app.get<{Querystring:CohortFilter&{limit?:number;cursor?:string}}>('/api/analytics/financial-records',{schema:{querystring:{
+  ...querySchema,properties:{...cohortProperties,...recordPageProperties},
  }}},async(request,reply)=>{
   const actor=await principalFromRequest(request,db),cursor=decodeCursor(request.query.cursor),limit=request.query.limit??20;
   reply.header('Cache-Control','private, no-store');
@@ -87,8 +146,8 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
     nextCursor:rows.length>limit&&last?encodeCursor({timestamp:last.cursor_at,id:last.id}):null};
   });
  });
- app.get<{Querystring:LeadFilter&{metric?:AnalyticsMetric;financialMetricMode?:FinancialMode;limit?:number;cursor?:string}}>('/api/analytics/leads',{schema:{querystring:{...querySchema,properties:{...operationalFilterProperties,
-  metric:{enum:analyticsMetrics},financialMetricMode:{enum:financialModes},limit:{type:'integer',minimum:1,maximum:50},cursor:{type:'string',maxLength:256}}}}},async request=>{
+ app.get<{Querystring:CohortFilter&{metric?:AnalyticsMetric;financialMetricMode?:FinancialMode;limit?:number;cursor?:string}}>('/api/analytics/leads',{schema:{querystring:{...querySchema,properties:{...cohortProperties,
+  metric:{enum:analyticsMetrics},financialMetricMode:{enum:financialModes},...recordPageProperties}}}},async request=>{
   const actor=await principalFromRequest(request,db),metric=request.query.metric??'ALL',cursor=decodeCursor(request.query.cursor),limit=request.query.limit??20;
   return db.begin(async tx=>{
    const {q,field}=await access(tx,actor,request.query,request);
@@ -105,7 +164,7 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
    return {items,metric,nextCursor:rows.length>limit&&last?encodeCursor({timestamp:last.cursor_at,id:last.id}):null};
   });
  });
- app.get<{Querystring:LeadFilter&{by?:'BRANCH'|'CAMPAIGN'|'SOURCE';after?:string;limit?:number}}>('/api/analytics/groups',{schema:{querystring:{...querySchema,properties:{...operationalFilterProperties,
+ app.get<{Querystring:CohortFilter&{by?:'BRANCH'|'CAMPAIGN'|'SOURCE';after?:string;limit?:number}}>('/api/analytics/groups',{schema:{querystring:{...querySchema,properties:{...cohortProperties,
   by:{enum:['BRANCH','CAMPAIGN','SOURCE']},after:{type:'string',maxLength:100},limit:{type:'integer',minimum:1,maximum:50}}}}},async request=>{
   const actor=await principalFromRequest(request,db),by=request.query.by??'CAMPAIGN',limit=request.query.limit??20;
   return db.begin(async tx=>{
@@ -128,7 +187,7 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
    await audited(tx,actor,request,'GROUPS');return {items:rows.slice(0,limit),by,nextAfter:rows.length>limit?rows[limit-1]!.id:null};
   });
  });
- app.get<{Querystring:LeadFilter&{after?:string;limit?:number}}>('/api/analytics/agents',{schema:{querystring:{...querySchema,properties:{...operationalFilterProperties,
+ app.get<{Querystring:CohortFilter&{after?:string;limit?:number}}>('/api/analytics/agents',{schema:{querystring:{...querySchema,properties:{...cohortProperties,
   after:{type:'string',format:'uuid'},limit:{type:'integer',minimum:1,maximum:50}}}}},async request=>{
   const actor=await principalFromRequest(request,db),limit=request.query.limit??20,humanActor=actor.role==='AGENT'?actor.id:request.query.assignedAgentId??null;
   return db.begin(async tx=>{

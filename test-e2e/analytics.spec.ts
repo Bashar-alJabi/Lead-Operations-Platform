@@ -6,7 +6,7 @@ test('Analytics displays trusted scoped cohort facts, explicit conversion, separ
  const f=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string},headers={origin:'http://127.0.0.1:4100'};
  const mc=await browser.newContext({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}}),ac=await browser.newContext({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}}),page=await mc.newPage(),agent=await ac.newPage(),errors:string[]=[];
  for(const p of [page,agent]){p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&/same key|unique.*key/i.test(m.text()))errors.push(m.text());});}
- async function login(p:Page,name:string){await p.goto('/');await p.getByRole('combobox',{name:'Language'}).selectOption('en');await p.getByLabel('Email',{exact:true}).fill(name+'@browser.test');await p.getByLabel('Password',{exact:true}).fill(f.password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await expect(p.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();}
+ async function login(p:Page,name:string){await p.goto('/');await p.getByRole('combobox',{name:'Language'}).selectOption('en');await p.getByLabel('Email',{exact:true}).fill(name+'@browser.test');await p.getByLabel('Password',{exact:true}).fill(f.password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await expect(p.locator('.app-shell')).toBeVisible();}
  try{
   await login(page,'manager');await login(agent,'agent');const me=await(await page.request.get('/api/auth/me')).json(),owner=await(await agent.request.get('/api/auth/me')).json();
   const campaigns:string[]=[];
@@ -56,7 +56,10 @@ test('Analytics displays trusted scoped cohort facts, explicit conversion, separ
   await expect(drill.locator('[data-analytics-lead]')).toHaveCount(0);
   await form.getByLabel('Financial record mode',{exact:true}).selectOption('LIVE');await form.getByRole('button',{name:'Load analytics',exact:true}).click();await expect(panel.locator('[data-analytics-revenue] tbody tr')).toHaveCount(0);await expect(panel.locator('[data-analytics-conversion]')).toHaveText('0.00%');
   await form.getByLabel('Campaign',{exact:true}).selectOption(campaigns[1]!);await form.getByRole('button',{name:'Load analytics',exact:true}).click();await expect(panel.locator('[data-analytics-conversion]')).toHaveText('Not configured');
-  await agent.getByRole('button',{name:'Analytics',exact:true}).click();const ap=agent.locator('[data-analytics-workspace]');await ap.getByLabel('Campaign',{exact:true}).selectOption(campaigns[0]!);await ap.getByLabel('Financial record mode',{exact:true}).selectOption('TEST');await ap.getByRole('button',{name:'Load analytics',exact:true}).click();await expect(ap.locator('[data-analytics-metric="ALL"]')).toContainText('1');
+  await agent.getByRole('button',{name:'My performance',exact:true}).click();const ap=agent.locator('[data-analytics-workspace]');
+  await expect(ap.locator('[data-achievement-report]')).toBeVisible();
+  await ap.getByRole('button',{name:'Lead creation cohort'}).click();
+  await ap.getByLabel('Campaign',{exact:true}).selectOption(campaigns[0]!);await ap.getByLabel('Financial record mode',{exact:true}).selectOption('TEST');await ap.getByRole('button',{name:'Load analytics',exact:true}).click();await expect(ap.locator('[data-analytics-metric="ALL"]')).toContainText('1');
   expect((await page.request.post('/api/leads/'+leads[0]+'/assignment',{headers,data:{version:2,agentId:null,reason:'Revoke prior owner scope'}})).status()).toBe(200);
   await ap.getByRole('button',{name:'Refresh analytics',exact:true}).first().click();await expect(ap.locator('[data-analytics-metric="ALL"]')).toContainText('0');await expect(ap.locator('[data-analytics-revenue] tbody tr')).toHaveCount(0);
   const read=(await(await agent.request.get('/api/analytics/leads?q='+leads[0]+'&paymentMode=TEST')).json()).items;expect(read).toHaveLength(0);
@@ -67,4 +70,38 @@ test('Analytics displays trusted scoped cohort facts, explicit conversion, separ
   await page.route('**/api/analytics/overview?*',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'ACCESS_REVOKED'})}));await panel.getByRole('button',{name:'Refresh analytics',exact:true}).first().click();await expect(panel.getByRole('alert')).toBeVisible();await expect(panel.locator('[data-analytics-report]')).toHaveCount(0);await expect(drill).toHaveCount(0);
   expect(errors).toEqual([]);expect(await page.evaluate(()=>Boolean((window as unknown as {analyticsXss?:unknown}).analyticsXss))).toBe(false);
  }finally{await mc.close();await ac.close();}
+});
+
+test('My Performance automatically shows the current month, compares actual completions and opens the matching records',async({page})=>{
+ const fixture=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
+ const headers={origin:'http://127.0.0.1:4100'};
+ await page.goto('/');
+ await page.getByRole('combobox',{name:'Language'}).selectOption('en');
+ await page.getByLabel('Email',{exact:true}).fill('agent@browser.test');
+ await page.getByLabel('Password',{exact:true}).fill(fixture.password);
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page.locator('.app-shell')).toBeVisible();
+ const leads=await page.request.get('/api/leads?limit=1');expect(leads.ok()).toBe(true);
+ const leadId=(await leads.json()).items[0].id;
+ const follow=await page.request.post('/api/leads/'+leadId+'/followups',{headers,data:{dueAt:new Date(Date.now()+60_000).toISOString()}});
+ expect(follow.status()).toBe(201);
+ const done=await page.request.patch('/api/followups/'+(await follow.json()).id,{headers,data:{version:1,status:'COMPLETED'}});
+ expect(done.status()).toBe(200);
+ const report=page.waitForResponse(response=>response.url().includes('/api/analytics/achievements?')&&
+  new URL(response.url()).searchParams.get('period')==='MONTH');
+ await page.getByRole('button',{name:'My performance',exact:true}).click();
+ expect((await report).ok()).toBe(true);
+ const workspace=page.locator('[data-analytics-workspace]');
+ await expect(workspace.getByRole('heading',{name:'My performance',exact:true})).toBeVisible();
+ await expect(workspace.getByRole('button',{name:'This month'})).toHaveAttribute('aria-pressed','true');
+ await expect(workspace.getByLabel('Current assigned agent',{exact:true})).toHaveCount(0);
+ await expect(workspace.getByLabel('Branch',{exact:true})).toHaveCount(0);
+ await workspace.getByLabel('Trend metric').selectOption('COMPLETED_FOLLOW_UPS');
+ await workspace.getByText('View chart data',{exact:true}).click();
+ await expect(workspace.getByRole('table',{name:'Chart data'})).toBeVisible();
+ await workspace.getByRole('button',{name:/Completed follow-ups.*Completion date/}).click();
+ await expect(workspace.getByRole('heading',{name:'Matching records · Completed follow-ups'})).toBeVisible();
+ await workspace.getByRole('button',{name:'Today',exact:true}).click();
+ await expect(workspace.getByRole('button',{name:'Today',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(workspace.locator('[data-achievement-records]')).toHaveCount(0);
 });

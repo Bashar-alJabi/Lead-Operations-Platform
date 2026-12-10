@@ -1,0 +1,90 @@
+.analytics-scope-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--control-gap);
+  margin-block: var(--space-3);
+}
+.analytics-scope-buttons button[aria-pressed=true] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.analytics-report-criteria {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--control-gap);
+  margin-block: var(--space-3);
+  color: var(--muted);
+}
+.analytics-cohort-summary summary,
+.achievement-chart-data summary {
+  inline-size: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 650;
+  margin-block-end: var(--space-2);
+}
+.achievement-kpis small { color: var(--muted); }
+.achievement-kpis .achievement-zero {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+.achievement-kpis .achievement-zero strong {
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+.achievement-section-heading,
+.achievement-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--control-gap);
+}
+.achievement-section-heading h3 { margin-inline-end: auto; }
+.achievement-section-heading label { max-inline-size: 100%; }
+.achievement-legend { margin-block: var(--space-3); color: var(--muted); }
+.achievement-legend span { display: inline-flex; gap: var(--space-2); align-items: baseline; }
+.achievement-legend span::before {
+  content: '';
+  inline-size: .8rem;
+  block-size: .8rem;
+  flex: none;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: .2rem;
+}
+.achievement-legend span:nth-child(2)::before { background: var(--accent-soft); }
+.achievement-plot {
+  block-size: 9rem;
+  display: flex;
+  gap: clamp(.2rem, 1vw, 1rem);
+  border-block-end: 1px solid var(--line);
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%);
+}
+.achievement-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  margin-block: var(--space-2) var(--space-3);
+}
+.achievement-plot > div { flex: 1; display: flex; align-items: end; justify-content: center; gap: .15rem; }
+.achievement-plot > div > span {
+  background: var(--accent);
+  inline-size: min(45%, 2.5rem);
+  border-radius: .2rem .2rem 0 0;
+}
+.achievement-plot > div > span:nth-child(2) { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.achievement-definition > p { padding-inline: var(--space-4); }
+@media (min-width: 62rem) {
+  .achievement-visuals {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: var(--control-gap);
+    align-items: start;
+  }
+}
