@@ -13,7 +13,7 @@ test('Integration catalog opens a scoped connection for real setup, testing, dis
   return response.json() as Promise<{checks:number;sends:number}>;
  };
  const before=await control();
- const menu=page.getByRole('button',{name:'Integrations',exact:true});
+ const menu=page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Integrations',exact:true});
  await menu.click();
  const catalog=page.locator('[data-integration-catalog]');
  await expect(catalog).toBeVisible();
@@ -84,7 +84,7 @@ test('Integration catalog opens a scoped connection for real setup, testing, dis
  const agent=await browser.newPage({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}});
  try{
   await login(other,'other@browser.test',password);
-  await other.getByRole('button',{name:'Integrations',exact:true}).click();
+  await other.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Integrations',exact:true}).click();
   const authorized=await other.request.get('/api/integrations');
   expect(authorized.ok(),await authorized.text()).toBeTruthy();
   expect((await authorized.json()).items.some((item:{id:string})=>item.id===id)).toBe(false);

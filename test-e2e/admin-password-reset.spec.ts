@@ -11,7 +11,14 @@ test('Super Admin queues a reset link for the registered staff address and the r
   await page.getByLabel('Email',{exact:true}).fill('admin@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('button',{name:'Users',exact:true}).click();
+  const primary=page.getByRole('navigation',{name:'Workspace navigation'});
+  const contextual=page.getByRole('navigation',{name:'In this workspace'});
+  const users=async()=>{
+    await primary.getByRole('button',{name:'Branches & team',exact:true}).click();
+    await contextual.getByRole('button',{name:'Users',exact:true}).click();
+  };
+  const refresh=page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true});
+  await users();
   const smtp=await page.request.put('/api/identity/email',{headers,data:{name:'Synthetic Identity mail',host:'identity.smtp.example.test',
     port:465,secure:true,username:'synthetic-identity',password:'synthetic-browser-identity-password',fromAddress:'identity@browser.test'}});
   expect(smtp.ok(),await smtp.text()).toBeTruthy();
@@ -36,7 +43,7 @@ test('Super Admin queues a reset link for the registered staff address and the r
     const accepted=await staff.request.post('/api/auth/invitations/accept',{headers,data:{token:invitationToken,password:initialPassword}});
     expect(accepted.status()).toBe(200);
     expect((await staff.request.post('/api/auth/login',{headers,data:{email,password:initialPassword}})).status()).toBe(200);
-    await page.getByRole('button',{name:'Retry',exact:true}).click();
+    await refresh.click();
     const row=page.getByRole('row').filter({has:page.getByRole('cell',{name:email,exact:true})});
     await row.getByRole('button',{name:'Send password reset link',exact:true}).click();
     const panel=page.locator('[data-user-password-reset]');
@@ -65,7 +72,8 @@ test('Super Admin queues a reset link for the registered staff address and the r
   expect(uncertainInvite.status()).toBe(201);
   const lost=await page.request.post('/__test__/identity-delivery',{headers:{...headers,authorization:'Bearer '+testToken},data:{lostResponse:true}});
   expect(lost.ok()).toBeTruthy();expect((await lost.json()).message).toBeNull();
-  await page.getByRole('button',{name:'Account email',exact:true}).click();
+  await primary.getByRole('button',{name:'Integrations',exact:true}).click();
+  await contextual.getByRole('button',{name:'Account email',exact:true}).click();
   const unknown=page.getByRole('row').filter({has:page.getByRole('cell',{name:uncertainEmail,exact:true})});
   await expect(unknown).toContainText('Delivery is uncertain. Issue a new invitation');
   await expect(unknown.getByRole('button',{name:'Retry delivery',exact:true})).toHaveCount(0);
@@ -73,8 +81,8 @@ test('Super Admin queues a reset link for the registered staff address and the r
   await expect(unknown).toContainText('Livraison incertaine.');
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
   expect((await page.request.post('/api/identity/email/test',{headers})).status()).toBe(200);
-  await page.getByRole('button',{name:'Users',exact:true}).click();
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await users();
+  await refresh.click();
   const uncertainStaff=page.getByRole('row').filter({has:page.getByRole('cell',{name:uncertainEmail,exact:true})});
   const replace=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/invitation'));
   await uncertainStaff.getByRole('button',{name:'Resend invitation',exact:true}).click();
@@ -82,10 +90,11 @@ test('Super Admin queues a reset link for the registered staff address and the r
   const fresh=await page.request.post('/__test__/identity-delivery',{headers:{...headers,authorization:'Bearer '+testToken}});
   expect(fresh.ok()).toBeTruthy();expect((await fresh.json()).message.to).toBe(uncertainEmail);
 
+  await page.getByRole('button',{name:'Account menu',exact:true}).click();
   await page.getByRole('button',{name:'Sign out',exact:true}).click();
   await page.getByLabel('Email',{exact:true}).fill('admin@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+  await expect(page.locator('.app-shell')).toBeVisible();
   await expect(page.locator('[data-user-password-reset]')).toHaveCount(0);
 });

@@ -14,7 +14,7 @@ test('Campaign guide resumes current settings and requires a method only in the 
   expect(created.status(),await created.text()).toBe(201);
   const {id}=await created.json();
   await page.getByRole('button',{name:'Campaigns',exact:true}).click();
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
   await (await campaignRow(page,name)).getByRole('button',{name:'Details',exact:true}).click();
   await page.getByRole('button',{name:'Guided campaign setup',exact:true}).click();
   const guide=page.locator('[data-campaign-guide]');
@@ -91,7 +91,7 @@ test('Campaign guide reports Stripe currency drift in Payment and Review before 
     await post('/api/payments/methods',method,201);
 
     await page.getByRole('button',{name:'Campaigns',exact:true}).click();
-    await page.getByRole('button',{name:'Retry',exact:true}).click();
+    await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
     await (await campaignRow(page,name)).getByRole('button',{name:'Details',exact:true}).click();
     await page.getByRole('button',{name:'Guided campaign setup',exact:true}).click();
     const guide=page.locator('[data-campaign-guide]');
