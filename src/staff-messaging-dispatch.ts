@@ -3,6 +3,7 @@ import { isIsolatedTestDatabase, type Database } from './db.js';
 import { openSecret } from './credentials.js';
 import { ProviderSendError, type MessagingConnectionConfig, type MessagingCredentials, type SendTemplateInput } from './messaging/providers.js';
 import { liveOrNonFinancialNotification } from './payments/visibility.js';
+import { notificationLinkButton } from './notification-link.js';
 
 export type StaffMessagingTransports = Readonly<Record<string, (input: SendTemplateInput) => Promise<{ providerMessageId: string }>>>;
 type Tx = postgres.TransactionSql;
@@ -10,7 +11,7 @@ type JobKey = { event_id: string; user_id: string; connection_id: string };
 type Claim = JobKey & { version: number; attempts: number };
 type Authority = {
  config: MessagingConnectionConfig; provider: string; phone: string; external_sender_id: string;
- template_name: string; template_language: string; ready: boolean; ready_at: string;
+ template_name: string; template_language: string; components: unknown; ready: boolean; ready_at: string;
  ciphertext: Buffer; nonce: Buffer; auth_tag: Buffer; key_version: number;
 };
 type Prepared = {input:SendTemplateInput;send:StaffMessagingTransports[string]};
@@ -41,7 +42,7 @@ async function loadAuthority(tx:Tx,job:JobKey,isolatedTest:boolean):Promise<Auth
  await tx`SELECT id FROM provider_message_template WHERE id=${scope.template_id} AND connection_id=${job.connection_id} FOR SHARE`;
  await tx`SELECT b.branch_id FROM staff_messaging_binding b JOIN staff_messaging_outbox o ON o.language=b.language
   WHERE b.branch_id=${scope.branch_id} AND b.event_type=${scope.event_type} AND o.event_id=${job.event_id} AND o.user_id=${job.user_id} FOR SHARE OF b`;
- return (await tx<Authority[]>`SELECT c.config,c.provider,d.phone,s.external_sender_id,t.name AS template_name,t.language AS template_language,
+ return (await tx<Authority[]>`SELECT c.config,c.provider,d.phone,s.external_sender_id,t.name AS template_name,t.language AS template_language,t.components,
     x.available_at<=clock_timestamp() AS ready,x.available_at::text AS ready_at,secret.ciphertext,secret.nonce,secret.auth_tag,secret.key_version
    FROM staff_messaging_dispatch_context(${job.event_id},${job.user_id}) x JOIN integration_connection c ON c.id=x.connection_id
    JOIN staff_messaging_destination d ON d.user_id=${job.user_id} JOIN messaging_sender s ON s.id=x.sender_id
@@ -110,6 +111,11 @@ async function currentTransport(db:Database,job:Claim,transports:StaffMessagingT
   }catch{return;}
   const input:SendTemplateInput={config:a.config,credentials,externalSenderId:a.external_sender_id,
    recipient:a.phone,templateName:a.template_name,templateLanguage:a.template_language};
+  if(Array.isArray(a.components)&&a.components.length!==1){
+   const button=notificationLinkButton(a.components,job.event_id,job.user_id);
+   if(!button)return;
+   input.urlButton=button;
+  }
   return {input,send:transports[a.provider]!};
  });
 }

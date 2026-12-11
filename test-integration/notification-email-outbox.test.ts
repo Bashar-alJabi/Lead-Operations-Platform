@@ -24,7 +24,10 @@ async function setup(t:import('node:test').TestContext){
  }
  await actor('manager');await actor('agent','AGENT');await actor('second','AGENT');await actor('admin','SUPER_ADMIN',null);await actor('other','MANAGER',other);await actor('foreign','SUPER_ADMIN',null,foreign);
  await db`INSERT INTO campaign_agent(campaign_id,agent_id) VALUES(${campaign},${actors.agent!.id})`;
- let sends=0;const app=await buildApp(db,{logger:false,globalRateLimitMax:10000,operationalEmailAdapters:{SMTP:{verify:async()=>{},send:async()=>{sends++;throw Error('Publication must never send');}}}});
+ let sends=0,verificationCode='';
+ const app=await buildApp(db,{logger:false,globalRateLimitMax:10000,
+  destinationVerificationTransport:async request=>{verificationCode=request.code;},
+  operationalEmailAdapters:{SMTP:{verify:async()=>{},send:async()=>{sends++;throw Error('Publication must never send');}}}});
  t.after(async()=>{await app.close();await db.end();});
  const api=(method:string,path:string,payload?:object,who='manager')=>app.inject({method:method as 'GET',url:path,headers:{cookie:actors[who]!.cookie,origin:process.env.APP_ORIGIN!},...(payload?{payload}:{})});
  let counter=0;async function create(){const r=await api('POST','/api/leads',{branchId:b,campaignId:campaign,contact:{name:'Synthetic queued Lead',phone:'+1555888'+String(++counter).padStart(4,'0')}});assert.equal(r.statusCode,201,r.body);return r.json().id as string;}
@@ -33,7 +36,12 @@ async function setup(t:import('node:test').TestContext){
   assert.equal((await api('PUT','/api/notification-email/branches/'+b,{version:0,enabled:true,connectionId:cid,reason:'Explicit synthetic activation'})).statusCode,200);return cid as string;}
  async function opt(who='manager',version=0,enabled=true,language='en'){const r=await api('PUT','/api/notification-email/preferences/LEAD_CREATED',{version,enabled,language},who);assert.equal(r.statusCode,200,r.body);}
  async function drain(){let n=0;while(await processOneEmailPublication(db)){if(++n>200)throw Error('Unexpected unbounded materialization');}return n;}
- return {db,api,create,channel,opt,drain,actor,actors,org,b,other,campaign,sends:()=>sends};
+ async function verifyEmail(address:string) {
+  const path='/api/notification-email/destination';
+  assert.equal((await api('POST',path+'/verification',{address,locale:'fr'})).statusCode,202);
+  assert.equal((await api('PUT',path,{address,code:verificationCode})).statusCode,200);
+ }
+ return {db,api,create,channel,opt,drain,verifyEmail,actor,actors,org,b,other,campaign,sends:()=>sends};
 }
 
 test('Email publication excludes historical and late opt-in events, prepares only current recipients without sessions or SMTP, and has native immutable receipt proofs',async t=>{
@@ -69,6 +77,8 @@ test('Email publication excludes historical and late opt-in events, prepares onl
 test('SMTP dispatch commits exactly one attempt before the adapter and retains provider acceptance and ambiguity without replay',async t=>{
  const f=await setup(t),{db,api}=f;
  await f.channel();
+ const dedicatedAddress='verified-destination@outbox.example.test';
+ await f.verifyEmail(dedicatedAddress);
  await f.opt();
  const acceptedLead=await f.create();
  const uncertainLead=await f.create();
@@ -92,13 +102,14 @@ test('SMTP dispatch commits exactly one attempt before the adapter and retains p
   assert.deepEqual({...attempt},{language:'fr',template_version:1,template_scope:'BRANCH',state:'SENDING'});
   assert.equal(settings.fromAddress,'notices@example.test');
   assert.equal(password,'SyntheticEmail_NotReal');
-  assert.equal(message.to,'manager@outbox.example.test');
+  assert.equal(message.to,id===first?dedicatedAddress:'manager@outbox.example.test');
   assert.match(message.subject,/^Alerte Synthetic/);
   assert.doesNotMatch(message.text,/Synthetic queued Lead|SyntheticEmail_NotReal/);
   assert.equal(await processOneNotificationEmail(db,async()=>assert.fail('Concurrent same-connection attempt')),false);
   if(id===second)throw Error('Synthetic lost SMTP acknowledgement');
  };
  assert.equal(await processOneNotificationEmail(db,adapter),true);
+ assert.equal((await api('DELETE','/api/notification-email/destination')).statusCode,204);
  assert.equal(await processOneNotificationEmail(db,adapter),true);
  assert.equal(await processOneNotificationEmail(db,adapter),false);
  assert.equal(calls,2);

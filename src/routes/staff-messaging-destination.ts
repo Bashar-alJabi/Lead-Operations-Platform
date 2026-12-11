@@ -3,10 +3,13 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { currentPaymentSession } from '../payments/access.js';
 import { HttpError, principalFromRequest, requireRole, type Principal } from '../security.js';
+import { consumeDestinationChallenge,destinationLock,issueDestinationChallenge,
+  type DestinationVerificationTransport } from '../notification-destination-verification.js';
+import { verificationCode,verificationLocale } from './notification-email-destination.js';
 
 type Transaction = postgres.TransactionSql;
-type Destination = { version: number; phone: string | null; consented_since: Date | null; operation: string };
-type Change = { version: number; phone: string | null; enabled?: boolean };
+type Destination = { version: number; phone: string | null; consented_since: Date | null; operation: string; verified?: boolean };
+type Change = { version: number; phone: string | null; enabled?: boolean; code?:string };
 const root = '/api/notification-messaging/destination';
 const staffRoot = '/api/users/:id/notification-messaging-destination';
 const e164 = '^\\+[1-9][0-9]{7,14}$';
@@ -40,7 +43,26 @@ function publicDestination(row?: Destination) {
     consented: Boolean(row?.consented_since) };
 }
 
-export function registerStaffMessagingDestinationRoutes(app: FastifyInstance, db: Database) {
+export function registerStaffMessagingDestinationRoutes(app: FastifyInstance, db: Database, transport?:DestinationVerificationTransport) {
+  app.post<{Body:{version:number;phone:string;locale:'ar'|'en'|'fr'}}>(root+'/verification',{
+    config:{rateLimit:{max:20,timeWindow:'1 minute'}},
+    schema:{body:{type:'object',additionalProperties:false,required:['version','phone','locale'],properties:{
+      version:{type:'integer',minimum:1},phone:{type:'string',pattern:e164,maxLength:16},locale:verificationLocale,
+    }}},
+  },async (request,reply)=>{
+    const actor=await principalFromRequest(request,db);
+    const {version,phone,locale}=request.body;
+    const result=await issueDestinationChallenge(db,actor,request,'WHATSAPP',locale,async tx=>{
+      const access=await currentAccess(tx,actor,request,false,actor.id);
+      await destinationLock(tx,actor.id,'WHATSAPP');
+      if(!access.accountActive||!access.branchActive)throw new HttpError(409,'STAFF_DESTINATION_UNAVAILABLE');
+      const [destination]=await tx`SELECT phone,version FROM staff_messaging_destination WHERE user_id=${actor.id}`;
+      if(!destination||destination.phone!==phone||destination.version!==version)
+        throw new HttpError(409,'STAFF_DESTINATION_CONFIRMATION_MISMATCH');
+      return {channel:'WHATSAPP',address:phone,version};
+    },transport);
+    return reply.code(202).send(result);
+  });
   for (const manage of [false, true]) {
     const path = manage ? staffRoot : root;
     const resourceSchema = manage ? { params } : {};
@@ -49,8 +71,10 @@ export function registerStaffMessagingDestinationRoutes(app: FastifyInstance, db
       const userId = manage ? request.params.id : actor.id;
       return db.begin(async tx => {
         const access = await currentAccess(tx, actor, request, manage, userId);
-        const [row] = await tx<Destination[]>`SELECT version,phone,consented_since,operation FROM staff_messaging_destination WHERE user_id=${userId}`;
-        return { ...publicDestination(row), canActivate: access.accountActive && access.branchActive };
+        const [row] = await tx<Destination[]>`SELECT d.version,phone,consented_since,operation,
+          EXISTS(SELECT 1 FROM staff_messaging_ownership v WHERE v.user_id=d.user_id AND v.version=d.version) AS verified
+          FROM staff_messaging_destination d WHERE d.user_id=${userId}`;
+        return { ...publicDestination(row), ...!manage&&{verified:Boolean(row?.verified)}, canActivate: access.accountActive && access.branchActive };
       });
     });
     app.put<{ Params: { id: string }; Body: Change }>(path, {
@@ -63,17 +87,17 @@ export function registerStaffMessagingDestinationRoutes(app: FastifyInstance, db
         required: manage ? ['version','phone'] : ['version','phone','enabled'], properties: {
           version: { type: 'integer', minimum: 0, maximum: 2147483646 },
           phone: { anyOf: [{ type: 'string', pattern: e164, maxLength: 16 }, { type: 'null' }] },
-          ...!manage && { enabled: { type: 'boolean' } },
+          ...!manage && { enabled: { type: 'boolean' },code:verificationCode },
         } } },
     }, async request => {
       const actor = await principalFromRequest(request, db);
       const userId = manage ? request.params.id : actor.id;
-      const { version, phone, enabled } = request.body;
+      const { version, phone, enabled,code } = request.body;
       if (!manage && (enabled ? !phone : phone !== null)) throw new HttpError(400, 'STAFF_DESTINATION_CONFIRMATION_REQUIRED');
       try {
-        return await db.begin(async tx => {
+        const result=await db.begin(async tx => {
           const access = await currentAccess(tx, actor, request, manage, userId);
-          await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`staff-messaging:${userId}`},0))`;
+          await destinationLock(tx,userId,'WHATSAPP');
           if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'STAFF_DESTINATION_ACCESS_REVOKED');
           const [current] = await tx<Destination[]>`SELECT version,phone,consented_since,operation
             FROM staff_messaging_destination WHERE user_id=${userId} FOR UPDATE`;
@@ -82,6 +106,8 @@ export function registerStaffMessagingDestinationRoutes(app: FastifyInstance, db
             throw new HttpError(409, 'STAFF_DESTINATION_UNAVAILABLE');
           if (!manage && (!current?.phone || enabled && current.phone !== phone))
             throw new HttpError(409, 'STAFF_DESTINATION_CONFIRMATION_MISMATCH');
+          if(!manage&&enabled&&(!code||!await consumeDestinationChallenge(tx,userId,access.session,
+            {channel:'WHATSAPP',address:current!.phone!,version},code)))return null;
           const operation = manage ? 'SET' : enabled ? 'GRANT' : 'REVOKE';
           const destination = manage ? phone : current?.phone ?? null;
           const [saved] = current
@@ -90,8 +116,12 @@ export function registerStaffMessagingDestinationRoutes(app: FastifyInstance, db
             : await tx<Destination[]>`INSERT INTO staff_messaging_destination(user_id,organization_id,branch_id,user_role,version,phone,operation,actor_id,session_id)
                 VALUES(${userId},${actor.organizationId},${access.branchId},${access.role},1,${destination},${operation},${actor.id},${access.session})
                 RETURNING version,phone,consented_since,operation`;
-          return { ...publicDestination(saved), canActivate: access.accountActive && access.branchActive };
+          if(!manage&&enabled)await tx`INSERT INTO staff_messaging_ownership(user_id,version) VALUES(${userId},${saved!.version})
+            ON CONFLICT(user_id) DO UPDATE SET version=excluded.version,verified_at=clock_timestamp()`;
+          return { ...publicDestination(saved), ...!manage&&{verified:Boolean(enabled)}, canActivate: access.accountActive && access.branchActive };
         });
+        if(!result)throw new HttpError(409,'DESTINATION_VERIFICATION_CODE_INVALID');
+        return result;
       } catch (error) {
         const failure = error as { code?: string; constraint_name?: string };
         if (failure.code === '23505' && failure.constraint_name === 'staff_messaging_destination_unique_phone')

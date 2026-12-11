@@ -92,6 +92,8 @@ import { registerWorkingHoursRoutes } from './routes/working-hours.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
 import { registerOperationalNotificationRoutes } from './operational-notifications.js';
 import { registerStaffMessagingDestinationRoutes } from './routes/staff-messaging-destination.js';
+import { registerNotificationEmailDestinationRoutes } from './routes/notification-email-destination.js';
+import type { DestinationVerificationTransport } from './notification-destination-verification.js';
 import { registerStaffMessagingConfigurationRoutes } from './routes/staff-messaging-configuration.js';
 import { registerStaffMessagingOutboxRoutes } from './staff-messaging-outbox.js';
 import { registerLeadAttentionRoutes } from './lead-attention-notifications.js';
@@ -110,6 +112,7 @@ import { registerAIRuntimeRoutes } from './routes/ai-runtime.js';
 
 export async function buildApp(db: Database, options: { logger?: boolean; logStream?: FastifyLoggerStreamDestination; emailAdapter?: IdentityEmailAdapter;
   operationalEmailAdapters?:OperationalEmailAdapters;
+  destinationVerificationTransport?:DestinationVerificationTransport;
   messagingAdapter?: MessagingProviderAdapter; messagingTemplateAdapter?: MessagingTemplateAdapter;
   messagingSendAdapter?: MessagingSendAdapter;
   leadSourceCatalogAdapter?: LeadSourceCatalogAdapter;
@@ -177,7 +180,8 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
   registerWorkingHoursRoutes(app, db);
   registerNotificationRoutes(app, db);
   registerOperationalNotificationRoutes(app, db);
-  registerStaffMessagingDestinationRoutes(app, db);
+  registerStaffMessagingDestinationRoutes(app, db, options.destinationVerificationTransport);
+  registerNotificationEmailDestinationRoutes(app,db,options.destinationVerificationTransport);
   registerStaffMessagingConfigurationRoutes(app, db);
   registerStaffMessagingOutboxRoutes(app, db);
   registerLeadAttentionRoutes(app, db);

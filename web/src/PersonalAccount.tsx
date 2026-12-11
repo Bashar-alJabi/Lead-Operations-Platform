@@ -6,6 +6,7 @@ import {LeadNotificationPreferences} from './LeadNotificationPreferences.js';
 import {OperationalNotificationControls} from './OperationalNotificationControls.js';
 import {SLANotificationPreference} from './SLANotificationPreference.js';
 import {StaffMessagingDestination} from './StaffMessagingDestination.js';
+import {NotificationEmailDestination} from './NotificationEmailDestination.js';
 import {PersonalStaffMessagingPreferences} from './StaffMessagingConfiguration.js';
 import {Icon} from './WorkspaceIcons.js';
 import './personal-account.css';
@@ -431,6 +432,7 @@ function HandoffPreference({locale,api,onNotificationChanged}:Pick<Props,'locale
 function AccountNotifications({api,locale,user,onNotificationChanged}:Pick<Props,'api'|'locale'|'user'|'onNotificationChanged'>) {
   const [email,setEmail]=useState(false),[whatsapp,setWhatsApp]=useState(false);
   const [destinationRevision,setDestinationRevision]=useState(0);
+  const [emailRevision,setEmailRevision]=useState(0);
   return <>
     <HandoffPreference api={api} locale={locale} onNotificationChanged={onNotificationChanged}/>
     <SLANotificationPreference api={api} locale={locale} userId={user.id}/>
@@ -440,7 +442,8 @@ function AccountNotifications({api,locale,user,onNotificationChanged}:Pick<Props
     {user.role!=='AGENT'&&<OperationalNotificationControls api={api} locale={locale} view="preferences" onChanged={onNotificationChanged}/>}
     <details className="workspace-disclosure" onToggle={event=>setEmail(event.currentTarget.open)}>
       <summary>{{en:'Email',ar:'البريد الإلكتروني',fr:'E-mail'}[locale]}</summary>
-      {email&&<EmailPreferences api={api} locale={locale} user={user}/>}
+      {email&&<><NotificationEmailDestination api={api} locale={locale} onChange={()=>setEmailRevision(n=>n+1)}/>
+        <EmailPreferences key={emailRevision} api={api} locale={locale} user={user}/></>}
     </details>
     {user.role!=='SUPER_ADMIN'&&<details className="workspace-disclosure" onToggle={event=>setWhatsApp(event.currentTarget.open)}>
       <summary>{words[locale].whatsapp}</summary>

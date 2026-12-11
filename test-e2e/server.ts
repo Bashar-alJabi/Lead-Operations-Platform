@@ -354,7 +354,9 @@ const identityBrowserAdapter:IdentityEmailAdapter={
 };
 const managedBrowserAdapters={OPENAI:{simulate:async()=>{throw new Error('Unexpected managed inference in browser setup fixture');}}};
 const managedBrowserRuntime=await configuredAIRuntime(db,managedBrowserAdapters);
+const verificationMessages=new Map<string,string>();
 const app = await buildApp(db, { logger:false,globalRateLimitMax:10000,mediaStorage:storage,aiReadTestAdapters:aiInferenceAdapters,emailAdapter:identityBrowserAdapter,
+  destinationVerificationTransport:async ({address,code})=>{verificationMessages.set(address,code);},
   aiConnectionAdapters,
   aiManagedSyntheticAdapters:managedBrowserAdapters,
   operationalEmailAdapters:{SMTP:{verify:async(settings,password)=>{if(!settings.host.endsWith('.example.test')||!password.startsWith('BrowserSyntheticEmail_'))throw Error('Unexpected synthetic email account');operationalEmailChecks++;if(settings.host.startsWith('failed.'))throw Error('Synthetic private SMTP response must not be returned');},send:async()=>{operationalEmailSends++;throw Error('Connection setup must not send mail');}}},
@@ -408,6 +410,22 @@ const app = await buildApp(db, { logger:false,globalRateLimitMax:10000,mediaStor
       catalog.push(template);return template;
     },
   } });
+app.post<{Body:{address:string}}>('/__test__/destination-verification',async request=>{
+  if(typeof request.headers.authorization!=='string'||!safeTokenEqual(request.headers.authorization,'Bearer '+testToken))throw new HttpError(403,'TEST_CONTROL_DENIED');
+  const code=verificationMessages.get(request.body?.address);
+  verificationMessages.delete(request.body?.address);
+  return {code};
+});
+app.post<{Body:{eventId:string;userId:string}}>('/__test__/notification-link',async request=>{
+  if(typeof request.headers.authorization!=='string'||!safeTokenEqual(request.headers.authorization,'Bearer '+testToken))throw new HttpError(403,'TEST_CONTROL_DENIED');
+  const {notificationLinkButton}=await import('../src/notification-link.js');
+  const origin='https://platform.example.test';
+  const button=notificationLinkButton([{type:'BODY',text:'Synthetic notice'},{type:'BUTTONS',buttons:[
+    {type:'URL',url:origin+'/#notice={{1}}'},
+  ]}],request.body.eventId,request.body.userId,origin);
+  if(!button)throw new HttpError(400,'TEST_INVALID_NOTIFICATION_LINK');
+  return {token:button.suffix};
+});
 app.post<{Body:{lostResponse?:boolean}}>('/__test__/identity-delivery',async request=>{
   if(typeof request.headers.authorization!=='string'||!safeTokenEqual(request.headers.authorization,'Bearer '+testToken))throw new HttpError(403,'TEST_CONTROL_DENIED');
   const adapter=request.body?.lostResponse?{...identityBrowserAdapter,send:async()=>{throw new Error('Synthetic loss of SMTP response');}}:identityBrowserAdapter;

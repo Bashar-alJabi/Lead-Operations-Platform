@@ -192,6 +192,30 @@ function App() {
   const [initialImportId,setInitialImportId]=useState<string|null>(null);
   const [notificationRevision,setNotificationRevision]=useState(0);
   const [selectedNotification,setSelectedNotification]=useState<string>();
+  const [notificationLink,setNotificationLink]=useState<string>();
+  const pendingNotificationLink=useRef<string|null>(null);
+  useEffect(()=>{
+    function openPending() {
+      if(!user?.id||!pendingNotificationLink.current)return;
+      setNotificationLink(pendingNotificationLink.current);
+      pendingNotificationLink.current=null;
+      setSelectedNotification(undefined);
+      setSelectedLead(null);
+      setPage('notifications');
+    }
+    function readHash() {
+      const parameters=new URLSearchParams(window.location.hash.slice(1));
+      const token=parameters.get('notice');
+      if(!token||parameters.has('invite')||parameters.has('reset'))return;
+      pendingNotificationLink.current=token.slice(0,116);
+      window.history.replaceState(null,'',window.location.pathname+window.location.search);
+      openPending();
+    }
+    readHash();
+    openPending();
+    window.addEventListener('hashchange',readHash);
+    return ()=>window.removeEventListener('hashchange',readHash);
+  },[user?.id]);
   const currentDetailScope = user ? `${user.id}:${user.role}:${user.branchId ?? ''}` : '';
   const hasUnreadNotifications = useNotificationIndicator(api,currentDetailScope,notificationRevision);
   useEffect(()=>{
@@ -395,7 +419,7 @@ function App() {
     sessionProbe.current++;
     setSelectedLead(null); setDetail(null); setDetailScope(''); setSelectedLeadIds([]); setSelectedCampaign(null);
     setDiscardAction(null); setShowForm(false); setLeadFieldValues({});
-    setInitialImportId(null); setCatalogTarget(null); setDeactivationTarget(null); setUser(null); setForm({}); setLeadQuery(''); setLeadPage(1); setPage('dashboard');
+    setInitialImportId(null); setCatalogTarget(null); setDeactivationTarget(null); setNotificationLink(undefined); setSelectedNotification(undefined); setUser(null); setForm({}); setLeadQuery(''); setLeadPage(1); setPage('dashboard');
   }
 
   async function submit(path: string, payload: unknown, after?: () => void) {
@@ -635,8 +659,8 @@ function App() {
   return <WorkspaceShell locale={locale} user={user} branchName={branches.find(branch=>branch.id===user.branchId)?.name}
     page={page} title={selectedLead ? t.details : t[page]} labels={t} language={language} unread={hasUnreadNotifications}
     busy={busy||page==='leads'&&(leadLoading||leadRetryAfter>0)} api={api}
-    onNavigate={item=>guardCreation(()=>{ setPage(item); if(item==='profile')setAccountSection('profile'); setDashboardDrillDown(undefined); setSelectedNotification(undefined); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setCampaignGuideStep(undefined); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setDeactivationTarget(null); setShowForm(false); setForm({}); setLeadFieldValues({}); setNotice(''); })}
-    onNotification={id=>guardCreation(()=>{setSelectedNotification(id);setSelectedLead(null);setPage('notifications');setShowForm(false);setForm({});setLeadFieldValues({});})}
+    onNavigate={item=>guardCreation(()=>{ setPage(item); if(item==='profile')setAccountSection('profile'); setDashboardDrillDown(undefined); setSelectedNotification(undefined); setNotificationLink(undefined); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setCampaignGuideStep(undefined); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setDeactivationTarget(null); setShowForm(false); setForm({}); setLeadFieldValues({}); setNotice(''); })}
+    onNotification={id=>guardCreation(()=>{setNotificationLink(undefined);setSelectedNotification(id);setSelectedLead(null);setPage('notifications');setShowForm(false);setForm({});setLeadFieldValues({});})}
     onRefresh={!selectedLead && (['leads','campaigns','branches','users','identityEmail','contacts','contactReviews','fields'] as Page[]).includes(page)
       ? ()=>void (page==='leads'?changeLeadPage(leadPage):page === 'identityEmail' ? refreshDeliveryJobs() : page === 'contacts' || page === 'contactReviews' || page === 'fields' ? setWorkspaceRefresh((value) => value + 1) : refresh())
       : undefined}
@@ -715,7 +739,7 @@ function App() {
         {isAdmin&&<ExternalContactPolicy locale={locale} api={api}/>}
         <AutomationWorkspace key={user.id} locale={locale} api={api} user={{...user,role:user.role as 'SUPER_ADMIN'|'MANAGER'}} branches={branches} onOpenLead={openLead}/>
       </>
-      : page === 'notifications' ? <NotificationCenter key={user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} user={user} branches={branches} onOpenLead={openLead} onOpenIntegration={kind=>setPage(integrationPages[kind])} onChanged={()=>setNotificationRevision(n=>n+1)} selectedNotification={selectedNotification} onPreferences={()=>{setAccountSection('notifications');setPage('profile');}}/>
+      : page === 'notifications' ? <NotificationCenter key={user.id+':'+user.role+':'+user.branchId+':'+Boolean(notificationLink)} locale={locale} api={api} user={user} branches={branches} onOpenLead={openLead} onOpenIntegration={kind=>setPage(integrationPages[kind])} onChanged={()=>setNotificationRevision(n=>n+1)} selectedNotification={selectedNotification} link={notificationLink} onCloseLink={()=>setNotificationLink(undefined)} onPreferences={()=>{setNotificationLink(undefined);setAccountSection('notifications');setPage('profile');}}/>
       : page === 'metaSources' && canManage ? <MetaSourceSetup locale={locale} role={user.role as 'SUPER_ADMIN'|'MANAGER'} branches={branches} api={api}
         initialId={catalogTarget?.workspace==='META'?catalogTarget.id:undefined}/>
       : page === 'genericSources' && canManage ? <GenericSourceWorkspace key={currentDetailScope} locale={locale} branches={branches} api={api}

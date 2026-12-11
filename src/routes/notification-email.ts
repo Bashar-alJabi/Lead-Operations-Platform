@@ -77,7 +77,8 @@ export function registerNotificationEmailRoutes(app:FastifyInstance,db:Database)
  app.get('/api/notification-email/preferences',async r=>{
   const a=await principalFromRequest(r,db);return db.begin(async tx=>{
    await session(tx,a,r);const rows=await tx`SELECT event_type,enabled,language,version FROM notification_email_preference WHERE user_id=${a.id}`;
-   return {recipient:a.email,channel:'EMAIL',items:notificationEvents.filter(event=>a.role!=='AGENT'||!isOperationalNotification(event)).map(event=>{
+   const [destination]=await tx`SELECT address FROM notification_email_destination WHERE user_id=${a.id}`;
+   return {recipient:destination?.address??a.email,channel:'EMAIL',items:notificationEvents.filter(event=>a.role!=='AGENT'||!isOperationalNotification(event)).map(event=>{
     const p=rows.find(v=>v.event_type===event);return {eventType:event,enabled:p?.enabled??false,language:p?.language??'ar',version:p?.version??0,mandatory:false};
    })};
   });

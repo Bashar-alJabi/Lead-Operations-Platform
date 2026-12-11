@@ -123,7 +123,9 @@ export function registerStaffMessagingConfigurationRoutes(app:FastifyInstance,db
    await branchAccess(tx,actor,p.branchId);await currentSession(tx,actor,request);
    const [row]=await tx`SELECT b.sender_id AS "senderId",b.template_id AS "templateId",b.version,b.enabled,b.reason,
     t.name AS "templateName",s.display_name AS "senderName",c.status AS "connectionStatus",
-    (t.active AND t.status='APPROVED' AND encode(sha256(convert_to(jsonb_build_array(t.external_template_id,t.name,t.language,t.components)::text,'UTF8')),'hex')=b.template_digest)
+    (t.active AND t.status='APPROVED' AND staff_messaging_template_copy(t.components) IS NOT NULL AND (t.components->1 IS NULL OR
+      COALESCE(t.components->1->'buttons'->0->>'url'=${notificationLinkTemplateUrl()},false))
+      AND encode(sha256(convert_to(jsonb_build_array(t.external_template_id,t.name,t.language,t.components)::text,'UTF8')),'hex')=b.template_digest)
       AS "templateCurrent" FROM staff_messaging_binding b JOIN provider_message_template t ON t.id=b.template_id
     JOIN messaging_sender s ON s.id=b.sender_id JOIN integration_connection c ON c.id=s.connection_id
     WHERE b.branch_id=${p.branchId} AND b.event_type=${p.event} AND b.language=${p.language}`;
@@ -142,6 +144,7 @@ export function registerStaffMessagingConfigurationRoutes(app:FastifyInstance,db
     JOIN integration_connection c ON c.id=r.connection_id AND c.branch_id=r.branch_id AND c.status IN ('CONNECTED','WARNING')
     JOIN provider_message_template t ON t.connection_id=c.id AND t.active AND t.status='APPROVED'
       AND lower(split_part(replace(t.language,'-','_'),'_',1))=${p.language} AND staff_messaging_template_copy(t.components) IS NOT NULL
+      AND (t.components->1 IS NULL OR t.components->1->'buttons'->0->>'url'=${notificationLinkTemplateUrl()})
     WHERE r.branch_id=${p.branchId} AND r.organization_id=${actor.organizationId}
      AND (${afterSender||null}::text IS NULL OR (r.sender_id::text,t.id::text)>(${afterSender||null},${afterTemplate||null}))
     ORDER BY r.sender_id,t.id LIMIT 26`;
@@ -166,6 +169,16 @@ export function registerStaffMessagingConfigurationRoutes(app:FastifyInstance,db
    const session=await currentSession(tx,actor,request);
    const [old]=await tx`SELECT version FROM staff_messaging_binding WHERE branch_id=${p.branchId} AND event_type=${p.event} AND language=${p.language} FOR UPDATE`;
    if((old?.version??0)!==d.version)throw new HttpError(409,'STAFF_MESSAGING_VERSION_CONFLICT');
+   if(d.enabled){
+    const [option]=await tx`SELECT components FROM provider_message_template t JOIN staff_messaging_sender r ON r.connection_id=t.connection_id
+      WHERE t.id=${d.templateId} AND r.sender_id=${d.senderId} AND r.branch_id=${p.branchId} AND r.organization_id=${actor.organizationId}
+      FOR SHARE OF t`;
+    if(Array.isArray(option?.components)&&option.components.length===2){
+     const url=notificationLinkTemplateUrl();
+     if(!url||option.components[1]?.buttons?.[0]?.url!==url)
+      throw new HttpError(409,'STAFF_MESSAGING_TEMPLATE_UNAVAILABLE');
+    }
+   }
    if(old)await tx`UPDATE staff_messaging_binding SET version=version+1,enabled=${d.enabled},sender_id=${d.senderId},template_id=${d.templateId},
     reason=${reason},actor_id=${actor.id},session_id=${session} WHERE branch_id=${p.branchId} AND event_type=${p.event} AND language=${p.language}`;
    else await tx`INSERT INTO staff_messaging_binding(branch_id,organization_id,event_type,language,sender_id,template_id,enabled,version,reason,actor_id,session_id)
@@ -186,8 +199,9 @@ export function registerStaffMessagingConfigurationRoutes(app:FastifyInstance,db
   const actor=await principalFromRequest(request,db);requireRole(actor,'MANAGER','AGENT');
   return db.begin(async tx=>{
    await currentSession(tx,actor,request);
-   const [destination]=await tx`SELECT (consented_since IS NOT NULL AND phone IS NOT NULL) AS consented FROM staff_messaging_destination
-    WHERE user_id=${actor.id} AND organization_id=${actor.organizationId} AND branch_id=${actor.branchId} AND user_role=${actor.role}`;
+   const [destination]=await tx`SELECT (d.consented_since IS NOT NULL AND d.phone IS NOT NULL) AS consented
+    FROM staff_messaging_destination d JOIN staff_messaging_ownership v ON v.user_id=d.user_id AND v.version=d.version
+    WHERE d.user_id=${actor.id} AND d.organization_id=${actor.organizationId} AND d.branch_id=${actor.branchId} AND d.user_role=${actor.role}`;
    const rows=await tx`SELECT event_type AS "eventType",language,enabled,version FROM staff_messaging_preference WHERE user_id=${actor.id}`;
    return {consented:destination?.consented??false,items:notificationEvents.filter(e=>actor.role!=='AGENT'||!isOperationalNotification(e))
     .map(e=>rows.find(r=>r.eventType===e)??{eventType:e,language:'ar',enabled:false,version:0})};
@@ -205,6 +219,10 @@ export function registerStaffMessagingConfigurationRoutes(app:FastifyInstance,db
    const session=await currentSession(tx,actor,request);
    const [old]=await tx`SELECT version FROM staff_messaging_preference WHERE user_id=${actor.id} AND event_type=${e} FOR UPDATE`;
    if((old?.version??0)!==d.version)throw new HttpError(409,'STAFF_MESSAGING_VERSION_CONFLICT');
+   if(d.enabled&&!(await tx`SELECT 1 FROM staff_messaging_destination destination
+     JOIN staff_messaging_ownership v ON v.user_id=destination.user_id AND v.version=destination.version
+     WHERE destination.user_id=${actor.id} AND destination.consented_since IS NOT NULL`).length)
+     throw new HttpError(409,'STAFF_DESTINATION_VERIFICATION_REQUIRED');
    if(old)await tx`UPDATE staff_messaging_preference SET version=version+1,enabled=${d.enabled},language=${d.language},session_id=${session}
     WHERE user_id=${actor.id} AND event_type=${e}`;
    else await tx`INSERT INTO staff_messaging_preference(user_id,event_type,enabled,language,version,session_id)
@@ -220,3 +238,4 @@ export function registerStaffMessagingConfigurationRoutes(app:FastifyInstance,db
   });
  });
 }
+import { notificationLinkTemplateUrl } from '../notification-link.js';

@@ -5,6 +5,7 @@ import { HttpError,principalFromRequest,type Principal } from '../security.js';
 import { currentPaymentSession } from '../payments/access.js';
 import { agentFinancialLiveOnly, liveOrNonFinancialNotification } from '../payments/visibility.js';
 import { decodeCursor,encodeCursor } from '../pagination.js';
+import { notificationLinkEvent } from '../notification-link.js';
 import { notificationEvent,notificationEvents,notificationDefaults,effectiveNotificationTemplate,renderNotification,requireNotificationBodyTypes,isOperationalNotification,type NotificationEventType,type NotificationLanguage,type NotificationTemplate } from '../notifications.js';
 
 async function eventAccess(tx:postgres.TransactionSql,actor:Principal,id:string,request:FastifyRequest) {
@@ -38,7 +39,7 @@ function unreadNotificationRows(tx:postgres.TransactionSql,actor:Principal) {
 
 export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
  const params={type:'object',additionalProperties:false,required:['id'],properties:{id:{type:'string',format:'uuid'}}} as const;
- const pageQuery={type:'object',additionalProperties:false,properties:{limit:{type:'integer',minimum:1,maximum:50},cursor:{type:'string',maxLength:256},language:{type:'string',enum:['ar','en','fr']},unreadOnly:{type:'boolean'},withUnreadCount:{type:'boolean'},eventType:{type:'string',enum:[...notificationEvents]}}} as const;
+ const pageQuery={type:'object',additionalProperties:false,properties:{limit:{type:'integer',minimum:1,maximum:50},cursor:{type:'string',maxLength:256},language:{type:'string',enum:['ar','en','fr']},unreadOnly:{type:'boolean'},withUnreadCount:{type:'boolean'},eventType:{type:'string',enum:[...notificationEvents]},link:{type:'string',minLength:1,maxLength:115}}} as const;
  app.get('/api/notifications/indicator',async request=>{
   const actor=await principalFromRequest(request,db);return db.begin(async tx=>{
    if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'NOTIFICATION_ACCESS_REVOKED');
@@ -46,8 +47,13 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
    return {hasUnread:row.has_unread};
   });
  });
- app.get<{Querystring:{limit?:number;cursor?:string;language?:NotificationLanguage;unreadOnly?:boolean;withUnreadCount?:boolean;eventType?:NotificationEventType}}>('/api/notifications',{schema:{querystring:pageQuery}},async request=>{
+ app.get<{Querystring:{limit?:number;cursor?:string;language?:NotificationLanguage;unreadOnly?:boolean;withUnreadCount?:boolean;eventType?:NotificationEventType;link?:string}}>('/api/notifications',{schema:{querystring:pageQuery}},async (request,reply)=>{
   const actor=await principalFromRequest(request,db),cursor=decodeCursor(request.query.cursor),limit=request.query.limit??10,language=request.query.language??'ar';
+  const linkedId=request.query.link ? notificationLinkEvent(request.query.link,actor.id) : null;
+  if(request.query.link){
+   reply.header('Cache-Control','no-store');
+   if(!linkedId)throw new HttpError(404,'NOTIFICATION_LINK_UNAVAILABLE');
+  }
   return db.begin(async tx=>{
    // Only bounded identifiers are read before the current scope/session locks. No customer content is loaded.
    const candidates=await tx`SELECT e.id,e.branch_id,e.lead_id,e.campaign_id,e.conversation_id,e.follow_up_id FROM notification_event e
@@ -55,9 +61,10 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
     LEFT JOIN notification_preference p ON p.user_id=${actor.id} AND p.event_type=e.event_type AND p.channel='IN_APP'
     LEFT JOIN notification_state ns ON ns.user_id=${actor.id} AND ns.event_id=e.id
     WHERE e.organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR e.branch_id=${actor.branchId})
+     AND (${linkedId}::uuid IS NULL OR e.id=${linkedId}::uuid)
      AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id}) AND notification_access(e.id,${actor.id})
      AND (${!agentFinancialLiveOnly(actor)} OR ${liveOrNonFinancialNotification(tx)})
-     AND (COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
+     AND (${linkedId!==null} OR COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
      AND (${request.query.eventType??null}::text IS NULL OR e.event_type=${request.query.eventType??null})
      AND (${!request.query.unreadOnly} OR NOT COALESCE(ns.is_read,false))
      AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (e.created_at,e.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
@@ -105,9 +112,10 @@ export function registerNotificationRoutes(app:FastifyInstance,db:Database) {
      AND (${actor.role==='SUPER_ADMIN'} OR e.branch_id=${actor.branchId}) AND (${actor.role!=='AGENT'} OR l.assigned_agent_id=${actor.id})
      AND notification_access(e.id,${actor.id})
      AND (${!agentFinancialLiveOnly(actor)} OR ${liveOrNonFinancialNotification(tx)})
-     AND (COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
+     AND (${linkedId!==null} OR COALESCE(p.enabled,true) OR mandatory_in_app_event(e.event_type,e.operational_source_id,e.lead_attention_id,e.conversation_attention_id))
      AND (${request.query.eventType??null}::text IS NULL OR e.event_type=${request.query.eventType??null})
      AND (${!request.query.unreadOnly} OR NOT COALESCE(ns.is_read,false)) ORDER BY e.created_at DESC,e.id DESC` : [];
+   if(linkedId&&!rows.length)throw new HttpError(404,'NOTIFICATION_LINK_UNAVAILABLE');
    const page=rows.slice(0,limit),last=page.at(-1);
    const templates=page.length ? await tx`SELECT scope,resource_id,branch_id,title,body,version,active,event_type FROM notification_template
     WHERE organization_id=${actor.organizationId} AND language=${language} AND event_type IN ${tx(notificationEvents as readonly string[])} AND channel='IN_APP'

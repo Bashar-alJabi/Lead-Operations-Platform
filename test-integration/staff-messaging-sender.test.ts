@@ -16,9 +16,12 @@ if(!url||new URL(url).pathname!=='/lead_operations_test'||!['localhost','127.0.0
 
 test('Staff sender reservations isolate callbacks and authorize only scoped static templates and consenting preferences',async t=>{
  const origin='http://127.0.0.1:5173';
+ let requestOrigin=origin;
  process.env.APP_ORIGIN=origin;
  process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
- const db=createDatabase(url),app=await buildApp(db,{logger:false,globalRateLimitMax:10000});
+ let verificationCode='';
+ const db=createDatabase(url),app=await buildApp(db,{logger:false,globalRateLimitMax:10000,
+  destinationVerificationTransport:async request=>{verificationCode=request.code;}});
  t.after(async()=>{await app.close();await db.end();});
  await db.begin(async tx=>{
   await tx`SET LOCAL client_min_messages TO warning`;
@@ -39,7 +42,7 @@ test('Staff sender reservations isolate callbacks and authorize only scoped stat
   accounts[name]=id;
  }
  const api=(method:'GET'|'POST'|'PATCH'|'PUT',path:string,actor='manager',payload?:object)=>
-  app.inject({method,url:path,headers:{origin,cookie:cookies[actor]!},payload});
+  app.inject({method,url:path,headers:{origin:requestOrigin,cookie:cookies[actor]!},payload});
  const {id:connection}=(await db`INSERT INTO integration_connection(organization_id,branch_id,kind,provider,name,status,config)
   VALUES(${org},${branch},'MESSAGING','META_WHATSAPP_CLOUD','Synthetic Staff Connection','CONNECTED',
    '{"wabaId":"4242424242","graphVersion":"v25.0"}') RETURNING id`)[0]!;
@@ -129,8 +132,16 @@ test('Staff sender reservations isolate callbacks and authorize only scoped stat
  assert.equal((await api('PUT',personal+'/SYSTEM_ALERT','agent',settings)).statusCode,403);
  assert.equal((await api('PUT',personal+'/LEAD_ASSIGNED','agent',settings)).statusCode,409);
  const syntheticPhone='+15550090105';
+ const destination='/api/notification-messaging/destination';
+ async function verifyDestination(version:number) {
+  await db`UPDATE notification_destination_challenge SET issued_at=statement_timestamp()-interval '61 seconds'
+    WHERE user_id=${accounts.agent!} AND channel='WHATSAPP'`;
+  const challenge=await api('POST',destination+'/verification','agent',{version,phone:syntheticPhone,locale:'en'});
+  assert.equal(challenge.statusCode,202,challenge.body);
+  return api('PUT',destination,'agent',{version,enabled:true,phone:syntheticPhone,code:verificationCode});
+ }
  assert.equal((await api('PUT',`/api/users/${accounts.agent}/notification-messaging-destination`,'manager',{version:0,phone:syntheticPhone})).statusCode,200);
- assert.equal((await api('PUT','/api/notification-messaging/destination','agent',{version:1,enabled:true,phone:syntheticPhone})).statusCode,200);
+ assert.equal((await verifyDestination(1)).statusCode,200);
  assert.equal((await api('PUT',personal+'/LEAD_ASSIGNED','agent',settings)).statusCode,200);
  assert.equal((await api('PUT',personal+'/LEAD_ASSIGNED','agent',settings)).statusCode,409);
  assert.equal((await api('GET',personal+'/LEAD_ASSIGNED/history','agent')).json().items[0].snapshot.enabled,true);
@@ -185,7 +196,7 @@ test('Staff sender reservations isolate callbacks and authorize only scoped stat
 
  const later=await createLead('After the consent withdrawal','+15550678002');
  assert.equal((await assign(later,1,accounts.agent!)).statusCode,200);
- assert.equal((await api('PUT','/api/notification-messaging/destination','agent',{version:3,enabled:true,phone:syntheticPhone})).statusCode,200);
+ assert.equal((await verifyDestination(3)).statusCode,200);
  assert.equal(await processOneStaffMessagingPublication(db),true);
  assert.deepEqual((await api('GET',outbox,'agent')).json().items,[],'Late consent cannot prepare a historical event');
  assert.equal((await db`SELECT count(*)::int n FROM staff_messaging_outbox`)[0]!.n,1);
@@ -304,4 +315,78 @@ test('Staff sender reservations isolate callbacks and authorize only scoped stat
  assert.equal(history.json().items[0].reason,'Review synthetic preparation failure');
  assert.doesNotMatch(history.body,/session|actor|wamid/);
  assert.equal((await db`SELECT id FROM audit_log WHERE action='STAFF_MESSAGING_PUBLICATION_RECOVERED' AND target_id=${key}`).length,1);
+
+ const httpsOrigin='https://platform.example.test';
+ const linkTemplate=await template('staff_notice_with_link','en_US',staticCopy);
+ const parts=[{type:'BODY',text:staticCopy},{type:'BUTTONS',buttons:[
+  {type:'URL',text:'Open notification',url:httpsOrigin+'/#notice={{1}}'},
+ ]}];
+ await db`UPDATE provider_message_template SET components=${db.json(parts)} WHERE id=${linkTemplate}`;
+ assert.equal((await api('PUT',binding,'manager',{...update,version:5,templateId:linkTemplate})).statusCode,409);
+ try {
+  process.env.APP_ORIGIN=requestOrigin=httpsOrigin;
+  assert.equal((await api('PUT',binding,'manager',{...update,version:5,templateId:linkTemplate})).statusCode,200);
+ } finally { process.env.APP_ORIGIN=requestOrigin=origin; }
+ const linkedLead=await createLead('Synthetic link destination','+15550678008');
+ assert.equal((await assign(linkedLead,1,accounts.agent!)).statusCode,200);
+ assert.equal(await processOneStaffMessagingPublication(db),true);
+ assert.equal(await processOneStaffMessagingPublication(db),true);
+ let link='';
+ try {
+  process.env.APP_ORIGIN=httpsOrigin;
+  assert.equal(await processOneStaffMessagingDispatch(db,{META_WHATSAPP_CLOUD:async input=>{
+   assert.equal(input.templateName,'staff_notice_with_link');
+   assert.equal(input.bodyParameters,undefined);
+   assert.equal(input.urlButton?.index,0);
+   link=input.urlButton!.suffix;
+   assert.doesNotMatch(JSON.stringify(input),/Synthetic link destination|15550678008/);
+   return {providerMessageId:'wamid.synthetic-secure-link'};
+  }}),true);
+ } finally { process.env.APP_ORIGIN=origin; }
+ assert.ok(link);
+ const path='/api/notifications?language=en&link='+link;
+ const notice=await api('GET',path,'agent');
+ assert.equal(notice.statusCode,200,notice.body);
+ assert.equal(notice.headers['cache-control'],'no-store');
+ assert.equal(notice.json().items.length,1);
+ assert.equal(notice.json().items[0].leadId,linkedLead);
+ assert.equal((await api('GET',path,'manager')).statusCode,404);
+ assert.equal((await assign(linkedLead,2,null)).statusCode,200);
+ assert.equal((await api('GET',path,'agent')).statusCode,404);
+
+ // Exercise the configured provider path with an isolated fake HTTP transport.
+ await db`UPDATE integration_connection SET status='WARNING',capabilities='{"senderDiscovery":true}'::jsonb,
+   last_error_code='SEND_NOT_TESTED',cooldown_until=NULL WHERE id=${connection}`;
+ await db`UPDATE messaging_sender SET health='UNKNOWN',cooldown_until=NULL WHERE id=${staff}`;
+ const certificate=await template('staff_destination_verification','en_US','{{1}} is your verification code.');
+ await db`UPDATE provider_message_template SET category='AUTHENTICATION',components=${db.json([
+  {type:'BODY',text:'{{1}} is your verification code.'},
+  {type:'BUTTONS',buttons:[{type:'OTP',otp_type:'COPY_CODE',text:'Copy code'}]},
+ ])} WHERE id=${certificate}`;
+ await db`UPDATE notification_destination_challenge SET issued_at=statement_timestamp()-interval '61 seconds'
+   WHERE user_id=${accounts.agent!} AND channel='WHATSAPP'`;
+ const configuredApp=await buildApp(db,{logger:false});
+ let sentCode='';
+ const transport=t.mock.method(globalThis,'fetch',async (url:string|URL|Request,request?:RequestInit)=>{
+  assert.equal(String(url),'https://graph.facebook.com/v25.0/15550555002/messages');
+  const body=JSON.parse(String(request?.body));
+  assert.equal(body.to,syntheticPhone.slice(1));
+  assert.equal(body.template.name,'staff_destination_verification');
+  sentCode=body.template.components[0].parameters[0].text;
+  assert.match(sentCode,/^\d{6}$/);
+  assert.equal(body.template.components[1].parameters[0].text,sentCode);
+  return new Response(JSON.stringify({messages:[{id:'wamid.synthetic-ownership-code'}]}),{status:200});
+ });
+ try {
+  process.env.STAFF_MESSAGING_TRANSPORT_ENABLED='1';
+  const post=await configuredApp.inject({method:'POST',url:destination+'/verification',
+   headers:{origin,cookie:cookies.agent!},payload:{version:4,phone:syntheticPhone,locale:'en'}});
+  assert.equal(post.statusCode,202,post.body);
+  assert.equal(transport.mock.callCount(),1);
+  assert.equal((await api('PUT',destination,'agent',{version:4,enabled:true,phone:syntheticPhone,code:sentCode})).statusCode,200);
+ } finally {
+  delete process.env.STAFF_MESSAGING_TRANSPORT_ENABLED;
+  transport.mock.restore();
+  await configuredApp.close();
+ }
 });

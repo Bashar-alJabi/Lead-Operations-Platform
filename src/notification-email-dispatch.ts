@@ -63,11 +63,12 @@ async function prepareEmail(db: Database): Promise<DispatchPayload | boolean> {
         await tx`UPDATE notification_email_dispatch SET state='SUPPRESSED' WHERE outbox_id=${id}`;
         return true;
       }
-      const [row] = await tx`SELECT u.email,c.config,s.ciphertext,s.nonce,s.auth_tag,s.key_version,e.event_type,
+      const [row] = await tx`SELECT COALESCE(destination.address,u.email) AS email,c.config,s.ciphertext,s.nonce,s.auth_tag,s.key_version,e.event_type,
           e.organization_id,e.branch_id,e.campaign_id,campaign.name AS campaign_name,owner.name AS owner_name
         FROM notification_email_outbox o JOIN notification_event e ON e.id=o.event_id
         LEFT JOIN lead l ON l.id=e.lead_id LEFT JOIN campaign ON campaign.id=e.campaign_id
         JOIN user_account u ON u.id=o.user_id JOIN integration_connection c ON c.id=${connectionId}
+        LEFT JOIN notification_email_destination destination ON destination.user_id=u.id
         JOIN connection_secret s ON s.connection_id=c.id
         LEFT JOIN follow_up f ON f.id=e.follow_up_id
         LEFT JOIN user_account owner ON owner.id=COALESCE(f.owner_user_id,l.assigned_agent_id)
@@ -123,10 +124,11 @@ export async function processOneNotificationEmail(db: Database, send: Notificati
       WHERE outbox_id=${payload.id} FOR UPDATE`;
     if (!job?.live || job.state !== 'SENDING') return false;
     const [authority] = await tx`SELECT notification_email_dispatch_allowed(${payload.id}) AS allowed`;
-    const [address] = await tx`SELECT u.email=${payload.message.to} AND pref.version=a.preference_version
+    const [address] = await tx`SELECT COALESCE(destination.address,u.email)=${payload.message.to} AND pref.version=a.preference_version
         AND COALESCE(wording.scope,'DEFAULT')=a.template_scope
         AND COALESCE(wording.version,0)=a.template_version AS unchanged
       FROM notification_email_outbox o JOIN user_account u ON u.id=o.user_id
+      LEFT JOIN notification_email_destination destination ON destination.user_id=u.id
       JOIN notification_event e ON e.id=o.event_id JOIN notification_email_attempt a ON a.outbox_id=o.id
       LEFT JOIN notification_email_preference pref ON pref.user_id=u.id AND pref.event_type=e.event_type
       LEFT JOIN LATERAL (

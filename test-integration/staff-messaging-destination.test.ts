@@ -12,8 +12,10 @@ const origin='http://127.0.0.1:5173';
 
 test('Staff messaging destination requires scoped administration and personal consent, with native retention and no customer writes',async t=>{
  process.env.APP_ORIGIN=origin;
+ process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
  const db=createDatabase(url);
- const app=await buildApp(db,{logger:false,globalRateLimitMax:10000});
+ const sent:{channel:string;address:string;code:string}[]=[];
+ const app=await buildApp(db,{logger:false,globalRateLimitMax:10000,destinationVerificationTransport:async request=>{sent.push(request);}});
  t.after(async()=>{await app.close();await db.end();});
  await db.begin(async tx=>{
   await tx`SET LOCAL client_min_messages TO warning`;
@@ -36,12 +38,43 @@ test('Staff messaging destination requires scoped administration and personal co
    VALUES(${id},${sha256(token)},now()+interval '1 hour') RETURNING id`)[0]!;
   actors.set(name,{id,sid,cookie:'lop_session='+token});
  }
- const api=(method:'GET'|'PUT'|'PATCH',path:string,who:string,payload?:object)=>app.inject({method,url:path,
+ const api=(method:'GET'|'POST'|'PUT'|'PATCH'|'DELETE',path:string,who:string,payload?:object)=>app.inject({method,url:path,
   headers:{origin,cookie:actors.get(who)!.cookie},payload});
  const agent=actors.get('agent')!,manager=actors.get('manager')!;
  const staff=(name:string)=>'/api/users/'+actors.get(name)!.id+'/notification-messaging-destination';
  const self='/api/notification-messaging/destination';
  const phone='+15552341021',replacement='+15552341039';
+ const emailRoot='/api/notification-email/destination',mailbox='private@example.test';
+ assert.equal((await api('PUT',emailRoot,'agent',{address:mailbox,code:'123456'})).statusCode,409);
+ const challenge=await api('POST',emailRoot+'/verification','agent',{address:mailbox,locale:'fr'});
+ assert.equal(challenge.statusCode,202);
+ const mailCode=sent.at(-1)!.code;
+ assert.doesNotMatch(challenge.body,new RegExp(mailCode));
+ assert.equal((await api('POST',emailRoot+'/verification','agent',{address:'other@example.test',locale:'en'})).statusCode,429);
+ assert.equal((await api('PUT',emailRoot,'manager',{address:mailbox,code:mailCode})).statusCode,409);
+ assert.equal((await api('PUT',emailRoot,'agent',{address:'other@example.test',code:mailCode})).statusCode,409);
+ assert.equal((await api('PUT',emailRoot,'agent',{address:mailbox,code:mailCode})).statusCode,200);
+ assert.equal((await api('GET',emailRoot,'agent')).json().address,mailbox);
+ assert.equal((await api('GET','/api/notification-email/preferences','agent')).json().recipient,mailbox);
+ assert.equal((await api('GET',emailRoot,'manager')).json().address,null);
+ assert.equal((await api('PUT',emailRoot,'agent',{address:mailbox,code:mailCode})).statusCode,409);
+ assert.equal((await api('DELETE',emailRoot,'agent')).statusCode,204);
+ assert.equal((await api('GET',emailRoot,'agent')).json().address,null);
+ assert.equal((await api('GET','/api/notification-email/preferences','agent')).json().recipient,'agent@staff.example.test');
+ async function grant(version:number,number:string) {
+  await db`UPDATE notification_destination_challenge SET issued_at=statement_timestamp()-interval '61 seconds'
+    WHERE user_id=${agent.id} AND channel='WHATSAPP'`;
+  const response=await api('POST',self+'/verification','agent',{version,phone:number,locale:'en'});
+  assert.equal(response.statusCode,202,response.body);
+  const message=sent.at(-1)!;
+  assert.equal(message.channel,'WHATSAPP');
+  assert.equal(message.address,number);
+  const wrong=message.code==='123456'?'123457':'123456';
+  assert.equal((await api('PUT',self,'agent',{version,phone:number,enabled:true,code:wrong})).statusCode,409);
+  const [attempt]=await db`SELECT attempts FROM notification_destination_challenge WHERE user_id=${agent.id} AND channel='WHATSAPP'`;
+  assert.equal(attempt?.attempts,1);
+  return api('PUT',self,'agent',{version,phone:number,enabled:true,code:message.code});
+ }
  assert.equal((await api('GET',staff('agent'),'agent')).statusCode,403);
  for(const who of ['other','foreign']){
   assert.equal((await api('GET',staff('agent')+'/history',who)).statusCode,404);
@@ -63,12 +96,13 @@ test('Staff messaging destination requires scoped administration and personal co
   WHERE user_id=${agent.id}`,/STAFF_DESTINATION_ACCOUNT_CHANGE_REQUIRED/);
  assert.equal((await api('PUT',self,'agent',{version:1,phone:replacement,enabled:true})).statusCode,409);
  assert.equal((await api('PUT',self,'agent',{version:1,phone,enabled:'true'})).statusCode,400);
- assert.equal((await api('PUT',self,'agent',{version:1,phone,enabled:true})).json().consented,true);
+ assert.equal((await api('PUT',self,'agent',{version:1,phone,enabled:true})).statusCode,409);
+ assert.equal((await grant(1,phone)).json().verified,true);
  assert.equal((await api('PUT',self,'agent',{version:1,phone:null,enabled:false})).statusCode,409);
  assert.equal((await api('PUT',self,'agent',{version:2,phone:null,enabled:false})).json().consented,false);
- assert.equal((await api('PUT',self,'agent',{version:3,phone,enabled:true})).json().consented,true);
+ assert.equal((await grant(3,phone)).json().verified,true);
  assert.equal((await api('PUT',staff('agent'),'manager',{version:4,phone:replacement})).json().consented,false);
- assert.equal((await api('PUT',self,'agent',{version:5,phone:replacement,enabled:true})).json().consented,true);
+ assert.equal((await grant(5,replacement)).json().verified,true);
  const history=await api('GET',staff('agent')+'/history?limit=2','admin');
  assert.equal(history.statusCode,200);
  assert.deepEqual(history.json().items.map((r:{operation:string})=>r.operation),['GRANT','SET']);

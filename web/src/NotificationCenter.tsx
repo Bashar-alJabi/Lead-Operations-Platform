@@ -22,7 +22,7 @@ type Item={automation:{id:string;ruleId:string;ruleVersion:number;name:string;no
 type Feed={items:Item[];nextCursor:string|null};
 type History={items:{version:number;is_read:boolean;created_at:string}[];nextVersion:number|null};
 type IntegrationKind=keyof typeof integrationPages;
-export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIntegration,onChanged,selectedNotification,onPreferences}:{locale:NotificationLocale;api:NotificationApi;user:{id:string;role:'SUPER_ADMIN'|'MANAGER'|'AGENT';organizationId:string;branchId:string|null};branches:{id:string;name:string}[];onOpenLead:(id:string,tab?:LeadDetailTab,conversationId?:string)=>void;onOpenIntegration:(kind:IntegrationKind)=>void;onChanged:()=>void;selectedNotification?:string;onPreferences:()=>void}) {
+export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIntegration,onChanged,selectedNotification,link,onCloseLink,onPreferences}:{locale:NotificationLocale;api:NotificationApi;user:{id:string;role:'SUPER_ADMIN'|'MANAGER'|'AGENT';organizationId:string;branchId:string|null};branches:{id:string;name:string}[];onOpenLead:(id:string,tab?:LeadDetailTab,conversationId?:string)=>void;onOpenIntegration:(kind:IntegrationKind)=>void;onChanged:()=>void;selectedNotification?:string;link?:string;onCloseLink:()=>void;onPreferences:()=>void}) {
  const t=words[locale],[feed,setFeed]=useState<Feed|null>(null),[unreadOnly,setUnreadOnly]=useState(false),[history,setHistory]=useState<History|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),epoch=useRef(0);
  const [review,setReview]=useState<string|null>(null);
  const [kind,setKind]=useState('');
@@ -73,17 +73,26 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
   en:{current:'Needs attention',historical:'Historical alert',review:'Open inbound review',integration:'Open integration settings',recover:'Show failed Lead alerts'},
   fr:{current:'À examiner',historical:'Alerte historique',review:'Ouvrir la révision entrante',integration:'Ouvrir les paramètres d’intégration',recover:'Afficher les alertes prospect en échec'},
  }[locale];
- useEffect(()=>{void read();return()=>{++epoch.current;};},[locale,user.id,unreadOnly,kind]);
+ useEffect(()=>{void read();return()=>{++epoch.current;};},[locale,user.id,unreadOnly,kind,link]);
  useEffect(()=>{
-  if(!selectedNotification||!feed||openedNotification.current===selectedNotification)return;
-  const item=feed.items.find(item=>item.id===selectedNotification);
-  if(!item)return;
+  const item=feed?.items.find(item=>link||item.id===selectedNotification);
+  if(!item||openedNotification.current===item.id)return;
   openedNotification.current=item.id;
   selectedRow.current?.focus();
-  if(!item.isRead){
-   void markOpened(item);
-  }
- },[feed,selectedNotification]);
+  if(link&&openRelatedLead(item))return;
+  if(!item.isRead)void markOpened(item);
+ },[feed,selectedNotification,link]);
+ function openRelatedLead(item:Item) {
+  const leadId=item.leadId ?? item.operational?.financialReviewLeadId;
+  if(!leadId)return false;
+  if(!item.isRead)void markOpened(item);
+  if(link)onCloseLink();
+  onOpenLead(leadId,item.followUp?'followups':
+    item.eventType==='PAYMENT_CONFIRMED'||item.eventType==='ENROLLMENT_CONFIRMED'||item.operational?.financialReviewLeadId?'payment':
+      item.eventType.startsWith('AI_HANDOFF')||item.eventType==='CONVERSATION_NEEDS_ATTENTION'?'conversation':'overview',
+    item.conversationId??undefined);
+  return true;
+ }
  async function markOpened(item:Item) {
   const n=epoch.current;
   try {
@@ -98,13 +107,17 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
   if(retryUntil>Date.now())return;
   const n=++epoch.current;setHistory(null);setReview(null);setError('');setBusy(true);
   const params=new URLSearchParams({language:locale,unreadOnly:String(unreadOnly)});
+  if(link)params.set('link',link);
   if(kind)params.set('eventType',kind);
   if(cursor)params.set('cursor',cursor);
   try{
    const next=await api<Feed>('/api/notifications?'+params);
    if(n===epoch.current)setFeed(current=>cursor&&current?{...next,items:[...current.items,...next.items]}:next);
   }
-  catch(failure){if(n===epoch.current)reportError(failure);}
+  catch(failure){if(n===epoch.current){
+   if(link&&failure instanceof ApiError&&failure.status===404)setError({ar:'انتهت صلاحية الرابط أو لم يعد الإشعار متاحًا لحسابك.',en:'The link expired or the notification is no longer available to your account.',fr:'Le lien a expiré ou la notification ne vous est plus accessible.'}[locale]);
+   else reportError(failure);
+  }}
   finally{if(n===epoch.current)setBusy(false);}
  }
  async function change(path:string,body:object) {
@@ -126,17 +139,17 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
   finally{if(n===epoch.current)setBusy(false);}
  }
  return <section className="panel" data-notification-center><h2>{t.title}</h2>
-  <div className="notification-toolbar actions"><button className="link" onClick={onPreferences}>{t.preferences}</button><label>{stream.kind}<select value={kind} disabled={busy||!!retryUntil} onChange={event=>setKind(event.target.value)}>
+  <div className="notification-toolbar actions">{link?<button className="secondary" onClick={onCloseLink}>{{ar:'عرض كل الإشعارات',en:'View all notifications',fr:'Voir toutes les notifications'}[locale]}</button>:<><button className="link" onClick={onPreferences}>{t.preferences}</button><label>{stream.kind}<select value={kind} disabled={busy||!!retryUntil} onChange={event=>setKind(event.target.value)}>
     <option value="">{stream.all}</option>
     {Object.entries(events).filter(([id])=>user.role!=='AGENT'||!['INBOUND_REVIEW_REQUIRED','INTEGRATION_ALERT','SYSTEM_ALERT'].includes(id))
       .map(([id,label])=><option key={id} value={id}>{label[locale==='ar'?0:locale==='en'?1:2]}</option>)}
    </select></label><label><input type="checkbox" checked={unreadOnly} disabled={busy||!!retryUntil} onChange={e=>setUnreadOnly(e.target.checked)}/>{t.unread}</label>
    <button className="secondary" disabled={busy||!!retryUntil} onClick={()=>void read()}>{t.refresh}</button>
-   <button className="secondary" disabled={busy||!!retryUntil} onClick={()=>void markAll()}>{stream.markAll}</button></div>
+   <button className="secondary" disabled={busy||!!retryUntil} onClick={()=>void markAll()}>{stream.markAll}</button></>}</div>
   {notice&&<p role="status">{notice}</p>}
   {error&&<p className="error" role="alert">{error}</p>}{feed&&<>{!feed.items.length&&<p className="empty">{t.empty}</p>}{feed.items.map((item,index)=><div key={item.id}>
     {(index===0||group(feed.items[index-1]!.createdAt)!==group(item.createdAt))&&<h3 className="notification-date-group">{group(item.createdAt)}</h3>}
-    <article className="panel notification-item" key={item.id} ref={item.id===selectedNotification?selectedRow:undefined} tabIndex={item.id===selectedNotification?-1:undefined}
+    <article className="panel notification-item" key={item.id} ref={link||item.id===selectedNotification?selectedRow:undefined} tabIndex={link||item.id===selectedNotification?-1:undefined}
     data-notification={item.id} data-unread={!item.isRead} data-critical={item.mandatory}>
    <header><h3 dir="auto">{item.title}</h3><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(locale)}</time></header>
    <p className="notification-body" dir="auto">{item.body}</p>
@@ -162,13 +175,7 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
    {user.role!=='AGENT'&&item.automation&&<p data-automation-notice>{item.automation.name} · {t.version} {item.automation.ruleVersion}<br/>{item.automation.note}</p>}
    {user.role!=='AGENT'&&item.followUp&&<p>{{ar:'الموعد المرصود',en:'Observed due time',fr:'Échéance observée'}[locale]}: {new Date(item.followUp.observedDueAt).toLocaleString(locale)} · {{ar:'الموعد الحالي',en:'Current due time',fr:'Échéance actuelle'}[locale]}: {new Date(item.followUp.currentDueAt).toLocaleString(locale)} · {{OPEN:{ar:'مفتوحة',en:'Open',fr:'Ouverte'},COMPLETED:{ar:'مكتملة',en:'Completed',fr:'Terminée'},CANCELLED:{ar:'ملغاة',en:'Cancelled',fr:'Annulée'}}[item.followUp.status]?.[locale]}</p>}
    <div className="actions"><button className="secondary" disabled={busy} onClick={()=>void change('/api/notifications/'+item.id+'/state',{version:item.version,isRead:!item.isRead})}>{item.isRead?t.markUnread:t.read}</button>
-    {(item.leadId || item.operational?.financialReviewLeadId)&&<button disabled={busy} onClick={()=>{
-      if(!item.isRead)void markOpened(item);
-      onOpenLead((item.leadId ?? item.operational?.financialReviewLeadId)!,
-        item.followUp?'followups':item.eventType==='PAYMENT_CONFIRMED'||item.eventType==='ENROLLMENT_CONFIRMED'||item.operational?.financialReviewLeadId?'payment'
-         :item.eventType.startsWith('AI_HANDOFF')||item.eventType==='CONVERSATION_NEEDS_ATTENTION'?'conversation':'overview',
-         item.conversationId??undefined);
-    }}>{t.open}</button>}{user.role!=='AGENT'&&<button className="link" disabled={busy} onClick={()=>void readHistory(item.id)}>{t.history}</button>}</div>
+    {(item.leadId || item.operational?.financialReviewLeadId)&&<button disabled={busy} onClick={()=>openRelatedLead(item)}>{t.open}</button>}{user.role!=='AGENT'&&<button className="link" disabled={busy} onClick={()=>void readHistory(item.id)}>{t.history}</button>}</div>
   </article></div>)}{feed.nextCursor&&<button disabled={busy} onClick={()=>void read(feed.nextCursor!)}>{t.more}</button>}</>}
   {history&&<section data-notification-history><h3>{t.history}</h3>{history.items.map(h=><p key={h.version}>{t.version} {h.version} · {h.is_read?t.readStatus:t.unreadStatus} · {new Date(h.created_at).toLocaleString(locale)}</p>)}</section>}
   {user.role!=='AGENT'&&<NotificationTemplates locale={locale} api={api} user={{...user,role:user.role}} branches={branches}/>}
