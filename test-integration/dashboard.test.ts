@@ -107,6 +107,11 @@ test('Dashboard snapshots are bounded, role-scoped, based on current facts and a
   assert.equal(scoped.counts.unassigned, '1');
   assert.equal(scoped.counts.overdue, '2');
   assert.equal(scoped.counts.integrationAlerts, '1');
+  const alerts='/api/integrations?alertsOnly=true';
+  const branchAlerts=await request(alerts,manager);
+  assert.equal(branchAlerts.statusCode,200,branchAlerts.body);
+  assert.deepEqual(branchAlerts.json().items.map((row:{id:string})=>row.id),[connection!.id]);
+  assert.equal((await request(alerts,agent)).statusCode,403);
   assert.equal(scoped.recent.length, 8);
   assert.equal(scoped.branches.length, 0);
   assert.equal(scoped.workload[0].openLeads, '9');
@@ -115,6 +120,10 @@ test('Dashboard snapshots are bounded, role-scoped, based on current facts and a
   const organization = await report(admin);
   assert.equal(organization.counts.total, '12');
   assert.equal(organization.counts.integrationAlerts, '2');
+  const allAlerts=await request(alerts,admin);
+  assert.equal(allAlerts.statusCode,200,allAlerts.body);
+  assert.equal(allAlerts.json().items.length,Number(organization.counts.integrationAlerts));
+  assert.ok(allAlerts.json().items.every((row:{name:string})=>!row.name.includes('Foreign')));
   assert.equal(organization.branches.length, 2);
   assert.equal(JSON.stringify(organization).includes('Foreign'), false);
 

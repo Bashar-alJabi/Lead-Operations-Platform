@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
-import { pendingPaymentLead, reportingPayments } from '../financial-reporting.js';
+import { reportingPayments } from '../financial-reporting.js';
 import { awaitingStaffReply, leadPredicate, prepareLeadFilter, requiresStaffHandoff } from '../lead-query.js';
-import { agentFinancialLiveOnly } from '../payments/visibility.js';
+import { agentFinancialLiveOnly,pendingPaymentLead } from '../payments/visibility.js';
+import { integrationAlertStatuses } from './integration-catalog.js';
 import { HttpError, lockCurrentSession, principalFromRequest } from '../security.js';
 
 type DashboardQuery = { paymentMode?: 'LIVE' | 'TEST' };
@@ -100,7 +101,7 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
             (confirmed_at AT TIME ZONE day.timezone)::date BETWEEN date_trunc('month',day.now AT TIME ZONE day.timezone)::date AND (day.now AT TIME ZONE day.timezone)::date),
           'integrationAlerts',CASE WHEN ${!personal} THEN (SELECT count(*)::text FROM integration_connection ic
             WHERE ic.organization_id=${actor.organizationId} AND (${organizationWide} OR ic.branch_id=${actor.branchId})
-              AND ic.status IN ('ERROR','WARNING','AUTH_EXPIRED','DISCONNECTED')) END
+              AND ic.status IN ${tx(integrationAlertStatuses)}) END
         ) AS counts,
         coalesce((SELECT jsonb_agg(recent ORDER BY "updatedAt" DESC,id DESC) FROM recent),'[]') AS recent,
         coalesce((SELECT jsonb_agg(needs_human ORDER BY "updatedAt" DESC,id DESC) FROM needs_human),'[]') AS "needsHuman",

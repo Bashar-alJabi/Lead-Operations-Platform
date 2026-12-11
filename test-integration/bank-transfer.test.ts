@@ -87,6 +87,15 @@ test('Trusted bank confirmation supplies distinct payment and enrollment automat
   const liveRule=await api('POST','/api/automations',{...pay,name:'Require confirmed live payment',paymentCondition:'LIVE_CONFIRMED'});
   assert.equal(liveRule.statusCode,201,liveRule.body);
   const transfer=await f.request();
+  const pendingLeads=(mode:'LIVE'|'TEST',actor='manager')=>
+    api('GET',`/api/leads?page=1&lifecycle=OPEN&pendingPayment=YES&paymentMode=${mode}`,undefined,actor);
+  const testPending=await pendingLeads('TEST');
+  assert.equal(testPending.statusCode,200,testPending.body);
+  assert.deepEqual(testPending.json().items.map((item:{id:string})=>item.id),[lead]);
+  assert.equal((await api('GET','/api/dashboard?paymentMode=TEST')).json().counts.pendingPayment,String(testPending.json().total));
+  assert.deepEqual((await pendingLeads('LIVE')).json().items,[]);
+  assert.deepEqual((await pendingLeads('TEST','second')).json().items,[]);
+  assert.deepEqual((await pendingLeads('TEST','other')).json().items,[]);
   const proof=f.approval(transfer),path=`/api/leads/${lead}/bank-transfers/${transfer.id}/confirm`;
   const sources=()=>db`SELECT trigger_type,s.id FROM automation_source s JOIN notification_event n ON n.id=s.id
     WHERE s.lead_id=${lead} AND s.trigger_type IN ('PAYMENT_CONFIRMED','ENROLLMENT_CONFIRMED') ORDER BY s.trigger_type`;
@@ -114,6 +123,7 @@ test('Trusted bank confirmation supplies distinct payment and enrollment automat
    for(let replay=0;replay<2;replay++){
     const confirmed=await api('POST',path,proof);
     assert.equal(confirmed.statusCode,200,confirmed.body);
+    assert.deepEqual((await pendingLeads('TEST')).json().items,[]);
    }
   } finally {
    await db`DROP TRIGGER check_automation_between_financial_writes ON enrollment`;

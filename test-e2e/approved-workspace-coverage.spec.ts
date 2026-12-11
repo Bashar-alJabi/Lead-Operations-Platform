@@ -66,6 +66,18 @@ test('Role workspaces preserve scoped navigation, layout and working drill-downs
     await expect(manager!.getByRole('tab',{name:'Conversations'})).toHaveAttribute('aria-selected','true');
     await expect(manager!.getByRole('tab',{name:'Conversations'})).toBeFocused();
     if(screens)await manager!.screenshot({path:join(screens,'manager-lead-conversations.png'),animations:'disabled'});
+    await nav(manager).getByRole('button',{name:'Branch dashboard',exact:true}).click();
+    const pending=manager!.waitForResponse(r=>new URL(r.url()).pathname==='/api/leads'&&new URL(r.url()).searchParams.get('pendingPayment')==='YES');
+    await manager!.locator('[data-dashboard-metric=pendingPayment]').click();
+    const pendingResponse=await pending;
+    expect(pendingResponse.ok()).toBe(true);
+    expect(new URL(pendingResponse.url()).searchParams.get('paymentMode')).toBe('LIVE');
+    await expect(manager!.locator('.lead-query-panel')).toContainText('Payment pending');
+    await nav(manager).getByRole('button',{name:'Branch dashboard',exact:true}).click();
+    const alerts=manager!.waitForResponse(r=>new URL(r.url()).pathname==='/api/integrations'&&new URL(r.url()).searchParams.get('alertsOnly')==='true');
+    await manager!.locator('[data-dashboard-metric=integrationAlerts]').click();
+    expect((await alerts).ok()).toBe(true);
+    await expect(manager!.getByRole('button',{name:'Connections with alerts',exact:true})).toHaveAttribute('aria-pressed','true');
     await agent!.getByRole('button',{name:'Refresh dashboard',exact:true}).click();
     await agent!.getByRole('combobox',{name:'Language',exact:true}).selectOption('ar');
     await agent!.setViewportSize({width:390,height:844});

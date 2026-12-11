@@ -55,13 +55,15 @@ const stateLabels:Record<string,Record<Locale,string>>={
  REVIEW:{ar:'راجع الاتصال',en:'Review connection',fr:'Vérifier la connexion'},
 };
 
-export function IntegrationCatalog({locale,api,branches,organizationAccess,onOpen}:{
+export function IntegrationCatalog({locale,api,branches,organizationAccess,initialAlertsOnly=false,onOpen}:{
  locale:Locale;api:Api;branches:{id:string;name:string}[];organizationAccess:boolean;
+ initialAlertsOnly?:boolean;
  onOpen:(workspace:IntegrationWorkspace,connectionId?:string)=>void;
 }){
  const t=labels[locale];
  const [branchId,setBranchId]=useState('');
  const [kind,setKind]=useState('');
+ const [alertsOnly,setAlertsOnly]=useState(initialAlertsOnly);
  const [addKind,setAddKind]=useState<IntegrationWorkspace|''>('');
  const [catalog,setCatalog]=useState<CatalogPage|null>(null);
  const [history,setHistory]=useState<{connection:Connection;page:HistoryPage}|null>(null);
@@ -83,7 +85,7 @@ export function IntegrationCatalog({locale,api,branches,organizationAccess,onOpe
   const request=new AbortController();listRequest.current=request;
   setBusy(true);setError('');
   if(!cursor){setCatalog(null);closeHistory();}
-  const query=new URLSearchParams({...(branchId?{branchId}:{}),...(kind?{kind}:{}),...(cursor?{cursor}:{})});
+  const query=new URLSearchParams({...(branchId?{branchId}:{}),...(kind?{kind}:{}),...(alertsOnly?{alertsOnly:'true'}:{}),...(cursor?{cursor}:{})});
   try{
    const result=await api<CatalogPage>('/api/integrations?'+query,{signal:request.signal});
    if(!request.signal.aborted)setCatalog(previous=>cursor&&previous?
@@ -109,7 +111,7 @@ export function IntegrationCatalog({locale,api,branches,organizationAccess,onOpe
  useEffect(()=>{
   void load();
   return()=>{listRequest.current?.abort();historyRequest.current?.abort();};
- },[branchId,kind,api]);
+ },[branchId,kind,alertsOnly,api]);
 
  return <section className="panel" data-integration-catalog>
   <div className="integration-toolbar"><div className="actions">
@@ -120,6 +122,9 @@ export function IntegrationCatalog({locale,api,branches,organizationAccess,onOpe
    {organizationAccess&&<label>{t.branches}<select value={branchId} onChange={event=>setBranchId(event.target.value)}>
     <option value="">{t.allBranches}</option>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.name}</option>)}
    </select></label>}
+   <button type="button" className="secondary" aria-pressed={alertsOnly} onClick={()=>setAlertsOnly(value=>!value)}>
+     {{ar:'الاتصالات التي عليها تنبيه',en:'Connections with alerts',fr:'Connexions avec alertes'}[locale]}
+   </button>
    <button className="secondary" disabled={busy} onClick={()=>void load()}>{t.refresh}</button>
   </div>
   <div className="actions">

@@ -697,7 +697,8 @@ function App() {
     {page==='dashboard' ? <Dashboard key={currentDetailScope} locale={locale} role={user.role} testFinancialVisibility={user.testFinancialVisibility} api={api}
       name={user.name} branchName={branches.find(branch=>branch.id===user.branchId)?.name}
       onNavigate={visitDashboardRecord} onOpenLead={openLead}/>
-      : page==='integrationCatalog'&&canManage ? <IntegrationCatalog key={currentDetailScope} locale={locale} api={api}
+      : page==='integrationCatalog'&&canManage ? <IntegrationCatalog key={currentDetailScope+':'+Boolean(dashboardDrillDown?.integrationAlertsOnly)} locale={locale} api={api}
+        initialAlertsOnly={dashboardDrillDown?.integrationAlertsOnly}
       branches={branches} organizationAccess={isAdmin} onOpen={(workspace,id)=>{
         const destination=catalogPages[workspace];
         setCatalogTarget(id?{workspace,id}:null);

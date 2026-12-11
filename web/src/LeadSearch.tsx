@@ -26,9 +26,9 @@ const labels = {
   fr: { search: 'Nom, téléphone, e-mail ou ID', branch: 'Agence', campaign: 'Campagne', agent: 'Agent', lifecycle: 'Cycle', source: 'Source', from: 'Depuis', to: 'Jusqu’à', followup: 'Suivi', field: 'Champ', value: 'Valeur', all: 'Tous', noFollowup: 'Sans suivi ouvert', overdue: 'Suivi en retard', upcoming: 'Suivi à venir', apply: 'Appliquer', reset: 'Effacer', views: 'Vues enregistrées', viewName: 'Nom de la vue', saveView: 'Enregistrer la vue', removeView: 'Supprimer', scope: 'Portée', personal: 'Personnel', sharedBranch: 'Agence partagée', sharedOrg: 'Organisation partagée', more: 'Plus', sort: 'Tri', newest: 'Plus récent', oldest: 'Plus ancien', columns: 'Colonnes visibles', contact: 'Contact', owner: 'Responsable', created: 'Créé le' },
   en: { search: 'Name, phone, email or lead ID', branch: 'Branch', campaign: 'Campaign', agent: 'Agent', lifecycle: 'Lifecycle', source: 'Source', from: 'From', to: 'To', followup: 'Follow-up', field: 'Campaign field', value: 'Field value', all: 'All', noFollowup: 'No open follow-up', overdue: 'Overdue follow-up', upcoming: 'Upcoming follow-up', apply: 'Apply filters', reset: 'Clear filters', views: 'Saved views', viewName: 'View name', saveView: 'Save view', removeView: 'Delete view', scope: 'Scope', personal: 'Personal', sharedBranch: 'Shared with branch', sharedOrg: 'Shared with organization', more: 'More', sort: 'Sort', newest: 'Newest first', oldest: 'Oldest first', columns: 'Visible columns', contact: 'Contact', owner: 'Owner', created: 'Created' },
 } as const;
-type FilterKey = 'unassigned'|'humanQueue'|'assignedFrom'|'assignedTo'|'conversationState'|'controller'|'payment'|'enrollment'|'attention'|'paymentMode'|'q'|'branchId'|'campaignId'|'assignedAgentId'|'lifecycle'|'sourceKind'|'from'|'to'|'fieldId'|'fieldValue'|'followup'|'sort';
+type FilterKey = 'unassigned'|'humanQueue'|'assignedFrom'|'assignedTo'|'conversationState'|'controller'|'payment'|'pendingPayment'|'enrollment'|'attention'|'paymentMode'|'q'|'branchId'|'campaignId'|'assignedAgentId'|'lifecycle'|'sourceKind'|'from'|'to'|'fieldId'|'fieldValue'|'followup'|'sort';
 type Filter = Record<FilterKey, string>;
-const empty: Filter = { unassigned:'',humanQueue:'',assignedFrom:'',assignedTo:'',conversationState:'',controller:'',payment:'',enrollment:'',attention:'',paymentMode:'',q: '', branchId: '', campaignId: '', assignedAgentId: '', lifecycle: '', sourceKind: '', from: '', to: '', followup: '', fieldId: '', fieldValue: '', sort: 'CREATED_DESC' };
+const empty: Filter = { unassigned:'',humanQueue:'',assignedFrom:'',assignedTo:'',conversationState:'',controller:'',payment:'',pendingPayment:'',enrollment:'',attention:'',paymentMode:'',q: '', branchId: '', campaignId: '', assignedAgentId: '', lifecycle: '', sourceKind: '', from: '', to: '', followup: '', fieldId: '', fieldValue: '', sort: 'CREATED_DESC' };
 
 function readFilter(query: string): Filter {
   const values = Object.fromEntries(new URLSearchParams(query));
@@ -132,7 +132,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
       <option value="">{t.all}</option>{values.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>;
   function buildQuery(next: Filter) {
       const query = new URLSearchParams();
-      for (const key of ['q','branchId','campaignId','assignedAgentId','unassigned','humanQueue','assignedFrom','assignedTo','lifecycle','sourceKind','followup','sort','conversationState','controller','payment','enrollment','attention','paymentMode'] as FilterKey[])
+      for (const key of ['q','branchId','campaignId','assignedAgentId','unassigned','humanQueue','assignedFrom','assignedTo','lifecycle','sourceKind','followup','sort','conversationState','controller','payment','pendingPayment','enrollment','attention','paymentMode'] as FilterKey[])
         if (next[key].trim()) query.set(key, next[key].trim());
       if (next.from) query.set('from', new Date(next.from).toISOString());
       if (next.to) query.set('to', new Date(next.to).toISOString());
@@ -211,6 +211,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     en:{HANDOFF:'Waiting for handoff',REPLY:'Waiting for a reply',assigned:'Assigned at'},
     fr:{HANDOFF:'Transfert attendu',REPLY:'Réponse attendue',assigned:'Date d’attribution'},
   }[locale];
+  const pendingLabel={ar:'الدفع قيد الانتظار',en:'Payment pending',fr:'Paiement en attente'}[locale];
   const activeFilters: [FilterKey,string][] = [
     ['q',form.q],['branchId',branches.find(item=>item.id===form.branchId)?.name??''],
     ['campaignId',optionNames[form.campaignId]??campaigns.find(item=>item.id===form.campaignId)?.name??(form.campaignId?t.campaign:'')],
@@ -221,7 +222,8 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     ['humanQueue',form.humanQueue==='HANDOFF'||form.humanQueue==='REPLY'?queueNames[form.humanQueue]:''],
     ['assignedFrom',form.assignedFrom?queueNames.assigned+' · '+t.from+' '+new Date(form.assignedFrom).toLocaleString(locale):''],
     ['assignedTo',form.assignedTo?queueNames.assigned+' · '+t.to+' '+new Date(form.assignedTo).toLocaleString(locale):''],
-    ['payment',form.payment==='CONFIRMED'?extra.paid:form.payment?extra.none:''],['enrollment',form.enrollment==='ENROLLED'?extra.enrolled:form.enrollment?extra.none:''],
+    ['payment',form.payment==='CONFIRMED'?extra.paid:form.payment?extra.none:''],['pendingPayment',form.pendingPayment?pendingLabel:''],
+    ['enrollment',form.enrollment==='ENROLLED'?extra.enrolled:form.enrollment?extra.none:''],
     ['from',form.from?new Date(form.from).toLocaleString(locale):''],['to',form.to?new Date(form.to).toLocaleString(locale):''],
     ['fieldId',form.fieldId && form.fieldValue ? field?.label??t.field : ''],['sort',form.sort==='CREATED_ASC'?t.oldest:''],
   ];
@@ -253,6 +255,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     {select('conversationState',extra.state,['AI_ACTIVE','AI_WAITING_FOR_LEAD','AI_HANDOFF_REQUIRED','WAITING_FOR_HUMAN','HUMAN_ACTIVE','CLOSED'].map(value=>({value,label:leadLabel(value,locale)})))}
     {select('controller',extra.controller,['AI','HUMAN','NONE'].map(value=>({value,label:leadLabel(value,locale)})))}
     {select('payment',extra.payment,[{value:'CONFIRMED',label:extra.paid},{value:'NONE',label:extra.none}])}
+    {select('pendingPayment',pendingLabel,[{value:'YES',label:pendingLabel}])}
     {select('enrollment',extra.enrollment,[{value:'ENROLLED',label:extra.enrolled},{value:'NONE',label:extra.none}])}
     {select('attention',extra.attention,[{value:'YES',label:extra.yes},{value:'NO',label:extra.no}])}
     {(currentUser.role!=='AGENT' || currentUser.testFinancialVisibility) && select('paymentMode',extra.mode,['TEST','LIVE'].map(value=>({value,label:leadLabel(value,locale)})))}

@@ -3,21 +3,22 @@ import type {Database} from '../db.js';
 import {decodeCursor,encodeCursor} from '../pagination.js';
 import {HttpError,lockCurrentSession,principalFromRequest,requireBranch,requireRole} from '../security.js';
 
-type ListQuery={branchId?:string;kind?:string;cursor?:string;limit?:number};
+type ListQuery={branchId?:string;kind?:string;alertsOnly?:boolean;cursor?:string;limit?:number};
 type HistoryQuery={before?:string;limit?:number};
 const kinds=['META','GENERIC_SOURCE','MESSAGING','PAYMENT','AI','GOOGLE','EMAIL'];
+export const integrationAlertStatuses=['ERROR','WARNING','AUTH_EXPIRED','DISCONNECTED'] as const;
 const limitSchema={type:'integer',minimum:1,maximum:50} as const;
 
 export function registerIntegrationCatalogRoutes(app:FastifyInstance,db:Database){
  app.get<{Querystring:ListQuery}>('/api/integrations',{
   schema:{querystring:{type:'object',additionalProperties:false,properties:{
-   branchId:{type:'string',format:'uuid'},kind:{type:'string',enum:kinds},
+   branchId:{type:'string',format:'uuid'},kind:{type:'string',enum:kinds},alertsOnly:{type:'boolean'},
    cursor:{type:'string',maxLength:256},limit:limitSchema,
   }}},
  },async(request,reply)=>{
   const actor=await principalFromRequest(request,db);
   requireRole(actor,'SUPER_ADMIN','MANAGER');
-  const {branchId,kind,cursor:rawCursor,limit=25}=request.query;
+  const {branchId,kind,alertsOnly,cursor:rawCursor,limit=25}=request.query;
   if(branchId)requireBranch(actor,branchId);
   const cursor=decodeCursor(rawCursor);
   reply.header('Cache-Control','no-store');
@@ -30,6 +31,7 @@ export function registerIntegrationCatalogRoutes(app:FastifyInstance,db:Database
      AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${actor.branchId})
      AND (${branchId??null}::uuid IS NULL OR branch_id=${branchId??null})
      AND (${kind??null}::text IS NULL OR kind=${kind??null})
+     ${alertsOnly ? tx`AND status IN ${tx(integrationAlertStatuses)}` : tx``}
      AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY created_at DESC,id DESC LIMIT ${limit+1}
    )

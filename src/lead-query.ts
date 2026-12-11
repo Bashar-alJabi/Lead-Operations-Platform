@@ -1,6 +1,6 @@
 import type postgres from 'postgres';
 import {HttpError,requireBranch,type Principal} from './security.js';
-import { financialReportMode } from './payments/visibility.js';
+import { financialReportMode,pendingPaymentLead } from './payments/visibility.js';
 import {calculationKinds,calculatedFilterType,validateFieldValue,type CalculationKind,type FieldType,type FieldOption,type FieldValidation} from './fields.js';
 
 export function requiresStaffHandoff(tx:postgres.TransactionSql){
@@ -17,14 +17,14 @@ export function awaitingStaffReply(tx:postgres.TransactionSql,actor:Principal){
 
 export type LeadFilter={assignedFrom?:string;assignedTo?:string;humanQueue?:'HANDOFF'|'REPLY';q?:string;branchId?:string;campaignId?:string;contactId?:string;assignedAgentId?:string;unassigned?:'YES';lifecycle?:string;sourceKind?:string;
  from?:string;to?:string;followup?:'NONE'|'OVERDUE'|'UPCOMING';fieldId?:string;fieldValue?:string;
- conversationState?:string;controller?:'AI'|'HUMAN'|'NONE';payment?:'CONFIRMED'|'NONE';enrollment?:'ENROLLED'|'NONE';attention?:'YES'|'NO';paymentMode?:'LIVE'|'TEST'|'ALL'};
+ conversationState?:string;controller?:'AI'|'HUMAN'|'NONE';payment?:'CONFIRMED'|'NONE';pendingPayment?:'YES';enrollment?:'ENROLLED'|'NONE';attention?:'YES'|'NO';paymentMode?:'LIVE'|'TEST'|'ALL'};
 export const operationalFilterProperties={
  assignedFrom:{type:'string',format:'date-time'},assignedTo:{type:'string',format:'date-time'},humanQueue:{enum:['HANDOFF','REPLY']},
  branchId:{type:'string',format:'uuid'},campaignId:{type:'string',format:'uuid'},contactId:{type:'string',format:'uuid'},assignedAgentId:{type:'string',format:'uuid'},unassigned:{enum:['YES']},
  lifecycle:{enum:['OPEN','CLOSED','ARCHIVED']},q:{type:'string',maxLength:200},sourceKind:{type:'string',maxLength:40},
  from:{type:'string',format:'date-time'},to:{type:'string',format:'date-time'},followup:{enum:['NONE','OVERDUE','UPCOMING']},
  fieldId:{type:'string',format:'uuid'},fieldValue:{type:'string',maxLength:2000},conversationState:{enum:['AI_ACTIVE','AI_WAITING_FOR_LEAD','AI_HANDOFF_REQUIRED','WAITING_FOR_HUMAN','HUMAN_ACTIVE','CLOSED']},
- controller:{enum:['AI','HUMAN','NONE']},payment:{enum:['CONFIRMED','NONE']},enrollment:{enum:['ENROLLED','NONE']},attention:{enum:['YES','NO']},paymentMode:{enum:['LIVE','TEST','ALL']},
+ controller:{enum:['AI','HUMAN','NONE']},payment:{enum:['CONFIRMED','NONE']},pendingPayment:{enum:['YES']},enrollment:{enum:['ENROLLED','NONE']},attention:{enum:['YES','NO']},paymentMode:{enum:['LIVE','TEST','ALL']},
 } as const;
 
 export type PreparedLeadFilter={value:postgres.JSONValue|null;emptyScope:boolean;calculationKind?:CalculationKind};
@@ -175,6 +175,7 @@ export function leadPredicate(tx:postgres.TransactionSql,actor:Principal,q:LeadF
   AND (${!q.conversationState&&!q.controller} OR EXISTS(SELECT 1 FROM operational_conversation cv WHERE cv.lead_id=l.id
    AND (${q.conversationState??null}::text IS NULL OR cv.state=${q.conversationState??null}) AND (${q.controller??null}::text IS NULL OR cv.controller_type=${q.controller??null})))
   AND (${!q.payment} OR (${q.payment==='CONFIRMED'})=EXISTS(SELECT 1 FROM analytics_payment_fact pf WHERE pf.lead_id=l.id AND pf.organization_id=l.organization_id AND pf.state='CONFIRMED' AND (${mode}='ALL' OR pf.mode=${mode})))
+  ${q.pendingPayment ? tx`AND ${pendingPaymentLead(tx,actor,mode)}` : tx``}
   AND (${!q.enrollment} OR (${q.enrollment==='ENROLLED'})=EXISTS(SELECT 1 FROM enrollment e JOIN analytics_payment_fact pf ON pf.id=e.payment_id
    WHERE e.lead_id=l.id AND pf.lead_id=l.id AND pf.organization_id=l.organization_id AND pf.state='CONFIRMED' AND (${mode}='ALL' OR pf.mode=${mode})))
   AND (${!q.attention} OR (${q.attention==='YES'})=(l.needs_attention_reason IS NOT NULL

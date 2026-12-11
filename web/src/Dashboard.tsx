@@ -10,6 +10,7 @@ export type DashboardDrillDown = {
   bucket?:'OVERDUE'|'TODAY';
   achievement?:'ENROLLMENTS'|'PAYMENT_CONFIRMATIONS';
   paymentMode?:'LIVE'|'TEST';
+  integrationAlertsOnly?:boolean;
 };
 type PaymentMode = 'LIVE' | 'TEST';
 type LeadPreview = { id: string; contactName: string | null; campaignName: string; updatedAt: string };
@@ -122,7 +123,7 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
     <strong>{amount==null || (monthly||name==='pendingPayment') && snapshotMode!==reportMode ?'—':number(amount)}</strong>
     </>;
     return action?<button key={name} type="button" className="secondary dashboard-metric-action" data-dashboard-metric={name} data-tone={tone}
-      disabled={monthly&&snapshotMode!==reportMode} onClick={action}>{content}</button>
+      disabled={(monthly||name==='pendingPayment')&&snapshotMode!==reportMode} onClick={action}>{content}</button>
       :<div key={name} data-dashboard-metric={name} data-tone={tone}>{content}</div>;
   }
   function drillDown(name:keyof Snapshot['counts']):(()=>void)|undefined {
@@ -138,6 +139,8 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
       case 'awaitingReply':return leads({lifecycle:'OPEN',humanQueue:'REPLY'});
       case 'dueToday':return ()=>onNavigate('followups',{bucket:'TODAY'});
       case 'overdue':return ()=>onNavigate('followups',{bucket:'OVERDUE'});
+      case 'pendingPayment':return leads({lifecycle:'OPEN',pendingPayment:'YES',paymentMode:reportMode});
+      case 'integrationAlerts':return ()=>onNavigate('integrationCatalog',{integrationAlertsOnly:true});
       case 'monthlyEnrollments':return ()=>onNavigate('analytics',{achievement:'ENROLLMENTS',paymentMode:reportMode});
       case 'monthlyConfirmedPayments':return ()=>onNavigate('analytics',{achievement:'PAYMENT_CONFIRMATIONS',paymentMode:reportMode});
       default:return undefined;
