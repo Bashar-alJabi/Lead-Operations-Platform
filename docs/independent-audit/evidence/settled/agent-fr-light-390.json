@@ -1,0 +1,142 @@
+{
+  "key": "agent-fr-light-390",
+  "version": "159.0.4402.72",
+  "errors": [],
+  "warnings": [
+    [
+      "error",
+      "Failed to load resource"
+    ]
+  ],
+  "statuses": [
+    [
+      401,
+      "/api/auth/me"
+    ]
+  ],
+  "pages": [
+    {
+      "page": "dashboard",
+      "h1": "Tableau de bord",
+      "length": 1077,
+      "overflow": 0,
+      "height": 2080,
+      "controls": 19,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": []
+    },
+    {
+      "page": "leads",
+      "h1": "Prospects",
+      "length": 753,
+      "overflow": 0,
+      "height": 1114,
+      "controls": 34,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 7,
+      "scrolls": 1,
+      "calls": [
+        "/api/leads"
+      ]
+    },
+    {
+      "page": "followups",
+      "h1": "Mes tâches",
+      "length": 423,
+      "overflow": 0,
+      "height": 949,
+      "controls": 14,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/followups"
+      ]
+    },
+    {
+      "page": "analytics",
+      "h1": "Mes performances",
+      "length": 958,
+      "overflow": 0,
+      "height": 1997,
+      "controls": 11,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/campaigns",
+        "/api/analytics/achievements"
+      ]
+    },
+    {
+      "page": "operationsAssistant",
+      "h1": "Assistant IA",
+      "length": 806,
+      "overflow": 0,
+      "height": 853,
+      "controls": 6,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/ai/operations/questions",
+        "/api/campaigns"
+      ]
+    },
+    {
+      "page": "profile",
+      "h1": "Mon compte",
+      "length": 369,
+      "overflow": 0,
+      "height": 931,
+      "controls": 5,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/auth/account"
+      ]
+    }
+  ],
+  "keyboard": {
+    "command": 1,
+    "menuReturn": true,
+    ".workspace-notifications": 0,
+    ".workspace-account": 2
+  },
+  "title": "Lead Operations",
+  "url": "http://127.0.0.1:4100/",
+  "startup": [
+    "/api/auth/me",
+    "/api/setup/status",
+    "/api/auth/login",
+    "/api/auth/me",
+    "/api/branches",
+    "/api/campaigns",
+    "/api/notifications/indicator",
+    "/api/dashboard"
+  ],
+  "dir": "ltr",
+  "lang": "fr",
+  "theme": "light"
+}

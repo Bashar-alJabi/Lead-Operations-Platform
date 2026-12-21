@@ -1,0 +1,191 @@
+{
+  "bank": [
+    {
+      "state": "NEEDS_ATTENTION",
+      "error_code": "BANK_NON_SETTLEMENT_CONFLICT",
+      "delta_us": "200406",
+      "payment": null
+    },
+    {
+      "state": "PROCESSED",
+      "error_code": null,
+      "delta_us": "3106",
+      "payment": "CONFIRMED"
+    }
+  ],
+  "mismatched": {
+    "created": 201,
+    "queues": {
+      "a": [
+        200,
+        0
+      ],
+      "b": [
+        200,
+        0
+      ],
+      "m": [
+        200,
+        1
+      ]
+    },
+    "a": [
+      403,
+      "FOLLOW_UP_NOT_OWNED"
+    ],
+    "b": [
+      404,
+      "LEAD_NOT_FOUND"
+    ]
+  },
+  "transfer": [
+    201,
+    [
+      200,
+      null
+    ],
+    [
+      200,
+      null
+    ]
+  ],
+  "ownerAfter": [
+    {
+      "missing": true,
+      "status": "OPEN"
+    }
+  ],
+  "archive": {
+    "status": 200,
+    "beforeNew": [
+      200,
+      2
+    ],
+    "newTask": 201,
+    "afterNew": [
+      200,
+      3
+    ]
+  },
+  "required": [
+    [
+      "missing",
+      409,
+      "FIELD_REQUIRED_AT_LEAD_CREATION"
+    ],
+    [
+      [],
+      201,
+      null
+    ],
+    [
+      [
+        "valid"
+      ],
+      201,
+      null
+    ]
+  ],
+  "volume": {
+    "/api/leads?limit=50&sourceKind=GENERIC_SOURCE": [
+      {
+        "ms": 18,
+        "status": 200,
+        "bytes": 25223,
+        "rows": 50
+      },
+      {
+        "ms": 10,
+        "status": 200,
+        "bytes": 25223,
+        "rows": 50
+      },
+      {
+        "ms": 9,
+        "status": 200,
+        "bytes": 25223,
+        "rows": 50
+      },
+      {
+        "ms": 10,
+        "status": 200,
+        "bytes": 25223,
+        "rows": 50
+      }
+    ],
+    "/api/dashboard": [
+      {
+        "ms": 35,
+        "status": 200,
+        "bytes": 2179,
+        "rows": "5003"
+      },
+      {
+        "ms": 18,
+        "status": 200,
+        "bytes": 2179,
+        "rows": "5003"
+      },
+      {
+        "ms": 18,
+        "status": 200,
+        "bytes": 2179,
+        "rows": "5003"
+      },
+      {
+        "ms": 17,
+        "status": 200,
+        "bytes": 2179,
+        "rows": "5003"
+      }
+    ],
+    "/api/analytics/overview?sourceKind=GENERIC_SOURCE": [
+      {
+        "ms": 45,
+        "status": 200,
+        "bytes": 978,
+        "rows": "5000"
+      },
+      {
+        "ms": 40,
+        "status": 200,
+        "bytes": 978,
+        "rows": "5000"
+      },
+      {
+        "ms": 38,
+        "status": 200,
+        "bytes": 978,
+        "rows": "5000"
+      },
+      {
+        "ms": 40,
+        "status": 200,
+        "bytes": 978,
+        "rows": "5000"
+      }
+    ],
+    "/api/analytics/achievements?period=MONTH": [
+      {
+        "ms": 14,
+        "status": 200,
+        "bytes": 4168
+      },
+      {
+        "ms": 8,
+        "status": 200,
+        "bytes": 4168
+      },
+      {
+        "ms": 8,
+        "status": 200,
+        "bytes": 4168
+      },
+      {
+        "ms": 8,
+        "status": 200,
+        "bytes": 4168
+      }
+    ]
+  }
+}

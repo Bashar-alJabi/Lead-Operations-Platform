@@ -1,0 +1,77 @@
+{
+  "500": "FIELD_VALUE_INVALID",
+  "501": "FIELD_VALUE_INVALID",
+  "db": [
+    {
+      "version": "PostgreSQL 18.4 on x86_64-windows, compiled by msvc-19.44.35226, 64-bit",
+      "encoding": "UTF8",
+      "locale": "C",
+      "lower": "Études",
+      "ascii_lower": "Études",
+      "migrations": "276"
+    }
+  ],
+  "payment": [
+    {
+      "label": "PAYPAL/ALMA before record",
+      "in_pending_filter": false,
+      "time_ok_for_link": true
+    },
+    {
+      "label": "STRIPE open",
+      "in_pending_filter": true,
+      "time_ok_for_link": true
+    },
+    {
+      "label": "PAYPAL/ALMA pending",
+      "in_pending_filter": true,
+      "time_ok_for_link": true
+    }
+  ],
+  "routing": {
+    "ROUND_ROBIN_close": [
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a"
+    ],
+    "ROUND_ROBIN_open": [
+      "a",
+      "b",
+      "a",
+      "b",
+      "a",
+      "b"
+    ],
+    "WEIGHTED_close": [
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a"
+    ],
+    "WEIGHTED_open": [
+      "a",
+      "b",
+      "a",
+      "b",
+      "a",
+      "b"
+    ]
+  },
+  "phone": "",
+  "empty": [
+    [
+      "TAGS",
+      []
+    ],
+    [
+      "MULTI_SELECT",
+      []
+    ]
+  ],
+  "textConfiguration": "accepted"
+}

@@ -1,0 +1,248 @@
+{
+  "agent": {
+    "errors": [
+      401
+    ],
+    "panels": [
+      {
+        "tab": "Overview",
+        "visible": true,
+        "focus": true,
+        "headings": [
+          "Internal note"
+        ],
+        "controls": 2
+      },
+      {
+        "tab": "Conversations",
+        "visible": true,
+        "focus": true,
+        "headings": [
+          "Customer conversations",
+          "Messages",
+          "WhatsApp consent"
+        ],
+        "controls": 12
+      },
+      {
+        "tab": "Follow-ups",
+        "visible": true,
+        "focus": true,
+        "headings": [
+          "Scheduled AI follow-ups",
+          "Follow-ups"
+        ],
+        "controls": 5
+      },
+      {
+        "tab": "Qualification",
+        "visible": true,
+        "focus": false,
+        "headings": [
+          "Lead qualification",
+          "Campaign fields"
+        ],
+        "controls": 1
+      },
+      {
+        "tab": "Qualification",
+        "visible": true,
+        "focus": false,
+        "headings": [
+          "Lead qualification",
+          "Campaign fields"
+        ],
+        "controls": 1
+      },
+      {
+        "tab": "Qualification",
+        "visible": true,
+        "focus": false,
+        "headings": [
+          "Lead qualification",
+          "Campaign fields"
+        ],
+        "controls": 1
+      }
+    ],
+    "steps": [
+      "leads",
+      "details"
+    ],
+    "hasHistory": true,
+    "exactText": 1,
+    "mobile": {
+      "selected": "المحادثات",
+      "overflow": 0
+    }
+  },
+  "manager": {
+    "errors": [
+      401
+    ],
+    "panels": [
+      {
+        "tab": "Overview",
+        "visible": true,
+        "focus": true,
+        "headings": [
+          "Lead intake origin",
+          "Assignment",
+          "Internal note"
+        ],
+        "controls": 7
+      },
+      {
+        "tab": "Conversations",
+        "visible": true,
+        "focus": true,
+        "headings": [
+          "Customer conversations",
+          "Messages",
+          "WhatsApp consent"
+        ],
+        "controls": 11
+      },
+      {
+        "tab": "Follow-ups",
+        "visible": true,
+        "focus": true,
+        "headings": [
+          "Scheduled AI follow-ups",
+          "Follow-ups"
+        ],
+        "controls": 5
+      },
+      {
+        "tab": "Qualification",
+        "visible": true,
+        "focus": false,
+        "headings": [
+          "Lead qualification",
+          "Campaign fields"
+        ],
+        "controls": 1
+      },
+      {
+        "tab": "Qualification",
+        "visible": true,
+        "focus": false,
+        "headings": [
+          "Lead qualification",
+          "Campaign fields"
+        ],
+        "controls": 1
+      },
+      {
+        "tab": "Qualification",
+        "visible": true,
+        "focus": false,
+        "headings": [
+          "Lead qualification",
+          "Campaign fields"
+        ],
+        "controls": 1
+      }
+    ],
+    "steps": [
+      "leads",
+      "details"
+    ],
+    "hasHistory": true,
+    "exactText": 1,
+    "mobile": {
+      "selected": "المحادثات",
+      "overflow": 0
+    }
+  },
+  "admin": {
+    "errors": [
+      401
+    ],
+    "panels": [
+      {
+        "tab": "Overview",
+        "visible": true,
+        "focus": true,
+        "headings": [
+          "Lead intake origin",
+          "Transfer to another branch",
+          "Assignment",
+          "Internal note"
+        ],
+        "controls": 12
+      },
+      {
+        "tab": "Conversations",
+        "visible": true,
+        "focus": true,
+        "headings": [
+          "Customer conversations",
+          "Messages",
+          "WhatsApp consent"
+        ],
+        "controls": 11
+      },
+      {
+        "tab": "Follow-ups",
+        "visible": true,
+        "focus": true,
+        "headings": [
+          "Scheduled AI follow-ups",
+          "Follow-ups"
+        ],
+        "controls": 5
+      },
+      {
+        "tab": "Qualification",
+        "visible": true,
+        "focus": false,
+        "headings": [
+          "Lead qualification",
+          "Campaign fields"
+        ],
+        "controls": 1
+      },
+      {
+        "tab": "Qualification",
+        "visible": true,
+        "focus": false,
+        "headings": [
+          "Lead qualification",
+          "Campaign fields"
+        ],
+        "controls": 1
+      },
+      {
+        "tab": "Qualification",
+        "visible": true,
+        "focus": false,
+        "headings": [
+          "Lead qualification",
+          "Campaign fields"
+        ],
+        "controls": 1
+      }
+    ],
+    "steps": [
+      "leads",
+      "details"
+    ],
+    "topbar": {
+      "doc": 1714,
+      "w": 1440,
+      "h": 676,
+      "y": 420,
+      "top": 0,
+      "stuck": "true",
+      "radius": "0px"
+    },
+    "narrowOverflow": 0,
+    "hasHistory": true,
+    "exactText": 1,
+    "mobile": {
+      "selected": "المحادثات",
+      "overflow": 0
+    }
+  }
+}

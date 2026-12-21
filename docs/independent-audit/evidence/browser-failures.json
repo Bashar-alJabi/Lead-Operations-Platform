@@ -1,0 +1,477 @@
+[
+  {
+    "spec": "agent-deactivation.spec.ts:5:1",
+    "group": "Users",
+    "locator": "getByRole('button', { name: 'Users', exact: true })"
+  },
+  {
+    "spec": "agent-profile.spec.ts:5:1",
+    "group": "Users",
+    "locator": "getByRole('button', { name: 'Users', exact: true })"
+  },
+  {
+    "spec": "agent-restrictions.spec.ts:6:1",
+    "group": "isolated reference path",
+    "locator": ""
+  },
+  {
+    "spec": "ai-behavior-policy.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-copilot-knowledge.spec.ts:7:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-copilot-summary.spec.ts:6:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-customer-handoff.spec.ts:9:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-customer-inbound.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-customer-send.spec.ts:9:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-customer-worker.spec.ts:7:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-followup-policy.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-initial-admission.spec.ts:9:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-initial-contact.spec.ts:193:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-initial-contact.spec.ts:236:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-initial-contact.spec.ts:132:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-initial-contact.spec.ts:58:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-initial-contact.spec.ts:8:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-operations-facts.spec.ts:7:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Operations Assistant', exact: true })"
+  },
+  {
+    "spec": "ai-operations-facts.spec.ts:64:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Operations Assistant', exact: true })"
+  },
+  {
+    "spec": "ai-qualification-action.spec.ts:8:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-qualification-send.spec.ts:9:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-runtime-approval.spec.ts:8:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Retry', exact: true })"
+  },
+  {
+    "spec": "ai-simulation.spec.ts:7:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ai-tool-policy.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "ambiguous-inbound-acceptance.spec.ts:11:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Notifications', exact: true })"
+  },
+  {
+    "spec": "audit.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "automation.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "automation-assignment.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "automation-classification.spec.ts:7:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Retry', exact: true })"
+  },
+  {
+    "spec": "automation-close-lead.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "automation-conversation-conditions.spec.ts:5:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Automations', exact: true })"
+  },
+  {
+    "spec": "automation-conversation-handoff.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "automation-conversation-summary.spec.ts:7:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Retry', exact: true })"
+  },
+  {
+    "spec": "automation-field-action.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "automation-field-conditions.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "automation-human-review.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "automation-owner-date.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "automation-tag-action.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "batch-b-startup.spec.ts:6:1",
+    "group": "timeout or visibility",
+    "locator": "locator('[data-lead-row]').first()"
+  },
+  {
+    "spec": "branch-timezone.spec.ts:5:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Branches', exact: true })"
+  },
+  {
+    "spec": "bulk-fields.spec.ts:4:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "bulk-follow-ups.spec.ts:4:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "calculated-field-filters.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "campaign-conversion.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "catalog-failure.spec.ts:6:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "contact-sharing.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "conversation-notifications.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "conversation.spec.ts:69:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "dynamic-field-operations.spec.ts:6:1",
+    "group": "timeout or visibility",
+    "locator": "locator('.lead-search-form').getByLabel('Name, phone, email or lead ID', { exact: true })"
+  },
+  {
+    "spec": "email-connections.spec.ts:2:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Operational email', exact: true })"
+  },
+  {
+    "spec": "financial-attribution.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "financial-notifications.spec.ts:4:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "generic-sources.spec.ts:66:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "google-connections.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "google-export-delivery.spec.ts:2:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "google-export-preparation.spec.ts:2:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "google-range-capture.spec.ts:3:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "google-range-capture.spec.ts:25:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "google-resource-access.spec.ts:3:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "google-selection.spec.ts:20:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "handoff-clock.spec.ts:2:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "import-intake.spec.ts:22:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "import-intake.spec.ts:40:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "inbound-automation.spec.ts:5:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Automations', exact: true })"
+  },
+  {
+    "spec": "lead-branch-transfer.spec.ts:6:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "lead-exports.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "lead-imports.spec.ts:83:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "lead-imports.spec.ts:43:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "lead-imports.spec.ts:6:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "lead-intake-origin.spec.ts:6:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "lead-notifications.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "lead-search-names.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "lead-table-fields.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "notification-email.spec.ts:4:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "notification-email-outbox.spec.ts:4:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "notifications.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "operational-notifications.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "performance-routing-policy.spec.ts:5:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "platform-acceptance.spec.ts:103:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "returning-conversation.spec.ts:60:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Retry', exact: true })"
+  },
+  {
+    "spec": "returning-conversation.spec.ts:158:1",
+    "group": "timeout or visibility",
+    "locator": "locator('.facts')"
+  },
+  {
+    "spec": "returning-conversation.spec.ts:116:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Retry', exact: true })"
+  },
+  {
+    "spec": "returning-conversation.spec.ts:9:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..').getByRole('row').filter({ hasText: '"
+  },
+  {
+    "spec": "returning-lead-intake.spec.ts:7:38",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Retry', exact: true })"
+  },
+  {
+    "spec": "returning-lead-intake.spec.ts:7:38",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Retry', exact: true })"
+  },
+  {
+    "spec": "staff-messaging-sender.spec.ts:5:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'Messaging setup', exact: true })"
+  },
+  {
+    "spec": "staff-operational-scope.spec.ts:5:1",
+    "group": "Users",
+    "locator": "getByRole('button', { name: 'Users', exact: true })"
+  },
+  {
+    "spec": "working-hours.spec.ts:4:1",
+    "group": "Sign out",
+    "locator": "getByRole('button', { name: 'Sign out', exact: true })"
+  },
+  {
+    "spec": "workspace-experience.spec.ts:145:1",
+    "group": "timeout or visibility",
+    "locator": "locator('[data-dashboard-metric=\"active\"]')"
+  },
+  {
+    "spec": "workspace-experience.spec.ts:192:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: 'New lead', exact: true })"
+  },
+  {
+    "spec": "workspace-experience.spec.ts:6:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('button', { name: /^Appearance:/ })"
+  },
+  {
+    "spec": "workspace-experience.spec.ts:67:1",
+    "group": "timeout or visibility",
+    "locator": "locator('.workspace-topbar')"
+  },
+  {
+    "spec": "workspace-experience.spec.ts:215:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('navigation', { name: 'Workspace navigation' }).getByRole('button', { name: 'Follow-ups', exact: true })"
+  },
+  {
+    "spec": "workspace-experience.spec.ts:43:1",
+    "group": "timeout or visibility",
+    "locator": "getByRole('menuitemradio', { name: 'Light', exact: true })"
+  },
+  {
+    "spec": "workspace-experience.spec.ts:102:1",
+    "group": "timeout or visibility",
+    "locator": "locator('.sidebar nav').getByRole('button', { name: 'Prospects', exact: true })"
+  }
+]

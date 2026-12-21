@@ -1,0 +1,143 @@
+{
+  "agent": {
+    "errors": [
+      401
+    ],
+    "panels": [
+      {
+        "key": "ArrowRight",
+        "tab": "Follow-ups",
+        "focus": true,
+        "active": "BUTTON",
+        "headings": [
+          "Scheduled AI follow-ups",
+          "Follow-ups"
+        ]
+      },
+      {
+        "key": "ArrowRight",
+        "tab": "Qualification",
+        "focus": false,
+        "active": "BODY",
+        "headings": [
+          "Lead qualification",
+          "Campaign fields",
+          "History"
+        ]
+      },
+      {
+        "key": "ArrowRight",
+        "tab": "Qualification",
+        "focus": false,
+        "active": "BODY",
+        "headings": [
+          "Lead qualification",
+          "Campaign fields",
+          "History"
+        ]
+      },
+      {
+        "key": "ArrowRight",
+        "tab": "Payments and enrollment",
+        "focus": false,
+        "active": "BODY",
+        "headings": [
+          "Confirmed payment summary",
+          "Available payment methods",
+          "Payments and enrollment",
+          "Bank Transfer",
+          "Payment link requests"
+        ]
+      },
+      {
+        "key": "ArrowRight",
+        "tab": "Activity",
+        "focus": true,
+        "active": "BUTTON",
+        "headings": [
+          "Activity"
+        ]
+      },
+      {
+        "key": "ArrowLeft",
+        "tab": "Payments and enrollment",
+        "focus": true,
+        "active": "BUTTON",
+        "headings": [
+          "Confirmed payment summary",
+          "Available payment methods",
+          "Payments and enrollment",
+          "Bank Transfer",
+          "Payment link requests"
+        ]
+      },
+      {
+        "key": "ArrowLeft",
+        "tab": "Qualification",
+        "focus": true,
+        "active": "BUTTON",
+        "headings": [
+          "Lead qualification",
+          "Campaign fields",
+          "History"
+        ]
+      },
+      {
+        "key": "ArrowLeft",
+        "tab": "Follow-ups",
+        "focus": true,
+        "active": "BUTTON",
+        "headings": [
+          "Scheduled AI follow-ups",
+          "Follow-ups"
+        ]
+      },
+      {
+        "key": "ArrowRight",
+        "tab": "Qualification",
+        "focus": true,
+        "active": "BUTTON",
+        "headings": [
+          "Lead qualification",
+          "Campaign fields",
+          "History"
+        ]
+      },
+      {
+        "key": "ArrowRight",
+        "tab": "Payments and enrollment",
+        "focus": true,
+        "active": "BUTTON",
+        "headings": [
+          "Confirmed payment summary",
+          "Available payment methods",
+          "Payments and enrollment",
+          "Bank Transfer",
+          "Payment link requests"
+        ]
+      },
+      {
+        "key": "ArrowRight",
+        "tab": "Activity",
+        "focus": true,
+        "active": "BUTTON",
+        "headings": [
+          "Activity"
+        ]
+      },
+      {
+        "key": "Home",
+        "tab": "Overview",
+        "focus": true,
+        "active": "BUTTON",
+        "headings": [
+          "Internal note"
+        ]
+      }
+    ],
+    "steps": [
+      "leads",
+      "details"
+    ]
+  }
+}

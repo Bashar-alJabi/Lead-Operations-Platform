@@ -1,0 +1,445 @@
+{
+  "key": "admin-ar-dark-390",
+  "version": "159.0.4402.72",
+  "errors": [],
+  "warnings": [
+    [
+      "error",
+      "Failed to load resource"
+    ]
+  ],
+  "statuses": [
+    [
+      401,
+      "/api/auth/me"
+    ]
+  ],
+  "pages": [
+    {
+      "page": "dashboard",
+      "h1": "لوحة المؤسسة",
+      "length": 1193,
+      "overflow": 0,
+      "height": 2585,
+      "controls": 27,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": []
+    },
+    {
+      "page": "leads",
+      "h1": "العمليات",
+      "length": 1138,
+      "overflow": 0,
+      "height": 1510,
+      "controls": 51,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 14,
+      "scrolls": 2,
+      "calls": [
+        "/api/leads"
+      ]
+    },
+    {
+      "page": "contacts",
+      "h1": "جهات الاتصال",
+      "length": 267,
+      "overflow": 0,
+      "height": 844,
+      "controls": 11,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 2,
+      "calls": [
+        "/api/contacts"
+      ]
+    },
+    {
+      "page": "contactReviews",
+      "h1": "مراجعة المطابقة",
+      "length": 380,
+      "overflow": 0,
+      "height": 844,
+      "controls": 8,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/import-contact-reviews",
+        "/api/contact-reviews"
+      ]
+    },
+    {
+      "page": "followups",
+      "h1": "المتابعات",
+      "length": 432,
+      "overflow": 0,
+      "height": 1009,
+      "controls": 20,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/followups"
+      ]
+    },
+    {
+      "page": "campaigns",
+      "h1": "الحملات",
+      "length": 381,
+      "overflow": 0,
+      "height": 982,
+      "controls": 11,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": []
+    },
+    {
+      "page": "fields",
+      "h1": "الحقول الديناميكية",
+      "length": 197,
+      "overflow": 0,
+      "height": 844,
+      "controls": 8,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": []
+    },
+    {
+      "page": "branches",
+      "h1": "الفروع والفريق",
+      "length": 162,
+      "overflow": 0,
+      "height": 844,
+      "controls": 6,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": []
+    },
+    {
+      "page": "users",
+      "h1": "المستخدمون",
+      "length": 1135,
+      "overflow": 0,
+      "height": 1585,
+      "controls": 38,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": []
+    },
+    {
+      "page": "analytics",
+      "h1": "التحليلات",
+      "length": 2596,
+      "overflow": 0,
+      "height": 6092,
+      "controls": 44,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/campaigns",
+        "/api/users",
+        "/api/analytics/groups",
+        "/api/analytics/agents",
+        "/api/analytics/overview"
+      ]
+    },
+    {
+      "page": "operationsAssistant",
+      "h1": "مساعد العمليات",
+      "length": 642,
+      "overflow": 0,
+      "height": 986,
+      "controls": 9,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/ai/operations/questions",
+        "/api/campaigns"
+      ]
+    },
+    {
+      "page": "integrationCatalog",
+      "h1": "التكاملات",
+      "length": 1319,
+      "overflow": 0,
+      "height": 1094,
+      "controls": 25,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 2,
+      "calls": [
+        "/api/integrations"
+      ]
+    },
+    {
+      "page": "messagingSetup",
+      "h1": "إعداد الرسائل",
+      "length": 1321,
+      "overflow": 0,
+      "height": 1498,
+      "controls": 20,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 1,
+      "scrolls": 2,
+      "calls": [
+        "/api/messaging/branches/ID/policy",
+        "/api/messaging/connections",
+        "/api/messaging/branches/ID/default-sender",
+        "/api/messaging/branches/ID/senders"
+      ]
+    },
+    {
+      "page": "metaSources",
+      "h1": "مصادر Meta",
+      "length": 545,
+      "overflow": 0,
+      "height": 844,
+      "controls": 11,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 2,
+      "calls": [
+        "/api/sources/meta/connections"
+      ]
+    },
+    {
+      "page": "genericSources",
+      "h1": "مصادر Webhook",
+      "length": 270,
+      "overflow": 0,
+      "height": 844,
+      "controls": 14,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/sources/generic/connections"
+      ]
+    },
+    {
+      "page": "paymentSetup",
+      "h1": "إعداد الدفع",
+      "length": 1704,
+      "overflow": 0,
+      "height": 3439,
+      "controls": 39,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 1,
+      "scrolls": 1,
+      "calls": [
+        "/api/payments/currencies",
+        "/api/payments/bank-accounts",
+        "/api/payments/connections",
+        "/api/payments/methods"
+      ]
+    },
+    {
+      "page": "googleSetup",
+      "h1": "اتصالات Google Sheets",
+      "length": 1689,
+      "overflow": 0,
+      "height": 1917,
+      "controls": 22,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/google/setup",
+        "/api/google/campaigns",
+        "/api/google/captures",
+        "/api/google/connections"
+      ]
+    },
+    {
+      "page": "emailSetup",
+      "h1": "البريد التشغيلي",
+      "length": 1056,
+      "overflow": 0,
+      "height": 1654,
+      "controls": 21,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 1,
+      "scrolls": 1,
+      "calls": [
+        "/api/email/connections"
+      ]
+    },
+    {
+      "page": "identityEmail",
+      "h1": "بريد الحسابات",
+      "length": 488,
+      "overflow": 0,
+      "height": 1213,
+      "controls": 19,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 1,
+      "scrolls": 2,
+      "calls": [
+        "/api/identity/email",
+        "/api/identity/deliveries"
+      ]
+    },
+    {
+      "page": "aiSetup",
+      "h1": "إعداد AI",
+      "length": 661,
+      "overflow": 0,
+      "height": 1236,
+      "controls": 17,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/ai/connections",
+        "/api/ai/profiles"
+      ]
+    },
+    {
+      "page": "automations",
+      "h1": "الحوكمة",
+      "length": 293,
+      "overflow": 0,
+      "height": 844,
+      "controls": 5,
+      "unnamed": 1,
+      "unlabeled": [
+        [
+          "BUTTON",
+          "submit",
+          null
+        ]
+      ],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/automations"
+      ]
+    },
+    {
+      "page": "audit",
+      "h1": "سجل التدقيق",
+      "length": 3665,
+      "overflow": 0,
+      "height": 3714,
+      "controls": 7,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/audit-events"
+      ]
+    },
+    {
+      "page": "profile",
+      "h1": "حسابي",
+      "length": 302,
+      "overflow": 0,
+      "height": 968,
+      "controls": 5,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/auth/account"
+      ]
+    }
+  ],
+  "keyboard": {
+    "command": 1,
+    "menuReturn": true,
+    ".workspace-notifications": 0,
+    ".workspace-account": 2
+  },
+  "title": "Lead Operations",
+  "url": "http://127.0.0.1:4100/",
+  "startup": [
+    "/api/auth/me",
+    "/api/setup/status",
+    "/api/auth/login",
+    "/api/auth/me",
+    "/api/branches",
+    "/api/campaigns",
+    "/api/users",
+    "/api/notifications/indicator",
+    "/api/dashboard"
+  ],
+  "dir": "rtl",
+  "lang": "ar",
+  "theme": "dark"
+}

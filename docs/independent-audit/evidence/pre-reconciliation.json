@@ -1,0 +1,37 @@
+[
+  {
+    "file": "coverage.md",
+    "bytes": 18931,
+    "sha256": "5018A62ED7AF48CFA50AE060A9014E366DF76BFD590B689C9EF4D4E58D1593A1"
+  },
+  {
+    "file": "finance.md",
+    "bytes": 24239,
+    "sha256": "747F87C3B9B25F45CD90A5BC93ED801624BD36F30728ED284A887FC63C18F9A0"
+  },
+  {
+    "file": "findings.md",
+    "bytes": 30910,
+    "sha256": "2470E6DFA9B6CC12245F7FEB79FFC45E6B51381951EDCE65DDE4537912D082B4"
+  },
+  {
+    "file": "independent.md",
+    "bytes": 20961,
+    "sha256": "A9801ED08872D42FDC4BC4FEB93611B12C4E8057985BEB4C8123A838A1AE1988"
+  },
+  {
+    "file": "intelligence.md",
+    "bytes": 24556,
+    "sha256": "CF3074437FAAFC881FC0D90702EE99F7792390BD7D377747E40E41F5DF40F79D"
+  },
+  {
+    "file": "lifecycle.md",
+    "bytes": 25193,
+    "sha256": "614551EDC7238E26457633ADF2B18FE1EE6A8C00939732142E484873C51E3A81"
+  },
+  {
+    "file": "screens.md",
+    "bytes": 7531,
+    "sha256": "3E7358288EF5896351C94EF14740233DDAA634B935928FF6A05D2169581D28D0"
+  }
+]

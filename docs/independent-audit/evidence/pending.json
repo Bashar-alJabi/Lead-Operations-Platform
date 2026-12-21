@@ -1,0 +1,62 @@
+{
+  "results": [
+    {
+      "label": "accepted without expiry before record",
+      "in_live_pending": false
+    },
+    {
+      "label": "accepted expiring later before record",
+      "in_live_pending": true
+    },
+    {
+      "label": "accepted without expiry pending",
+      "in_live_pending": true
+    },
+    {
+      "label": "accepted without expiry confirmed",
+      "in_live_pending": false
+    },
+    {
+      "label": "expired before record",
+      "in_live_pending": false
+    },
+    {
+      "label": "future expiry TEST",
+      "in_live_pending": false
+    },
+    {
+      "label": "transferred future expiry",
+      "in_live_pending": false
+    }
+  ],
+  "weighted": {
+    "close": [
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a"
+    ],
+    "open": [
+      "a",
+      "b",
+      "b",
+      "b",
+      "a",
+      "b",
+      "b",
+      "b",
+      "a",
+      "b",
+      "b",
+      "b"
+    ]
+  }
+}

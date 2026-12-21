@@ -1,0 +1,4294 @@
+[
+ {
+  "file": "infra/clamd.conf",
+  "lines": 19
+ },
+ {
+  "file": "migrations/001_core.sql",
+  "lines": 275
+ },
+ {
+  "file": "migrations/002_messaging.sql",
+  "lines": 185
+ },
+ {
+  "file": "migrations/003_identity.sql",
+  "lines": 21
+ },
+ {
+  "file": "migrations/004_identity_jobs.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/005_contacts.sql",
+  "lines": 16
+ },
+ {
+  "file": "migrations/006_contact_constraints.sql",
+  "lines": 9
+ },
+ {
+  "file": "migrations/007_dynamic_fields.sql",
+  "lines": 34
+ },
+ {
+  "file": "migrations/008_nullable_field_values.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/009_field_required_stage.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/010_campaign_configuration.sql",
+  "lines": 5
+ },
+ {
+  "file": "migrations/011_lead_workflow.sql",
+  "lines": 18
+ },
+ {
+  "file": "migrations/012_lead_search.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/013_saved_lead_views.sql",
+  "lines": 19
+ },
+ {
+  "file": "migrations/014_messaging_setup.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/015_sender_bindings.sql",
+  "lines": 6
+ },
+ {
+  "file": "migrations/016_conversation_pin.sql",
+  "lines": 5
+ },
+ {
+  "file": "migrations/017_messaging_consent.sql",
+  "lines": 17
+ },
+ {
+  "file": "migrations/018_messaging_policy.sql",
+  "lines": 6
+ },
+ {
+  "file": "migrations/019_outbound_intent.sql",
+  "lines": 38
+ },
+ {
+  "file": "migrations/020_outbound_job_integrity.sql",
+  "lines": 28
+ },
+ {
+  "file": "migrations/021_inbound_window_lookup.sql",
+  "lines": 4
+ },
+ {
+  "file": "migrations/022_messaging_worker.sql",
+  "lines": 27
+ },
+ {
+  "file": "migrations/023_messaging_templates.sql",
+  "lines": 26
+ },
+ {
+  "file": "migrations/024_template_catalog_recovery.sql",
+  "lines": 6
+ },
+ {
+  "file": "migrations/025_outbound_template_messages.sql",
+  "lines": 42
+ },
+ {
+  "file": "migrations/026_messaging_connection_test_send.sql",
+  "lines": 20
+ },
+ {
+  "file": "migrations/027_meta_webhook_delivery.sql",
+  "lines": 11
+ },
+ {
+  "file": "migrations/028_inbound_review.sql",
+  "lines": 7
+ },
+ {
+  "file": "migrations/029_messaging_backpressure.sql",
+  "lines": 7
+ },
+ {
+  "file": "migrations/030_conversation_attention_review.sql",
+  "lines": 11
+ },
+ {
+  "file": "migrations/031_inbound_attachments.sql",
+  "lines": 88
+ },
+ {
+  "file": "migrations/032_attachment_state_integrity.sql",
+  "lines": 14
+ },
+ {
+  "file": "migrations/033_outbound_attachments.sql",
+  "lines": 42
+ },
+ {
+  "file": "migrations/034_messaging_event_processing.sql",
+  "lines": 21
+ },
+ {
+  "file": "migrations/035_event_failure_integrity.sql",
+  "lines": 5
+ },
+ {
+  "file": "migrations/036_event_processing_index.sql",
+  "lines": 6
+ },
+ {
+  "file": "migrations/037_outbound_message_recovery.sql",
+  "lines": 57
+ },
+ {
+  "file": "migrations/038_outbound_media_types.sql",
+  "lines": 17
+ },
+ {
+  "file": "migrations/039_template_quick_replies.sql",
+  "lines": 48
+ },
+ {
+  "file": "migrations/040_template_reply_nonnull_index.sql",
+  "lines": 8
+ },
+ {
+  "file": "migrations/041_template_approval_samples.sql",
+  "lines": 76
+ },
+ {
+  "file": "migrations/042_media_template_messages.sql",
+  "lines": 38
+ },
+ {
+  "file": "migrations/043_source_resource_catalog.sql",
+  "lines": 71
+ },
+ {
+  "file": "migrations/044_source_sync_history_integrity.sql",
+  "lines": 18
+ },
+ {
+  "file": "migrations/045_source_campaign_bindings.sql",
+  "lines": 153
+ },
+ {
+  "file": "migrations/046_source_field_mapping.sql",
+  "lines": 58
+ },
+ {
+  "file": "migrations/047_source_webhook_receipts.sql",
+  "lines": 66
+ },
+ {
+  "file": "migrations/048_source_retrieval.sql",
+  "lines": 81
+ },
+ {
+  "file": "migrations/049_source_evaluation.sql",
+  "lines": 95
+ },
+ {
+  "file": "migrations/050_source_processing_scope.sql",
+  "lines": 21
+ },
+ {
+  "file": "migrations/051_source_review_indexes.sql",
+  "lines": 4
+ },
+ {
+  "file": "migrations/052_optional_lead_contact.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/053_source_lead_intake.sql",
+  "lines": 63
+ },
+ {
+  "file": "migrations/054_source_readiness_health.sql",
+  "lines": 8
+ },
+ {
+  "file": "migrations/055_source_historical_sync.sql",
+  "lines": 113
+ },
+ {
+  "file": "migrations/056_messaging_source_references.sql",
+  "lines": 63
+ },
+ {
+  "file": "migrations/057_messaging_event_identity.sql",
+  "lines": 22
+ },
+ {
+  "file": "migrations/058_messaging_event_trigger_scope.sql",
+  "lines": 6
+ },
+ {
+  "file": "migrations/059_payment_connection_probes.sql",
+  "lines": 38
+ },
+ {
+  "file": "migrations/060_branch_payment_methods.sql",
+  "lines": 82
+ },
+ {
+  "file": "migrations/061_payment_provider_options.sql",
+  "lines": 25
+ },
+ {
+  "file": "migrations/062_payment_webhook_receipts.sql",
+  "lines": 136
+ },
+ {
+  "file": "migrations/063_payment_link_intents.sql",
+  "lines": 87
+ },
+ {
+  "file": "migrations/064_payment_dispatch.sql",
+  "lines": 102
+ },
+ {
+  "file": "migrations/065_payment_confirmation.sql",
+  "lines": 127
+ },
+ {
+  "file": "migrations/066_payment_dispatch_fences.sql",
+  "lines": 32
+ },
+ {
+  "file": "migrations/067_payment_policy_integrity.sql",
+  "lines": 32
+ },
+ {
+  "file": "migrations/068_payment_receipt_credential_repair.sql",
+  "lines": 50
+ },
+ {
+  "file": "migrations/069_payment_receipt_recovery_windows.sql",
+  "lines": 50
+ },
+ {
+  "file": "migrations/070_payment_connection_identity.sql",
+  "lines": 12
+ },
+ {
+  "file": "migrations/071_paypal_webhook_receipts.sql",
+  "lines": 68
+ },
+ {
+  "file": "migrations/072_payment_webhook_secret_presence.sql",
+  "lines": 7
+ },
+ {
+  "file": "migrations/073_payment_beneficiary_configuration.sql",
+  "lines": 47
+ },
+ {
+  "file": "migrations/074_paypal_financial_profiles.sql",
+  "lines": 139
+ },
+ {
+  "file": "migrations/075_durable_payment_capture.sql",
+  "lines": 120
+ },
+ {
+  "file": "migrations/076_payment_capture_integrity.sql",
+  "lines": 13
+ },
+ {
+  "file": "migrations/077_paypal_order_dispatch_policy.sql",
+  "lines": 10
+ },
+ {
+  "file": "migrations/078_alma_authentication_snapshots.sql",
+  "lines": 54
+ },
+ {
+  "file": "migrations/079_payment_merchant_offers.sql",
+  "lines": 80
+ },
+ {
+  "file": "migrations/080_payment_eligibility_evidence.sql",
+  "lines": 91
+ },
+ {
+  "file": "migrations/081_payment_untrusted_notifications.sql",
+  "lines": 79
+ },
+ {
+  "file": "migrations/082_alma_durable_write_admission.sql",
+  "lines": 173
+ },
+ {
+  "file": "migrations/083_independent_payment_read_proofs.sql",
+  "lines": 162
+ },
+ {
+  "file": "migrations/084_payment_read_credential_anchors.sql",
+  "lines": 37
+ },
+ {
+  "file": "migrations/085_independent_read_credential_recovery.sql",
+  "lines": 69
+ },
+ {
+  "file": "migrations/086_independent_checkout_snapshots.sql",
+  "lines": 27
+ },
+ {
+  "file": "migrations/087_bank_transfer.sql",
+  "lines": 212
+ },
+ {
+  "file": "migrations/088_bank_transfer_proof_fences.sql",
+  "lines": 17
+ },
+ {
+  "file": "migrations/089_bank_history_and_source_audit.sql",
+  "lines": 12
+ },
+ {
+  "file": "migrations/090_ai_provider_profiles.sql",
+  "lines": 77
+ },
+ {
+  "file": "migrations/091_ai_identity_trigger_scope.sql",
+  "lines": 6
+ },
+ {
+  "file": "migrations/092_campaign_knowledge.sql",
+  "lines": 85
+ },
+ {
+  "file": "migrations/093_ai_shared_use.sql",
+  "lines": 34
+ },
+ {
+  "file": "migrations/094_knowledge_assets.sql",
+  "lines": 118
+ },
+ {
+  "file": "migrations/095_knowledge_asset_completion_fence.sql",
+  "lines": 11
+ },
+ {
+  "file": "migrations/096_campaign_qualification.sql",
+  "lines": 63
+ },
+ {
+  "file": "migrations/097_qualification_safe_disable.sql",
+  "lines": 14
+ },
+ {
+  "file": "migrations/098_qualification_validator_aliases.sql",
+  "lines": 28
+ },
+ {
+  "file": "migrations/099_ai_operational_configuration.sql",
+  "lines": 61
+ },
+ {
+  "file": "migrations/100_lead_qualification_answers.sql",
+  "lines": 99
+ },
+ {
+  "file": "migrations/101_ai_followup_policy.sql",
+  "lines": 38
+ },
+ {
+  "file": "migrations/102_ai_behavior_policy.sql",
+  "lines": 49
+ },
+ {
+  "file": "migrations/103_ai_campaign_simulation.sql",
+  "lines": 98
+ },
+ {
+  "file": "migrations/104_ai_copilot_summary.sql",
+  "lines": 100
+ },
+ {
+  "file": "migrations/105_ai_copilot_current_dependencies.sql",
+  "lines": 39
+ },
+ {
+  "file": "migrations/106_ai_copilot_audit_scope.sql",
+  "lines": 10
+ },
+ {
+  "file": "migrations/107_ai_customer_inbound_provenance.sql",
+  "lines": 97
+ },
+ {
+  "file": "migrations/108_ai_customer_source_content.sql",
+  "lines": 12
+ },
+ {
+  "file": "migrations/109_inbound_authentication_record_alias.sql",
+  "lines": 9
+ },
+ {
+  "file": "migrations/110_ai_customer_proposal_worker.sql",
+  "lines": 144
+ },
+ {
+  "file": "migrations/111_ai_customer_proposal_exact_shape.sql",
+  "lines": 12
+ },
+ {
+  "file": "migrations/112_ai_customer_parent_lock.sql",
+  "lines": 34
+ },
+ {
+  "file": "migrations/113_ai_customer_new_inbound_admission.sql",
+  "lines": 7
+ },
+ {
+  "file": "migrations/114_ai_customer_subtransaction_admission.sql",
+  "lines": 12
+ },
+ {
+  "file": "migrations/115_ai_customer_currency_proposal_shape.sql",
+  "lines": 36
+ },
+ {
+  "file": "migrations/116_ai_customer_tool_policy.sql",
+  "lines": 169
+ },
+ {
+  "file": "migrations/117_ai_qualification_actions.sql",
+  "lines": 206
+ },
+ {
+  "file": "migrations/118_ai_qualification_answer_proofs.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/119_ai_qualification_policy_admission.sql",
+  "lines": 9
+ },
+ {
+  "file": "migrations/120_ai_qualification_native_aliases.sql",
+  "lines": 35
+ },
+ {
+  "file": "migrations/121_ai_qualification_durable_jobs.sql",
+  "lines": 35
+ },
+ {
+  "file": "migrations/122_ai_qualification_action_scope.sql",
+  "lines": 23
+ },
+ {
+  "file": "migrations/123_ai_qualification_contact_fence.sql",
+  "lines": 15
+ },
+ {
+  "file": "migrations/124_ai_qualification_inbound_order.sql",
+  "lines": 14
+ },
+ {
+  "file": "migrations/125_ai_customer_handoff_actions.sql",
+  "lines": 140
+ },
+ {
+  "file": "migrations/126_ai_handoff_insert_proof.sql",
+  "lines": 20
+ },
+ {
+  "file": "migrations/127_ai_human_handoff_queue.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/128_ai_handoff_current_transition.sql",
+  "lines": 19
+ },
+ {
+  "file": "migrations/129_ai_handoff_summary.sql",
+  "lines": 127
+ },
+ {
+  "file": "migrations/130_ai_handoff_summary_admission.sql",
+  "lines": 35
+ },
+ {
+  "file": "migrations/131_ai_handoff_summary_minimization.sql",
+  "lines": 20
+ },
+ {
+  "file": "migrations/132_operational_working_hours.sql",
+  "lines": 81
+ },
+ {
+  "file": "migrations/133_ai_handoff_reception.sql",
+  "lines": 64
+ },
+ {
+  "file": "migrations/134_operational_hours_history_proof.sql",
+  "lines": 9
+ },
+ {
+  "file": "migrations/135_internal_handoff_notifications.sql",
+  "lines": 155
+ },
+ {
+  "file": "migrations/136_ai_handoff_clock_policy.sql",
+  "lines": 65
+ },
+ {
+  "file": "migrations/137_ai_handoff_clock_accounting.sql",
+  "lines": 50
+ },
+ {
+  "file": "migrations/138_ai_handoff_sla_timers.sql",
+  "lines": 156
+ },
+ {
+  "file": "migrations/139_ai_handoff_sla_terminal_queue.sql",
+  "lines": 30
+ },
+ {
+  "file": "migrations/140_ai_handoff_sla_meaningful_history.sql",
+  "lines": 24
+ },
+ {
+  "file": "migrations/141_ai_handoff_sla_notifications.sql",
+  "lines": 62
+ },
+ {
+  "file": "migrations/142_ai_qualification_handoff.sql",
+  "lines": 188
+ },
+ {
+  "file": "migrations/143_ai_mandatory_handoff_safety.sql",
+  "lines": 55
+ },
+ {
+  "file": "migrations/144_ai_local_action_queues.sql",
+  "lines": 128
+ },
+ {
+  "file": "migrations/145_ai_misunderstanding_observations.sql",
+  "lines": 99
+ },
+ {
+  "file": "migrations/146_ai_misunderstanding_active_admission.sql",
+  "lines": 9
+ },
+ {
+  "file": "migrations/147_ai_outbound_policy_admission.sql",
+  "lines": 39
+ },
+ {
+  "file": "migrations/148_ai_customer_send_actions.sql",
+  "lines": 250
+ },
+ {
+  "file": "migrations/149_ai_send_dispatch_lease.sql",
+  "lines": 19
+ },
+ {
+  "file": "migrations/150_ai_qualification_send_continuation.sql",
+  "lines": 220
+ },
+ {
+  "file": "migrations/151_ai_qualification_send_record_shape.sql",
+  "lines": 61
+ },
+ {
+  "file": "migrations/152_ai_local_action_handoff_alias.sql",
+  "lines": 26
+ },
+ {
+  "file": "migrations/153_lead_intake_origin.sql",
+  "lines": 97
+ },
+ {
+  "file": "migrations/154_ai_initial_intake_admission.sql",
+  "lines": 170
+ },
+ {
+  "file": "migrations/155_ai_initial_contact_fence.sql",
+  "lines": 10
+ },
+ {
+  "file": "migrations/156_ai_initial_current_scope.sql",
+  "lines": 9
+ },
+ {
+  "file": "migrations/157_ai_initial_dependency_contention.sql",
+  "lines": 40
+ },
+ {
+  "file": "migrations/158_ai_initial_message_setup.sql",
+  "lines": 82
+ },
+ {
+  "file": "migrations/159_ai_initial_contact_runtime.sql",
+  "lines": 140
+ },
+ {
+  "file": "migrations/160_ai_initial_message_safety.sql",
+  "lines": 11
+ },
+ {
+  "file": "migrations/161_ai_initial_setup_session_fence.sql",
+  "lines": 8
+ },
+ {
+  "file": "migrations/162_ai_initial_template_projection.sql",
+  "lines": 14
+ },
+ {
+  "file": "migrations/163_ai_initial_policy_admission_blockers.sql",
+  "lines": 7
+ },
+ {
+  "file": "migrations/164_lead_assignment_notifications.sql",
+  "lines": 84
+ },
+ {
+  "file": "migrations/165_follow_up_due_notifications.sql",
+  "lines": 156
+ },
+ {
+  "file": "migrations/166_financial_notifications.sql",
+  "lines": 57
+ },
+ {
+  "file": "migrations/167_conversation_attention_notifications.sql",
+  "lines": 142
+ },
+ {
+  "file": "migrations/168_automation_core.sql",
+  "lines": 303
+ },
+ {
+  "file": "migrations/169_operational_analytics.sql",
+  "lines": 19
+ },
+ {
+  "file": "migrations/170_bulk_fields.sql",
+  "lines": 91
+ },
+ {
+  "file": "migrations/171_bulk_field_audit_reference.sql",
+  "lines": 34
+ },
+ {
+  "file": "migrations/172_bulk_follow_ups.sql",
+  "lines": 61
+ },
+ {
+  "file": "migrations/173_lead_exports.sql",
+  "lines": 119
+ },
+ {
+  "file": "migrations/174_lead_export_scope_null.sql",
+  "lines": 7
+ },
+ {
+  "file": "migrations/175_import_quarantine.sql",
+  "lines": 142
+ },
+ {
+  "file": "migrations/176_import_expiry_transition.sql",
+  "lines": 56
+ },
+ {
+  "file": "migrations/177_import_cleanup_backoff.sql",
+  "lines": 79
+ },
+ {
+  "file": "migrations/178_import_mapping.sql",
+  "lines": 55
+ },
+ {
+  "file": "migrations/179_import_mapping_variable.sql",
+  "lines": 40
+ },
+ {
+  "file": "migrations/180_import_dataset_review.sql",
+  "lines": 160
+ },
+ {
+  "file": "migrations/181_import_approved_source_capture.sql",
+  "lines": 120
+ },
+ {
+  "file": "migrations/182_import_source_manifest.sql",
+  "lines": 65
+ },
+ {
+  "file": "migrations/183_import_execution.sql",
+  "lines": 164
+ },
+ {
+  "file": "migrations/184_import_intake_provenance.sql",
+  "lines": 139
+ },
+ {
+  "file": "migrations/185_google_managed_oauth.sql",
+  "lines": 178
+ },
+ {
+  "file": "migrations/186_google_picker_settings.sql",
+  "lines": 52
+ },
+ {
+  "file": "migrations/187_google_picker_selection.sql",
+  "lines": 131
+ },
+ {
+  "file": "migrations/188_google_shared_resources.sql",
+  "lines": 68
+ },
+ {
+  "file": "migrations/189_google_range_capture.sql",
+  "lines": 157
+ },
+ {
+  "file": "migrations/190_google_import_input.sql",
+  "lines": 233
+ },
+ {
+  "file": "migrations/191_google_import_insert_proof.sql",
+  "lines": 30
+ },
+ {
+  "file": "migrations/192_google_import_mapping_proof.sql",
+  "lines": 41
+ },
+ {
+  "file": "migrations/193_google_capture_clock_anchor.sql",
+  "lines": 51
+ },
+ {
+  "file": "migrations/194_google_export_preparation.sql",
+  "lines": 167
+ },
+ {
+  "file": "migrations/195_google_export_delivery.sql",
+  "lines": 186
+ },
+ {
+  "file": "migrations/196_operational_email_connections.sql",
+  "lines": 105
+ },
+ {
+  "file": "migrations/197_notification_email_configuration.sql",
+  "lines": 105
+ },
+ {
+  "file": "migrations/198_notification_email_outbox.sql",
+  "lines": 168
+ },
+ {
+  "file": "migrations/199_notification_email_dispatch.sql",
+  "lines": 253
+ },
+ {
+  "file": "migrations/200_lead_attention_notifications.sql",
+  "lines": 164
+ },
+ {
+  "file": "migrations/201_operational_notifications.sql",
+  "lines": 267
+ },
+ {
+  "file": "migrations/202_staff_messaging_destination.sql",
+  "lines": 108
+ },
+ {
+  "file": "migrations/203_staff_messaging_sender.sql",
+  "lines": 114
+ },
+ {
+  "file": "migrations/204_staff_messaging_configuration.sql",
+  "lines": 140
+ },
+ {
+  "file": "migrations/205_staff_messaging_publication.sql",
+  "lines": 138
+ },
+ {
+  "file": "migrations/206_staff_messaging_dispatch.sql",
+  "lines": 152
+ },
+ {
+  "file": "migrations/207_automation_financial_triggers.sql",
+  "lines": 25
+ },
+ {
+  "file": "migrations/208_automation_follow_up_causation.sql",
+  "lines": 62
+ },
+ {
+  "file": "migrations/209_automation_message_received.sql",
+  "lines": 88
+ },
+ {
+  "file": "migrations/210_staff_messaging_publication_recovery.sql",
+  "lines": 81
+ },
+ {
+  "file": "migrations/211_automation_conversation_state.sql",
+  "lines": 99
+ },
+ {
+  "file": "migrations/212_automation_field_changed.sql",
+  "lines": 186
+ },
+ {
+  "file": "migrations/213_automation_financial_conditions.sql",
+  "lines": 60
+ },
+ {
+  "file": "migrations/214_automation_conversation_conditions.sql",
+  "lines": 80
+ },
+ {
+  "file": "migrations/215_automation_field_conditions.sql",
+  "lines": 87
+ },
+ {
+  "file": "migrations/216_campaign_performance_routing_policy.sql",
+  "lines": 73
+ },
+ {
+  "file": "migrations/217_human_performance_routing.sql",
+  "lines": 64
+ },
+ {
+  "file": "migrations/218_automation_owner_date_conditions.sql",
+  "lines": 80
+ },
+ {
+  "file": "migrations/219_automation_set_field.sql",
+  "lines": 293
+ },
+ {
+  "file": "migrations/220_automation_add_tags.sql",
+  "lines": 127
+ },
+ {
+  "file": "migrations/221_shared_lead_assignment.sql",
+  "lines": 58
+ },
+ {
+  "file": "migrations/222_automation_assign_lead.sql",
+  "lines": 332
+ },
+ {
+  "file": "migrations/223_automation_human_attention.sql",
+  "lines": 200
+ },
+ {
+  "file": "migrations/224_automation_close_lead.sql",
+  "lines": 141
+ },
+ {
+  "file": "migrations/225_administrative_audit_listing.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/226_campaign_field_conversion.sql",
+  "lines": 31
+ },
+ {
+  "file": "migrations/227_generic_source_setup.sql",
+  "lines": 153
+ },
+ {
+  "file": "migrations/228_generic_source_mapping.sql",
+  "lines": 192
+ },
+ {
+  "file": "migrations/229_generic_source_intake.sql",
+  "lines": 223
+ },
+ {
+  "file": "migrations/230_branch_timezone.sql",
+  "lines": 62
+ },
+ {
+  "file": "migrations/231_agent_operational_profile.sql",
+  "lines": 62
+ },
+ {
+  "file": "migrations/232_lead_branch_transfer.sql",
+  "lines": 120
+ },
+ {
+  "file": "migrations/233_staff_operational_scope.sql",
+  "lines": 95
+ },
+ {
+  "file": "migrations/234_ai_followup_message_approval.sql",
+  "lines": 93
+ },
+ {
+  "file": "migrations/235_ai_followup_schedule.sql",
+  "lines": 151
+ },
+ {
+  "file": "migrations/236_ai_followup_outbound.sql",
+  "lines": 127
+ },
+ {
+  "file": "migrations/237_ai_followup_sequence.sql",
+  "lines": 141
+ },
+ {
+  "file": "migrations/238_saved_lead_view_field_columns.sql",
+  "lines": 5
+ },
+ {
+  "file": "migrations/239_automation_conversation_handoff.sql",
+  "lines": 230
+ },
+ {
+  "file": "migrations/240_ai_inbound_after_control_return.sql",
+  "lines": 19
+ },
+ {
+  "file": "migrations/241_shared_calculated_lead_values.sql",
+  "lines": 37
+ },
+ {
+  "file": "migrations/242_returning_lead_reopen.sql",
+  "lines": 98
+ },
+ {
+  "file": "migrations/243_returning_lead_intake.sql",
+  "lines": 131
+ },
+ {
+  "file": "migrations/244_automation_summary_admission.sql",
+  "lines": 233
+ },
+ {
+  "file": "migrations/245_automation_ai_followup.sql",
+  "lines": 215
+ },
+ {
+  "file": "migrations/246_automation_classification.sql",
+  "lines": 295
+ },
+ {
+  "file": "migrations/247_automation_classification_ai_field_grant.sql",
+  "lines": 8
+ },
+ {
+  "file": "migrations/248_restore_constraint_search_path.sql",
+  "lines": 7
+ },
+ {
+  "file": "migrations/249_ai_initial_local_recovery.sql",
+  "lines": 105
+ },
+ {
+  "file": "migrations/250_integration_catalog_indexes.sql",
+  "lines": 5
+ },
+ {
+  "file": "migrations/251_returning_lead_first_thread.sql",
+  "lines": 110
+ },
+ {
+  "file": "migrations/252_returning_lead_without_prior_thread.sql",
+  "lines": 136
+ },
+ {
+  "file": "migrations/253_copilot_customer_intent.sql",
+  "lines": 32
+ },
+ {
+  "file": "migrations/254_protected_lead_branch_transfer.sql",
+  "lines": 531
+ },
+ {
+  "file": "migrations/255_transfer_runtime_fences.sql",
+  "lines": 28
+ },
+ {
+  "file": "migrations/256_handoff_sla_origins.sql",
+  "lines": 195
+ },
+ {
+  "file": "migrations/257_protected_financial_reporting.sql",
+  "lines": 12
+ },
+ {
+  "file": "migrations/258_staff_deactivation_work.sql",
+  "lines": 145
+ },
+ {
+  "file": "migrations/259_staff_dispatch_revocation.sql",
+  "lines": 11
+ },
+ {
+  "file": "migrations/260_ai_runtime_approval.sql",
+  "lines": 107
+ },
+ {
+  "file": "migrations/261_preserve_uncertain_dispatch_on_reassignment.sql",
+  "lines": 71
+ },
+ {
+  "file": "migrations/262_ai_runtime_local_action_block.sql",
+  "lines": 70
+ },
+ {
+  "file": "migrations/263_ai_runtime_dispatch_evidence.sql",
+  "lines": 28
+ },
+ {
+  "file": "migrations/264_ai_runtime_inference_lease_index.sql",
+  "lines": 2
+ },
+ {
+  "file": "migrations/265_bank_transfer_non_settlement.sql",
+  "lines": 216
+ },
+ {
+  "file": "migrations/266_mandatory_operational_notifications.sql",
+  "lines": 145
+ },
+ {
+  "file": "migrations/267_campaign_payment_workflow.sql",
+  "lines": 23
+ },
+ {
+  "file": "migrations/268_lead_export_format.sql",
+  "lines": 3
+ },
+ {
+  "file": "migrations/269_identity_email_attempts.sql",
+  "lines": 57
+ },
+ {
+  "file": "migrations/270_bank_settlement_chronology.sql",
+  "lines": 83
+ },
+ {
+  "file": "migrations/271_campaign_follow_up_timezone.sql",
+  "lines": 15
+ },
+ {
+  "file": "migrations/272_personal_account.sql",
+  "lines": 12
+ },
+ {
+  "file": "migrations/273_personal_authenticator.sql",
+  "lines": 33
+ },
+ {
+  "file": "migrations/274_external_contact.sql",
+  "lines": 49
+ },
+ {
+  "file": "migrations/275_staff_notification_links.sql",
+  "lines": 12
+ },
+ {
+  "file": "migrations/276_notification_destination_ownership.sql",
+  "lines": 55
+ },
+ {
+  "file": "scripts/benchmark-messaging.ts",
+  "lines": 17
+ },
+ {
+  "file": "scripts/check-media-scanner.ts",
+  "lines": 11
+ },
+ {
+  "file": "scripts/isolated-test-docker.mjs",
+  "lines": 91
+ },
+ {
+  "file": "scripts/local-platform-ports.mjs",
+  "lines": 59
+ },
+ {
+  "file": "scripts/local-platform-ports.test.mjs",
+  "lines": 31
+ },
+ {
+  "file": "scripts/local-platform-revision.mjs",
+  "lines": 20
+ },
+ {
+  "file": "scripts/local-platform-runtime.mjs",
+  "lines": 70
+ },
+ {
+  "file": "scripts/local-platform.cmd",
+  "lines": 30
+ },
+ {
+  "file": "scripts/local-platform.mjs",
+  "lines": 449
+ },
+ {
+  "file": "scripts/local-postgres.ts",
+  "lines": 33
+ },
+ {
+  "file": "scripts/migrate.ts",
+  "lines": 73
+ },
+ {
+  "file": "scripts/preview-port.compose.yaml",
+  "lines": 8
+ },
+ {
+  "file": "src/achievement-analytics.ts",
+  "lines": 153
+ },
+ {
+  "file": "src/ai-worker.ts",
+  "lines": 22
+ },
+ {
+  "file": "src/ai/approved-knowledge.ts",
+  "lines": 15
+ },
+ {
+  "file": "src/ai/automation-classification.ts",
+  "lines": 24
+ },
+ {
+  "file": "src/ai/behavior-policy.ts",
+  "lines": 65
+ },
+ {
+  "file": "src/ai/configuration-access.ts",
+  "lines": 14
+ },
+ {
+  "file": "src/ai/copilot-context.ts",
+  "lines": 33
+ },
+ {
+  "file": "src/ai/copilot-draft-reply.ts",
+  "lines": 19
+ },
+ {
+  "file": "src/ai/copilot-explanation.ts",
+  "lines": 32
+ },
+ {
+  "file": "src/ai/copilot-rewrite.ts",
+  "lines": 39
+ },
+ {
+  "file": "src/ai/copilot-summary.ts",
+  "lines": 15
+ },
+ {
+  "file": "src/ai/customer-handoff.ts",
+  "lines": 31
+ },
+ {
+  "file": "src/ai/customer-inbound.ts",
+  "lines": 19
+ },
+ {
+  "file": "src/ai/customer-proposal.ts",
+  "lines": 66
+ },
+ {
+  "file": "src/ai/customer-qualification.ts",
+  "lines": 48
+ },
+ {
+  "file": "src/ai/customer-send.ts",
+  "lines": 52
+ },
+ {
+  "file": "src/ai/customer-worker.ts",
+  "lines": 124
+ },
+ {
+  "file": "src/ai/effective-context.ts",
+  "lines": 74
+ },
+ {
+  "file": "src/ai/followup-policy.ts",
+  "lines": 39
+ },
+ {
+  "file": "src/ai/followup-schedule.ts",
+  "lines": 29
+ },
+ {
+  "file": "src/ai/followup-send.ts",
+  "lines": 68
+ },
+ {
+  "file": "src/ai/handoff-accounting.ts",
+  "lines": 14
+ },
+ {
+  "file": "src/ai/handoff-clock.ts",
+  "lines": 15
+ },
+ {
+  "file": "src/ai/handoff-reception.ts",
+  "lines": 18
+ },
+ {
+  "file": "src/ai/handoff-sla.ts",
+  "lines": 36
+ },
+ {
+  "file": "src/ai/handoff-summary.ts",
+  "lines": 113
+ },
+ {
+  "file": "src/ai/human-qualification.ts",
+  "lines": 141
+ },
+ {
+  "file": "src/ai/inference-provider.ts",
+  "lines": 67
+ },
+ {
+  "file": "src/ai/initial-contact.ts",
+  "lines": 58
+ },
+ {
+  "file": "src/ai/initial-readiness.ts",
+  "lines": 20
+ },
+ {
+  "file": "src/ai/knowledge-asset-worker.ts",
+  "lines": 44
+ },
+ {
+  "file": "src/ai/knowledge-assets.ts",
+  "lines": 24
+ },
+ {
+  "file": "src/ai/knowledge.ts",
+  "lines": 35
+ },
+ {
+  "file": "src/ai/local-action-queue.ts",
+  "lines": 66
+ },
+ {
+  "file": "src/ai/operational-config.ts",
+  "lines": 47
+ },
+ {
+  "file": "src/ai/operations-missing-data.ts",
+  "lines": 56
+ },
+ {
+  "file": "src/ai/operations-missing-question.ts",
+  "lines": 19
+ },
+ {
+  "file": "src/ai/operations-questions.ts",
+  "lines": 87
+ },
+ {
+  "file": "src/ai/operations-topics.ts",
+  "lines": 51
+ },
+ {
+  "file": "src/ai/providers.ts",
+  "lines": 26
+ },
+ {
+  "file": "src/ai/qualification-answers.ts",
+  "lines": 33
+ },
+ {
+  "file": "src/ai/qualification.ts",
+  "lines": 39
+ },
+ {
+  "file": "src/ai/read-transport.ts",
+  "lines": 13
+ },
+ {
+  "file": "src/ai/runtime-authorization.ts",
+  "lines": 110
+ },
+ {
+  "file": "src/ai/simulation-worker.ts",
+  "lines": 104
+ },
+ {
+  "file": "src/ai/simulation.ts",
+  "lines": 33
+ },
+ {
+  "file": "src/ai/tool-policy.ts",
+  "lines": 35
+ },
+ {
+  "file": "src/analytics.ts",
+  "lines": 132
+ },
+ {
+  "file": "src/app.ts",
+  "lines": 270
+ },
+ {
+  "file": "src/authenticator.ts",
+  "lines": 109
+ },
+ {
+  "file": "src/automation-worker.ts",
+  "lines": 15
+ },
+ {
+  "file": "src/automation.ts",
+  "lines": 54
+ },
+ {
+  "file": "src/bulk-actions.ts",
+  "lines": 31
+ },
+ {
+  "file": "src/bulk-fields.ts",
+  "lines": 74
+ },
+ {
+  "file": "src/bulk-follow-ups.ts",
+  "lines": 49
+ },
+ {
+  "file": "src/calculated-fields.ts",
+  "lines": 19
+ },
+ {
+  "file": "src/config.ts",
+  "lines": 9
+ },
+ {
+  "file": "src/contacts.ts",
+  "lines": 36
+ },
+ {
+  "file": "src/conversation-attention-notifications.ts",
+  "lines": 25
+ },
+ {
+  "file": "src/credentials.ts",
+  "lines": 35
+ },
+ {
+  "file": "src/db.ts",
+  "lines": 29
+ },
+ {
+  "file": "src/email-connections.ts",
+  "lines": 59
+ },
+ {
+  "file": "src/export-worker.ts",
+  "lines": 12
+ },
+ {
+  "file": "src/exports/csv.ts",
+  "lines": 11
+ },
+ {
+  "file": "src/exports/service.ts",
+  "lines": 165
+ },
+ {
+  "file": "src/exports/xlsx.ts",
+  "lines": 65
+ },
+ {
+  "file": "src/field-values.ts",
+  "lines": 76
+ },
+ {
+  "file": "src/fields.ts",
+  "lines": 98
+ },
+ {
+  "file": "src/financial-reporting.ts",
+  "lines": 54
+ },
+ {
+  "file": "src/follow-up-notifications.ts",
+  "lines": 29
+ },
+ {
+  "file": "src/follow-up-time.ts",
+  "lines": 44
+ },
+ {
+  "file": "src/follow-up-workspace.ts",
+  "lines": 127
+ },
+ {
+  "file": "src/google-capture-worker.ts",
+  "lines": 9
+ },
+ {
+  "file": "src/google-export-worker.ts",
+  "lines": 10
+ },
+ {
+  "file": "src/google/capture.ts",
+  "lines": 126
+ },
+ {
+  "file": "src/google/connections.ts",
+  "lines": 153
+ },
+ {
+  "file": "src/google/errors.ts",
+  "lines": 4
+ },
+ {
+  "file": "src/google/export-cells.ts",
+  "lines": 28
+ },
+ {
+  "file": "src/google/export-delivery-worker.ts",
+  "lines": 110
+ },
+ {
+  "file": "src/google/export-delivery.ts",
+  "lines": 55
+ },
+ {
+  "file": "src/google/export-preparation.ts",
+  "lines": 92
+ },
+ {
+  "file": "src/google/import-input.ts",
+  "lines": 37
+ },
+ {
+  "file": "src/google/picker-document.ts",
+  "lines": 27
+ },
+ {
+  "file": "src/google/picker.ts",
+  "lines": 88
+ },
+ {
+  "file": "src/google/resource-access.ts",
+  "lines": 31
+ },
+ {
+  "file": "src/google/sheets.ts",
+  "lines": 191
+ },
+ {
+  "file": "src/handoff-sla-worker.ts",
+  "lines": 12
+ },
+ {
+  "file": "src/human-follow-ups.ts",
+  "lines": 28
+ },
+ {
+  "file": "src/identity-email.ts",
+  "lines": 236
+ },
+ {
+  "file": "src/identity-worker.ts",
+  "lines": 30
+ },
+ {
+  "file": "src/import-worker.ts",
+  "lines": 17
+ },
+ {
+  "file": "src/imports/intake.ts",
+  "lines": 119
+ },
+ {
+  "file": "src/imports/mapping.ts",
+  "lines": 89
+ },
+ {
+  "file": "src/imports/parse-child.ts",
+  "lines": 10
+ },
+ {
+  "file": "src/imports/parse-isolated.ts",
+  "lines": 24
+ },
+ {
+  "file": "src/imports/parser.ts",
+  "lines": 54
+ },
+ {
+  "file": "src/imports/review.ts",
+  "lines": 98
+ },
+ {
+  "file": "src/imports/service.ts",
+  "lines": 161
+ },
+ {
+  "file": "src/imports/signature.ts",
+  "lines": 13
+ },
+ {
+  "file": "src/imports/types.ts",
+  "lines": 7
+ },
+ {
+  "file": "src/imports/zip-safety.ts",
+  "lines": 24
+ },
+ {
+  "file": "src/intake-fields.ts",
+  "lines": 37
+ },
+ {
+  "file": "src/lead-activity.ts",
+  "lines": 25
+ },
+ {
+  "file": "src/lead-attention-notifications.ts",
+  "lines": 78
+ },
+ {
+  "file": "src/lead-intake-origin.ts",
+  "lines": 13
+ },
+ {
+  "file": "src/lead-query.ts",
+  "lines": 185
+ },
+ {
+  "file": "src/lead-table-fields.ts",
+  "lines": 39
+ },
+ {
+  "file": "src/media-worker.ts",
+  "lines": 26
+ },
+ {
+  "file": "src/media/inbound-worker.ts",
+  "lines": 90
+ },
+ {
+  "file": "src/media/meta-outbound.ts",
+  "lines": 38
+ },
+ {
+  "file": "src/media/meta-provider.ts",
+  "lines": 69
+ },
+ {
+  "file": "src/media/outbound-policy.ts",
+  "lines": 11
+ },
+ {
+  "file": "src/media/probe.ts",
+  "lines": 52
+ },
+ {
+  "file": "src/media/scanner.ts",
+  "lines": 52
+ },
+ {
+  "file": "src/media/storage.ts",
+  "lines": 107
+ },
+ {
+  "file": "src/media/template-sample-provider.ts",
+  "lines": 58
+ },
+ {
+  "file": "src/media/template-sample-worker.ts",
+  "lines": 90
+ },
+ {
+  "file": "src/media/validation.ts",
+  "lines": 48
+ },
+ {
+  "file": "src/media/webp.ts",
+  "lines": 46
+ },
+ {
+  "file": "src/messaging-events-worker.ts",
+  "lines": 27
+ },
+ {
+  "file": "src/messaging-worker.ts",
+  "lines": 28
+ },
+ {
+  "file": "src/messaging/approved-template.ts",
+  "lines": 231
+ },
+ {
+  "file": "src/messaging/authority.ts",
+  "lines": 29
+ },
+ {
+  "file": "src/messaging/delivery-events.ts",
+  "lines": 110
+ },
+ {
+  "file": "src/messaging/event-processing.ts",
+  "lines": 71
+ },
+ {
+  "file": "src/messaging/inbound-events.ts",
+  "lines": 397
+ },
+ {
+  "file": "src/messaging/inbound.ts",
+  "lines": 41
+ },
+ {
+  "file": "src/messaging/message-recovery.ts",
+  "lines": 108
+ },
+ {
+  "file": "src/messaging/outbound-policy.ts",
+  "lines": 163
+ },
+ {
+  "file": "src/messaging/outbound.ts",
+  "lines": 86
+ },
+ {
+  "file": "src/messaging/policy.ts",
+  "lines": 103
+ },
+ {
+  "file": "src/messaging/providers.ts",
+  "lines": 176
+ },
+ {
+  "file": "src/messaging/quick-replies.ts",
+  "lines": 12
+ },
+ {
+  "file": "src/messaging/returning-conversation.ts",
+  "lines": 57
+ },
+ {
+  "file": "src/messaging/returning-lead-intake.ts",
+  "lines": 22
+ },
+ {
+  "file": "src/messaging/send-worker.ts",
+  "lines": 437
+ },
+ {
+  "file": "src/messaging/sender-resolution.ts",
+  "lines": 42
+ },
+ {
+  "file": "src/messaging/source-reference.ts",
+  "lines": 26
+ },
+ {
+  "file": "src/messaging/templates-provider.ts",
+  "lines": 111
+ },
+ {
+  "file": "src/notification-destination-verification.ts",
+  "lines": 146
+ },
+ {
+  "file": "src/notification-email-dispatch.ts",
+  "lines": 160
+ },
+ {
+  "file": "src/notification-email-outbox.ts",
+  "lines": 139
+ },
+ {
+  "file": "src/notification-email-worker.ts",
+  "lines": 22
+ },
+ {
+  "file": "src/notification-link.ts",
+  "lines": 42
+ },
+ {
+  "file": "src/notification-worker.ts",
+  "lines": 31
+ },
+ {
+  "file": "src/notifications.ts",
+  "lines": 107
+ },
+ {
+  "file": "src/operational-notifications.ts",
+  "lines": 89
+ },
+ {
+  "file": "src/pagination.ts",
+  "lines": 31
+ },
+ {
+  "file": "src/payment-worker.ts",
+  "lines": 21
+ },
+ {
+  "file": "src/payments/access.ts",
+  "lines": 9
+ },
+ {
+  "file": "src/payments/alma-checkout.ts",
+  "lines": 30
+ },
+ {
+  "file": "src/payments/alma-connection.ts",
+  "lines": 67
+ },
+ {
+  "file": "src/payments/alma-hosted.ts",
+  "lines": 122
+ },
+ {
+  "file": "src/payments/bank-transfer.ts",
+  "lines": 36
+ },
+ {
+  "file": "src/payments/bank-worker.ts",
+  "lines": 62
+ },
+ {
+  "file": "src/payments/capture-worker.ts",
+  "lines": 96
+ },
+ {
+  "file": "src/payments/checkout-provider.ts",
+  "lines": 103
+ },
+ {
+  "file": "src/payments/confirmation-policy.ts",
+  "lines": 14
+ },
+ {
+  "file": "src/payments/confirmation-worker.ts",
+  "lines": 73
+ },
+ {
+  "file": "src/payments/dispatch-policy.ts",
+  "lines": 68
+ },
+ {
+  "file": "src/payments/dispatch-worker.ts",
+  "lines": 167
+ },
+ {
+  "file": "src/payments/eligibility.ts",
+  "lines": 36
+ },
+ {
+  "file": "src/payments/independent-confirmation.ts",
+  "lines": 18
+ },
+ {
+  "file": "src/payments/independent-read-worker.ts",
+  "lines": 101
+ },
+ {
+  "file": "src/payments/issuance-profile.ts",
+  "lines": 25
+ },
+ {
+  "file": "src/payments/link-intent.ts",
+  "lines": 134
+ },
+ {
+  "file": "src/payments/merchant-offers.ts",
+  "lines": 22
+ },
+ {
+  "file": "src/payments/methods.ts",
+  "lines": 24
+ },
+ {
+  "file": "src/payments/money.ts",
+  "lines": 15
+ },
+ {
+  "file": "src/payments/notifications.ts",
+  "lines": 18
+ },
+ {
+  "file": "src/payments/payment-state.ts",
+  "lines": 48
+ },
+ {
+  "file": "src/payments/paypal-checkout.ts",
+  "lines": 18
+ },
+ {
+  "file": "src/payments/paypal-connection.ts",
+  "lines": 63
+ },
+ {
+  "file": "src/payments/paypal-orders.ts",
+  "lines": 128
+ },
+ {
+  "file": "src/payments/paypal-receipt.ts",
+  "lines": 27
+ },
+ {
+  "file": "src/payments/paypal-webhook.ts",
+  "lines": 76
+ },
+ {
+  "file": "src/payments/provider-errors.ts",
+  "lines": 13
+ },
+ {
+  "file": "src/payments/providers.ts",
+  "lines": 113
+ },
+ {
+  "file": "src/payments/readiness.ts",
+  "lines": 35
+ },
+ {
+  "file": "src/payments/receipt-adapters.ts",
+  "lines": 5
+ },
+ {
+  "file": "src/payments/receipt-context.ts",
+  "lines": 24
+ },
+ {
+  "file": "src/payments/receipt-provider.ts",
+  "lines": 32
+ },
+ {
+  "file": "src/payments/stripe-receipt.ts",
+  "lines": 12
+ },
+ {
+  "file": "src/payments/visibility.ts",
+  "lines": 39
+ },
+ {
+  "file": "src/payments/webhook-profile.ts",
+  "lines": 9
+ },
+ {
+  "file": "src/payments/webhook.ts",
+  "lines": 58
+ },
+ {
+  "file": "src/performance-routing.ts",
+  "lines": 88
+ },
+ {
+  "file": "src/routes/agent-profile.ts",
+  "lines": 76
+ },
+ {
+  "file": "src/routes/ai-action-jobs.ts",
+  "lines": 89
+ },
+ {
+  "file": "src/routes/ai-behavior-policy.ts",
+  "lines": 68
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "lines": 161
+ },
+ {
+  "file": "src/routes/ai-copilot-context.ts",
+  "lines": 20
+ },
+ {
+  "file": "src/routes/ai-copilot-drafts.ts",
+  "lines": 78
+ },
+ {
+  "file": "src/routes/ai-copilot-knowledge.ts",
+  "lines": 42
+ },
+ {
+  "file": "src/routes/ai-copilot-rewrite.ts",
+  "lines": 87
+ },
+ {
+  "file": "src/routes/ai-copilot.ts",
+  "lines": 72
+ },
+ {
+  "file": "src/routes/ai-customer-history.ts",
+  "lines": 180
+ },
+ {
+  "file": "src/routes/ai-followup-policy.ts",
+  "lines": 62
+ },
+ {
+  "file": "src/routes/ai-handoff-clock.ts",
+  "lines": 57
+ },
+ {
+  "file": "src/routes/ai-initial-message.ts",
+  "lines": 63
+ },
+ {
+  "file": "src/routes/ai-knowledge-assets.ts",
+  "lines": 105
+ },
+ {
+  "file": "src/routes/ai-knowledge.ts",
+  "lines": 94
+ },
+ {
+  "file": "src/routes/ai-operational-config.ts",
+  "lines": 76
+ },
+ {
+  "file": "src/routes/ai-operations-facts.ts",
+  "lines": 110
+ },
+ {
+  "file": "src/routes/ai-operations-topics.ts",
+  "lines": 108
+ },
+ {
+  "file": "src/routes/ai-qualification.ts",
+  "lines": 76
+ },
+ {
+  "file": "src/routes/ai-runtime.ts",
+  "lines": 83
+ },
+ {
+  "file": "src/routes/ai-shared-use.ts",
+  "lines": 56
+ },
+ {
+  "file": "src/routes/ai-simulation.ts",
+  "lines": 63
+ },
+ {
+  "file": "src/routes/ai-tool-policy.ts",
+  "lines": 58
+ },
+ {
+  "file": "src/routes/analytics.ts",
+  "lines": 207
+ },
+ {
+  "file": "src/routes/audit.ts",
+  "lines": 75
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "lines": 355
+ },
+ {
+  "file": "src/routes/authenticator.ts",
+  "lines": 139
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "lines": 301
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "lines": 378
+ },
+ {
+  "file": "src/routes/branch-timezone.ts",
+  "lines": 68
+ },
+ {
+  "file": "src/routes/bulk-fields.ts",
+  "lines": 36
+ },
+ {
+  "file": "src/routes/bulk-follow-ups.ts",
+  "lines": 27
+ },
+ {
+  "file": "src/routes/campaign-templates.ts",
+  "lines": 124
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "lines": 458
+ },
+ {
+  "file": "src/routes/contacts.ts",
+  "lines": 222
+ },
+ {
+  "file": "src/routes/conversation-messages.ts",
+  "lines": 118
+ },
+ {
+  "file": "src/routes/conversation-notifications.ts",
+  "lines": 61
+ },
+ {
+  "file": "src/routes/conversations.ts",
+  "lines": 362
+ },
+ {
+  "file": "src/routes/dashboard.ts",
+  "lines": 119
+ },
+ {
+  "file": "src/routes/external-contact.ts",
+  "lines": 138
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "lines": 339
+ },
+ {
+  "file": "src/routes/follow-up-notifications.ts",
+  "lines": 44
+ },
+ {
+  "file": "src/routes/generic-sources.ts",
+  "lines": 258
+ },
+ {
+  "file": "src/routes/google-capture.ts",
+  "lines": 47
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "lines": 110
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "lines": 52
+ },
+ {
+  "file": "src/routes/google-picker-settings.ts",
+  "lines": 46
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "lines": 77
+ },
+ {
+  "file": "src/routes/google-resource-access.ts",
+  "lines": 79
+ },
+ {
+  "file": "src/routes/handoff-sla.ts",
+  "lines": 62
+ },
+ {
+  "file": "src/routes/identity-email.ts",
+  "lines": 163
+ },
+ {
+  "file": "src/routes/import-approval.ts",
+  "lines": 73
+ },
+ {
+  "file": "src/routes/import-execution.ts",
+  "lines": 122
+ },
+ {
+  "file": "src/routes/import-mapping.ts",
+  "lines": 72
+ },
+ {
+  "file": "src/routes/import-review.ts",
+  "lines": 113
+ },
+ {
+  "file": "src/routes/integration-catalog.ts",
+  "lines": 90
+ },
+ {
+  "file": "src/routes/lead-exports.ts",
+  "lines": 96
+ },
+ {
+  "file": "src/routes/lead-imports.ts",
+  "lines": 97
+ },
+ {
+  "file": "src/routes/lead-intake-origin.ts",
+  "lines": 98
+ },
+ {
+  "file": "src/routes/lead-qualification.ts",
+  "lines": 75
+ },
+ {
+  "file": "src/routes/lead-views.ts",
+  "lines": 174
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "lines": 496
+ },
+ {
+  "file": "src/routes/message-delivery.ts",
+  "lines": 102
+ },
+ {
+  "file": "src/routes/messaging-attachments.ts",
+  "lines": 213
+ },
+ {
+  "file": "src/routes/messaging-consent.ts",
+  "lines": 81
+ },
+ {
+  "file": "src/routes/messaging-inbound-review.ts",
+  "lines": 143
+ },
+ {
+  "file": "src/routes/messaging-policy.ts",
+  "lines": 106
+ },
+ {
+  "file": "src/routes/messaging-setup.ts",
+  "lines": 263
+ },
+ {
+  "file": "src/routes/messaging-template-samples.ts",
+  "lines": 155
+ },
+ {
+  "file": "src/routes/messaging-templates.ts",
+  "lines": 311
+ },
+ {
+  "file": "src/routes/messaging-test-send.ts",
+  "lines": 201
+ },
+ {
+  "file": "src/routes/meta-messaging-webhook.ts",
+  "lines": 297
+ },
+ {
+  "file": "src/routes/meta-source-webhook.ts",
+  "lines": 157
+ },
+ {
+  "file": "src/routes/meta-sources.ts",
+  "lines": 131
+ },
+ {
+  "file": "src/routes/notification-email-destination.ts",
+  "lines": 63
+ },
+ {
+  "file": "src/routes/notification-email.ts",
+  "lines": 113
+ },
+ {
+  "file": "src/routes/notification-templates.ts",
+  "lines": 69
+ },
+ {
+  "file": "src/routes/notifications.ts",
+  "lines": 218
+ },
+ {
+  "file": "src/routes/operations.ts",
+  "lines": 211
+ },
+ {
+  "file": "src/routes/payment-connections.ts",
+  "lines": 219
+ },
+ {
+  "file": "src/routes/payment-links.ts",
+  "lines": 243
+ },
+ {
+  "file": "src/routes/payment-methods.ts",
+  "lines": 154
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "lines": 199
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "lines": 278
+ },
+ {
+  "file": "src/routes/personal-account.ts",
+  "lines": 150
+ },
+ {
+  "file": "src/routes/sender-bindings.ts",
+  "lines": 246
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "lines": 196
+ },
+ {
+  "file": "src/routes/source-history.ts",
+  "lines": 71
+ },
+ {
+  "file": "src/routes/source-mapping.ts",
+  "lines": 154
+ },
+ {
+  "file": "src/routes/source-review.ts",
+  "lines": 125
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "lines": 242
+ },
+ {
+  "file": "src/routes/staff-messaging-destination.ts",
+  "lines": 150
+ },
+ {
+  "file": "src/routes/staff-operational-scope.ts",
+  "lines": 65
+ },
+ {
+  "file": "src/routes/working-hours.ts",
+  "lines": 59
+ },
+ {
+  "file": "src/routing.ts",
+  "lines": 109
+ },
+ {
+  "file": "src/safe-logging.ts",
+  "lines": 28
+ },
+ {
+  "file": "src/security.ts",
+  "lines": 99
+ },
+ {
+  "file": "src/server.ts",
+  "lines": 20
+ },
+ {
+  "file": "src/smtp-destination.ts",
+  "lines": 68
+ },
+ {
+  "file": "src/source-retrieval-worker.ts",
+  "lines": 53
+ },
+ {
+  "file": "src/sources/bindings.ts",
+  "lines": 68
+ },
+ {
+  "file": "src/sources/catalog-sync.ts",
+  "lines": 114
+ },
+ {
+  "file": "src/sources/evaluation.ts",
+  "lines": 156
+ },
+ {
+  "file": "src/sources/field-mapping.ts",
+  "lines": 96
+ },
+ {
+  "file": "src/sources/generic-intake.ts",
+  "lines": 58
+ },
+ {
+  "file": "src/sources/generic-signing.ts",
+  "lines": 16
+ },
+ {
+  "file": "src/sources/historical.ts",
+  "lines": 222
+ },
+ {
+  "file": "src/sources/intake.ts",
+  "lines": 108
+ },
+ {
+  "file": "src/sources/meta-history.ts",
+  "lines": 43
+ },
+ {
+  "file": "src/sources/meta-lead.ts",
+  "lines": 47
+ },
+ {
+  "file": "src/sources/meta-provider.ts",
+  "lines": 106
+ },
+ {
+  "file": "src/sources/meta-subscription.ts",
+  "lines": 71
+ },
+ {
+  "file": "src/sources/readiness.ts",
+  "lines": 84
+ },
+ {
+  "file": "src/sources/retrieval-worker.ts",
+  "lines": 107
+ },
+ {
+  "file": "src/sources/subscription.ts",
+  "lines": 85
+ },
+ {
+  "file": "src/sources/webhook.ts",
+  "lines": 46
+ },
+ {
+  "file": "src/staff-deactivation.ts",
+  "lines": 144
+ },
+ {
+  "file": "src/staff-messaging-dispatch.ts",
+  "lines": 170
+ },
+ {
+  "file": "src/staff-messaging-outbox.ts",
+  "lines": 66
+ },
+ {
+  "file": "src/working-hours.ts",
+  "lines": 28
+ },
+ {
+  "file": "test-e2e/admin-password-reset.spec.ts",
+  "lines": 101
+ },
+ {
+  "file": "test-e2e/agent-deactivation.spec.ts",
+  "lines": 57
+ },
+ {
+  "file": "test-e2e/agent-profile.spec.ts",
+  "lines": 45
+ },
+ {
+  "file": "test-e2e/agent-restrictions.spec.ts",
+  "lines": 84
+ },
+ {
+  "file": "test-e2e/ai-behavior-policy.spec.ts",
+  "lines": 37
+ },
+ {
+  "file": "test-e2e/ai-copilot-knowledge.spec.ts",
+  "lines": 65
+ },
+ {
+  "file": "test-e2e/ai-copilot-summary.spec.ts",
+  "lines": 57
+ },
+ {
+  "file": "test-e2e/ai-customer-handoff.spec.ts",
+  "lines": 159
+ },
+ {
+  "file": "test-e2e/ai-customer-inbound.spec.ts",
+  "lines": 39
+ },
+ {
+  "file": "test-e2e/ai-customer-send.spec.ts",
+  "lines": 90
+ },
+ {
+  "file": "test-e2e/ai-customer-worker.spec.ts",
+  "lines": 53
+ },
+ {
+  "file": "test-e2e/ai-followup-policy.spec.ts",
+  "lines": 32
+ },
+ {
+  "file": "test-e2e/ai-initial-admission.spec.ts",
+  "lines": 56
+ },
+ {
+  "file": "test-e2e/ai-initial-contact.spec.ts",
+  "lines": 293
+ },
+ {
+  "file": "test-e2e/ai-operations-facts.spec.ts",
+  "lines": 111
+ },
+ {
+  "file": "test-e2e/ai-qualification-action.spec.ts",
+  "lines": 105
+ },
+ {
+  "file": "test-e2e/ai-qualification-send.spec.ts",
+  "lines": 82
+ },
+ {
+  "file": "test-e2e/ai-runtime-approval.spec.ts",
+  "lines": 51
+ },
+ {
+  "file": "test-e2e/ai-simulation.spec.ts",
+  "lines": 37
+ },
+ {
+  "file": "test-e2e/ai-tool-policy.spec.ts",
+  "lines": 41
+ },
+ {
+  "file": "test-e2e/ambiguous-inbound-acceptance.spec.ts",
+  "lines": 105
+ },
+ {
+  "file": "test-e2e/analytics.spec.ts",
+  "lines": 108
+ },
+ {
+  "file": "test-e2e/approved-workspace-coverage.spec.ts",
+  "lines": 107
+ },
+ {
+  "file": "test-e2e/approved-workspace-shell.spec.ts",
+  "lines": 49
+ },
+ {
+  "file": "test-e2e/audit.spec.ts",
+  "lines": 50
+ },
+ {
+  "file": "test-e2e/automation-assignment.spec.ts",
+  "lines": 57
+ },
+ {
+  "file": "test-e2e/automation-classification.spec.ts",
+  "lines": 84
+ },
+ {
+  "file": "test-e2e/automation-close-lead.spec.ts",
+  "lines": 88
+ },
+ {
+  "file": "test-e2e/automation-conversation-conditions.spec.ts",
+  "lines": 58
+ },
+ {
+  "file": "test-e2e/automation-conversation-handoff.spec.ts",
+  "lines": 82
+ },
+ {
+  "file": "test-e2e/automation-conversation-summary.spec.ts",
+  "lines": 82
+ },
+ {
+  "file": "test-e2e/automation-field-action.spec.ts",
+  "lines": 60
+ },
+ {
+  "file": "test-e2e/automation-field-conditions.spec.ts",
+  "lines": 77
+ },
+ {
+  "file": "test-e2e/automation-human-review.spec.ts",
+  "lines": 67
+ },
+ {
+  "file": "test-e2e/automation-owner-date.spec.ts",
+  "lines": 67
+ },
+ {
+  "file": "test-e2e/automation-tag-action.spec.ts",
+  "lines": 57
+ },
+ {
+  "file": "test-e2e/automation.spec.ts",
+  "lines": 54
+ },
+ {
+  "file": "test-e2e/batch-b-foundations.spec.ts",
+  "lines": 154
+ },
+ {
+  "file": "test-e2e/batch-b-startup.spec.ts",
+  "lines": 40
+ },
+ {
+  "file": "test-e2e/branch-timezone.spec.ts",
+  "lines": 39
+ },
+ {
+  "file": "test-e2e/bulk-fields.spec.ts",
+  "lines": 41
+ },
+ {
+  "file": "test-e2e/bulk-follow-ups.spec.ts",
+  "lines": 42
+ },
+ {
+  "file": "test-e2e/calculated-field-filters.spec.ts",
+  "lines": 68
+ },
+ {
+  "file": "test-e2e/campaign-conversion.spec.ts",
+  "lines": 68
+ },
+ {
+  "file": "test-e2e/campaign-setup-guide.spec.ts",
+  "lines": 120
+ },
+ {
+  "file": "test-e2e/campaign-table.ts",
+  "lines": 21
+ },
+ {
+  "file": "test-e2e/catalog-failure.spec.ts",
+  "lines": 31
+ },
+ {
+  "file": "test-e2e/contact-sharing.spec.ts",
+  "lines": 96
+ },
+ {
+  "file": "test-e2e/conversation-notifications.spec.ts",
+  "lines": 57
+ },
+ {
+  "file": "test-e2e/conversation.spec.ts",
+  "lines": 1862
+ },
+ {
+  "file": "test-e2e/dashboard.spec.ts",
+  "lines": 80
+ },
+ {
+  "file": "test-e2e/dynamic-field-operations.spec.ts",
+  "lines": 78
+ },
+ {
+  "file": "test-e2e/email-connections.spec.ts",
+  "lines": 28
+ },
+ {
+  "file": "test-e2e/external-contact.spec.ts",
+  "lines": 75
+ },
+ {
+  "file": "test-e2e/financial-attribution.spec.ts",
+  "lines": 88
+ },
+ {
+  "file": "test-e2e/financial-notifications.spec.ts",
+  "lines": 82
+ },
+ {
+  "file": "test-e2e/follow-up-notifications.spec.ts",
+  "lines": 101
+ },
+ {
+  "file": "test-e2e/follow-up-workspace.spec.ts",
+  "lines": 114
+ },
+ {
+  "file": "test-e2e/generic-sources.spec.ts",
+  "lines": 215
+ },
+ {
+  "file": "test-e2e/google-connections.spec.ts",
+  "lines": 40
+ },
+ {
+  "file": "test-e2e/google-export-delivery.spec.ts",
+  "lines": 44
+ },
+ {
+  "file": "test-e2e/google-export-preparation.spec.ts",
+  "lines": 24
+ },
+ {
+  "file": "test-e2e/google-picker-settings.spec.ts",
+  "lines": 25
+ },
+ {
+  "file": "test-e2e/google-range-capture.spec.ts",
+  "lines": 52
+ },
+ {
+  "file": "test-e2e/google-resource-access.spec.ts",
+  "lines": 36
+ },
+ {
+  "file": "test-e2e/google-selection.spec.ts",
+  "lines": 57
+ },
+ {
+  "file": "test-e2e/guard.ts",
+  "lines": 10
+ },
+ {
+  "file": "test-e2e/handoff-clock.spec.ts",
+  "lines": 23
+ },
+ {
+  "file": "test-e2e/import-intake.spec.ts",
+  "lines": 54
+ },
+ {
+  "file": "test-e2e/inbound-automation.spec.ts",
+  "lines": 120
+ },
+ {
+  "file": "test-e2e/initial-contact-fixture.ts",
+  "lines": 73
+ },
+ {
+  "file": "test-e2e/integration-catalog.spec.ts",
+  "lines": 107
+ },
+ {
+  "file": "test-e2e/lead-branch-transfer.spec.ts",
+  "lines": 107
+ },
+ {
+  "file": "test-e2e/lead-exports.spec.ts",
+  "lines": 55
+ },
+ {
+  "file": "test-e2e/lead-imports.spec.ts",
+  "lines": 102
+ },
+ {
+  "file": "test-e2e/lead-intake-origin.spec.ts",
+  "lines": 48
+ },
+ {
+  "file": "test-e2e/lead-notifications.spec.ts",
+  "lines": 49
+ },
+ {
+  "file": "test-e2e/lead-search-names.spec.ts",
+  "lines": 49
+ },
+ {
+  "file": "test-e2e/lead-table-fields.spec.ts",
+  "lines": 76
+ },
+ {
+  "file": "test-e2e/local-action-recovery.ts",
+  "lines": 37
+ },
+ {
+  "file": "test-e2e/misunderstanding-flow.ts",
+  "lines": 41
+ },
+ {
+  "file": "test-e2e/notification-email-outbox.spec.ts",
+  "lines": 44
+ },
+ {
+  "file": "test-e2e/notification-email.spec.ts",
+  "lines": 34
+ },
+ {
+  "file": "test-e2e/notifications.spec.ts",
+  "lines": 41
+ },
+ {
+  "file": "test-e2e/operational-notifications.spec.ts",
+  "lines": 83
+ },
+ {
+  "file": "test-e2e/performance-routing-policy.spec.ts",
+  "lines": 73
+ },
+ {
+  "file": "test-e2e/personal-account.spec.ts",
+  "lines": 60
+ },
+ {
+  "file": "test-e2e/platform-acceptance.spec.ts",
+  "lines": 213
+ },
+ {
+  "file": "test-e2e/qualification-answers.spec.ts",
+  "lines": 127
+ },
+ {
+  "file": "test-e2e/returning-conversation-fixture.ts",
+  "lines": 44
+ },
+ {
+  "file": "test-e2e/returning-conversation.spec.ts",
+  "lines": 199
+ },
+ {
+  "file": "test-e2e/returning-lead-intake.spec.ts",
+  "lines": 81
+ },
+ {
+  "file": "test-e2e/server.ts",
+  "lines": 942
+ },
+ {
+  "file": "test-e2e/staff-messaging-destination.spec.ts",
+  "lines": 91
+ },
+ {
+  "file": "test-e2e/staff-messaging-sender.spec.ts",
+  "lines": 125
+ },
+ {
+  "file": "test-e2e/staff-notification-link.spec.ts",
+  "lines": 46
+ },
+ {
+  "file": "test-e2e/staff-operational-scope.spec.ts",
+  "lines": 43
+ },
+ {
+  "file": "test-e2e/stop.ts",
+  "lines": 17
+ },
+ {
+  "file": "test-e2e/working-hours.spec.ts",
+  "lines": 53
+ },
+ {
+  "file": "test-e2e/workspace-experience.spec.ts",
+  "lines": 240
+ },
+ {
+  "file": "test-e2e/workspace-request-recovery.spec.ts",
+  "lines": 81
+ },
+ {
+  "file": "test-fixtures/media/README.md",
+  "lines": 8
+ },
+ {
+  "file": "test-fixtures/media/animated.webp",
+  "lines": null
+ },
+ {
+  "file": "test-fixtures/media/clip.mp4",
+  "lines": null
+ },
+ {
+  "file": "test-fixtures/media/mpeg4.mp4",
+  "lines": null
+ },
+ {
+  "file": "test-fixtures/media/sticker.webp",
+  "lines": null
+ },
+ {
+  "file": "test-fixtures/media/tone.m4a",
+  "lines": null
+ },
+ {
+  "file": "test-fixtures/media/tone.mp3",
+  "lines": null
+ },
+ {
+  "file": "test-fixtures/media/tone.ogg",
+  "lines": null
+ },
+ {
+  "file": "test-fixtures/media/vorbis.ogg",
+  "lines": null
+ },
+ {
+  "file": "test-integration/agent-profile.test.ts",
+  "lines": 79
+ },
+ {
+  "file": "test-integration/agent-restrictions.test.ts",
+  "lines": 115
+ },
+ {
+  "file": "test-integration/ai-behavior-policy.test.ts",
+  "lines": 56
+ },
+ {
+  "file": "test-integration/ai-connections.test.ts",
+  "lines": 81
+ },
+ {
+  "file": "test-integration/ai-copilot-context.test.ts",
+  "lines": 242
+ },
+ {
+  "file": "test-integration/ai-copilot-knowledge.test.ts",
+  "lines": 98
+ },
+ {
+  "file": "test-integration/ai-customer-handoff.test.ts",
+  "lines": 404
+ },
+ {
+  "file": "test-integration/ai-customer-inbound.test.ts",
+  "lines": 143
+ },
+ {
+  "file": "test-integration/ai-customer-send.test.ts",
+  "lines": 243
+ },
+ {
+  "file": "test-integration/ai-customer-worker.test.ts",
+  "lines": 217
+ },
+ {
+  "file": "test-integration/ai-followup-policy.test.ts",
+  "lines": 51
+ },
+ {
+  "file": "test-integration/ai-initial-admission.test.ts",
+  "lines": 232
+ },
+ {
+  "file": "test-integration/ai-initial-contact.test.ts",
+  "lines": 492
+ },
+ {
+  "file": "test-integration/ai-knowledge-assets.test.ts",
+  "lines": 76
+ },
+ {
+  "file": "test-integration/ai-knowledge.test.ts",
+  "lines": 63
+ },
+ {
+  "file": "test-integration/ai-local-action-worker.test.ts",
+  "lines": 16
+ },
+ {
+  "file": "test-integration/ai-operational-config.test.ts",
+  "lines": 71
+ },
+ {
+  "file": "test-integration/ai-operations-facts.test.ts",
+  "lines": 273
+ },
+ {
+  "file": "test-integration/ai-outbound-authority-scenarios.ts",
+  "lines": 123
+ },
+ {
+  "file": "test-integration/ai-qualification-action.test.ts",
+  "lines": 218
+ },
+ {
+  "file": "test-integration/ai-qualification.test.ts",
+  "lines": 62
+ },
+ {
+  "file": "test-integration/ai-shared-use.test.ts",
+  "lines": 55
+ },
+ {
+  "file": "test-integration/ai-simulation.test.ts",
+  "lines": 92
+ },
+ {
+  "file": "test-integration/ai-tool-policy.test.ts",
+  "lines": 70
+ },
+ {
+  "file": "test-integration/alma-connections.test.ts",
+  "lines": 145
+ },
+ {
+  "file": "test-integration/alma-dispatch.test.ts",
+  "lines": 392
+ },
+ {
+  "file": "test-integration/alma-eligibility.test.ts",
+  "lines": 95
+ },
+ {
+  "file": "test-integration/alma-notifications.test.ts",
+  "lines": 148
+ },
+ {
+  "file": "test-integration/analytics.test.ts",
+  "lines": 354
+ },
+ {
+  "file": "test-integration/api.test.ts",
+  "lines": 341
+ },
+ {
+  "file": "test-integration/audit.test.ts",
+  "lines": 98
+ },
+ {
+  "file": "test-integration/auth-reliability.test.ts",
+  "lines": 107
+ },
+ {
+  "file": "test-integration/automation.test.ts",
+  "lines": 1211
+ },
+ {
+  "file": "test-integration/bank-transfer.test.ts",
+  "lines": 698
+ },
+ {
+  "file": "test-integration/batch-a-authorization.test.ts",
+  "lines": 168
+ },
+ {
+  "file": "test-integration/batch-b-foundations.test.ts",
+  "lines": 186
+ },
+ {
+  "file": "test-integration/branch-timezone.test.ts",
+  "lines": 74
+ },
+ {
+  "file": "test-integration/bulk-fields.test.ts",
+  "lines": 106
+ },
+ {
+  "file": "test-integration/bulk-follow-ups.test.ts",
+  "lines": 108
+ },
+ {
+  "file": "test-integration/campaign-payment-readiness.test.ts",
+  "lines": 153
+ },
+ {
+  "file": "test-integration/campaigns.test.ts",
+  "lines": 322
+ },
+ {
+  "file": "test-integration/conversation-notifications.test.ts",
+  "lines": 146
+ },
+ {
+  "file": "test-integration/dashboard.test.ts",
+  "lines": 147
+ },
+ {
+  "file": "test-integration/email-connections.test.ts",
+  "lines": 64
+ },
+ {
+  "file": "test-integration/fields.test.ts",
+  "lines": 305
+ },
+ {
+  "file": "test-integration/follow-up-notifications.test.ts",
+  "lines": 144
+ },
+ {
+  "file": "test-integration/generic-sources.test.ts",
+  "lines": 419
+ },
+ {
+  "file": "test-integration/google-capture.test.ts",
+  "lines": 141
+ },
+ {
+  "file": "test-integration/google-connections.test.ts",
+  "lines": 127
+ },
+ {
+  "file": "test-integration/google-export-delivery.test.ts",
+  "lines": 126
+ },
+ {
+  "file": "test-integration/google-export-preparation.test.ts",
+  "lines": 62
+ },
+ {
+  "file": "test-integration/google-export.fixture.ts",
+  "lines": 35
+ },
+ {
+  "file": "test-integration/google-picker-settings.test.ts",
+  "lines": 60
+ },
+ {
+  "file": "test-integration/google-resource-access.test.ts",
+  "lines": 78
+ },
+ {
+  "file": "test-integration/google-selection.test.ts",
+  "lines": 67
+ },
+ {
+  "file": "test-integration/handoff-clock-accounting.test.ts",
+  "lines": 55
+ },
+ {
+  "file": "test-integration/handoff-clock.test.ts",
+  "lines": 54
+ },
+ {
+  "file": "test-integration/handoff-sla-scenarios.ts",
+  "lines": 106
+ },
+ {
+  "file": "test-integration/handoff-sla-worker.test.ts",
+  "lines": 10
+ },
+ {
+  "file": "test-integration/identity-email-reliability.test.ts",
+  "lines": 127
+ },
+ {
+  "file": "test-integration/identity.test.ts",
+  "lines": 243
+ },
+ {
+  "file": "test-integration/integration-catalog.test.ts",
+  "lines": 111
+ },
+ {
+  "file": "test-integration/lead-branch-transfer.test.ts",
+  "lines": 180
+ },
+ {
+  "file": "test-integration/lead-exports.test.ts",
+  "lines": 196
+ },
+ {
+  "file": "test-integration/lead-imports.test.ts",
+  "lines": 513
+ },
+ {
+  "file": "test-integration/lead-intake-origin.test.ts",
+  "lines": 112
+ },
+ {
+  "file": "test-integration/lead-notifications.test.ts",
+  "lines": 121
+ },
+ {
+  "file": "test-integration/lead-qualification.test.ts",
+  "lines": 212
+ },
+ {
+  "file": "test-integration/lead-scope-drift.ts",
+  "lines": 14
+ },
+ {
+  "file": "test-integration/lead-workflow.test.ts",
+  "lines": 363
+ },
+ {
+  "file": "test-integration/local-action-queue-scenarios.ts",
+  "lines": 160
+ },
+ {
+  "file": "test-integration/mandatory-handoff-safety-scenarios.ts",
+  "lines": 82
+ },
+ {
+  "file": "test-integration/media-template.test.ts",
+  "lines": 146
+ },
+ {
+  "file": "test-integration/message-recovery.test.ts",
+  "lines": 328
+ },
+ {
+  "file": "test-integration/messaging-events.test.ts",
+  "lines": 199
+ },
+ {
+  "file": "test-integration/messaging-load.test.ts",
+  "lines": 8
+ },
+ {
+  "file": "test-integration/messaging-media.test.ts",
+  "lines": 345
+ },
+ {
+  "file": "test-integration/messaging-setup.test.ts",
+  "lines": 1474
+ },
+ {
+  "file": "test-integration/messaging-source-references.test.ts",
+  "lines": 290
+ },
+ {
+  "file": "test-integration/meta-source-catalog.test.ts",
+  "lines": 118
+ },
+ {
+  "file": "test-integration/misunderstanding-scenarios.ts",
+  "lines": 123
+ },
+ {
+  "file": "test-integration/notification-email-outbox.test.ts",
+  "lines": 238
+ },
+ {
+  "file": "test-integration/notification-email.test.ts",
+  "lines": 120
+ },
+ {
+  "file": "test-integration/notification-scenarios.ts",
+  "lines": 69
+ },
+ {
+  "file": "test-integration/notification-settings.test.ts",
+  "lines": 75
+ },
+ {
+  "file": "test-integration/operational-notifications.test.ts",
+  "lines": 196
+ },
+ {
+  "file": "test-integration/optional-contact.test.ts",
+  "lines": 79
+ },
+ {
+  "file": "test-integration/outbound-media.test.ts",
+  "lines": 171
+ },
+ {
+  "file": "test-integration/payment-connections.test.ts",
+  "lines": 114
+ },
+ {
+  "file": "test-integration/payment-links.test.ts",
+  "lines": 148
+ },
+ {
+  "file": "test-integration/payment-methods.test.ts",
+  "lines": 122
+ },
+ {
+  "file": "test-integration/payment-options.test.ts",
+  "lines": 78
+ },
+ {
+  "file": "test-integration/payment-webhook.test.ts",
+  "lines": 119
+ },
+ {
+  "file": "test-integration/payment-workflow.test.ts",
+  "lines": 333
+ },
+ {
+  "file": "test-integration/paypal-beneficiary.test.ts",
+  "lines": 103
+ },
+ {
+  "file": "test-integration/paypal-connections.test.ts",
+  "lines": 103
+ },
+ {
+  "file": "test-integration/paypal-financial.test.ts",
+  "lines": 194
+ },
+ {
+  "file": "test-integration/paypal-webhooks.test.ts",
+  "lines": 136
+ },
+ {
+  "file": "test-integration/personal-account.test.ts",
+  "lines": 146
+ },
+ {
+  "file": "test-integration/postgres-restore-validators.test.ts",
+  "lines": 30
+ },
+ {
+  "file": "test-integration/qualification-handoff-scenarios.ts",
+  "lines": 141
+ },
+ {
+  "file": "test-integration/qualification-send-scenarios.ts",
+  "lines": 141
+ },
+ {
+  "file": "test-integration/returning-conversation.test.ts",
+  "lines": 241
+ },
+ {
+  "file": "test-integration/source-bindings.test.ts",
+  "lines": 170
+ },
+ {
+  "file": "test-integration/source-evaluation.test.ts",
+  "lines": 154
+ },
+ {
+  "file": "test-integration/source-history.test.ts",
+  "lines": 167
+ },
+ {
+  "file": "test-integration/source-intake.test.ts",
+  "lines": 232
+ },
+ {
+  "file": "test-integration/source-mapping.test.ts",
+  "lines": 116
+ },
+ {
+  "file": "test-integration/source-readiness.test.ts",
+  "lines": 124
+ },
+ {
+  "file": "test-integration/source-retrieval.test.ts",
+  "lines": 97
+ },
+ {
+  "file": "test-integration/source-webhook.test.ts",
+  "lines": 96
+ },
+ {
+  "file": "test-integration/staff-deactivation.test.ts",
+  "lines": 157
+ },
+ {
+  "file": "test-integration/staff-messaging-destination.test.ts",
+  "lines": 128
+ },
+ {
+  "file": "test-integration/staff-messaging-sender.test.ts",
+  "lines": 393
+ },
+ {
+  "file": "test-integration/staff-operational-scope.test.ts",
+  "lines": 120
+ },
+ {
+  "file": "test-integration/support/messaging-load.ts",
+  "lines": 305
+ },
+ {
+  "file": "test-integration/template-sample.test.ts",
+  "lines": 142
+ },
+ {
+  "file": "test-integration/text-template.test.ts",
+  "lines": 369
+ },
+ {
+  "file": "test-integration/working-hours.test.ts",
+  "lines": 75
+ },
+ {
+  "file": "test/ai-automation-classification.test.ts",
+  "lines": 16
+ },
+ {
+  "file": "test/ai-behavior-policy.test.ts",
+  "lines": 31
+ },
+ {
+  "file": "test/ai-copilot-summary.test.ts",
+  "lines": 18
+ },
+ {
+  "file": "test/ai-customer-proposal.test.ts",
+  "lines": 52
+ },
+ {
+  "file": "test/ai-followup-policy.test.ts",
+  "lines": 18
+ },
+ {
+  "file": "test/ai-knowledge-assets.test.ts",
+  "lines": 18
+ },
+ {
+  "file": "test/ai-knowledge.test.ts",
+  "lines": 14
+ },
+ {
+  "file": "test/ai-operational-config.test.ts",
+  "lines": 21
+ },
+ {
+  "file": "test/ai-providers.test.ts",
+  "lines": 20
+ },
+ {
+  "file": "test/ai-qualification.test.ts",
+  "lines": 17
+ },
+ {
+  "file": "test/ai-simulation.test.ts",
+  "lines": 31
+ },
+ {
+  "file": "test/ai-tool-policy.test.ts",
+  "lines": 14
+ },
+ {
+  "file": "test/alma-checkout.test.ts",
+  "lines": 37
+ },
+ {
+  "file": "test/alma-connection.test.ts",
+  "lines": 52
+ },
+ {
+  "file": "test/alma-hosted.test.ts",
+  "lines": 149
+ },
+ {
+  "file": "test/authenticator.test.ts",
+  "lines": 14
+ },
+ {
+  "file": "test/bank-transfer.test.ts",
+  "lines": 31
+ },
+ {
+  "file": "test/bulk-fields.test.ts",
+  "lines": 16
+ },
+ {
+  "file": "test/bulk-follow-ups.test.ts",
+  "lines": 16
+ },
+ {
+  "file": "test/contacts.test.ts",
+  "lines": 19
+ },
+ {
+  "file": "test/copilot-draft-reply.test.ts",
+  "lines": 28
+ },
+ {
+  "file": "test/copilot-explanation.test.ts",
+  "lines": 26
+ },
+ {
+  "file": "test/copilot-rewrite.test.ts",
+  "lines": 17
+ },
+ {
+  "file": "test/credentials.test.ts",
+  "lines": 14
+ },
+ {
+  "file": "test/e2e-guard.test.ts",
+  "lines": 15
+ },
+ {
+  "file": "test/event-processing.test.ts",
+  "lines": 18
+ },
+ {
+  "file": "test/export-csv.test.ts",
+  "lines": 12
+ },
+ {
+  "file": "test/field-filter.test.ts",
+  "lines": 15
+ },
+ {
+  "file": "test/fields.test.ts",
+  "lines": 28
+ },
+ {
+  "file": "test/financial-notification-support.ts",
+  "lines": 12
+ },
+ {
+  "file": "test/fixtures/README.md",
+  "lines": 6
+ },
+ {
+  "file": "test/fixtures/paypal-test-only-certificate.pem",
+  "lines": 21
+ },
+ {
+  "file": "test/fixtures/paypal-test-only-key.pem",
+  "lines": 29
+ },
+ {
+  "file": "test/google-export-cells.test.ts",
+  "lines": 39
+ },
+ {
+  "file": "test/google-grid-read.test.ts",
+  "lines": 16
+ },
+ {
+  "file": "test/google-managed-setup.test.ts",
+  "lines": 14
+ },
+ {
+  "file": "test/google-picker-document.test.ts",
+  "lines": 7
+ },
+ {
+  "file": "test/google-sheets.test.ts",
+  "lines": 69
+ },
+ {
+  "file": "test/handoff-clock.test.ts",
+  "lines": 10
+ },
+ {
+  "file": "test/import-mapping.test.ts",
+  "lines": 26
+ },
+ {
+  "file": "test/import-parser.test.ts",
+  "lines": 36
+ },
+ {
+  "file": "test/local-platform-revision.test.ts",
+  "lines": 28
+ },
+ {
+  "file": "test/media-template.test.ts",
+  "lines": 43
+ },
+ {
+  "file": "test/media.test.ts",
+  "lines": 161
+ },
+ {
+  "file": "test/message-recovery.test.ts",
+  "lines": 18
+ },
+ {
+  "file": "test/messaging-load.test.ts",
+  "lines": 16
+ },
+ {
+  "file": "test/messaging-provider.test.ts",
+  "lines": 117
+ },
+ {
+  "file": "test/messaging-source-reference.test.ts",
+  "lines": 20
+ },
+ {
+  "file": "test/messaging.test.ts",
+  "lines": 64
+ },
+ {
+  "file": "test/meta-source-catalog.test.ts",
+  "lines": 53
+ },
+ {
+  "file": "test/migrations.test.ts",
+  "lines": 16
+ },
+ {
+  "file": "test/notification-link.test.ts",
+  "lines": 22
+ },
+ {
+  "file": "test/notifications.test.ts",
+  "lines": 32
+ },
+ {
+  "file": "test/operations-topics.test.ts",
+  "lines": 18
+ },
+ {
+  "file": "test/outbound-authority.test.ts",
+  "lines": 14
+ },
+ {
+  "file": "test/outbound-media.test.ts",
+  "lines": 94
+ },
+ {
+  "file": "test/pagination.test.ts",
+  "lines": 12
+ },
+ {
+  "file": "test/payment-checkout.test.ts",
+  "lines": 74
+ },
+ {
+  "file": "test/payment-confirmation-policy.test.ts",
+  "lines": 24
+ },
+ {
+  "file": "test/payment-dispatch-policy.test.ts",
+  "lines": 55
+ },
+ {
+  "file": "test/payment-eligibility.test.ts",
+  "lines": 48
+ },
+ {
+  "file": "test/payment-link-intent.test.ts",
+  "lines": 45
+ },
+ {
+  "file": "test/payment-merchant-offers.test.ts",
+  "lines": 39
+ },
+ {
+  "file": "test/payment-methods.test.ts",
+  "lines": 37
+ },
+ {
+  "file": "test/payment-no-replay.test.ts",
+  "lines": 32
+ },
+ {
+  "file": "test/payment-notifications.test.ts",
+  "lines": 29
+ },
+ {
+  "file": "test/payment-options.test.ts",
+  "lines": 40
+ },
+ {
+  "file": "test/payment-providers.test.ts",
+  "lines": 36
+ },
+ {
+  "file": "test/payment-receipt-provider.test.ts",
+  "lines": 39
+ },
+ {
+  "file": "test/payment-webhook.test.ts",
+  "lines": 49
+ },
+ {
+  "file": "test/paypal-checkout.test.ts",
+  "lines": 30
+ },
+ {
+  "file": "test/paypal-connection.test.ts",
+  "lines": 48
+ },
+ {
+  "file": "test/paypal-financial-fixture.ts",
+  "lines": 40
+ },
+ {
+  "file": "test/paypal-orders.test.ts",
+  "lines": 105
+ },
+ {
+  "file": "test/paypal-receipt.test.ts",
+  "lines": 52
+ },
+ {
+  "file": "test/paypal-test-support.ts",
+  "lines": 21
+ },
+ {
+  "file": "test/paypal-webhook.test.ts",
+  "lines": 72
+ },
+ {
+  "file": "test/qualification-answers.test.ts",
+  "lines": 15
+ },
+ {
+  "file": "test/routing.test.ts",
+  "lines": 47
+ },
+ {
+  "file": "test/safe-logging.test.ts",
+  "lines": 33
+ },
+ {
+  "file": "test/security.test.ts",
+  "lines": 32
+ },
+ {
+  "file": "test/smtp-destination.test.ts",
+  "lines": 55
+ },
+ {
+  "file": "test/source-bindings.test.ts",
+  "lines": 22
+ },
+ {
+  "file": "test/source-evaluation.test.ts",
+  "lines": 17
+ },
+ {
+  "file": "test/source-history.test.ts",
+  "lines": 39
+ },
+ {
+  "file": "test/source-intake.test.ts",
+  "lines": 15
+ },
+ {
+  "file": "test/source-mapping.test.ts",
+  "lines": 42
+ },
+ {
+  "file": "test/source-retrieval.test.ts",
+  "lines": 38
+ },
+ {
+  "file": "test/source-webhook.test.ts",
+  "lines": 52
+ },
+ {
+  "file": "test/template-sample.test.ts",
+  "lines": 41
+ },
+ {
+  "file": "test/text-template.test.ts",
+  "lines": 191
+ },
+ {
+  "file": "test/working-hours.test.ts",
+  "lines": 19
+ },
+ {
+  "file": "test/xlsx-export.test.ts",
+  "lines": 34
+ },
+ {
+  "file": "web/index.html",
+  "lines": 6
+ },
+ {
+  "file": "web/public/assets/appearance-init.js",
+  "lines": 13
+ },
+ {
+  "file": "web/src/AIActionJobs.tsx",
+  "lines": 43
+ },
+ {
+  "file": "web/src/AIFollowupSchedule.tsx",
+  "lines": 53
+ },
+ {
+  "file": "web/src/AIHumanHandoffQueue.tsx",
+  "lines": 25
+ },
+ {
+  "file": "web/src/AIOperationsFacts.tsx",
+  "lines": 232
+ },
+ {
+  "file": "web/src/AISetup.tsx",
+  "lines": 72
+ },
+ {
+  "file": "web/src/AISharedUse.tsx",
+  "lines": 33
+ },
+ {
+  "file": "web/src/AchievementAnalytics.tsx",
+  "lines": 187
+ },
+ {
+  "file": "web/src/AgentProfileWorkspace.tsx",
+  "lines": 91
+ },
+ {
+  "file": "web/src/AnalyticsWorkspace.tsx",
+  "lines": 335
+ },
+ {
+  "file": "web/src/Appearance.tsx",
+  "lines": 44
+ },
+ {
+  "file": "web/src/AuditWorkspace.tsx",
+  "lines": 112
+ },
+ {
+  "file": "web/src/AutomationWorkspace.tsx",
+  "lines": 428
+ },
+ {
+  "file": "web/src/BankTransfers.tsx",
+  "lines": 183
+ },
+ {
+  "file": "web/src/BranchTimeWorkspace.tsx",
+  "lines": 80
+ },
+ {
+  "file": "web/src/BulkFieldsWorkspace.tsx",
+  "lines": 47
+ },
+ {
+  "file": "web/src/BulkFollowupsWorkspace.tsx",
+  "lines": 37
+ },
+ {
+  "file": "web/src/CampaignAIBehaviorPolicy.tsx",
+  "lines": 75
+ },
+ {
+  "file": "web/src/CampaignAIConfiguration.tsx",
+  "lines": 60
+ },
+ {
+  "file": "web/src/CampaignAIFollowupPolicy.tsx",
+  "lines": 68
+ },
+ {
+  "file": "web/src/CampaignAIInitialMessage.tsx",
+  "lines": 32
+ },
+ {
+  "file": "web/src/CampaignAIRuntime.tsx",
+  "lines": 82
+ },
+ {
+  "file": "web/src/CampaignAISimulation.tsx",
+  "lines": 42
+ },
+ {
+  "file": "web/src/CampaignAITools.tsx",
+  "lines": 62
+ },
+ {
+  "file": "web/src/CampaignKnowledge.tsx",
+  "lines": 53
+ },
+ {
+  "file": "web/src/CampaignKnowledgeAssets.tsx",
+  "lines": 37
+ },
+ {
+  "file": "web/src/CampaignPerformanceRouting.tsx",
+  "lines": 93
+ },
+ {
+  "file": "web/src/CampaignQualification.tsx",
+  "lines": 52
+ },
+ {
+  "file": "web/src/CampaignSetupGuide.tsx",
+  "lines": 49
+ },
+ {
+  "file": "web/src/CampaignSources.tsx",
+  "lines": 128
+ },
+ {
+  "file": "web/src/CampaignTemplates.tsx",
+  "lines": 76
+ },
+ {
+  "file": "web/src/CampaignWorkspace.tsx",
+  "lines": 320
+ },
+ {
+  "file": "web/src/ContactWorkspace.tsx",
+  "lines": 133
+ },
+ {
+  "file": "web/src/ConversationAIHandoffs.tsx",
+  "lines": 91
+ },
+ {
+  "file": "web/src/ConversationAIHistory.tsx",
+  "lines": 48
+ },
+ {
+  "file": "web/src/ConversationCampaignKnowledge.tsx",
+  "lines": 28
+ },
+ {
+  "file": "web/src/ConversationCopilotDrafts.tsx",
+  "lines": 139
+ },
+ {
+  "file": "web/src/ConversationNotificationDelivery.tsx",
+  "lines": 20
+ },
+ {
+  "file": "web/src/ConversationSummarySource.tsx",
+  "lines": 69
+ },
+ {
+  "file": "web/src/Dashboard.tsx",
+  "lines": 213
+ },
+ {
+  "file": "web/src/DiscardDialog.tsx",
+  "lines": 35
+ },
+ {
+  "file": "web/src/EmailNotificationOutbox.tsx",
+  "lines": 64
+ },
+ {
+  "file": "web/src/EmailNotificationSettings.tsx",
+  "lines": 101
+ },
+ {
+  "file": "web/src/EmailSetup.tsx",
+  "lines": 33
+ },
+ {
+  "file": "web/src/EnrollmentEvidence.tsx",
+  "lines": 24
+ },
+ {
+  "file": "web/src/ExportWorkspace.tsx",
+  "lines": 46
+ },
+ {
+  "file": "web/src/ExternalContact.tsx",
+  "lines": 134
+ },
+ {
+  "file": "web/src/FieldFilterValue.tsx",
+  "lines": 21
+ },
+ {
+  "file": "web/src/FieldWorkspace.tsx",
+  "lines": 194
+ },
+ {
+  "file": "web/src/FollowUpHistory.tsx",
+  "lines": 24
+ },
+ {
+  "file": "web/src/FollowUpNotifications.tsx",
+  "lines": 25
+ },
+ {
+  "file": "web/src/FollowUpTaskActions.tsx",
+  "lines": 184
+ },
+ {
+  "file": "web/src/FollowupQueue.tsx",
+  "lines": 279
+ },
+ {
+  "file": "web/src/GenericSourceWorkspace.tsx",
+  "lines": 235
+ },
+ {
+  "file": "web/src/GoogleCaptureWorkspace.tsx",
+  "lines": 39
+ },
+ {
+  "file": "web/src/GoogleExportDelivery.tsx",
+  "lines": 33
+ },
+ {
+  "file": "web/src/GoogleExportWorkspace.tsx",
+  "lines": 40
+ },
+ {
+  "file": "web/src/GoogleOperationalResources.tsx",
+  "lines": 22
+ },
+ {
+  "file": "web/src/GooglePickerSettings.tsx",
+  "lines": 39
+ },
+ {
+  "file": "web/src/GooglePickerWorkspace.tsx",
+  "lines": 50
+ },
+ {
+  "file": "web/src/GoogleResourceAccess.tsx",
+  "lines": 30
+ },
+ {
+  "file": "web/src/GoogleSetup.tsx",
+  "lines": 73
+ },
+ {
+  "file": "web/src/HandoffClockEditor.tsx",
+  "lines": 36
+ },
+ {
+  "file": "web/src/HandoffReception.tsx",
+  "lines": 20
+ },
+ {
+  "file": "web/src/HandoffSLA.tsx",
+  "lines": 28
+ },
+ {
+  "file": "web/src/ImportContactReviewWorkspace.tsx",
+  "lines": 33
+ },
+ {
+  "file": "web/src/ImportDatasetWorkspace.tsx",
+  "lines": 29
+ },
+ {
+  "file": "web/src/ImportExecutionWorkspace.tsx",
+  "lines": 35
+ },
+ {
+  "file": "web/src/ImportMappingWorkspace.tsx",
+  "lines": 52
+ },
+ {
+  "file": "web/src/ImportReviewWorkspace.tsx",
+  "lines": 73
+ },
+ {
+  "file": "web/src/ImportWorkspace.tsx",
+  "lines": 79
+ },
+ {
+  "file": "web/src/IntegrationCatalog.tsx",
+  "lines": 159
+ },
+ {
+  "file": "web/src/IntegrationDestinations.ts",
+  "lines": 5
+ },
+ {
+  "file": "web/src/LeadAttentionFailures.tsx",
+  "lines": 35
+ },
+ {
+  "file": "web/src/LeadAutomationReview.tsx",
+  "lines": 90
+ },
+ {
+  "file": "web/src/LeadBranchTransfer.tsx",
+  "lines": 114
+ },
+ {
+  "file": "web/src/LeadConversations.tsx",
+  "lines": 567
+ },
+ {
+  "file": "web/src/LeadCustomerOperations.tsx",
+  "lines": 44
+ },
+ {
+  "file": "web/src/LeadFields.tsx",
+  "lines": 175
+ },
+ {
+  "file": "web/src/LeadFilterSelect.tsx",
+  "lines": 59
+ },
+ {
+  "file": "web/src/LeadFinancialSummary.tsx",
+  "lines": 72
+ },
+ {
+  "file": "web/src/LeadIntakeOrigin.tsx",
+  "lines": 75
+ },
+ {
+  "file": "web/src/LeadLabels.ts",
+  "lines": 40
+ },
+ {
+  "file": "web/src/LeadNotificationPreferences.tsx",
+  "lines": 38
+ },
+ {
+  "file": "web/src/LeadPaymentRequests.tsx",
+  "lines": 118
+ },
+ {
+  "file": "web/src/LeadQualification.tsx",
+  "lines": 111
+ },
+ {
+  "file": "web/src/LeadSearch.tsx",
+  "lines": 304
+ },
+ {
+  "file": "web/src/LeadWorkflow.tsx",
+  "lines": 199
+ },
+ {
+  "file": "web/src/ManualCampaignPicker.tsx",
+  "lines": 68
+ },
+ {
+  "file": "web/src/MessageAttachment.tsx",
+  "lines": 48
+ },
+ {
+  "file": "web/src/MessageDelivery.tsx",
+  "lines": 123
+ },
+ {
+  "file": "web/src/MessageSourceReference.tsx",
+  "lines": 17
+ },
+ {
+  "file": "web/src/MessagingEventProcessing.tsx",
+  "lines": 52
+ },
+ {
+  "file": "web/src/MessagingInboundReview.tsx",
+  "lines": 125
+ },
+ {
+  "file": "web/src/MessagingSetup.tsx",
+  "lines": 290
+ },
+ {
+  "file": "web/src/MessagingTestSend.tsx",
+  "lines": 108
+ },
+ {
+  "file": "web/src/MessagingWebhookSetup.tsx",
+  "lines": 72
+ },
+ {
+  "file": "web/src/MetaSourceSetup.tsx",
+  "lines": 117
+ },
+ {
+  "file": "web/src/MetaSourceWebhook.tsx",
+  "lines": 77
+ },
+ {
+  "file": "web/src/NotificationCenter.tsx",
+  "lines": 193
+ },
+ {
+  "file": "web/src/NotificationEmailDestination.tsx",
+  "lines": 69
+ },
+ {
+  "file": "web/src/NotificationPreview.tsx",
+  "lines": 58
+ },
+ {
+  "file": "web/src/NotificationTemplates.tsx",
+  "lines": 63
+ },
+ {
+  "file": "web/src/OperationalNotificationControls.tsx",
+  "lines": 90
+ },
+ {
+  "file": "web/src/PaymentEligibility.tsx",
+  "lines": 36
+ },
+ {
+  "file": "web/src/PaymentMethods.tsx",
+  "lines": 110
+ },
+ {
+  "file": "web/src/PaymentNotifications.tsx",
+  "lines": 116
+ },
+ {
+  "file": "web/src/PaymentSetup.tsx",
+  "lines": 188
+ },
+ {
+  "file": "web/src/PaymentWebhooks.tsx",
+  "lines": 131
+ },
+ {
+  "file": "web/src/PersonalAccount.tsx",
+  "lines": 482
+ },
+ {
+  "file": "web/src/SLANotificationPreference.tsx",
+  "lines": 10
+ },
+ {
+  "file": "web/src/SourceFieldMapping.tsx",
+  "lines": 97
+ },
+ {
+  "file": "web/src/SourceHistoricalSync.tsx",
+  "lines": 77
+ },
+ {
+  "file": "web/src/SourceResourceAccess.tsx",
+  "lines": 47
+ },
+ {
+  "file": "web/src/SourceSubmissions.tsx",
+  "lines": 82
+ },
+ {
+  "file": "web/src/StaffDeactivation.tsx",
+  "lines": 93
+ },
+ {
+  "file": "web/src/StaffMessagingConfiguration.tsx",
+  "lines": 244
+ },
+ {
+  "file": "web/src/StaffMessagingDestination.tsx",
+  "lines": 120
+ },
+ {
+  "file": "web/src/StaffOperationalScope.tsx",
+  "lines": 81
+ },
+ {
+  "file": "web/src/TemplateButtons.tsx",
+  "lines": 19
+ },
+ {
+  "file": "web/src/TemplateSamples.tsx",
+  "lines": 79
+ },
+ {
+  "file": "web/src/TemplateSetup.tsx",
+  "lines": 208
+ },
+ {
+  "file": "web/src/UserPasswordReset.tsx",
+  "lines": 47
+ },
+ {
+  "file": "web/src/VoiceRecorder.tsx",
+  "lines": 75
+ },
+ {
+  "file": "web/src/WorkingHoursEditor.tsx",
+  "lines": 50
+ },
+ {
+  "file": "web/src/WorkspaceIcons.tsx",
+  "lines": 65
+ },
+ {
+  "file": "web/src/WorkspacePopover.tsx",
+  "lines": 48
+ },
+ {
+  "file": "web/src/WorkspaceShell.tsx",
+  "lines": 257
+ },
+ {
+  "file": "web/src/WorkspaceTabs.tsx",
+  "lines": 42
+ },
+ {
+  "file": "web/src/achievement-analytics.css",
+  "lines": 91
+ },
+ {
+  "file": "web/src/api.ts",
+  "lines": 61
+ },
+ {
+  "file": "web/src/design.css",
+  "lines": 458
+ },
+ {
+  "file": "web/src/field-filter.ts",
+  "lines": 18
+ },
+ {
+  "file": "web/src/follow-up-workspace.css",
+  "lines": 195
+ },
+ {
+  "file": "web/src/fonts/OFL-Alexandria.txt",
+  "lines": 94
+ },
+ {
+  "file": "web/src/fonts/OFL-IBM-Plex-Sans-Arabic.txt",
+  "lines": 94
+ },
+ {
+  "file": "web/src/fonts/OFL-Manrope.txt",
+  "lines": 94
+ },
+ {
+  "file": "web/src/fonts/OFL-Plus-Jakarta-Sans.txt",
+  "lines": 94
+ },
+ {
+  "file": "web/src/fonts/alexandria-arabic-bold.woff2",
+  "lines": null
+ },
+ {
+  "file": "web/src/fonts/ibm-plex-sans-arabic-bold.woff2",
+  "lines": null
+ },
+ {
+  "file": "web/src/fonts/ibm-plex-sans-arabic-medium.woff2",
+  "lines": null
+ },
+ {
+  "file": "web/src/fonts/ibm-plex-sans-arabic-regular.woff2",
+  "lines": null
+ },
+ {
+  "file": "web/src/fonts/ibm-plex-sans-arabic-semibold.woff2",
+  "lines": null
+ },
+ {
+  "file": "web/src/fonts/manrope-latin-ext.woff2",
+  "lines": null
+ },
+ {
+  "file": "web/src/fonts/manrope-latin.woff2",
+  "lines": null
+ },
+ {
+  "file": "web/src/fonts/plus-jakarta-sans-latin-bold.woff2",
+  "lines": null
+ },
+ {
+  "file": "web/src/main.tsx",
+  "lines": 928
+ },
+ {
+  "file": "web/src/notification-attention.ts",
+  "lines": 18
+ },
+ {
+  "file": "web/src/personal-account.css",
+  "lines": 30
+ },
+ {
+  "file": "web/src/style.css",
+  "lines": 39
+ },
+ {
+  "file": "web/src/useNotificationIndicator.ts",
+  "lines": 57
+ },
+ {
+  "file": "web/src/workspaces.css",
+  "lines": 269
+ },
+ {
+  "file": "web/tsconfig.json",
+  "lines": 16
+ },
+ {
+  "file": "web/vite.config.ts",
+  "lines": 8
+ }
+]

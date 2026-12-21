@@ -1,0 +1,445 @@
+{
+  "key": "admin-fr-dark-1440",
+  "version": "159.0.4402.72",
+  "errors": [],
+  "warnings": [
+    [
+      "error",
+      "Failed to load resource"
+    ]
+  ],
+  "statuses": [
+    [
+      401,
+      "/api/auth/me"
+    ]
+  ],
+  "pages": [
+    {
+      "page": "dashboard",
+      "h1": "Tableau de l’organisation",
+      "length": 1336,
+      "overflow": 0,
+      "height": 1722,
+      "controls": 27,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": []
+    },
+    {
+      "page": "leads",
+      "h1": "Opérations",
+      "length": 1159,
+      "overflow": 0,
+      "height": 1235,
+      "controls": 51,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 14,
+      "scrolls": 0,
+      "calls": [
+        "/api/leads"
+      ]
+    },
+    {
+      "page": "contacts",
+      "h1": "Contacts",
+      "length": 270,
+      "overflow": 0,
+      "height": 960,
+      "controls": 11,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/contacts"
+      ]
+    },
+    {
+      "page": "contactReviews",
+      "h1": "Correspondances à examiner",
+      "length": 423,
+      "overflow": 0,
+      "height": 960,
+      "controls": 8,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/contact-reviews",
+        "/api/import-contact-reviews"
+      ]
+    },
+    {
+      "page": "followups",
+      "h1": "Suivis",
+      "length": 500,
+      "overflow": 0,
+      "height": 960,
+      "controls": 20,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/followups"
+      ]
+    },
+    {
+      "page": "campaigns",
+      "h1": "Campagnes",
+      "length": 410,
+      "overflow": 0,
+      "height": 960,
+      "controls": 11,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": []
+    },
+    {
+      "page": "fields",
+      "h1": "Champs dynamiques",
+      "length": 208,
+      "overflow": 0,
+      "height": 960,
+      "controls": 8,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": []
+    },
+    {
+      "page": "branches",
+      "h1": "Agences et équipe",
+      "length": 191,
+      "overflow": 0,
+      "height": 960,
+      "controls": 6,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": []
+    },
+    {
+      "page": "users",
+      "h1": "Utilisateurs",
+      "length": 1343,
+      "overflow": 0,
+      "height": 1630,
+      "controls": 38,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": []
+    },
+    {
+      "page": "analytics",
+      "h1": "Analyses",
+      "length": 3003,
+      "overflow": 0,
+      "height": 3426,
+      "controls": 44,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/campaigns",
+        "/api/users",
+        "/api/analytics/overview",
+        "/api/analytics/groups",
+        "/api/analytics/agents"
+      ]
+    },
+    {
+      "page": "operationsAssistant",
+      "h1": "Assistant opérationnel",
+      "length": 904,
+      "overflow": 0,
+      "height": 960,
+      "controls": 9,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/ai/operations/questions",
+        "/api/campaigns"
+      ]
+    },
+    {
+      "page": "integrationCatalog",
+      "h1": "Intégrations",
+      "length": 1629,
+      "overflow": 0,
+      "height": 1232,
+      "controls": 25,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/integrations"
+      ]
+    },
+    {
+      "page": "messagingSetup",
+      "h1": "Messagerie",
+      "length": 1474,
+      "overflow": 0,
+      "height": 1428,
+      "controls": 20,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 1,
+      "scrolls": 1,
+      "calls": [
+        "/api/messaging/connections",
+        "/api/messaging/branches/ID/default-sender",
+        "/api/messaging/branches/ID/policy",
+        "/api/messaging/branches/ID/senders"
+      ]
+    },
+    {
+      "page": "metaSources",
+      "h1": "Sources Meta",
+      "length": 698,
+      "overflow": 0,
+      "height": 960,
+      "controls": 11,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/sources/meta/connections"
+      ]
+    },
+    {
+      "page": "genericSources",
+      "h1": "Sources webhook",
+      "length": 371,
+      "overflow": 0,
+      "height": 960,
+      "controls": 14,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/sources/generic/connections"
+      ]
+    },
+    {
+      "page": "paymentSetup",
+      "h1": "Configuration du paiement",
+      "length": 2262,
+      "overflow": 0,
+      "height": 1770,
+      "controls": 39,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 1,
+      "scrolls": 1,
+      "calls": [
+        "/api/payments/currencies",
+        "/api/payments/bank-accounts",
+        "/api/payments/connections",
+        "/api/payments/methods"
+      ]
+    },
+    {
+      "page": "googleSetup",
+      "h1": "Connexions Google Sheets",
+      "length": 2068,
+      "overflow": 0,
+      "height": 1622,
+      "controls": 22,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/google/campaigns",
+        "/api/google/setup",
+        "/api/google/captures",
+        "/api/google/connections"
+      ]
+    },
+    {
+      "page": "emailSetup",
+      "h1": "E-mail opérationnel",
+      "length": 1468,
+      "overflow": 0,
+      "height": 1021,
+      "controls": 21,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 1,
+      "scrolls": 1,
+      "calls": [
+        "/api/email/connections"
+      ]
+    },
+    {
+      "page": "identityEmail",
+      "h1": "E-mail des comptes",
+      "length": 622,
+      "overflow": 0,
+      "height": 960,
+      "controls": 19,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 1,
+      "scrolls": 1,
+      "calls": [
+        "/api/identity/deliveries",
+        "/api/identity/email"
+      ]
+    },
+    {
+      "page": "aiSetup",
+      "h1": "Configuration IA",
+      "length": 864,
+      "overflow": 0,
+      "height": 960,
+      "controls": 17,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 1,
+      "calls": [
+        "/api/ai/connections",
+        "/api/ai/profiles"
+      ]
+    },
+    {
+      "page": "automations",
+      "h1": "Gouvernance",
+      "length": 409,
+      "overflow": 0,
+      "height": 960,
+      "controls": 5,
+      "unnamed": 1,
+      "unlabeled": [
+        [
+          "BUTTON",
+          "submit",
+          null
+        ]
+      ],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/automations"
+      ]
+    },
+    {
+      "page": "audit",
+      "h1": "Journal d’audit",
+      "length": 2202,
+      "overflow": 0,
+      "height": 1633,
+      "controls": 7,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/audit-events"
+      ]
+    },
+    {
+      "page": "profile",
+      "h1": "Mon compte",
+      "length": 335,
+      "overflow": 0,
+      "height": 960,
+      "controls": 5,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/auth/account"
+      ]
+    }
+  ],
+  "keyboard": {
+    "command": 1,
+    "compact": "true",
+    ".workspace-notifications": 0,
+    ".workspace-account": 2
+  },
+  "title": "Lead Operations",
+  "url": "http://127.0.0.1:4100/",
+  "startup": [
+    "/api/auth/me",
+    "/api/setup/status",
+    "/api/auth/login",
+    "/api/auth/me",
+    "/api/branches",
+    "/api/campaigns",
+    "/api/users",
+    "/api/notifications/indicator",
+    "/api/dashboard"
+  ],
+  "dir": "ltr",
+  "lang": "fr",
+  "theme": "dark"
+}

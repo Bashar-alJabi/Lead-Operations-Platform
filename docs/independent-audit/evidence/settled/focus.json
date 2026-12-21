@@ -1,0 +1,38 @@
+{
+  "admin": {
+    "notifications": "notifications",
+    "buttons": [
+      [
+        "New automation",
+        null,
+        "",
+        "",
+        142.625
+      ],
+      [
+        "Reload automations",
+        null,
+        "",
+        "",
+        167.515625
+      ],
+      [
+        "Refresh processing",
+        null,
+        "",
+        "",
+        162.546875
+      ]
+    ],
+    "aria": "- main:\n  - text: Account & security\n  - heading \"Governance\" [level=1]\n  - group: External contact policy\n  - heading \"Automations\" [level=2]\n  - paragraph: Rules run with current scope and authority. A rule can run once in the same chain of events.\n  - button \"New automation\"\n  - button \"Reload automations\"\n  - paragraph: No records.\n  - heading \"Automation processing\" [level=3]\n  - text: Processing stage\n  - combobox \"Processing stage\":\n    - option \"Action executions\" [selected]\n    - option \"Source matching\"\n  - button \"Refresh processing\"\n  - paragraph: No records."
+  },
+  "manager": {
+    "notifications": "notifications",
+    "metricY": 1576.296875,
+    "metrics": "العملاء المحتملون\n7\nمفتوحة\n7\nمغلقة\n0\nمؤرشفة\n0\nغير مسندة\n4\nتحتاج انتباهًا\n4\nبلا متابعة مفتوحة\n7\nعملاء محتملون بمهام متأخرة\n0\nعملاء محتملون بدفع مؤكد\n0\nعملاء محتملون بتسجيل مؤكد\n0\nعملاء محتملون بإجابات ظاهرة جمعها AI\n0\nعملاء محتملون بإجابات ظاهرة جمعها موظف\n0\nالتأهيل مكتمل\n0\nالتأهيل غير مكتمل\n0"
+  },
+  "agent": {
+    "notifications": "notifications",
+    "table": 3
+  }
+}

@@ -1,0 +1,4218 @@
+[
+ {
+  "file": "src/app.ts",
+  "line": 172,
+  "method": "GET",
+  "path": "/health/live",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/app.ts",
+  "line": 173,
+  "method": "GET",
+  "path": "/health/ready",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/email-connections.ts",
+  "line": 20,
+  "method": "GET",
+  "path": "/api/email/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/email-connections.ts",
+  "line": 21,
+  "method": "POST",
+  "path": "/api/email/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/email-connections.ts",
+  "line": 27,
+  "method": "GET",
+  "path": "/api/email/connections/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/email-connections.ts",
+  "line": 28,
+  "method": "PUT",
+  "path": "/api/email/connections/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/email-connections.ts",
+  "line": 38,
+  "method": "POST",
+  "path": "/api/email/connections/:id/disable",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/email-connections.ts",
+  "line": 41,
+  "method": "POST",
+  "path": "/api/email/connections/:id/test",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/email-connections.ts",
+  "line": 56,
+  "method": "GET",
+  "path": "/api/email/connections/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/email-connections.ts",
+  "line": 57,
+  "method": "GET",
+  "path": "/api/email/connections/:id/probes",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/lead-attention-notifications.ts",
+  "line": 40,
+  "method": "GET",
+  "path": "/api/notifications/lead-attention/failures",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/lead-attention-notifications.ts",
+  "line": 52,
+  "method": "POST",
+  "path": "/api/notifications/lead-attention/failures/:id/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/notification-email-outbox.ts",
+  "line": 38,
+  "method": "GET",
+  "path": "/api/notification-email/deliveries",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/notification-email-outbox.ts",
+  "line": 82,
+  "method": "POST",
+  "path": "/api/notification-email/deliveries/:id/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/notification-email-outbox.ts",
+  "line": 103,
+  "method": "GET",
+  "path": "/api/notification-email/page-failures",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/notification-email-outbox.ts",
+  "line": 120,
+  "method": "POST",
+  "path": "/api/notification-email/page-failures/:id/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/operational-notifications.ts",
+  "line": 45,
+  "method": "GET",
+  "path": "/api/notifications/operational/failures",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/operational-notifications.ts",
+  "line": 59,
+  "method": "POST",
+  "path": "path+'/:id/retry'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/agent-profile.ts",
+  "line": 34,
+  "method": "GET",
+  "path": "/api/users/:id/agent-profile",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/agent-profile.ts",
+  "line": 42,
+  "method": "PUT",
+  "path": "/api/users/:id/agent-profile",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/agent-profile.ts",
+  "line": 62,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/ai-action-jobs.ts",
+  "line": 25,
+  "method": "GET",
+  "path": "/api/conversations/:id/ai-action-jobs",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-action-jobs.ts",
+  "line": 44,
+  "method": "GET",
+  "path": "root + '/:jobId/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-action-jobs.ts",
+  "line": 60,
+  "method": "POST",
+  "path": "root + '/:jobId/retry'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-behavior-policy.ts",
+  "line": 20,
+  "method": "GET",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-behavior-policy.ts",
+  "line": 24,
+  "method": "PUT",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-behavior-policy.ts",
+  "line": 42,
+  "method": "GET",
+  "path": "root + '/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-behavior-policy.ts",
+  "line": 48,
+  "method": "GET",
+  "path": "root + '/versions/:version'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-behavior-policy.ts",
+  "line": 55,
+  "method": "POST",
+  "path": "/api/ai/campaigns/:id/behavior-policy/preview",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 37,
+  "method": "GET",
+  "path": "/api/ai/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 45,
+  "method": "GET",
+  "path": "/api/ai/connections/:id/models",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 55,
+  "method": "POST",
+  "path": "/api/ai/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 69,
+  "method": "PUT",
+  "path": "/api/ai/connections/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 80,
+  "method": "POST",
+  "path": "`/api/ai/connections/:id/${action}`",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 90,
+  "method": "GET",
+  "path": "`/api/ai/connections/:id/${kind}`",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 102,
+  "method": "POST",
+  "path": "/api/ai/connections/:id/test",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 132,
+  "method": "GET",
+  "path": "/api/ai/profiles",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 140,
+  "method": "ROUTE",
+  "path": "{ method:update ? 'PUT' : 'POST',url:'/api/ai/profiles'+(update ? '/:id' : ''),schema:{ ...(update ? { params } : {}),body:{ ",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-connections.ts",
+  "line": 152,
+  "method": "GET",
+  "path": "/api/ai/profiles/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-copilot-context.ts",
+  "line": 9,
+  "method": "GET",
+  "path": "/api/conversations/:id/ai-summary-context",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-copilot-drafts.ts",
+  "line": 22,
+  "method": "POST",
+  "path": "/api/conversations/:id/copilot-drafts",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/ai-copilot-knowledge.ts",
+  "line": 12,
+  "method": "GET",
+  "path": "/api/conversations/:id/ai-campaign-knowledge",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-copilot-knowledge.ts",
+  "line": 21,
+  "method": "GET",
+  "path": "root+'/assets/:assetId/download'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/ai-copilot-rewrite.ts",
+  "line": 15,
+  "method": "POST",
+  "path": "/api/conversations/:id/copilot-rewrite",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/ai-copilot.ts",
+  "line": 17,
+  "method": "POST",
+  "path": "/api/conversations/:id/ai-summaries",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-copilot.ts",
+  "line": 36,
+  "method": "GET",
+  "path": "/api/conversations/:id/ai-summaries",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-copilot.ts",
+  "line": 48,
+  "method": "GET",
+  "path": "root+'/:summaryId'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-customer-history.ts",
+  "line": 14,
+  "method": "POST",
+  "path": "/api/conversations/:id/ai-handoff-summary",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-customer-history.ts",
+  "line": 35,
+  "method": "GET",
+  "path": "/api/ai/human-handoff-queue",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-customer-history.ts",
+  "line": 56,
+  "method": "GET",
+  "path": "/api/conversations/:id/ai-handoffs",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-customer-history.ts",
+  "line": 118,
+  "method": "GET",
+  "path": "/api/conversations/:id/ai-customer-executions",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-followup-policy.ts",
+  "line": 10,
+  "method": "GET",
+  "path": "/api/ai/campaigns/:id/followup-policy",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-followup-policy.ts",
+  "line": 17,
+  "method": "PUT",
+  "path": "/api/ai/campaigns/:id/followup-policy",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-followup-policy.ts",
+  "line": 33,
+  "method": "POST",
+  "path": "root + '/preview'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-followup-policy.ts",
+  "line": 49,
+  "method": "GET",
+  "path": "root + '/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-followup-policy.ts",
+  "line": 55,
+  "method": "GET",
+  "path": "root + '/versions/:version'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-handoff-clock.ts",
+  "line": 24,
+  "method": "GET",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-handoff-clock.ts",
+  "line": 32,
+  "method": "PUT",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-handoff-clock.ts",
+  "line": 47,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-initial-message.ts",
+  "line": 21,
+  "method": "GET",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-initial-message.ts",
+  "line": 29,
+  "method": "PUT",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-initial-message.ts",
+  "line": 57,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge-assets.ts",
+  "line": 48,
+  "method": "GET",
+  "path": "/api/ai/campaigns/:id/knowledge/assets",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge-assets.ts",
+  "line": 58,
+  "method": "POST",
+  "path": "root+'/:assetId/review'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge-assets.ts",
+  "line": 71,
+  "method": "GET",
+  "path": "root+'/:assetId'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge-assets.ts",
+  "line": 78,
+  "method": "GET",
+  "path": "root+'/:assetId/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge-assets.ts",
+  "line": 88,
+  "method": "GET",
+  "path": "root+'/:assetId/download'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/ai-knowledge.ts",
+  "line": 32,
+  "method": "GET",
+  "path": "/api/ai/campaigns/:id/knowledge",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge.ts",
+  "line": 39,
+  "method": "PUT",
+  "path": "root+'/draft'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge.ts",
+  "line": 51,
+  "method": "POST",
+  "path": "root+'/preview'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge.ts",
+  "line": 59,
+  "method": "POST",
+  "path": "root+'/publish'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge.ts",
+  "line": 77,
+  "method": "GET",
+  "path": "root+'/'+kind",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-knowledge.ts",
+  "line": 88,
+  "method": "GET",
+  "path": "root+'/versions/:version'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-operational-config.ts",
+  "line": 25,
+  "method": "GET",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-operational-config.ts",
+  "line": 28,
+  "method": "PUT",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-operational-config.ts",
+  "line": 40,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-operational-config.ts",
+  "line": 47,
+  "method": "GET",
+  "path": "root+'/versions/:version'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-operational-config.ts",
+  "line": 54,
+  "method": "GET",
+  "path": "/api/ai/branches/:id/handoff-targets",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-operational-config.ts",
+  "line": 62,
+  "method": "GET",
+  "path": "/api/ai/campaigns/:id/effective-configuration",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-operations-facts.ts",
+  "line": 18,
+  "method": "GET",
+  "path": "/api/ai/operations/questions",
+  "inlineSchema": false,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/ai-operations-facts.ts",
+  "line": 24,
+  "method": "POST",
+  "path": "/api/ai/operations/facts",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/ai-qualification.ts",
+  "line": 31,
+  "method": "GET",
+  "path": "/api/ai/campaigns/:id/qualification",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-qualification.ts",
+  "line": 41,
+  "method": "PUT",
+  "path": "/api/ai/campaigns/:id/qualification",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-qualification.ts",
+  "line": 55,
+  "method": "POST",
+  "path": "root+'/preview'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-qualification.ts",
+  "line": 67,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-qualification.ts",
+  "line": 72,
+  "method": "GET",
+  "path": "root+'/versions/:version'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-runtime.ts",
+  "line": 14,
+  "method": "GET",
+  "path": "/api/ai/campaigns/:id/runtime",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/ai-runtime.ts",
+  "line": 36,
+  "method": "PUT",
+  "path": "root+'/:capability'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-shared-use.ts",
+  "line": 15,
+  "method": "GET",
+  "path": "/api/ai/connections/:id/branch-use",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-shared-use.ts",
+  "line": 23,
+  "method": "PUT",
+  "path": "/api/ai/connections/:id/branch-use",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-shared-use.ts",
+  "line": 32,
+  "method": "GET",
+  "path": "root+'/:branchId/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-shared-use.ts",
+  "line": 40,
+  "method": "GET",
+  "path": "/api/ai/usable-profiles",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-simulation.ts",
+  "line": 15,
+  "method": "POST",
+  "path": "/api/ai/campaigns/:id/simulations",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-simulation.ts",
+  "line": 37,
+  "method": "GET",
+  "path": "/api/ai/campaigns/:id/simulations",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-simulation.ts",
+  "line": 47,
+  "method": "GET",
+  "path": "root+'/:simulationId'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-tool-policy.ts",
+  "line": 24,
+  "method": "GET",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-tool-policy.ts",
+  "line": 28,
+  "method": "PUT",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-tool-policy.ts",
+  "line": 44,
+  "method": "GET",
+  "path": "root + '/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/ai-tool-policy.ts",
+  "line": 50,
+  "method": "GET",
+  "path": "root + '/versions/:version'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/analytics.ts",
+  "line": 44,
+  "method": "GET",
+  "path": "/api/analytics/achievements",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/analytics.ts",
+  "line": 57,
+  "method": "GET",
+  "path": "/api/analytics/achievement-records",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/analytics.ts",
+  "line": 89,
+  "method": "GET",
+  "path": "/api/analytics/overview",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/analytics.ts",
+  "line": 126,
+  "method": "GET",
+  "path": "/api/analytics/financial-records",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/analytics.ts",
+  "line": 149,
+  "method": "GET",
+  "path": "/api/analytics/leads",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/analytics.ts",
+  "line": 167,
+  "method": "GET",
+  "path": "/api/analytics/groups",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/analytics.ts",
+  "line": 190,
+  "method": "GET",
+  "path": "/api/analytics/agents",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/audit.ts",
+  "line": 24,
+  "method": "GET",
+  "path": "/api/audit-events",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 43,
+  "method": "GET",
+  "path": "/api/setup/status",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 48,
+  "method": "POST",
+  "path": "/api/setup/bootstrap",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 76,
+  "method": "POST",
+  "path": "/api/auth/login",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 105,
+  "method": "POST",
+  "path": "/api/auth/logout",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 112,
+  "method": "POST",
+  "path": "/api/auth/password",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 137,
+  "method": "POST",
+  "path": "/api/auth/forgot",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 162,
+  "method": "POST",
+  "path": "/api/users/:id/password-reset",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 188,
+  "method": "POST",
+  "path": "/api/auth/reset",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 213,
+  "method": "POST",
+  "path": "/api/auth/invitations/accept",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 241,
+  "method": "GET",
+  "path": "/api/auth/me",
+  "inlineSchema": false,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 247,
+  "method": "GET",
+  "path": "/api/users",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 274,
+  "method": "POST",
+  "path": "/api/users",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 307,
+  "method": "POST",
+  "path": "/api/users/:id/invitation",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 330,
+  "method": "GET",
+  "path": "/api/users/:id/deactivation",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/auth.ts",
+  "line": 340,
+  "method": "PATCH",
+  "path": "/api/users/:id/status",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/authenticator.ts",
+  "line": 47,
+  "method": "GET",
+  "path": "/api/auth/account/authenticator",
+  "inlineSchema": false,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/authenticator.ts",
+  "line": 56,
+  "method": "POST",
+  "path": "root+'/setup'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/authenticator.ts",
+  "line": 64,
+  "method": "POST",
+  "path": "root+'/confirm'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/authenticator.ts",
+  "line": 75,
+  "method": "POST",
+  "path": "root+'/disable'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/authenticator.ts",
+  "line": 92,
+  "method": "POST",
+  "path": "enrollment+'/setup'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/authenticator.ts",
+  "line": 97,
+  "method": "POST",
+  "path": "enrollment+'/confirm'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/authenticator.ts",
+  "line": 107,
+  "method": "GET",
+  "path": "root+'-policy'",
+  "inlineSchema": false,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/authenticator.ts",
+  "line": 117,
+  "method": "PATCH",
+  "path": "root+'-policy'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 118,
+  "method": "GET",
+  "path": "/api/automations/condition-agents",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 133,
+  "method": "GET",
+  "path": "/api/automations/trigger-fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 150,
+  "method": "GET",
+  "path": "/api/automations/trigger-fields/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 160,
+  "method": "GET",
+  "path": "/api/automations",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 184,
+  "method": "POST",
+  "path": "/api/automations",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 211,
+  "method": "PUT",
+  "path": "/api/automations/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 255,
+  "method": "GET",
+  "path": "/api/automations/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 264,
+  "method": "GET",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 282,
+  "method": "GET",
+  "path": "root+'/:id/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/automations.ts",
+  "line": 290,
+  "method": "POST",
+  "path": "root+'/:id/retry'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 79,
+  "method": "GET",
+  "path": "/api/payments/bank-accounts",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 88,
+  "method": "POST",
+  "path": "/api/payments/bank-accounts",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 109,
+  "method": "PUT",
+  "path": "/api/payments/bank-accounts/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 120,
+  "method": "GET",
+  "path": "/api/payments/bank-accounts/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 129,
+  "method": "GET",
+  "path": "/api/leads/:id/bank-transfers",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 132,
+  "method": "POST",
+  "path": "/api/leads/:id/bank-transfers",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 173,
+  "method": "POST",
+  "path": "/api/leads/:id/bank-transfers/:transferId/resolve-unpaid",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 209,
+  "method": "GET",
+  "path": "/api/leads/:id/bank-transfers/:transferId/conflicts",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 237,
+  "method": "POST",
+  "path": "/api/leads/:id/bank-transfers/:transferId/confirm",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 292,
+  "method": "GET",
+  "path": "/api/payments/bank-accounts/:id/sources",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 300,
+  "method": "POST",
+  "path": "/api/payments/bank-accounts/:id/sources",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 312,
+  "method": "POST",
+  "path": "/api/payments/bank-accounts/:id/disable-source",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 321,
+  "method": "GET",
+  "path": "/api/payments/bank-accounts/:id/events",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 331,
+  "method": "GET",
+  "path": "/api/payments/bank-accounts/:id/events/:transferId/attempts",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bank-transfers.ts",
+  "line": 340,
+  "method": "POST",
+  "path": "/api/payments/bank-accounts/:id/events/:transferId/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/branch-timezone.ts",
+  "line": 23,
+  "method": "GET",
+  "path": "/api/branches/:id/timezone",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/branch-timezone.ts",
+  "line": 29,
+  "method": "PUT",
+  "path": "/api/branches/:id/timezone",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/branch-timezone.ts",
+  "line": 54,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/bulk-fields.ts",
+  "line": 11,
+  "method": "POST",
+  "path": "/api/leads/bulk/fields/preview",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bulk-fields.ts",
+  "line": 29,
+  "method": "POST",
+  "path": "/api/leads/bulk/fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bulk-follow-ups.ts",
+  "line": 9,
+  "method": "POST",
+  "path": "/api/leads/bulk/followups/preview",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/bulk-follow-ups.ts",
+  "line": 21,
+  "method": "POST",
+  "path": "/api/leads/bulk/followups",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaign-templates.ts",
+  "line": 45,
+  "method": "GET",
+  "path": "/api/messaging/campaigns/:id/templates",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaign-templates.ts",
+  "line": 76,
+  "method": "PUT",
+  "path": "/api/messaging/campaigns/:id/templates/:templateId",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 94,
+  "method": "GET",
+  "path": "/api/leads/manual-campaigns",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 118,
+  "method": "GET",
+  "path": "/api/campaigns/:id/manual-intake-fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 134,
+  "method": "GET",
+  "path": "/api/campaigns",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 173,
+  "method": "POST",
+  "path": "/api/campaigns",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 198,
+  "method": "GET",
+  "path": "/api/campaigns/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 221,
+  "method": "GET",
+  "path": "/api/campaigns/:id/conversion-fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 237,
+  "method": "GET",
+  "path": "/api/campaigns/:id/readiness",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 249,
+  "method": "GET",
+  "path": "/api/campaigns/:id/performance-routing",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 260,
+  "method": "PUT",
+  "path": "/api/campaigns/:id/performance-routing",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 288,
+  "method": "GET",
+  "path": "performancePath+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 305,
+  "method": "GET",
+  "path": "/api/campaigns/:id/eligible-agents",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 324,
+  "method": "PATCH",
+  "path": "/api/campaigns/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 380,
+  "method": "PUT",
+  "path": "/api/campaigns/:id/agents",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 404,
+  "method": "DELETE",
+  "path": "/api/campaigns/:id/agents/:agentId",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 428,
+  "method": "POST",
+  "path": "/api/campaigns/:id/activate",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/campaigns.ts",
+  "line": 444,
+  "method": "POST",
+  "path": "/api/campaigns/:id/deactivate",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/contacts.ts",
+  "line": 32,
+  "method": "GET",
+  "path": "/api/contacts",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/contacts.ts",
+  "line": 59,
+  "method": "GET",
+  "path": "/api/contacts/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/contacts.ts",
+  "line": 81,
+  "method": "PATCH",
+  "path": "/api/contacts/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/contacts.ts",
+  "line": 131,
+  "method": "GET",
+  "path": "/api/contact-reviews",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/contacts.ts",
+  "line": 164,
+  "method": "POST",
+  "path": "/api/contact-reviews/:id/resolve",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversation-messages.ts",
+  "line": 12,
+  "method": "GET",
+  "path": "/api/conversations/:id/messages",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversation-messages.ts",
+  "line": 57,
+  "method": "GET",
+  "path": "/api/conversations/:id/available-templates",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversation-messages.ts",
+  "line": 92,
+  "method": "POST",
+  "path": "/api/conversations/:id/messages",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversation-notifications.ts",
+  "line": 24,
+  "method": "GET",
+  "path": "/api/conversations/:id/notification-delivery",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversation-notifications.ts",
+  "line": 39,
+  "method": "GET",
+  "path": "/api/conversations/:id/notification-delivery/:sourceId/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversation-notifications.ts",
+  "line": 48,
+  "method": "POST",
+  "path": "/api/conversations/:id/notification-delivery/:sourceId/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversations.ts",
+  "line": 47,
+  "method": "POST",
+  "path": "/api/leads/:id/conversations",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversations.ts",
+  "line": 114,
+  "method": "GET",
+  "path": "/api/leads/:id/conversations",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversations.ts",
+  "line": 146,
+  "method": "GET",
+  "path": "/api/conversations/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversations.ts",
+  "line": 171,
+  "method": "GET",
+  "path": "/api/conversations/:id/attention-reviews",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversations.ts",
+  "line": 197,
+  "method": "POST",
+  "path": "/api/conversations/:id/attention/acknowledge",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversations.ts",
+  "line": 240,
+  "method": "POST",
+  "path": "/api/conversations/:id/takeover",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversations.ts",
+  "line": 275,
+  "method": "POST",
+  "path": "/api/conversations/:id/close",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/conversations.ts",
+  "line": 305,
+  "method": "POST",
+  "path": "/api/conversations/:id/return-to-ai",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/dashboard.ts",
+  "line": 13,
+  "method": "GET",
+  "path": "/api/dashboard",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/external-contact.ts",
+  "line": 33,
+  "method": "GET",
+  "path": "/api/governance/external-contact",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/external-contact.ts",
+  "line": 41,
+  "method": "PUT",
+  "path": "/api/governance/external-contact",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/external-contact.ts",
+  "line": 64,
+  "method": "GET",
+  "path": "/api/conversations/:id/external-contact",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/external-contact.ts",
+  "line": 75,
+  "method": "POST",
+  "path": "/api/conversations/:id/external-contact",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/external-contact.ts",
+  "line": 115,
+  "method": "PUT",
+  "path": "/api/conversations/:id/external-contact",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "line": 62,
+  "method": "GET",
+  "path": "/api/campaigns/:id/filter-fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "line": 80,
+  "method": "GET",
+  "path": "/api/fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "line": 101,
+  "method": "POST",
+  "path": "/api/fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "line": 148,
+  "method": "PATCH",
+  "path": "/api/fields/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "line": 203,
+  "method": "GET",
+  "path": "/api/campaigns/:id/fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "line": 214,
+  "method": "PUT",
+  "path": "/api/campaigns/:id/fields/:fieldId",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "line": 271,
+  "method": "GET",
+  "path": "/api/leads/:id/fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "line": 296,
+  "method": "PUT",
+  "path": "/api/leads/:id/fields/:fieldId",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/fields.ts",
+  "line": 311,
+  "method": "GET",
+  "path": "/api/leads/:id/fields/:fieldId/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/follow-up-notifications.ts",
+  "line": 22,
+  "method": "GET",
+  "path": "/api/followups/:id/notification",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/follow-up-notifications.ts",
+  "line": 32,
+  "method": "POST",
+  "path": "/api/followups/:id/notification/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/generic-sources.ts",
+  "line": 80,
+  "method": "GET",
+  "path": "/api/sources/generic/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/generic-sources.ts",
+  "line": 101,
+  "method": "POST",
+  "path": "/api/sources/generic/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/generic-sources.ts",
+  "line": 129,
+  "method": "POST",
+  "path": "root+'/:id/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/generic-sources.ts",
+  "line": 156,
+  "method": "GET",
+  "path": "root+'/:id/tests'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/generic-sources.ts",
+  "line": 175,
+  "method": "GET",
+  "path": "root+'/:id/schema'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/generic-sources.ts",
+  "line": 191,
+  "method": "PUT",
+  "path": "root+'/:id/schema'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-capture.ts",
+  "line": 8,
+  "method": "POST",
+  "path": "/api/google/captures/:id/import-input",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-capture.ts",
+  "line": 11,
+  "method": "GET",
+  "path": "/api/google/captures/:id/import-input",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-capture.ts",
+  "line": 15,
+  "method": "POST",
+  "path": "/api/google/campaigns/:id/captures",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-capture.ts",
+  "line": 18,
+  "method": "GET",
+  "path": "/api/google/captures",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-capture.ts",
+  "line": 27,
+  "method": "GET",
+  "path": "/api/google/captures/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-capture.ts",
+  "line": 28,
+  "method": "GET",
+  "path": "/api/google/captures/:id/rows",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-capture.ts",
+  "line": 37,
+  "method": "GET",
+  "path": "/api/google/captures/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-capture.ts",
+  "line": 43,
+  "method": "POST",
+  "path": "'/api/google/captures/:id/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 18,
+  "method": "GET",
+  "path": "/api/google/setup",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 22,
+  "method": "GET",
+  "path": "/api/google/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 34,
+  "method": "GET",
+  "path": "/api/google/connections/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 42,
+  "method": "POST",
+  "path": "/api/google/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 56,
+  "method": "PUT",
+  "path": "/api/google/connections/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 67,
+  "method": "POST",
+  "path": "`/api/google/connections/:id/${action}`",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 76,
+  "method": "POST",
+  "path": "/api/google/connections/:id/authorize",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 79,
+  "method": "GET",
+  "path": "/api/google/callback",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 85,
+  "method": "POST",
+  "path": "/api/google/connections/:id/test",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 91,
+  "method": "GET",
+  "path": "/api/google/connections/:id/operations",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-connections.ts",
+  "line": 99,
+  "method": "GET",
+  "path": "/api/google/connections/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 8,
+  "method": "POST",
+  "path": "/api/google/exports/:id/delivery",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 11,
+  "method": "GET",
+  "path": "/api/google/exports/:id/delivery",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 14,
+  "method": "POST",
+  "path": "'/api/google/exports/:id/delivery/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 17,
+  "method": "GET",
+  "path": "/api/lead-exports/:id/google-targets",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 20,
+  "method": "POST",
+  "path": "/api/lead-exports/:id/google-preparations",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 23,
+  "method": "GET",
+  "path": "/api/google/exports",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 30,
+  "method": "GET",
+  "path": "/api/google/exports/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 36,
+  "method": "GET",
+  "path": "/api/google/exports/:id/rows",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 42,
+  "method": "GET",
+  "path": "/api/google/exports/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-exports.ts",
+  "line": 48,
+  "method": "POST",
+  "path": "'/api/google/exports/:id/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/google-picker-settings.ts",
+  "line": 8,
+  "method": "GET",
+  "path": "/api/google/connections/:id/picker",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker-settings.ts",
+  "line": 16,
+  "method": "PUT",
+  "path": "/api/google/connections/:id/picker",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker-settings.ts",
+  "line": 35,
+  "method": "GET",
+  "path": "/api/google/connections/:id/picker/history",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 12,
+  "method": "POST",
+  "path": "/api/google/connections/:id/picker/tickets",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 15,
+  "method": "GET",
+  "path": "/api/google/picker/tickets/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 16,
+  "method": "GET",
+  "path": "/api/google/picker/tickets/:id/open",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 22,
+  "method": "POST",
+  "path": "/api/google/picker/tickets/:id/bootstrap",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 25,
+  "method": "POST",
+  "path": "/api/google/picker/tickets/:id/cancel",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 28,
+  "method": "POST",
+  "path": "/api/google/picker/tickets/:id/selection",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 31,
+  "method": "GET",
+  "path": "/api/google/connections/:id/resources",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 39,
+  "method": "GET",
+  "path": "/api/google/resources/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 46,
+  "method": "GET",
+  "path": "/api/google/resources/:id/sheets",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 57,
+  "method": "GET",
+  "path": "/api/google/resources/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-picker.ts",
+  "line": 66,
+  "method": "POST",
+  "path": "/api/google/resources/:id/disable",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-resource-access.ts",
+  "line": 9,
+  "method": "GET",
+  "path": "/api/google/campaigns",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-resource-access.ts",
+  "line": 17,
+  "method": "GET",
+  "path": "/api/google/resources/:id/access/branches",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-resource-access.ts",
+  "line": 24,
+  "method": "GET",
+  "path": "/api/google/resources/:id/access",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-resource-access.ts",
+  "line": 31,
+  "method": "GET",
+  "path": "/api/google/resources/:id/access/:branchId",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-resource-access.ts",
+  "line": 38,
+  "method": "PUT",
+  "path": "/api/google/resources/:id/access/:branchId",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-resource-access.ts",
+  "line": 52,
+  "method": "GET",
+  "path": "/api/google/resources/:id/access/:branchId/history",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-resource-access.ts",
+  "line": 61,
+  "method": "GET",
+  "path": "/api/google/campaigns/:id/resources",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/google-resource-access.ts",
+  "line": 68,
+  "method": "GET",
+  "path": "/api/google/campaigns/:id/resources/:resourceId/sheets",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/handoff-sla.ts",
+  "line": 26,
+  "method": "GET",
+  "path": "/api/conversations/:id/handoff-sla",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/handoff-sla.ts",
+  "line": 34,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/handoff-sla.ts",
+  "line": 43,
+  "method": "POST",
+  "path": "root+'/retry'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/identity-email.ts",
+  "line": 15,
+  "method": "GET",
+  "path": "/api/identity/deliveries",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/identity-email.ts",
+  "line": 44,
+  "method": "POST",
+  "path": "/api/identity/deliveries/:id/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/identity-email.ts",
+  "line": 71,
+  "method": "GET",
+  "path": "/api/identity/email",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/identity-email.ts",
+  "line": 80,
+  "method": "PUT",
+  "path": "/api/identity/email",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/identity-email.ts",
+  "line": 123,
+  "method": "POST",
+  "path": "/api/identity/email/test",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/import-approval.ts",
+  "line": 14,
+  "method": "POST",
+  "path": "root+'/reviews/:reviewId/approve-dataset'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-approval.ts",
+  "line": 54,
+  "method": "GET",
+  "path": "root+'/approved-datasets'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-approval.ts",
+  "line": 62,
+  "method": "GET",
+  "path": "root+'/approved-datasets/:datasetId/rows'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-execution.ts",
+  "line": 30,
+  "method": "POST",
+  "path": "root+'/execute'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-execution.ts",
+  "line": 45,
+  "method": "GET",
+  "path": "root+'/execution'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-execution.ts",
+  "line": 55,
+  "method": "GET",
+  "path": "root+'/execution/rows'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-execution.ts",
+  "line": 67,
+  "method": "GET",
+  "path": "root+'/execution/rows/:submissionId/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-execution.ts",
+  "line": 75,
+  "method": "POST",
+  "path": "root+'/execution/rows/:submissionId/retry'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-execution.ts",
+  "line": 91,
+  "method": "GET",
+  "path": "/api/import-contact-reviews",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-execution.ts",
+  "line": 101,
+  "method": "GET",
+  "path": "/api/import-contact-reviews/:submissionId/candidates",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-execution.ts",
+  "line": 110,
+  "method": "POST",
+  "path": "/api/import-contact-reviews/:submissionId/resolve",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-mapping.ts",
+  "line": 13,
+  "method": "GET",
+  "path": "root+'/fields'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-mapping.ts",
+  "line": 26,
+  "method": "GET",
+  "path": "root+'/mapping'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-mapping.ts",
+  "line": 38,
+  "method": "POST",
+  "path": "root+'/mapping'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-mapping.ts",
+  "line": 57,
+  "method": "GET",
+  "path": "root+'/validation'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-review.ts",
+  "line": 18,
+  "method": "POST",
+  "path": "/api/lead-imports/:id/reviews",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-review.ts",
+  "line": 41,
+  "method": "GET",
+  "path": "/api/lead-imports/:id/reviews",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-review.ts",
+  "line": 49,
+  "method": "GET",
+  "path": "root+'/:reviewId'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-review.ts",
+  "line": 58,
+  "method": "GET",
+  "path": "root+'/:reviewId/rows'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-review.ts",
+  "line": 78,
+  "method": "POST",
+  "path": "root+'/:reviewId/decisions'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-review.ts",
+  "line": 94,
+  "method": "GET",
+  "path": "root+'/:reviewId/decisions'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/import-review.ts",
+  "line": 102,
+  "method": "POST",
+  "path": "root+'/:reviewId/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/integration-catalog.ts",
+  "line": 13,
+  "method": "GET",
+  "path": "/api/integrations",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/integration-catalog.ts",
+  "line": 63,
+  "method": "GET",
+  "path": "/api/integrations/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-exports.ts",
+  "line": 15,
+  "method": "GET",
+  "path": "/api/lead-exports/fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-exports.ts",
+  "line": 25,
+  "method": "POST",
+  "path": "/api/lead-exports/preview",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-exports.ts",
+  "line": 28,
+  "method": "POST",
+  "path": "/api/lead-exports",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-exports.ts",
+  "line": 31,
+  "method": "GET",
+  "path": "/api/lead-exports",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-exports.ts",
+  "line": 41,
+  "method": "GET",
+  "path": "/api/lead-exports/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-exports.ts",
+  "line": 47,
+  "method": "GET",
+  "path": "/api/lead-exports/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-exports.ts",
+  "line": 54,
+  "method": "POST",
+  "path": "'/api/lead-exports/:id/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-exports.ts",
+  "line": 66,
+  "method": "GET",
+  "path": "/api/lead-exports/:id/download",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-imports.ts",
+  "line": 24,
+  "method": "GET",
+  "path": "root+'/catalog'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-imports.ts",
+  "line": 56,
+  "method": "GET",
+  "path": "/api/lead-imports",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-imports.ts",
+  "line": 65,
+  "method": "GET",
+  "path": "root+'/:id'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-imports.ts",
+  "line": 75,
+  "method": "GET",
+  "path": "root+'/:id/rows'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-imports.ts",
+  "line": 84,
+  "method": "POST",
+  "path": "root+'/:id/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-intake-origin.ts",
+  "line": 23,
+  "method": "GET",
+  "path": "/api/leads/:id/intake-origin",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-intake-origin.ts",
+  "line": 57,
+  "method": "POST",
+  "path": "/api/leads/:id/intake-origin/initial-ai/:admissionId/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-qualification.ts",
+  "line": 32,
+  "method": "GET",
+  "path": "/api/leads/:id/qualification",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-qualification.ts",
+  "line": 37,
+  "method": "PUT",
+  "path": "root + '/answers/:questionId'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-qualification.ts",
+  "line": 47,
+  "method": "GET",
+  "path": "root + '/answers/:questionId/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-views.ts",
+  "line": 90,
+  "method": "GET",
+  "path": "/api/lead-views",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-views.ts",
+  "line": 108,
+  "method": "GET",
+  "path": "/api/lead-views/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-views.ts",
+  "line": 118,
+  "method": "POST",
+  "path": "/api/lead-views",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-views.ts",
+  "line": 137,
+  "method": "PATCH",
+  "path": "/api/lead-views/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-views.ts",
+  "line": 162,
+  "method": "DELETE",
+  "path": "/api/lead-views/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 66,
+  "method": "GET",
+  "path": "/api/leads/:id/ai-followups",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 97,
+  "method": "POST",
+  "path": "/api/leads/:id/branch-transfers",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 137,
+  "method": "GET",
+  "path": "/api/leads/:id/branch-transfers",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 160,
+  "method": "POST",
+  "path": "/api/leads/:id/lifecycle",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 186,
+  "method": "GET",
+  "path": "/api/leads/:id/automation-review",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 201,
+  "method": "POST",
+  "path": "/api/leads/:id/automation-review/resolve",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 227,
+  "method": "GET",
+  "path": "/api/leads/:id/activity",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 264,
+  "method": "GET",
+  "path": "/api/leads/:id/assignments",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 289,
+  "method": "POST",
+  "path": "/api/leads/bulk/assignment",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 317,
+  "method": "POST",
+  "path": "/api/leads/:id/assignment",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 328,
+  "method": "POST",
+  "path": "/api/leads/:id/notes",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 347,
+  "method": "GET",
+  "path": "/api/leads/:id/followups",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 374,
+  "method": "POST",
+  "path": "/api/leads/:id/followups",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 394,
+  "method": "PATCH",
+  "path": "/api/followups/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 446,
+  "method": "GET",
+  "path": "/api/followups/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 464,
+  "method": "GET",
+  "path": "/api/followups",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/lead-workflow.ts",
+  "line": 483,
+  "method": "GET",
+  "path": "/api/followups/assigned-leads",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/message-delivery.ts",
+  "line": 35,
+  "method": "GET",
+  "path": "path + '/delivery'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/message-delivery.ts",
+  "line": 65,
+  "method": "GET",
+  "path": "path + '/' + kind",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/message-delivery.ts",
+  "line": 90,
+  "method": "POST",
+  "path": "path + '/retry'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-attachments.ts",
+  "line": 157,
+  "method": "GET",
+  "path": "/api/messaging/attachments/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-attachments.ts",
+  "line": 161,
+  "method": "GET",
+  "path": "/api/messaging/attachments/:id/download",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/messaging-attachments.ts",
+  "line": 189,
+  "method": "POST",
+  "path": "/api/messaging/attachments/:id/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-consent.ts",
+  "line": 11,
+  "method": "GET",
+  "path": "/api/leads/:id/messaging-consent",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-consent.ts",
+  "line": 31,
+  "method": "PUT",
+  "path": "/api/leads/:id/messaging-consent",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-inbound-review.ts",
+  "line": 24,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/inbound-review",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-inbound-review.ts",
+  "line": 47,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/inbound-review/:eventId",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-inbound-review.ts",
+  "line": 90,
+  "method": "POST",
+  "path": "/api/messaging/connections/:id/inbound-review/:eventId/resolve",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-inbound-review.ts",
+  "line": 112,
+  "method": "POST",
+  "path": "/api/messaging/connections/:id/inbound-review/:eventId/ignore",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-policy.ts",
+  "line": 20,
+  "method": "GET",
+  "path": "/api/messaging/branches/:id/policy",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-policy.ts",
+  "line": 33,
+  "method": "PUT",
+  "path": "/api/messaging/branches/:id/policy",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-policy.ts",
+  "line": 59,
+  "method": "GET",
+  "path": "/api/messaging/campaigns/:id/policy",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-policy.ts",
+  "line": 77,
+  "method": "PUT",
+  "path": "/api/messaging/campaigns/:id/policy",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-setup.ts",
+  "line": 55,
+  "method": "GET",
+  "path": "/api/messaging/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-setup.ts",
+  "line": 80,
+  "method": "POST",
+  "path": "/api/messaging/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-setup.ts",
+  "line": 111,
+  "method": "PUT",
+  "path": "/api/messaging/connections/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-setup.ts",
+  "line": 140,
+  "method": "POST",
+  "path": "/api/messaging/connections/:id/test",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-setup.ts",
+  "line": 192,
+  "method": "PATCH",
+  "path": "/api/messaging/connections/:id/status",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-setup.ts",
+  "line": 215,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/senders",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-setup.ts",
+  "line": 242,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/queue-health",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-template-samples.ts",
+  "line": 101,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/template-samples",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-template-samples.ts",
+  "line": 112,
+  "method": "GET",
+  "path": "/api/messaging/template-samples/:id/attempts",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-template-samples.ts",
+  "line": 121,
+  "method": "GET",
+  "path": "/api/messaging/template-samples/:id/download",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/messaging-template-samples.ts",
+  "line": 135,
+  "method": "POST",
+  "path": "/api/messaging/template-samples/:id/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-templates.ts",
+  "line": 74,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/templates",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-templates.ts",
+  "line": 98,
+  "method": "POST",
+  "path": "/api/messaging/connections/:id/templates/sync",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-templates.ts",
+  "line": 145,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/templates/requests",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-templates.ts",
+  "line": 163,
+  "method": "POST",
+  "path": "/api/messaging/connections/:id/templates/requests/:requestId/resolve",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-templates.ts",
+  "line": 206,
+  "method": "POST",
+  "path": "/api/messaging/connections/:id/templates",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-test-send.ts",
+  "line": 31,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/test-sends",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/messaging-test-send.ts",
+  "line": 58,
+  "method": "POST",
+  "path": "/api/messaging/connections/:id/test-send",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-messaging-webhook.ts",
+  "line": 95,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/webhook",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-messaging-webhook.ts",
+  "line": 116,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/events",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-messaging-webhook.ts",
+  "line": 150,
+  "method": "GET",
+  "path": "/api/messaging/connections/:id/events/:eventId/attempts",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-messaging-webhook.ts",
+  "line": 169,
+  "method": "POST",
+  "path": "/api/messaging/connections/:id/events/:eventId/retry",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-source-webhook.ts",
+  "line": 20,
+  "method": "GET",
+  "path": "root+'/:id/webhook'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-source-webhook.ts",
+  "line": 42,
+  "method": "POST",
+  "path": "root+'/:id/subscription'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-source-webhook.ts",
+  "line": 47,
+  "method": "GET",
+  "path": "root+'/:id/subscription-history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-source-webhook.ts",
+  "line": 62,
+  "method": "GET",
+  "path": "root+'/:id/webhook-events'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-source-webhook.ts",
+  "line": 76,
+  "method": "GET",
+  "path": "root+'/:id/webhook-events/:eventId/attempts'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-source-webhook.ts",
+  "line": 88,
+  "method": "POST",
+  "path": "root+'/:id/webhook-events/:eventId/retry'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-sources.ts",
+  "line": 23,
+  "method": "GET",
+  "path": "/api/sources/meta/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-sources.ts",
+  "line": 37,
+  "method": "POST",
+  "path": "/api/sources/meta/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-sources.ts",
+  "line": 55,
+  "method": "PUT",
+  "path": "root+'/:id'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-sources.ts",
+  "line": 81,
+  "method": "POST",
+  "path": "root+'/:id/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-sources.ts",
+  "line": 102,
+  "method": "POST",
+  "path": "root+'/:id/discover'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-sources.ts",
+  "line": 105,
+  "method": "GET",
+  "path": "root+'/:id/resources'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/meta-sources.ts",
+  "line": 119,
+  "method": "GET",
+  "path": "root+'/:id/sync-history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email-destination.ts",
+  "line": 15,
+  "method": "GET",
+  "path": "/api/notification-email/destination",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email-destination.ts",
+  "line": 23,
+  "method": "POST",
+  "path": "route+'/verification'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email-destination.ts",
+  "line": 33,
+  "method": "PUT",
+  "path": "/api/notification-email/destination",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email-destination.ts",
+  "line": 52,
+  "method": "DELETE",
+  "path": "/api/notification-email/destination",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email.ts",
+  "line": 24,
+  "method": "GET",
+  "path": "/api/notification-email/branches/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email.ts",
+  "line": 35,
+  "method": "GET",
+  "path": "/api/notification-email/branches/:id/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email.ts",
+  "line": 46,
+  "method": "PUT",
+  "path": "/api/notification-email/branches/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email.ts",
+  "line": 69,
+  "method": "GET",
+  "path": "/api/notification-email/branches/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email.ts",
+  "line": 77,
+  "method": "GET",
+  "path": "/api/notification-email/preferences",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email.ts",
+  "line": 86,
+  "method": "PUT",
+  "path": "/api/notification-email/preferences/:event",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-email.ts",
+  "line": 102,
+  "method": "GET",
+  "path": "/api/notification-email/preferences/:event/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-templates.ts",
+  "line": 35,
+  "method": "GET",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-templates.ts",
+  "line": 42,
+  "method": "PUT",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notification-templates.ts",
+  "line": 58,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notifications.ts",
+  "line": 43,
+  "method": "GET",
+  "path": "/api/notifications/indicator",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notifications.ts",
+  "line": 50,
+  "method": "GET",
+  "path": "/api/notifications",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/notifications.ts",
+  "line": 141,
+  "method": "POST",
+  "path": "/api/notifications/read-all",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notifications.ts",
+  "line": 169,
+  "method": "PUT",
+  "path": "/api/notifications/:id/state",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notifications.ts",
+  "line": 181,
+  "method": "GET",
+  "path": "/api/notifications/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notifications.ts",
+  "line": 191,
+  "method": "GET",
+  "path": "preferenceRoot",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/notifications.ts",
+  "line": 201,
+  "method": "PUT",
+  "path": "preferenceRoot",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/operations.ts",
+  "line": 27,
+  "method": "GET",
+  "path": "/api/branches",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/operations.ts",
+  "line": 34,
+  "method": "POST",
+  "path": "/api/branches",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/operations.ts",
+  "line": 53,
+  "method": "POST",
+  "path": "/api/leads",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/operations.ts",
+  "line": 123,
+  "method": "GET",
+  "path": "/api/campaigns/:id/table-fields",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/operations.ts",
+  "line": 140,
+  "method": "GET",
+  "path": "/api/leads",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/operations.ts",
+  "line": 172,
+  "method": "GET",
+  "path": "/api/leads/:id/financial-summary",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/operations.ts",
+  "line": 188,
+  "method": "GET",
+  "path": "/api/leads/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-connections.ts",
+  "line": 56,
+  "method": "GET",
+  "path": "root+'/:id'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-connections.ts",
+  "line": 62,
+  "method": "GET",
+  "path": "/api/payments/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-connections.ts",
+  "line": 73,
+  "method": "POST",
+  "path": "/api/payments/connections",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-connections.ts",
+  "line": 91,
+  "method": "PUT",
+  "path": "root+'/:id'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-connections.ts",
+  "line": 110,
+  "method": "POST",
+  "path": "root+'/:id/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-connections.ts",
+  "line": 122,
+  "method": "GET",
+  "path": "root+'/:id/beneficiary-history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-connections.ts",
+  "line": 133,
+  "method": "GET",
+  "path": "root+'/:id/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-connections.ts",
+  "line": 145,
+  "method": "POST",
+  "path": "root+'/:id/test'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-links.ts",
+  "line": 45,
+  "method": "GET",
+  "path": "/api/leads/:id/payment-link-requests/:intentId/financial-history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-links.ts",
+  "line": 59,
+  "method": "POST",
+  "path": "/api/leads/:id/payment-link-requests/:intentId/capture",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-links.ts",
+  "line": 89,
+  "method": "GET",
+  "path": "/api/leads/:id/payment-link-requests/:intentId/capture-attempts",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-links.ts",
+  "line": 98,
+  "method": "GET",
+  "path": "/api/leads/:id/payment-link-requests/:intentId",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-links.ts",
+  "line": 109,
+  "method": "GET",
+  "path": "/api/leads/:id/payment-link-requests/:intentId/attempts",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-links.ts",
+  "line": 120,
+  "method": "GET",
+  "path": "/api/leads/:id/payment-link-options",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-links.ts",
+  "line": 143,
+  "method": "GET",
+  "path": "/api/leads/:id/payment-link-requests",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-links.ts",
+  "line": 152,
+  "method": "POST",
+  "path": "/api/leads/:id/payment-link-requests",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-methods.ts",
+  "line": 43,
+  "method": "GET",
+  "path": "/api/payments/currencies",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-methods.ts",
+  "line": 46,
+  "method": "GET",
+  "path": "/api/payments/method-options",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-methods.ts",
+  "line": 66,
+  "method": "GET",
+  "path": "/api/payments/methods",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-methods.ts",
+  "line": 77,
+  "method": "GET",
+  "path": "root+'/:id'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-methods.ts",
+  "line": 78,
+  "method": "GET",
+  "path": "root+'/:id/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-methods.ts",
+  "line": 87,
+  "method": "ROUTE",
+  "path": "{ method:update ? 'PUT' : 'POST',url:root+(update ? '/:id' : ''),\n    schema:{ ...(update ? { params } : {}),body:{ ...body,r",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-methods.ts",
+  "line": 125,
+  "method": "GET",
+  "path": "/api/leads/:id/payment-methods",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "line": 51,
+  "method": "POST",
+  "path": "root+'/untrusted-notifications/:notificationId/recover'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "line": 82,
+  "method": "GET",
+  "path": "root+'/untrusted-notifications/:notificationId/read-history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "line": 99,
+  "method": "GET",
+  "path": "root+'/notification-endpoints'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "line": 107,
+  "method": "GET",
+  "path": "root+'/notification-endpoints/:endpointId'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "line": 111,
+  "method": "POST",
+  "path": "root+'/notification-endpoints'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "line": 135,
+  "method": "POST",
+  "path": "root+'/notification-endpoints/:endpointId/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "line": 150,
+  "method": "GET",
+  "path": "root+'/notification-endpoints/:endpointId/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "line": 159,
+  "method": "GET",
+  "path": "root+'/untrusted-notifications'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-notifications.ts",
+  "line": 170,
+  "method": "GET",
+  "path": "/api/webhooks/payments/alma/:endpointId",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 78,
+  "method": "GET",
+  "path": "root+'/webhooks'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 87,
+  "method": "GET",
+  "path": "root+'/webhooks/:webhookId'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 91,
+  "method": "POST",
+  "path": "root+'/webhooks'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 103,
+  "method": "POST",
+  "path": "root+'/webhooks/:webhookId/configure'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 122,
+  "method": "POST",
+  "path": "root+'/webhooks/:webhookId/disable'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 131,
+  "method": "POST",
+  "path": "root+'/webhooks/:webhookId/test'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 164,
+  "method": "GET",
+  "path": "root+'/webhooks/:webhookId/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 174,
+  "method": "GET",
+  "path": "root+'/webhook-events'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 185,
+  "method": "GET",
+  "path": "root+'/webhook-events/:eventId/attempts'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/payment-webhooks.ts",
+  "line": 199,
+  "method": "POST",
+  "path": "root+'/webhook-events/:eventId/retry'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/personal-account.ts",
+  "line": 38,
+  "method": "GET",
+  "path": "/api/auth/account",
+  "inlineSchema": false,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/personal-account.ts",
+  "line": 56,
+  "method": "PATCH",
+  "path": "path+'/preferences'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/personal-account.ts",
+  "line": 71,
+  "method": "GET",
+  "path": "path+'/sessions'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/personal-account.ts",
+  "line": 87,
+  "method": "DELETE",
+  "path": "path+'/sessions/:id'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/personal-account.ts",
+  "line": 103,
+  "method": "GET",
+  "path": "path+'/photo/:id'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/personal-account.ts",
+  "line": 116,
+  "method": "PUT",
+  "path": "path+'/photo'",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/personal-account.ts",
+  "line": 140,
+  "method": "DELETE",
+  "path": "path+'/photo'",
+  "inlineSchema": false,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/sender-bindings.ts",
+  "line": 14,
+  "method": "POST",
+  "path": "/api/messaging/senders/:id/reserve-for-staff",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/sender-bindings.ts",
+  "line": 58,
+  "method": "GET",
+  "path": "/api/messaging/campaigns/:id/effective-sender",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/sender-bindings.ts",
+  "line": 72,
+  "method": "PATCH",
+  "path": "/api/messaging/senders/:id",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/sender-bindings.ts",
+  "line": 98,
+  "method": "PUT",
+  "path": "/api/messaging/senders/:id/bindings/:branchId",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/sender-bindings.ts",
+  "line": 137,
+  "method": "GET",
+  "path": "/api/messaging/branches/:id/default-sender",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/sender-bindings.ts",
+  "line": 149,
+  "method": "GET",
+  "path": "/api/messaging/branches/:id/senders",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/sender-bindings.ts",
+  "line": 175,
+  "method": "PUT",
+  "path": "/api/messaging/branches/:id/default-sender",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/sender-bindings.ts",
+  "line": 210,
+  "method": "PUT",
+  "path": "/api/messaging/campaigns/:id/sender-override",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "line": 32,
+  "method": "GET",
+  "path": "root+'/connections'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "line": 43,
+  "method": "GET",
+  "path": "root+'/connections/:connectionId/resources'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "line": 67,
+  "method": "GET",
+  "path": "root+'/bindings'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "line": 75,
+  "method": "POST",
+  "path": "root+'/bindings'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "line": 108,
+  "method": "PUT",
+  "path": "root+'/bindings/:bindingId'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "line": 141,
+  "method": "GET",
+  "path": "root+'/bindings/:bindingId/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "line": 152,
+  "method": "GET",
+  "path": "/api/sources/meta/connections/:id/resources/:resourceId/access",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "line": 161,
+  "method": "PUT",
+  "path": "accessRoot+'/:branchId'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-bindings.ts",
+  "line": 185,
+  "method": "GET",
+  "path": "accessRoot+'/:branchId/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-history.ts",
+  "line": 16,
+  "method": "POST",
+  "path": "/api/sources/meta/connections/:id/historical",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-history.ts",
+  "line": 21,
+  "method": "GET",
+  "path": "/api/sources/meta/connections/:id/historical",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-history.ts",
+  "line": 29,
+  "method": "GET",
+  "path": "root+'/:jobId'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-history.ts",
+  "line": 46,
+  "method": "GET",
+  "path": "root+'/:jobId/results'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-history.ts",
+  "line": 58,
+  "method": "GET",
+  "path": "root+'/:jobId/attempts'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-history.ts",
+  "line": 66,
+  "method": "POST",
+  "path": "root+'/:jobId/'+action",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-mapping.ts",
+  "line": 43,
+  "method": "GET",
+  "path": "/api/sources/campaigns/:id/bindings/:bindingId/mapping",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-mapping.ts",
+  "line": 79,
+  "method": "GET",
+  "path": "root+'/targets'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-mapping.ts",
+  "line": 92,
+  "method": "PUT",
+  "path": "/api/sources/campaigns/:id/bindings/:bindingId/mapping",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-mapping.ts",
+  "line": 125,
+  "method": "POST",
+  "path": "root+'/preview'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-mapping.ts",
+  "line": 142,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-review.ts",
+  "line": 28,
+  "method": "GET",
+  "path": "/api/sources/submissions",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-review.ts",
+  "line": 60,
+  "method": "GET",
+  "path": "root+'/:id/contact-review'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-review.ts",
+  "line": 73,
+  "method": "POST",
+  "path": "root+'/:id/resolve-contact'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-review.ts",
+  "line": 89,
+  "method": "GET",
+  "path": "root+'/:id/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/source-review.ts",
+  "line": 101,
+  "method": "POST",
+  "path": "root+'/:id/reprocess'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 63,
+  "method": "GET",
+  "path": "publication",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 84,
+  "method": "GET",
+  "path": "publication+'/:id/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 97,
+  "method": "POST",
+  "path": "publication+'/:id/recover'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 120,
+  "method": "GET",
+  "path": "binding",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 135,
+  "method": "GET",
+  "path": "binding+'/options'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 155,
+  "method": "PUT",
+  "path": "binding",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 189,
+  "method": "GET",
+  "path": "binding+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 198,
+  "method": "GET",
+  "path": "pref",
+  "inlineSchema": false,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 210,
+  "method": "PUT",
+  "path": "pref+'/:event'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-configuration.ts",
+  "line": 233,
+  "method": "GET",
+  "path": "pref+'/:event/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-destination.ts",
+  "line": 47,
+  "method": "POST",
+  "path": "root+'/verification'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-destination.ts",
+  "line": 69,
+  "method": "GET",
+  "path": "path",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-destination.ts",
+  "line": 80,
+  "method": "PUT",
+  "path": "path",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-messaging-destination.ts",
+  "line": 132,
+  "method": "GET",
+  "path": "path+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/staff-operational-scope.ts",
+  "line": 12,
+  "method": "GET",
+  "path": "/api/users/:id/operational-scope",
+  "inlineSchema": true,
+  "inlineCacheControl": true
+ },
+ {
+  "file": "src/routes/staff-operational-scope.ts",
+  "line": 35,
+  "method": "PUT",
+  "path": "/api/users/:id/operational-scope",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/working-hours.ts",
+  "line": 26,
+  "method": "GET",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/working-hours.ts",
+  "line": 35,
+  "method": "PUT",
+  "path": "root",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/routes/working-hours.ts",
+  "line": 49,
+  "method": "GET",
+  "path": "root+'/history'",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/staff-messaging-outbox.ts",
+  "line": 23,
+  "method": "GET",
+  "path": "/api/notification-messaging/outbox",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ },
+ {
+  "file": "src/staff-messaging-outbox.ts",
+  "line": 48,
+  "method": "GET",
+  "path": "/api/notification-messaging/outbox/:id/history",
+  "inlineSchema": true,
+  "inlineCacheControl": false
+ }
+]

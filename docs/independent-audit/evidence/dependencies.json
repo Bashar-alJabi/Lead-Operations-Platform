@@ -1,0 +1,118 @@
+{
+  "lockVersion": 3,
+  "entries": 217,
+  "integrityOmissions": [],
+  "resolvedOrigins": [
+    "registry.npmjs.org",
+    "cdn.sheetjs.com"
+  ],
+  "direct": {
+    "@aws-sdk/client-s3": [
+      "3.1146.0",
+      "3.1146.0"
+    ],
+    "@fastify/cookie": [
+      "11.1.2",
+      "11.1.2"
+    ],
+    "@fastify/helmet": [
+      "13.1.1",
+      "13.1.1"
+    ],
+    "@fastify/rate-limit": [
+      "10.3.0",
+      "10.3.0"
+    ],
+    "@node-rs/argon2": [
+      "2.2.1",
+      "2.2.1"
+    ],
+    "csv-parse": [
+      "7.0.3",
+      "7.0.3"
+    ],
+    "fastify": [
+      "5.12.8",
+      "5.12.8"
+    ],
+    "file-type": [
+      "22.1.1",
+      "22.1.1"
+    ],
+    "nodemailer": [
+      "10.6.0",
+      "10.6.0"
+    ],
+    "postgres": [
+      "3.4.9",
+      "3.4.9"
+    ],
+    "react": [
+      "19.3.0",
+      "19.3.0"
+    ],
+    "react-dom": [
+      "19.3.0",
+      "19.3.0"
+    ],
+    "xlsx": [
+      "0.20.3",
+      "0.20.3"
+    ],
+    "yauzl": [
+      "3.4.0",
+      "3.4.0"
+    ],
+    "yazl": [
+      "3.3.1",
+      "3.3.1"
+    ],
+    "@playwright/test": [
+      "1.63.0",
+      "1.63.0"
+    ],
+    "@types/node": [
+      "24.19.1",
+      "24.19.1"
+    ],
+    "@types/nodemailer": [
+      "8.0.2",
+      "8.0.2"
+    ],
+    "@types/react": [
+      "19.3.0",
+      "19.3.0"
+    ],
+    "@types/react-dom": [
+      "19.3.0",
+      "19.3.0"
+    ],
+    "@types/yauzl": [
+      "3.4.0",
+      "3.4.0"
+    ],
+    "@types/yazl": [
+      "3.3.1",
+      "3.3.1"
+    ],
+    "embedded-postgres": [
+      "18.4.0-beta.17",
+      "18.4.0-beta.17"
+    ],
+    "tsx": [
+      "4.23.15",
+      "4.23.15"
+    ],
+    "typescript": [
+      "5.9.3",
+      "5.9.3"
+    ],
+    "vite": [
+      "7.3.8",
+      "7.3.8"
+    ]
+  },
+  "versionsDiffer": [],
+  "optionalNotInstalled": 69,
+  "requiredNotInstalled": []
+}

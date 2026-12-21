@@ -1,0 +1,2788 @@
+{
+  "test": [
+    {
+      "file": "test/ai-automation-classification.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        1
+      ]
+    },
+    {
+      "file": "test/ai-behavior-policy.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        2,
+        3
+      ]
+    },
+    {
+      "file": "test/ai-copilot-summary.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        4,
+        5
+      ]
+    },
+    {
+      "file": "test/ai-customer-proposal.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "file": "test/ai-followup-policy.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        9,
+        10
+      ]
+    },
+    {
+      "file": "test/ai-knowledge-assets.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        11,
+        12
+      ]
+    },
+    {
+      "file": "test/ai-knowledge.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        13,
+        14
+      ]
+    },
+    {
+      "file": "test/ai-operational-config.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        15,
+        16
+      ]
+    },
+    {
+      "file": "test/ai-providers.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        17,
+        18
+      ]
+    },
+    {
+      "file": "test/ai-qualification.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        19,
+        20
+      ]
+    },
+    {
+      "file": "test/ai-simulation.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        21,
+        22
+      ]
+    },
+    {
+      "file": "test/ai-tool-policy.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        23
+      ]
+    },
+    {
+      "file": "test/alma-checkout.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        24,
+        25
+      ]
+    },
+    {
+      "file": "test/alma-connection.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        26,
+        27,
+        28
+      ]
+    },
+    {
+      "file": "test/alma-hosted.test.ts",
+      "literalDeclarations": 10,
+      "matches": [
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38
+      ]
+    },
+    {
+      "file": "test/authenticator.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        39
+      ]
+    },
+    {
+      "file": "test/bank-transfer.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        40,
+        41,
+        42
+      ]
+    },
+    {
+      "file": "test/bulk-fields.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        43,
+        44
+      ]
+    },
+    {
+      "file": "test/bulk-follow-ups.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        45,
+        46
+      ]
+    },
+    {
+      "file": "test/contacts.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        47,
+        48
+      ]
+    },
+    {
+      "file": "test/copilot-draft-reply.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        49,
+        50
+      ]
+    },
+    {
+      "file": "test/copilot-explanation.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        51
+      ]
+    },
+    {
+      "file": "test/copilot-rewrite.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        52
+      ]
+    },
+    {
+      "file": "test/credentials.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        53
+      ]
+    },
+    {
+      "file": "test/e2e-guard.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        54
+      ]
+    },
+    {
+      "file": "test/event-processing.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        55
+      ]
+    },
+    {
+      "file": "test/export-csv.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        56,
+        57
+      ]
+    },
+    {
+      "file": "test/field-filter.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        58,
+        59
+      ]
+    },
+    {
+      "file": "test/fields.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        60,
+        61
+      ]
+    },
+    {
+      "file": "test/google-export-cells.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        62,
+        63,
+        64,
+        65
+      ]
+    },
+    {
+      "file": "test/google-grid-read.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        66,
+        67
+      ]
+    },
+    {
+      "file": "test/google-managed-setup.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        68
+      ]
+    },
+    {
+      "file": "test/google-picker-document.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        69
+      ]
+    },
+    {
+      "file": "test/google-sheets.test.ts",
+      "literalDeclarations": 7,
+      "matches": [
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76
+      ]
+    },
+    {
+      "file": "test/handoff-clock.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        77
+      ]
+    },
+    {
+      "file": "test/import-mapping.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        78,
+        79,
+        80
+      ]
+    },
+    {
+      "file": "test/import-parser.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        81,
+        82,
+        83,
+        84
+      ]
+    },
+    {
+      "file": "test/local-platform-revision.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        85
+      ]
+    },
+    {
+      "file": "test/media-template.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        86
+      ]
+    },
+    {
+      "file": "test/media.test.ts",
+      "literalDeclarations": 6,
+      "matches": [
+        87,
+        88,
+        89,
+        90,
+        91,
+        92
+      ]
+    },
+    {
+      "file": "test/message-recovery.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        93
+      ]
+    },
+    {
+      "file": "test/messaging-load.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        94
+      ]
+    },
+    {
+      "file": "test/messaging-provider.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        95,
+        96,
+        97,
+        98
+      ]
+    },
+    {
+      "file": "test/messaging-source-reference.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        99,
+        100
+      ]
+    },
+    {
+      "file": "test/messaging.test.ts",
+      "literalDeclarations": 6,
+      "matches": [
+        101,
+        102,
+        103,
+        104,
+        105,
+        106
+      ]
+    },
+    {
+      "file": "test/meta-source-catalog.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        107,
+        108
+      ]
+    },
+    {
+      "file": "test/migrations.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        109
+      ]
+    },
+    {
+      "file": "test/notification-link.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        110
+      ]
+    },
+    {
+      "file": "test/notifications.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        111,
+        112
+      ]
+    },
+    {
+      "file": "test/operations-topics.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        113
+      ]
+    },
+    {
+      "file": "test/outbound-authority.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        114
+      ]
+    },
+    {
+      "file": "test/outbound-media.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        115,
+        116,
+        117,
+        118
+      ]
+    },
+    {
+      "file": "test/pagination.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        119
+      ]
+    },
+    {
+      "file": "test/payment-checkout.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        120,
+        121,
+        122,
+        123
+      ]
+    },
+    {
+      "file": "test/payment-confirmation-policy.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        124,
+        125
+      ]
+    },
+    {
+      "file": "test/payment-dispatch-policy.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        126,
+        127,
+        128,
+        129
+      ]
+    },
+    {
+      "file": "test/payment-eligibility.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        130,
+        131,
+        132
+      ]
+    },
+    {
+      "file": "test/payment-link-intent.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        133,
+        134,
+        135
+      ]
+    },
+    {
+      "file": "test/payment-merchant-offers.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        136,
+        137
+      ]
+    },
+    {
+      "file": "test/payment-methods.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        138,
+        139,
+        140,
+        141
+      ]
+    },
+    {
+      "file": "test/payment-no-replay.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        142,
+        143,
+        144
+      ]
+    },
+    {
+      "file": "test/payment-notifications.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        145,
+        146,
+        147
+      ]
+    },
+    {
+      "file": "test/payment-options.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        148,
+        149,
+        150
+      ]
+    },
+    {
+      "file": "test/payment-providers.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        151,
+        152,
+        153,
+        154
+      ]
+    },
+    {
+      "file": "test/payment-receipt-provider.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        155,
+        156,
+        157,
+        158
+      ]
+    },
+    {
+      "file": "test/payment-webhook.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        159,
+        160,
+        161
+      ]
+    },
+    {
+      "file": "test/paypal-checkout.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        162,
+        163
+      ]
+    },
+    {
+      "file": "test/paypal-connection.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        164,
+        165,
+        166
+      ]
+    },
+    {
+      "file": "test/paypal-orders.test.ts",
+      "literalDeclarations": 7,
+      "matches": [
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173
+      ]
+    },
+    {
+      "file": "test/paypal-receipt.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        174,
+        175,
+        176,
+        177
+      ]
+    },
+    {
+      "file": "test/paypal-webhook.test.ts",
+      "literalDeclarations": 5,
+      "matches": [
+        178,
+        179,
+        180,
+        181,
+        182
+      ]
+    },
+    {
+      "file": "test/qualification-answers.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        183
+      ]
+    },
+    {
+      "file": "test/routing.test.ts",
+      "literalDeclarations": 5,
+      "matches": [
+        184,
+        185,
+        186,
+        187,
+        188
+      ]
+    },
+    {
+      "file": "test/safe-logging.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        189
+      ]
+    },
+    {
+      "file": "test/security.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        190,
+        191,
+        192,
+        193
+      ]
+    },
+    {
+      "file": "test/smtp-destination.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        194,
+        195,
+        196
+      ]
+    },
+    {
+      "file": "test/source-bindings.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        197,
+        198
+      ]
+    },
+    {
+      "file": "test/source-evaluation.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        199,
+        200
+      ]
+    },
+    {
+      "file": "test/source-history.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        201,
+        202,
+        203
+      ]
+    },
+    {
+      "file": "test/source-intake.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        204,
+        205
+      ]
+    },
+    {
+      "file": "test/source-mapping.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        206,
+        207,
+        208,
+        209
+      ]
+    },
+    {
+      "file": "test/source-retrieval.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        210,
+        211,
+        212
+      ]
+    },
+    {
+      "file": "test/source-webhook.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        213,
+        214,
+        215
+      ]
+    },
+    {
+      "file": "test/template-sample.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        216
+      ]
+    },
+    {
+      "file": "test/text-template.test.ts",
+      "literalDeclarations": 8,
+      "matches": [
+        217,
+        218,
+        219,
+        220,
+        221,
+        222,
+        223,
+        224
+      ]
+    },
+    {
+      "file": "test/working-hours.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        225,
+        226
+      ]
+    },
+    {
+      "file": "test/xlsx-export.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        227,
+        228
+      ]
+    }
+  ],
+  "test-integration": [
+    {
+      "file": "test-integration/agent-profile.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        1
+      ]
+    },
+    {
+      "file": "test-integration/agent-restrictions.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        2
+      ]
+    },
+    {
+      "file": "test-integration/ai-behavior-policy.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        3
+      ]
+    },
+    {
+      "file": "test-integration/ai-connections.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        4
+      ]
+    },
+    {
+      "file": "test-integration/ai-copilot-context.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        5
+      ]
+    },
+    {
+      "file": "test-integration/ai-copilot-knowledge.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        6
+      ]
+    },
+    {
+      "file": "test-integration/ai-customer-handoff.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        7
+      ]
+    },
+    {
+      "file": "test-integration/ai-customer-inbound.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        8
+      ]
+    },
+    {
+      "file": "test-integration/ai-customer-send.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        9
+      ]
+    },
+    {
+      "file": "test-integration/ai-customer-worker.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        10
+      ]
+    },
+    {
+      "file": "test-integration/ai-followup-policy.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        11
+      ]
+    },
+    {
+      "file": "test-integration/ai-initial-admission.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        12
+      ]
+    },
+    {
+      "file": "test-integration/ai-initial-contact.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        13
+      ]
+    },
+    {
+      "file": "test-integration/ai-knowledge-assets.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        14
+      ]
+    },
+    {
+      "file": "test-integration/ai-knowledge.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        15
+      ]
+    },
+    {
+      "file": "test-integration/ai-local-action-worker.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        16
+      ]
+    },
+    {
+      "file": "test-integration/ai-operational-config.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        17
+      ]
+    },
+    {
+      "file": "test-integration/ai-operations-facts.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        18,
+        19
+      ]
+    },
+    {
+      "file": "test-integration/ai-qualification-action.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        20
+      ]
+    },
+    {
+      "file": "test-integration/ai-qualification.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        21
+      ]
+    },
+    {
+      "file": "test-integration/ai-shared-use.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        22
+      ]
+    },
+    {
+      "file": "test-integration/ai-simulation.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        23
+      ]
+    },
+    {
+      "file": "test-integration/ai-tool-policy.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        24
+      ]
+    },
+    {
+      "file": "test-integration/alma-connections.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        25
+      ]
+    },
+    {
+      "file": "test-integration/alma-dispatch.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        26
+      ]
+    },
+    {
+      "file": "test-integration/alma-eligibility.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        27
+      ]
+    },
+    {
+      "file": "test-integration/alma-notifications.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        28
+      ]
+    },
+    {
+      "file": "test-integration/analytics.test.ts",
+      "literalDeclarations": 7,
+      "matches": [
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35
+      ]
+    },
+    {
+      "file": "test-integration/api.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        36
+      ]
+    },
+    {
+      "file": "test-integration/audit.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        37
+      ]
+    },
+    {
+      "file": "test-integration/auth-reliability.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        38,
+        39,
+        40
+      ]
+    },
+    {
+      "file": "test-integration/automation.test.ts",
+      "literalDeclarations": 19,
+      "matches": [
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59
+      ]
+    },
+    {
+      "file": "test-integration/bank-transfer.test.ts",
+      "literalDeclarations": 9,
+      "matches": [
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68
+      ]
+    },
+    {
+      "file": "test-integration/batch-a-authorization.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        69
+      ]
+    },
+    {
+      "file": "test-integration/batch-b-foundations.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        70
+      ]
+    },
+    {
+      "file": "test-integration/branch-timezone.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        71
+      ]
+    },
+    {
+      "file": "test-integration/bulk-fields.test.ts",
+      "literalDeclarations": 5,
+      "matches": [
+        72,
+        73,
+        74,
+        75,
+        76
+      ]
+    },
+    {
+      "file": "test-integration/bulk-follow-ups.test.ts",
+      "literalDeclarations": 5,
+      "matches": [
+        77,
+        78,
+        79,
+        80,
+        81
+      ]
+    },
+    {
+      "file": "test-integration/campaign-payment-readiness.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        82
+      ]
+    },
+    {
+      "file": "test-integration/campaigns.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        83
+      ]
+    },
+    {
+      "file": "test-integration/conversation-notifications.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        84,
+        85,
+        86
+      ]
+    },
+    {
+      "file": "test-integration/dashboard.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        87
+      ]
+    },
+    {
+      "file": "test-integration/email-connections.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        88,
+        89,
+        90,
+        91
+      ]
+    },
+    {
+      "file": "test-integration/fields.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        92
+      ]
+    },
+    {
+      "file": "test-integration/follow-up-notifications.test.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        93,
+        94,
+        95,
+        96
+      ]
+    },
+    {
+      "file": "test-integration/generic-sources.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        97,
+        98
+      ]
+    },
+    {
+      "file": "test-integration/google-capture.test.ts",
+      "literalDeclarations": 7,
+      "matches": [
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105
+      ]
+    },
+    {
+      "file": "test-integration/google-connections.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        106,
+        107,
+        108
+      ]
+    },
+    {
+      "file": "test-integration/google-export-delivery.test.ts",
+      "literalDeclarations": 7,
+      "matches": [
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115
+      ]
+    },
+    {
+      "file": "test-integration/google-export-preparation.test.ts",
+      "literalDeclarations": 5,
+      "matches": [
+        116,
+        117,
+        118,
+        119,
+        120
+      ]
+    },
+    {
+      "file": "test-integration/google-picker-settings.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        121
+      ]
+    },
+    {
+      "file": "test-integration/google-resource-access.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        122,
+        123
+      ]
+    },
+    {
+      "file": "test-integration/google-selection.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        124,
+        125
+      ]
+    },
+    {
+      "file": "test-integration/handoff-clock-accounting.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        126
+      ]
+    },
+    {
+      "file": "test-integration/handoff-clock.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        127
+      ]
+    },
+    {
+      "file": "test-integration/handoff-sla-worker.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        128
+      ]
+    },
+    {
+      "file": "test-integration/identity-email-reliability.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        129
+      ]
+    },
+    {
+      "file": "test-integration/identity.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        130
+      ]
+    },
+    {
+      "file": "test-integration/integration-catalog.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        131
+      ]
+    },
+    {
+      "file": "test-integration/lead-branch-transfer.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        132
+      ]
+    },
+    {
+      "file": "test-integration/lead-exports.test.ts",
+      "literalDeclarations": 8,
+      "matches": [
+        133,
+        134,
+        135,
+        136,
+        137,
+        138,
+        139,
+        140
+      ]
+    },
+    {
+      "file": "test-integration/lead-imports.test.ts",
+      "literalDeclarations": 23,
+      "matches": [
+        141,
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153,
+        154,
+        155,
+        156,
+        157,
+        158,
+        159,
+        160,
+        161,
+        162,
+        163
+      ]
+    },
+    {
+      "file": "test-integration/lead-intake-origin.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        164
+      ]
+    },
+    {
+      "file": "test-integration/lead-notifications.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        165
+      ]
+    },
+    {
+      "file": "test-integration/lead-qualification.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        166
+      ]
+    },
+    {
+      "file": "test-integration/lead-workflow.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        167
+      ]
+    },
+    {
+      "file": "test-integration/media-template.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        168
+      ]
+    },
+    {
+      "file": "test-integration/message-recovery.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        169
+      ]
+    },
+    {
+      "file": "test-integration/messaging-events.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        170
+      ]
+    },
+    {
+      "file": "test-integration/messaging-load.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        171
+      ]
+    },
+    {
+      "file": "test-integration/messaging-media.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        172
+      ]
+    },
+    {
+      "file": "test-integration/messaging-setup.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        173,
+        174,
+        175
+      ]
+    },
+    {
+      "file": "test-integration/messaging-source-references.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        176
+      ]
+    },
+    {
+      "file": "test-integration/meta-source-catalog.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        177
+      ]
+    },
+    {
+      "file": "test-integration/notification-email-outbox.test.ts",
+      "literalDeclarations": 6,
+      "matches": [
+        178,
+        179,
+        180,
+        181,
+        182,
+        183
+      ]
+    },
+    {
+      "file": "test-integration/notification-email.test.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        184,
+        185,
+        186
+      ]
+    },
+    {
+      "file": "test-integration/notification-settings.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        187
+      ]
+    },
+    {
+      "file": "test-integration/operational-notifications.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        188,
+        189
+      ]
+    },
+    {
+      "file": "test-integration/optional-contact.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        190
+      ]
+    },
+    {
+      "file": "test-integration/outbound-media.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        191
+      ]
+    },
+    {
+      "file": "test-integration/payment-connections.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        192
+      ]
+    },
+    {
+      "file": "test-integration/payment-links.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        193
+      ]
+    },
+    {
+      "file": "test-integration/payment-methods.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        194
+      ]
+    },
+    {
+      "file": "test-integration/payment-options.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        195
+      ]
+    },
+    {
+      "file": "test-integration/payment-webhook.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        196
+      ]
+    },
+    {
+      "file": "test-integration/payment-workflow.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        197
+      ]
+    },
+    {
+      "file": "test-integration/paypal-beneficiary.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        198
+      ]
+    },
+    {
+      "file": "test-integration/paypal-connections.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        199
+      ]
+    },
+    {
+      "file": "test-integration/paypal-financial.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        200
+      ]
+    },
+    {
+      "file": "test-integration/paypal-webhooks.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        201
+      ]
+    },
+    {
+      "file": "test-integration/personal-account.test.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        202,
+        203
+      ]
+    },
+    {
+      "file": "test-integration/postgres-restore-validators.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        204
+      ]
+    },
+    {
+      "file": "test-integration/returning-conversation.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        205
+      ]
+    },
+    {
+      "file": "test-integration/source-bindings.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        206
+      ]
+    },
+    {
+      "file": "test-integration/source-evaluation.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        207
+      ]
+    },
+    {
+      "file": "test-integration/source-history.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        208
+      ]
+    },
+    {
+      "file": "test-integration/source-intake.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        209
+      ]
+    },
+    {
+      "file": "test-integration/source-mapping.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        210
+      ]
+    },
+    {
+      "file": "test-integration/source-readiness.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        211
+      ]
+    },
+    {
+      "file": "test-integration/source-retrieval.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        212
+      ]
+    },
+    {
+      "file": "test-integration/source-webhook.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        213
+      ]
+    },
+    {
+      "file": "test-integration/staff-deactivation.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        214
+      ]
+    },
+    {
+      "file": "test-integration/staff-messaging-destination.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        215
+      ]
+    },
+    {
+      "file": "test-integration/staff-messaging-sender.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        216
+      ]
+    },
+    {
+      "file": "test-integration/staff-operational-scope.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        217
+      ]
+    },
+    {
+      "file": "test-integration/template-sample.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        218
+      ]
+    },
+    {
+      "file": "test-integration/text-template.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        219
+      ]
+    },
+    {
+      "file": "test-integration/working-hours.test.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        220
+      ]
+    }
+  ],
+  "test-e2e": [
+    {
+      "file": "test-e2e/admin-password-reset.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          1,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/agent-deactivation.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          2,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/agent-profile.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          3,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/agent-restrictions.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          4,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-behavior-policy.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          5,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-copilot-knowledge.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          6,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-copilot-summary.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          7,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-customer-handoff.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          8,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-customer-inbound.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          9,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-customer-send.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          10,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-customer-worker.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          11,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-followup-policy.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          12,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-initial-admission.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          13,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-initial-contact.spec.ts",
+      "literalDeclarations": 5,
+      "matches": [
+        [
+          14,
+          "x"
+        ],
+        [
+          15,
+          "x"
+        ],
+        [
+          16,
+          "x"
+        ],
+        [
+          17,
+          "x"
+        ],
+        [
+          18,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-operations-facts.spec.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        [
+          19,
+          "x"
+        ],
+        [
+          20,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-qualification-action.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          21,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-qualification-send.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          22,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-runtime-approval.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          23,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-simulation.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          24,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ai-tool-policy.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          25,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/ambiguous-inbound-acceptance.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          26,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/analytics.spec.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        [
+          27,
+          "ok"
+        ],
+        [
+          28,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/approved-workspace-coverage.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          29,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/approved-workspace-shell.spec.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        [
+          30,
+          "ok"
+        ],
+        [
+          31,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/audit.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          32,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-assignment.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          33,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-classification.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          34,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-close-lead.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          35,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-conversation-conditions.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          36,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-conversation-handoff.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          37,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-conversation-summary.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          38,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-field-action.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          39,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-field-conditions.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          40,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-human-review.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          41,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-owner-date.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          42,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation-tag-action.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          43,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/automation.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          44,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/batch-b-foundations.spec.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        [
+          45,
+          "ok"
+        ],
+        [
+          46,
+          "ok"
+        ],
+        [
+          47,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/batch-b-startup.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          48,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/branch-timezone.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          49,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/bulk-fields.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          50,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/bulk-follow-ups.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          51,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/calculated-field-filters.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          52,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/campaign-conversion.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          53,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/campaign-setup-guide.spec.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        [
+          54,
+          "ok"
+        ],
+        [
+          55,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/catalog-failure.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          56,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/contact-sharing.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          57,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/conversation-notifications.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          58,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/conversation.spec.ts",
+      "literalDeclarations": 33,
+      "matches": [
+        [
+          59,
+          "x"
+        ],
+        [
+          60,
+          "-"
+        ],
+        [
+          61,
+          "-"
+        ],
+        [
+          62,
+          "-"
+        ],
+        [
+          63,
+          "-"
+        ],
+        [
+          64,
+          "-"
+        ],
+        [
+          65,
+          "-"
+        ],
+        [
+          66,
+          "-"
+        ],
+        [
+          67,
+          "-"
+        ],
+        [
+          68,
+          "-"
+        ],
+        [
+          69,
+          "-"
+        ],
+        [
+          70,
+          "-"
+        ],
+        [
+          71,
+          "-"
+        ],
+        [
+          72,
+          "-"
+        ],
+        [
+          73,
+          "-"
+        ],
+        [
+          74,
+          "-"
+        ],
+        [
+          75,
+          "-"
+        ],
+        [
+          76,
+          "-"
+        ],
+        [
+          77,
+          "-"
+        ],
+        [
+          78,
+          "-"
+        ],
+        [
+          79,
+          "-"
+        ],
+        [
+          80,
+          "-"
+        ],
+        [
+          81,
+          "-"
+        ],
+        [
+          82,
+          "-"
+        ],
+        [
+          83,
+          "-"
+        ],
+        [
+          84,
+          "-"
+        ],
+        [
+          85,
+          "-"
+        ],
+        [
+          86,
+          "-"
+        ],
+        [
+          87,
+          "-"
+        ],
+        [
+          88,
+          "-"
+        ],
+        [
+          89,
+          "-"
+        ],
+        [
+          90,
+          "-"
+        ],
+        [
+          91,
+          "-"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/dashboard.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          92,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/dynamic-field-operations.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          93,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/email-connections.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          94,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/external-contact.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          95,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/financial-attribution.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          96,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/financial-notifications.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          97,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/follow-up-notifications.spec.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        [
+          98,
+          "ok"
+        ],
+        [
+          99,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/follow-up-workspace.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          100,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/generic-sources.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          101,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/google-connections.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          102,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/google-export-delivery.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          103,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/google-export-preparation.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          104,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/google-picker-settings.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          105,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/google-range-capture.spec.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        [
+          106,
+          "x"
+        ],
+        [
+          107,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/google-resource-access.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          108,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/google-selection.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          109,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/handoff-clock.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          110,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/import-intake.spec.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        [
+          111,
+          "x"
+        ],
+        [
+          112,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/inbound-automation.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          113,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/integration-catalog.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          114,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/lead-branch-transfer.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          115,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/lead-exports.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          116,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/lead-imports.spec.ts",
+      "literalDeclarations": 3,
+      "matches": [
+        [
+          117,
+          "x"
+        ],
+        [
+          118,
+          "x"
+        ],
+        [
+          119,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/lead-intake-origin.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          120,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/lead-notifications.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          121,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/lead-search-names.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          122,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/lead-table-fields.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          123,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/notification-email-outbox.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          124,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/notification-email.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          125,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/notifications.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          126,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/operational-notifications.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          127,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/performance-routing-policy.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          128,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/personal-account.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          129,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/platform-acceptance.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          130,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/qualification-answers.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          131,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/returning-conversation.spec.ts",
+      "literalDeclarations": 4,
+      "matches": [
+        [
+          132,
+          "x"
+        ],
+        [
+          133,
+          "x"
+        ],
+        [
+          134,
+          "x"
+        ],
+        [
+          135,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/returning-lead-intake.spec.ts",
+      "literalDeclarations": 0,
+      "matches": [
+        [
+          136,
+          "x"
+        ],
+        [
+          137,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/staff-messaging-destination.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          138,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/staff-messaging-sender.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          139,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/staff-notification-link.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          140,
+          "ok"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/staff-operational-scope.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          141,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/working-hours.spec.ts",
+      "literalDeclarations": 1,
+      "matches": [
+        [
+          142,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/workspace-experience.spec.ts",
+      "literalDeclarations": 7,
+      "matches": [
+        [
+          143,
+          "x"
+        ],
+        [
+          144,
+          "x"
+        ],
+        [
+          145,
+          "x"
+        ],
+        [
+          146,
+          "x"
+        ],
+        [
+          147,
+          "x"
+        ],
+        [
+          148,
+          "x"
+        ],
+        [
+          149,
+          "x"
+        ]
+      ]
+    },
+    {
+      "file": "test-e2e/workspace-request-recovery.spec.ts",
+      "literalDeclarations": 2,
+      "matches": [
+        [
+          150,
+          "ok"
+        ],
+        [
+          151,
+          "ok"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+{
+  "roles": {
+    "agent": {
+      "login": 200,
+      "detail": [
+        200,
+        null
+      ],
+      "thread": [
+        200,
+        null
+      ],
+      "list": [
+        200,
+        null
+      ],
+      "dashboard": [
+        200,
+        "private, no-store"
+      ],
+      "overview": [
+        200,
+        null
+      ],
+      "logout": 200,
+      "after": 401
+    },
+    "second": {
+      "login": 200,
+      "detail": [
+        404,
+        null
+      ],
+      "thread": [
+        404,
+        null
+      ],
+      "list": [
+        404,
+        null
+      ],
+      "dashboard": [
+        200,
+        "private, no-store"
+      ],
+      "overview": [
+        200,
+        null
+      ],
+      "logout": 200,
+      "after": 401
+    },
+    "other": {
+      "login": 200,
+      "detail": [
+        404,
+        null
+      ],
+      "thread": [
+        404,
+        null
+      ],
+      "list": [
+        404,
+        null
+      ],
+      "dashboard": [
+        200,
+        "private, no-store"
+      ],
+      "overview": [
+        200,
+        null
+      ],
+      "logout": 200,
+      "after": 401
+    },
+    "admin": {
+      "login": 200,
+      "detail": [
+        200,
+        null
+      ],
+      "thread": [
+        200,
+        null
+      ],
+      "list": [
+        200,
+        null
+      ],
+      "dashboard": [
+        200,
+        "private, no-store"
+      ],
+      "overview": [
+        200,
+        null
+      ],
+      "logout": 200,
+      "after": 401
+    },
+    "manager": {
+      "login": 200,
+      "detail": [
+        200,
+        null
+      ],
+      "thread": [
+        200,
+        null
+      ],
+      "list": [
+        200,
+        null
+      ],
+      "dashboard": [
+        200,
+        "private, no-store"
+      ],
+      "overview": [
+        200,
+        null
+      ],
+      "logout": 200,
+      "after": 401
+    }
+  },
+  "identity": {
+    "inputs": [
+      "Ada",
+      "Lina"
+    ],
+    "status": [
+      201,
+      201
+    ],
+    "sameContact": true,
+    "names": [
+      "Ada",
+      "Ada"
+    ]
+  },
+  "retry": {
+    "status": [
+      201,
+      201
+    ],
+    "sameContact": true,
+    "differentLeads": true
+  },
+  "warmDashboardMsStatusRows": [
+    [
+      13,
+      200,
+      "7"
+    ],
+    [
+      12,
+      200,
+      "7"
+    ],
+    [
+      14,
+      200,
+      "7"
+    ],
+    [
+      18,
+      200,
+      "7"
+    ],
+    [
+      12,
+      200,
+      "7"
+    ]
+  ]
+}

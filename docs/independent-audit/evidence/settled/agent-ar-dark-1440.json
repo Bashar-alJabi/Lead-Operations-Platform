@@ -1,0 +1,142 @@
+{
+  "key": "agent-ar-dark-1440",
+  "version": "159.0.4402.72",
+  "errors": [],
+  "warnings": [
+    [
+      "error",
+      "Failed to load resource"
+    ]
+  ],
+  "statuses": [
+    [
+      401,
+      "/api/auth/me"
+    ]
+  ],
+  "pages": [
+    {
+      "page": "dashboard",
+      "h1": "لوحة العمل",
+      "length": 941,
+      "overflow": 0,
+      "height": 1549,
+      "controls": 19,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": []
+    },
+    {
+      "page": "leads",
+      "h1": "العملاء المحتملون",
+      "length": 752,
+      "overflow": 0,
+      "height": 960,
+      "controls": 34,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 7,
+      "scrolls": 0,
+      "calls": [
+        "/api/leads"
+      ]
+    },
+    {
+      "page": "followups",
+      "h1": "مهامي",
+      "length": 344,
+      "overflow": 0,
+      "height": 960,
+      "controls": 14,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/followups"
+      ]
+    },
+    {
+      "page": "analytics",
+      "h1": "أدائي",
+      "length": 809,
+      "overflow": 0,
+      "height": 1297,
+      "controls": 11,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/campaigns",
+        "/api/analytics/achievements"
+      ]
+    },
+    {
+      "page": "operationsAssistant",
+      "h1": "المساعد الذكي",
+      "length": 568,
+      "overflow": 0,
+      "height": 960,
+      "controls": 6,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/ai/operations/questions",
+        "/api/campaigns"
+      ]
+    },
+    {
+      "page": "profile",
+      "h1": "حسابي",
+      "length": 342,
+      "overflow": 0,
+      "height": 960,
+      "controls": 5,
+      "unnamed": 0,
+      "unlabeled": [],
+      "alerts": 0,
+      "overlay": false,
+      "narrow": 0,
+      "scrolls": 0,
+      "calls": [
+        "/api/auth/account"
+      ]
+    }
+  ],
+  "keyboard": {
+    "command": 1,
+    "compact": "true",
+    ".workspace-notifications": 0,
+    ".workspace-account": 2
+  },
+  "title": "Lead Operations",
+  "url": "http://127.0.0.1:4100/",
+  "startup": [
+    "/api/auth/me",
+    "/api/setup/status",
+    "/api/auth/login",
+    "/api/auth/me",
+    "/api/branches",
+    "/api/campaigns",
+    "/api/dashboard",
+    "/api/notifications/indicator"
+  ],
+  "dir": "rtl",
+  "lang": "ar",
+  "theme": "dark"
+}

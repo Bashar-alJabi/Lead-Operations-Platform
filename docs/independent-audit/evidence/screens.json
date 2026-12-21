@@ -1,0 +1,891 @@
+[
+ {
+  "f": "web/src/AIActionJobs.tsx",
+  "form": 0,
+  "buttons": 5,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AIFollowupSchedule.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AIHumanHandoffQueue.tsx",
+  "form": 0,
+  "buttons": 3,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AIOperationsFacts.tsx",
+  "form": 1,
+  "buttons": 7,
+  "controls": 8,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AISetup.tsx",
+  "form": 2,
+  "buttons": 17,
+  "controls": 10,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AISharedUse.tsx",
+  "form": 1,
+  "buttons": 8,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AchievementAnalytics.tsx",
+  "form": 0,
+  "buttons": 4,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AgentProfileWorkspace.tsx",
+  "form": 1,
+  "buttons": 3,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AnalyticsWorkspace.tsx",
+  "form": 1,
+  "buttons": 26,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/Appearance.tsx",
+  "form": 0,
+  "buttons": 1,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AuditWorkspace.tsx",
+  "form": 1,
+  "buttons": 2,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/AutomationWorkspace.tsx",
+  "form": 1,
+  "buttons": 18,
+  "controls": 26,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/BankTransfers.tsx",
+  "form": 5,
+  "buttons": 26,
+  "controls": 24,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/BranchTimeWorkspace.tsx",
+  "form": 1,
+  "buttons": 3,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/BulkFieldsWorkspace.tsx",
+  "form": 1,
+  "buttons": 3,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/BulkFollowupsWorkspace.tsx",
+  "form": 1,
+  "buttons": 6,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignAIBehaviorPolicy.tsx",
+  "form": 1,
+  "buttons": 6,
+  "controls": 16,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignAIConfiguration.tsx",
+  "form": 1,
+  "buttons": 8,
+  "controls": 11,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignAIFollowupPolicy.tsx",
+  "form": 1,
+  "buttons": 7,
+  "controls": 12,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignAIInitialMessage.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 5,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignAIRuntime.tsx",
+  "form": 1,
+  "buttons": 3,
+  "controls": 6,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignAISimulation.tsx",
+  "form": 1,
+  "buttons": 5,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignAITools.tsx",
+  "form": 1,
+  "buttons": 5,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignKnowledge.tsx",
+  "form": 1,
+  "buttons": 11,
+  "controls": 8,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignKnowledgeAssets.tsx",
+  "form": 0,
+  "buttons": 6,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignPerformanceRouting.tsx",
+  "form": 1,
+  "buttons": 4,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignQualification.tsx",
+  "form": 1,
+  "buttons": 11,
+  "controls": 11,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignSetupGuide.tsx",
+  "form": 0,
+  "buttons": 3,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignSources.tsx",
+  "form": 1,
+  "buttons": 13,
+  "controls": 6,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignTemplates.tsx",
+  "form": 0,
+  "buttons": 3,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/CampaignWorkspace.tsx",
+  "form": 2,
+  "buttons": 15,
+  "controls": 19,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ContactWorkspace.tsx",
+  "form": 2,
+  "buttons": 8,
+  "controls": 5,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ConversationAIHandoffs.tsx",
+  "form": 0,
+  "buttons": 3,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ConversationAIHistory.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ConversationCampaignKnowledge.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ConversationCopilotDrafts.tsx",
+  "form": 0,
+  "buttons": 6,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ConversationNotificationDelivery.tsx",
+  "form": 0,
+  "buttons": 5,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ConversationSummarySource.tsx",
+  "form": 0,
+  "buttons": 6,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/Dashboard.tsx",
+  "form": 0,
+  "buttons": 7,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/DiscardDialog.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 0,
+  "dialog": 1
+ },
+ {
+  "f": "web/src/EmailNotificationOutbox.tsx",
+  "form": 0,
+  "buttons": 4,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/EmailNotificationSettings.tsx",
+  "form": 0,
+  "buttons": 8,
+  "controls": 7,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/EmailSetup.tsx",
+  "form": 1,
+  "buttons": 10,
+  "controls": 9,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/EnrollmentEvidence.tsx",
+  "form": 0,
+  "buttons": 0,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ExportWorkspace.tsx",
+  "form": 1,
+  "buttons": 12,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ExternalContact.tsx",
+  "form": 3,
+  "buttons": 4,
+  "controls": 6,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/FieldFilterValue.tsx",
+  "form": 0,
+  "buttons": 0,
+  "controls": 5,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/FieldWorkspace.tsx",
+  "form": 3,
+  "buttons": 13,
+  "controls": 25,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/FollowUpHistory.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/FollowUpNotifications.tsx",
+  "form": 0,
+  "buttons": 5,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/FollowUpTaskActions.tsx",
+  "form": 1,
+  "buttons": 5,
+  "controls": 3,
+  "dialog": 1
+ },
+ {
+  "f": "web/src/FollowupQueue.tsx",
+  "form": 1,
+  "buttons": 12,
+  "controls": 11,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/GenericSourceWorkspace.tsx",
+  "form": 2,
+  "buttons": 10,
+  "controls": 9,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/GoogleCaptureWorkspace.tsx",
+  "form": 1,
+  "buttons": 15,
+  "controls": 5,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/GoogleExportDelivery.tsx",
+  "form": 1,
+  "buttons": 7,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/GoogleExportWorkspace.tsx",
+  "form": 1,
+  "buttons": 14,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/GoogleOperationalResources.tsx",
+  "form": 0,
+  "buttons": 5,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/GooglePickerSettings.tsx",
+  "form": 1,
+  "buttons": 3,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/GooglePickerWorkspace.tsx",
+  "form": 0,
+  "buttons": 12,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/GoogleResourceAccess.tsx",
+  "form": 0,
+  "buttons": 6,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/GoogleSetup.tsx",
+  "form": 1,
+  "buttons": 12,
+  "controls": 6,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/HandoffClockEditor.tsx",
+  "form": 0,
+  "buttons": 6,
+  "controls": 5,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/HandoffReception.tsx",
+  "form": 0,
+  "buttons": 0,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/HandoffSLA.tsx",
+  "form": 0,
+  "buttons": 4,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ImportContactReviewWorkspace.tsx",
+  "form": 0,
+  "buttons": 8,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ImportDatasetWorkspace.tsx",
+  "form": 0,
+  "buttons": 4,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ImportExecutionWorkspace.tsx",
+  "form": 0,
+  "buttons": 11,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ImportMappingWorkspace.tsx",
+  "form": 0,
+  "buttons": 9,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ImportReviewWorkspace.tsx",
+  "form": 0,
+  "buttons": 14,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ImportWorkspace.tsx",
+  "form": 1,
+  "buttons": 16,
+  "controls": 5,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/IntegrationCatalog.tsx",
+  "form": 0,
+  "buttons": 8,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadAttentionFailures.tsx",
+  "form": 0,
+  "buttons": 3,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadAutomationReview.tsx",
+  "form": 1,
+  "buttons": 2,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadBranchTransfer.tsx",
+  "form": 1,
+  "buttons": 4,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadConversations.tsx",
+  "form": 2,
+  "buttons": 19,
+  "controls": 19,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadCustomerOperations.tsx",
+  "form": 0,
+  "buttons": 0,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadFields.tsx",
+  "form": 0,
+  "buttons": 4,
+  "controls": 6,
+  "dialog": 1
+ },
+ {
+  "f": "web/src/LeadFilterSelect.tsx",
+  "form": 0,
+  "buttons": 1,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadFinancialSummary.tsx",
+  "form": 0,
+  "buttons": 1,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadIntakeOrigin.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadNotificationPreferences.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadPaymentRequests.tsx",
+  "form": 1,
+  "buttons": 11,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadQualification.tsx",
+  "form": 0,
+  "buttons": 4,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadSearch.tsx",
+  "form": 2,
+  "buttons": 10,
+  "controls": 8,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/LeadWorkflow.tsx",
+  "form": 3,
+  "buttons": 8,
+  "controls": 8,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/ManualCampaignPicker.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MessageAttachment.tsx",
+  "form": 0,
+  "buttons": 3,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MessageDelivery.tsx",
+  "form": 1,
+  "buttons": 5,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MessageSourceReference.tsx",
+  "form": 0,
+  "buttons": 0,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MessagingEventProcessing.tsx",
+  "form": 1,
+  "buttons": 3,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MessagingInboundReview.tsx",
+  "form": 0,
+  "buttons": 6,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MessagingSetup.tsx",
+  "form": 2,
+  "buttons": 17,
+  "controls": 14,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MessagingTestSend.tsx",
+  "form": 1,
+  "buttons": 4,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MessagingWebhookSetup.tsx",
+  "form": 0,
+  "buttons": 2,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MetaSourceSetup.tsx",
+  "form": 1,
+  "buttons": 13,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/MetaSourceWebhook.tsx",
+  "form": 0,
+  "buttons": 8,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/NotificationCenter.tsx",
+  "form": 0,
+  "buttons": 11,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/NotificationEmailDestination.tsx",
+  "form": 2,
+  "buttons": 4,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/NotificationPreview.tsx",
+  "form": 0,
+  "buttons": 4,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/NotificationTemplates.tsx",
+  "form": 0,
+  "buttons": 6,
+  "controls": 8,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/OperationalNotificationControls.tsx",
+  "form": 0,
+  "buttons": 3,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/PaymentEligibility.tsx",
+  "form": 1,
+  "buttons": 1,
+  "controls": 2,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/PaymentMethods.tsx",
+  "form": 1,
+  "buttons": 10,
+  "controls": 8,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/PaymentNotifications.tsx",
+  "form": 0,
+  "buttons": 14,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/PaymentSetup.tsx",
+  "form": 1,
+  "buttons": 12,
+  "controls": 9,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/PaymentWebhooks.tsx",
+  "form": 1,
+  "buttons": 13,
+  "controls": 5,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/PersonalAccount.tsx",
+  "form": 5,
+  "buttons": 16,
+  "controls": 12,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/SLANotificationPreference.tsx",
+  "form": 0,
+  "buttons": 1,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/SourceFieldMapping.tsx",
+  "form": 0,
+  "buttons": 11,
+  "controls": 8,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/SourceHistoricalSync.tsx",
+  "form": 1,
+  "buttons": 9,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/SourceResourceAccess.tsx",
+  "form": 1,
+  "buttons": 3,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/SourceSubmissions.tsx",
+  "form": 0,
+  "buttons": 9,
+  "controls": 4,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/StaffDeactivation.tsx",
+  "form": 1,
+  "buttons": 3,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/StaffMessagingConfiguration.tsx",
+  "form": 2,
+  "buttons": 16,
+  "controls": 10,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/StaffMessagingDestination.tsx",
+  "form": 3,
+  "buttons": 9,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/StaffOperationalScope.tsx",
+  "form": 1,
+  "buttons": 2,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/TemplateButtons.tsx",
+  "form": 0,
+  "buttons": 0,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/TemplateSamples.tsx",
+  "form": 1,
+  "buttons": 7,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/TemplateSetup.tsx",
+  "form": 1,
+  "buttons": 7,
+  "controls": 16,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/UserPasswordReset.tsx",
+  "form": 1,
+  "buttons": 1,
+  "controls": 1,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/VoiceRecorder.tsx",
+  "form": 0,
+  "buttons": 3,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/WorkingHoursEditor.tsx",
+  "form": 0,
+  "buttons": 7,
+  "controls": 3,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/WorkspaceIcons.tsx",
+  "form": 0,
+  "buttons": 0,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/WorkspacePopover.tsx",
+  "form": 0,
+  "buttons": 1,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/WorkspaceShell.tsx",
+  "form": 0,
+  "buttons": 12,
+  "controls": 1,
+  "dialog": 2
+ },
+ {
+  "f": "web/src/WorkspaceTabs.tsx",
+  "form": 0,
+  "buttons": 1,
+  "controls": 0,
+  "dialog": 0
+ },
+ {
+  "f": "web/src/main.tsx",
+  "form": 3,
+  "buttons": 39,
+  "controls": 12,
+  "dialog": 0
+ }
+]

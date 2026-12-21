@@ -1,0 +1,1226 @@
+{
+  "ports": {
+    "lines": [
+      "✔ Preview skips occupied or excluded candidates and stays on an existing binding (1.0713ms)",
+      "✔ an explicit port is honored or rejected without silently using a different port (0.4715ms)",
+      "✔ Preview changes only the host port of the verified Preview database (0.2784ms)",
+      "ℹ tests 3",
+      "ℹ suites 0",
+      "ℹ pass 3",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 70.3785"
+    ],
+    "fails": 0,
+    "complete": true
+  },
+  "integration-ai-operations-facts": {
+    "lines": [
+      "ok 1 - Current typed fields are searchable and the missing-data answer distinguishes restricted requirements without revealing them",
+      "# tests 1",
+      "# pass 1",
+      "# fail 0",
+      "# cancelled 0",
+      "# skipped 0",
+      "# duration_ms 3327.0708"
+    ],
+    "fails": 0,
+    "complete": true
+  },
+  "integration-auth-reliability": {
+    "lines": [
+      "ok 1 - Login denials use comparable work across synthetic account states",
+      "ok 2 - Password changes waiting on the account lock leave credentials and Audit untouched after logout",
+      "# tests 2",
+      "# pass 2",
+      "# fail 0",
+      "# cancelled 0",
+      "# skipped 0",
+      "# duration_ms 4605.9095"
+    ],
+    "fails": 0,
+    "complete": true
+  },
+  "integration-suite": {
+    "lines": [
+      "ok 1 - Automation summaries require the approved scoped source, preserve evidence and stop before inference on revoked approval",
+      "ok 2 - Automation classification uses approved campaign labels and evidence with current AI and field grants",
+      "ok 3 - Automation requests one authorized AI handoff, retains ownership, and links its downstream event to the rule",
+      "ok 4 - Campaign Status stays independent and approved closure shares the current required-field and Audit guards",
+      "ok 5 - Approved human review is deduplicated, scoped to current ownership and resolved with immutable history",
+      "ok 6 - Approved assignment shares ownership effects, enforces eligibility and limits repeated reassignment",
+      "ok 7 - Adding tags merges current values under competing workers, skips duplicates and respects the field limit",
+      "ok 8 - Scoped automation writes typed fields atomically and propagates the source chain to stop repeated rules",
+      "ok 9 - Automation checks a scoped current assignee and the selected UTC date basis after matching",
+      "ok 10 - Field equality uses typed current values, withholds the criterion after revocation and skips pending work",
+      "ok 11 - Only a changed, approved field matches its rule and revoking its binding stops pending execution",
+      "ok 12 - Conversation conditions evaluate the current controller and fail closed without a unique subject",
+      "ok 13 - A permitted conversation state transition admits one scoped rule and preserves its original states",
+      "ok 14 - Only a freshly attached authenticated customer message admits a scoped Message Received rule",
+      "ok 15 - Follow-up due automation preserves task causation and skips a repeated rule in the same chain",
+      "ok 16 - Automation uses committed versioned approvals and trusted durable sources, scoped CAS and exactly-once typed internal effects",
+      "ok 17 - Automation evaluates current scope, owner, conditions and approver without borrowing an expired human session or replaying old rule versions",
+      "ok 18 - Automation bounds database failures, rolls back partial actions, recovers with current scoped CAS and resumes through the compiled durable worker",
+      "ok 19 - Automation matching is bounded per source, survives failures and concurrent recovery, and never admits future approvals or loses batch boundaries",
+      "ok 20 - Campaign activation requires an authorized ready method only in its declared payment mode",
+      "ok 21 - Trusted bank confirmation supplies distinct payment and enrollment automation sources without replay or late rule matching",
+      "ok 22 - Bank Transfer manual approval enforces native scope/session/exact money, dedup/concurrency, audit atomicity and independent Enrollment",
+      "ok 23 - Branch transfer waits for trusted bank reconciliation and protects the original Payment and Enrollment on repeat transfers",
+      "    ok 1 - An operational Agent sees LIVE financial evidence only",
+      "ok 24 - Historical finance keeps both modes and currencies in the original scope across successive transfers",
+      "not ok 25 - Final bank non-settlement permits transfer with original history and quarantines conflicting settlements",
+      "    ok 1 - signed evidence enters terminal review",
+      "    ok 2 - authorized manual evidence enters the same review",
+      "ok 26 - Predated authorized bank evidence is retained for review without settlement or enrollment",
+      "ok 27 - Bank signed feed uses durable independent reconciliation, exact original evidence, retries/leases, source rotation and no duplicate Payment/Enrollment",
+      "ok 28 - Financial notifications require actual trusted Payment and separate Enrollment, roll back atomically and retain current scoped personal preferences/wording/history",
+      "    ok 1 - definition updates use the current role",
+      "    ok 2 - definition creation rolls back if the account is disabled while waiting",
+      "    ok 3 - campaign field binding uses the current branch scope",
+      "    ok 4 - field-value writes use the current session and leave no history when denied",
+      "    ok 5 - branch creation rolls back after the waiting session is revoked",
+      "    ok 6 - private bytes and download audit require current session, owner and branch",
+      "ok 29 - Sensitive writes use current authorization after waiting for their resources",
+      "    ok 1 - staff cursor preserves submilliseconds and accepts prior exact ISO cursors",
+      "    ok 2 - provider catalog retains tied rows and full timestamp precision without expanding branch scope",
+      "    ok 3 - a SOURCE-only creation field makes Manual unusable but remains legal for mapped intake",
+      "    ok 4 - an explicit import campaign accepts mapped SOURCE requirements without opening Manual intake",
+      "    ok 5 - manual campaign options are active, paged, searchable and branch scoped",
+      "    ok 6 - local follow-up scheduling resolves branch time, rejects DST ambiguity and preserves an unchanged instant",
+      "    ok 7 - follow-up pages preserve equal and adjacent microsecond boundaries in both directions",
+      "    ok 8 - campaign templates expose an actionable read state while writes still require a configured sender",
+      "ok 30 - Campaign intake, scheduling and precise pagination preserve scoped contracts",
+      "ok 31 - Branch timezone settings require current scoped authority and preserve versioned local schedule history",
+      "ok 32 - Bulk Human Fields apply real typed tag/status changes once across concurrent retries with current previews, ordinary history and native receipts",
+      "ok 33 - Bulk Fields deny Agents and reject hidden, out-of-scope or stale administrator snapshots",
+      "ok 34 - Bulk partial Audit failure rolls back the affected item and resumes committed work without replay; native proof and history are immutable",
+      "ok 35 - Bulk current session is rechecked after a real Lead lock wait before any action or receipt can be applied",
+      "ok 36 - Bulk request budget pauses remaining work with safe same-key resume and accepts the bounded 50-item real write path",
+      "ok 37 - Bulk Follow-ups create once under eight concurrent requests and never revive completed or cancelled tasks",
+      "ok 38 - Bulk Follow-ups deny Agents and enforce Branch, Organization and task-owner authority with validated snapshots",
+      "ok 39 - Bulk Follow-up item Audit failure rolls back task and due queue, resumes independent receipts, and native history cannot be forged or rewritten",
+      "ok 40 - Bulk Follow-up rechecks real session after Lead lock wait and pauses bounded work for safe recovery",
+      "ok 41 - Fifty actual bulk tasks use the ordinary due worker and current notification ACL with no repeated reminders on request replay",
+      "ok 42 - Campaign activation and issued payments use the latest Stripe currencies, including during a concurrent provider refresh",
+      "    ok 1 - Campaign changes require a current session after waiting for the Branch lock",
+      "    ok 2 - actual Lead routing uses human work with campaign isolation, fallback and serialized capacity",
+      "ok 43 - Campaign configuration, readiness, scope, concurrency, and history on PostgreSQL",
+      "ok 44 - Conversation attention notifications observe actual UNKNOWN, preserve immutable occurrences/current status, scopes, preferences and wording without acknowledging or resending",
+      "ok 45 - Notification publication failure leaves actual UNKNOWN durable, bounds retries and allows only current authorized recovery with one eventual event",
+      "ok 46 - Capturing attention under a Conversation lock does not wait on the Lead lock held by actual concurrent reassignment",
+      "ok 47 - Dashboard snapshots are bounded, role-scoped, based on current facts and audited",
+      "ok 48 - SMTP destination approval applies to Branch setup and credential reuse without contacting a server",
+      "ok 49 - Operational email accounts are distinct, encrypted, scoped, versioned and immutable with current session/branch enforcement and atomic Audit",
+      "ok 50 - Durable SMTP probes serialize actual I/O, retain safe failures and reject late configuration, logout and disabled results without sending",
+      "ok 51 - Operational email disabling preserves history and cannot repurpose identity settings; forged native configuration or probe proof and Audit failures roll back",
+      "ok 52 - dynamic field definitions, bindings, values, history, and role scope",
+      "ok 53 - Follow-up due notifications use DB-clock current tasks, durable idempotency, scoped owner access, preferences, wording and immutable history",
+      "ok 54 - Follow-up observation failure rolls back event/Audit atomically, persists bounded retries, and permits only authorized current-session recovery",
+      "ok 55 - A task rescheduled while its worker waits for the parent lock is rechecked without emitting a stale due event",
+      "ok 56 - Editing a task without a new due time preserves PostgreSQL microseconds and cannot produce a second due notification",
+      "ok 57 - Generic Webhook setup isolates real sessions and preserves one current signed test across rotation, retries and failure",
+      "    ok 1 - repeated signed HTTP intake preserves capacity, Automation effects, manager attention and scoped Analytics",
+      "ok 58 - Generic Webhook creates one scoped lead through shared mapping and intake, with bounded admission and authorized recovery",
+      "ok 59 - Google capture admits one scoped intent, refreshes through approved runtime authority after the real approval session is revoked, and publishes exact private paged rows/history without Leads or new sessions",
+      "ok 60 - Google capture fences late sharing changes, rolls back partial pages on Audit failure, bounds readonly retries and requires current-session CAS recovery",
+      "ok 61 - Google runtime UNKNOWN never refreshes the same parent again; new consent and an explicit real-session recovery restore capture, and raw data expires by DB clock",
+      "ok 62 - Google capture anchors exact retention to its creation statement, rejects native boundary forgeries and preserves rolling caller compatibility",
+      "ok 63 - a lost runtime refresh commit remains durably RUNNING until its real DB lease expires, then becomes UNKNOWN without replay or partial data",
+      "ok 64 - Google ranges enter the shared import pipeline with real physical provenance, typed duplicate review and independent approved intake after source cancellation and session revocation",
+      "ok 65 - Google input capture rolls back Audit failures, rechecks a session after the real source lock, preserves long cells and denies revoked raw reads without blocking owner purge",
+      "ok 66 - Google managed OAuth confines scope/session, encrypts secrets, uses a durable one-time PKCE exchange and refresh, pins identity and retains native audit/history",
+      "ok 67 - Google late exchanges cannot activate after rotation, revocation, branch disable or changed account; unknown code outcomes never replay and reconnect is explicit",
+      "ok 68 - Google claim and configuration require atomic Audit; failed final persistence leaves a durable non-replayable running exchange and expires safely before new consent",
+      "ok 69 - Google export delivery native contracts require genuine independent approval, one durable attempt, matching typed reads and current scoped runtime without replay",
+      "ok 70 - Google export delivery commits one actual attempt before HTTP, treats ACK as pending, independently verifies typed pages and isolates private history",
+      "ok 71 - Google export lost ACK is UNKNOWN without replay; fresh explicit reconciliation reads only and bounded read failure recovers without a second write",
+      "ok 72 - Google export rechecks real authority after independent metadata and cannot confirm changed external cells or cancel an attempted write",
+      "ok 73 - Google export revocation during metadata preserves core data and prevents a durable attempt or external write",
+      "ok 74 - Google export refresh uses its genuine delivery lease after approval-session logout without creating sessions or borrowing Connection administrator authority",
+      "ok 75 - A lost post-provider commit leaves a durable attempted lease, becomes UNKNOWN on its real expiry and never replays the write",
+      "ok 76 - Google export preparation reuses current scoped export cells, creates one immutable paged private job across concurrent intents/workers, and never contacts Google",
+      "ok 77 - Google target availability covers every actual export Branch and denies Agent export workflows",
+      "ok 78 - Google preparation atomically rolls back an Audit outage, bounds retries, resumes under a real current session, and cannot mutate payload or forge approval/page proofs",
+      "ok 79 - Google preparation rechecks source ownership and actual expiry, permits authorized purge after resource revocation, and retains only immutable historical metadata",
+      "ok 80 - Google private export denies current Field revocation and stale setup/session requests; an approval waiting on the real Connection cannot outlive its login",
+      "ok 81 - Google Picker prerequisites enforce real current scope and both CAS versions, encrypt and rotate keys with atomic native history/Audit and never claim provider verification or read a file",
+      "ok 82 - Google explicit availability separates Manager operational use from Organization credentials, is concurrent/CAS/native/audited, and revocation, connection and resource changes immediately fence catalogs",
+      "ok 83 - Google availability rechecks Session after Connection lock, recovers from a real new session and atomically rolls back native Audit/history failure",
+      "ok 84 - Google selection admits one real-session request, exposes only necessary Picker bootstrap, independently verifies metadata and atomically keeps scoped resources/history with pagination and no cells",
+      "ok 85 - Google metadata selection rechecks late settings/role, bounds readonly retries, rejects wrong identity and rolls back partial resource/Audit proof before safe fresh-session recovery",
+      "ok 86 - Native bounded SLA arithmetic counts real elapsed and working duration across closed days, fractional endpoints and DST without granting action authority",
+      "ok 87 - Handoff response clocks retain scoped current configuration, exact inheritance, calendar/DST previews and native CAS/history/session/Audit fences",
+      "ok 88 - Dedicated Handoff SLA CLI starts with bounded capacity, rejects invalid configuration and can be stopped independently of AI inference",
+      "ok 89 - Identity SMTP distinguishes a crashed claim, unknown delivery, late ACK and database result failure",
+      "ok 90 - identity invitation and recovery enforce scope, one-time tokens, and retryable delivery",
+      "ok 91 - Integration catalog exposes only managed connections, persisted health and safe paginated history",
+      "ok 92 - A Super Admin transfers a lead once with current branch access, private field history, open task ownership and atomic audit",
+      "ok 93 - Durable export captures authorized membership once across concurrent creation/workers, then streams current typed values and calculated facts with CSV protection",
+      "ok 94 - Shared export cell projection preserves literal/long values and calculated zero with current field visibility, without CSV encoding leaking into Google payloads",
+      "ok 95 - Native XLSX uses one scoped immutable manifest, reads current cells with types, and expires on cancellation or lost authority",
+      "ok 96 - Export denies Agents, hidden fields and foreign scope and fails closed on session and role changes",
+      "ok 97 - CSV download withholds private field headers if the session is revoked before the first page",
+      "ok 98 - Export page Audit failure rolls back membership/progress, persists bounded failure state, and current-session recovery resumes without duplicating rows",
+      "ok 99 - Large Export runs in compiled worker across keyset pages, preserves microsecond ordering and Saved View selection without unbounded response payloads",
+      "ok 100 - Export expires by actual DB clock, purges private membership and preserves history; login-session revocation grants no download but cannot impersonate a background Human session",
+      "ok 101 - Approved Import executes real typed routed Leads exactly once after raw purge and original session revocation, retaining independent source provenance and current private result pages",
+      "ok 102 - Import row failure rolls back Contact, Lead, Fields, routing, origin and history together, bounds retries and resumes through the compiled worker after explicit idempotent recovery",
+      "ok 103 - Import revalidates current Field grants and values before effects and recovery without reusing a revoked uploader role or stale approval configuration",
+      "ok 104 - Import Contact review separates operational authority from private uploads, hides shared candidates, paginates current matches and resolves concurrently with real scoped sessions without merging Leads",
+      "ok 105 - Native approved Import proofs reject forged jobs, dangling effects, old-Lead Field provenance and immutable history edits; attempt Audit failure never leaves business effects",
+      "ok 106 - Selected XLSX and legacy XLS approved sheets create only their own optional-Contact Leads after raw expiry, retain source references and remain searchable and analyzable under current scope",
+      "ok 107 - Approved Import source capture is explicit/current/concurrent-idempotent, retains original and typed provenance, resolves duplicate decisions and prevents same-file row recapture without any Lead writes",
+      "ok 108 - Approved Import capture is atomic under mid-source and Audit failures, requires native complete capture/current session and cannot be forged or amended after commit",
+      "ok 109 - Super Admin captures only explicitly selected Excel sheets and retains original SourceSubmissions/acknowledgement after raw-file DB-clock expiry without exposing captured cell values",
+      "ok 110 - Whole-file review validates bounded atomic chunks across selected sheets, survives logout/restart, finds identity duplicates and preserves explicit concurrent decisions without intake writes",
+      "ok 111 - Whole-file review invalidates partial and ready values on current config/mapping/role changes; new selections use CAS and never reuse stale validation",
+      "ok 112 - Whole-file review rolls back partially inserted chunks on failure, exhausts bounded retries, requires real-session CAS recovery and rejects native forgeries/Audit failure",
+      "ok 113 - Whole-file validation cannot continue after account revocation or raw-file DB-clock expiry; cancellation purges derived values and preserves metadata",
+      "ok 114 - Import mapping has native immutable revisions, concurrent same-key/CAS safety and paged typed preview without intake authority",
+      "ok 115 - Import mapping current Field/Session/owner scope prevents stale replay and hides unavailable targets/required fields with bounded catalogs",
+      "ok 116 - Import normalized current-contact advice masks cross-branch/shared identities and never merges or changes existing records",
+      "ok 117 - Import mapping Audit rollback and native current proof deny fabricated field/session/column recipes",
+      "ok 118 - Private upload replay is immutable and concurrency safe; durable scan/parse exposes only paginated escaped raw rows without creating business records",
+      "ok 119 - Import enforces current Manager/SA branch and private owner scope, rejects forged file/row/history changes and denies revoked sessions",
+      "ok 120 - Scanner failures have bounded retries, Audit failure rolls back all parsed rows, CAS recovery and cancel/purge preserve only immutable history",
+      "ok 121 - Cancellation, expired leases, disabled actors and DB-clock expiry cannot publish scanned data under obsolete authority; original login is not a fake worker session",
+      "not ok 122 - Compiled import worker scans with real local ClamAV, paginates XLSX and rejects EICAR and disguised archives before any business writes",
+      "ok 123 - Upload authenticates before parsing, enforces origin/body/format limits, uses generated private keys and rejects storage tampering without partial preview",
+      "ok 124 - Actual Lead intake retains immutable fresh post-routing origin with real authorization, legacy/replay denial, atomicity and scoped historical reads",
+      "ok 125 - Lead and assignment notifications use fresh trusted sources, current access, independent preferences, immutable history and atomic Audit",
+      "ok 126 - Actual Human qualification uses current authorized Fields, typed idempotent concurrent capture, native proof/history/Audit and safe results without conversation or financial mutation",
+      "ok 127 - Lead assignment, notes, and human follow-up preserve history and permissions",
+      "ok 128 - media template setup separates approval samples from customer files and enforces immutable dispatch, policy, access and recovery",
+      "ok 129 - message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency",
+      "ok 130 - durable messaging events roll back partial changes, bound failures, enforce recovery scope and run independently of sends",
+      "ok 131 - signed webhook bursts and multi-pool workers preserve messages, sender isolation, cooldown and monotonic delivery",
+      "ok 132 - signed inbound attachments preserve history, gate downloads on scanning, isolate access and recover safely",
+      "ok 133 - Messaging setup encrypts credentials, scopes connections, and discovers senders without claiming outbound readiness",
+      "ok 134 - Meta operational test send requires approved template, scopes access, and records uncertain outcomes without retry",
+      "ok 135 - signed Meta callbacks preserve delivery history and never regress on replay or out-of-order status",
+      "ok 136 - signed source references resolve proven campaign context without guessing, retain history, enforce scope/pins and survive concurrency/failure",
+      "ok 137 - Meta source catalog encrypts resource tokens, isolates scopes and fences failure, concurrency, configuration and expired leases",
+      "ok 138 - Email publication excludes historical and late opt-in events, prepares only current recipients without sessions or SMTP, and has native immutable receipt proofs",
+      "ok 139 - SMTP dispatch commits exactly one attempt before the adapter and retains provider acceptance and ambiguity without replay",
+      "ok 140 - SMTP dispatch suppresses a recipient whose opt-in was revoked after preparation",
+      "ok 141 - Email preparation stops after bounded failures and only scoped current sessions recover unsent work",
+      "ok 142 - Email audience preparation is bounded, concurrent and atomic with Audit, preserves current opt-in and suppresses a revoked binding without replay",
+      "ok 143 - Email queue rechecks a disabled recipient after a real Lead lock wait; personal keyset pages and failed current sessions cannot expose another recipient",
+      "ok 144 - Email channel bindings require explicit scoped current approval, checked distinct accounts, CAS, immutable history and atomic Audit without sending",
+      "ok 145 - Email preferences are personal explicit opt-in with persisted language, per-event CAS/history, strict types and real current-session fences, preserving IN_APP",
+      "ok 146 - Email wording shares trusted scope/fallback and immutable native Audit while keeping channel/language history distinct and rejecting subject injection",
+      "ok 147 - Notification settings enforce current self/administrative authority, strict wording, CAS and atomic history/Audit",
+      "ok 148 - Verified unmatched inbound alerts share the notification feed, current ACLs, review and scoped email delivery",
+      "ok 149 - A genuine dead-letter produces a scoped system alert and recovers publication without repeating the source",
+      "ok 150 - Leads without Contact preserve scoped CRM operations and history while consent, conversation creation and outbound remain blocked",
+      "ok 151 - extended outbound media enforces scanned content, captions, current access/policy, concurrency and safe recovery",
+      "ok 152 - Payment Connection authentication lifecycle encrypts credentials, fences roles/sessions/config/latest probes and retains safe failure history",
+      "ok 153 - Immutable Lead payment requests enforce current authorization, exact money, safe history and concurrency without financial dispatch",
+      "ok 154 - Branch Payment Methods preserve scoped versions/history, explicit shared use, Agent/Campaign availability and current authorization under races",
+      "ok 155 - Payment options retain normalized scoped immutable snapshots and current version/session/latest-result fences without implying financial readiness",
+      "ok 156 - Payment webhooks enforce current setup scope, immutable encrypted identities, signed durable receipts, global dedup and fenced provider probes without claiming paid",
+      "    ok 1 - one merchant lease prevents parallel writes; an accepted URL is encrypted and does not imply payment",
+      "    ok 2 - Transfer requires final trusted provider evidence and keeps archived checkout out of the original and destination manager views",
+      "    ok 3 - trusted callback before ACK confirms with historical credentials even after requester disable and Connection rotation",
+      "    ok 4 - metadata, exact money mismatch and unavailable providers never fabricate confirmed Payment",
+      "    ok 5 - current revoked session and changed ownership block unsent requests without provider I/O",
+      "    ok 6 - UNKNOWN remains uncertain at the deadline; known rejection fails without generating a new key",
+      "    ok 7 - a failed result transaction is recovered using the same immutable request, after an expired lease records INTERRUPTED",
+      "    ok 8 - explicit credential repair requires the same verified account/mode and current management scope without replacing originals or resetting budgets",
+      "ok 157 - Durable payment issuance and trusted confirmation preserve authorization, retry evidence, money, independent Enrollment and historical recovery",
+      "ok 158 - PayPal expected beneficiary configuration is scoped, versioned and immutable without payee verification; concurrency, Audit rollback and current session fences preserve history",
+      "ok 159 - PayPal actual OAuth adapter uses encrypted scoped setup, immutable identities, current sessions and safe late/failure history without financial readiness",
+      "    ok 1 - exact money, configured expectation, immutable issuance and safe nullable expiry do not imply paid",
+      "    ok 2 - unapproved order is rejected without financial write or enrollment",
+      "    ok 3 - concurrent explicit capture requests and workers perform one capture; accepted response alone never enrolls",
+      "    ok 4 - lost capture response recovers by independent order read with unchanged key/window and no second capture write",
+      "    ok 5 - provider rate retries are bounded and never reset financial policy or enroll without proof",
+      "    ok 6 - pending independent capture cannot enroll, invalid payee cannot confirm, and explicit read-only credential recovery retains audit",
+      "    ok 7 - reassignment fences a queued capture and only the current owner can explicitly reauthorize it",
+      "    ok 8 - capture request audit failure rolls back authorization and queue atomically",
+      "    ok 9 - current session denial blocks queued capture; explicit current user recovery preserves authorization history",
+      "ok 160 - PayPal actual adapter completes scoped durable issuance/capture/trusted financial confirmation with immutable native guards, concurrency and failures",
+      "ok 161 - PayPal actual OAuth webhook inspection and RSA receiver preserve scope, current probes, encrypted immutable receipts and duplicate-safe history without financial claims",
+      "ok 162 - Personal account uses live identity and saves only personal choices",
+      "ok 163 - Authenticator enrollment, role enforcement and recovery codes gate real sessions",
+      "ok 164 - Database CHECK validators accept valid rows and reject invalid rows on the pg_restore search path",
+      "ok 165 - Signed returning messages honor campaign policy, attribution and closure history without resuming AI",
+      "ok 166 - Source bindings preserve scoped shared access, deterministic contexts, concurrency, versioned history and recovery without enabling intake",
+      "ok 167 - Source runtime evaluates current publications atomically with scope, review, recovery, concurrency and immutable original/history boundaries",
+      "ok 168 - historical preview/import resumes safely, preserves originals, shares current intake and fences ACL, concurrent receipts and cancellation",
+      "ok 169 - Source intake atomically creates scoped Leads, matches optional Contacts, preserves typed provenance, routes, reviews ambiguity and survives concurrency/failure",
+      "ok 170 - Source Mapping draft/publication/preview preserve raw records, versions, required stages, field permissions and catalog/grant failure boundaries",
+      "ok 171 - Source readiness requires current operational setup and activation fences configuration/requesters before real mocked intake",
+      "ok 172 - Source retrieval preserves original submissions, fences concurrent workers and context changes, bounds failures and exposes scoped audited recovery",
+      "ok 173 - source webhook durably preserves authenticated notifications and subscription setup enforces scope, replay, atomic batches, history and current leases",
+      "ok 174 - Agent offboarding atomically disposes active work, respects current routing eligibility and preserves closed history",
+      "ok 175 - Staff messaging destination requires scoped administration and personal consent, with native retention and no customer writes",
+      "ok 176 - Staff sender reservations isolate callbacks and authorize only scoped static templates and consenting preferences",
+      "ok 177 - Staff scope changes revoke prior sessions, preserve assignments and audit, and fence concurrent login",
+      "ok 178 - approval samples isolate managed connections, scanned assets, encrypted handles, retries and concurrent workers",
+      "ok 179 - composite text templates preserve approval/scope, bind dynamic bodies, pin snapshots and revalidate recovery and dispatch",
+      "ok 180 - Operational working hours enforce current scope/session/CAS and atomically retain projections/history/Audit",
+      "# tests 217",
+      "# pass 215",
+      "# fail 2",
+      "# cancelled 0",
+      "# skipped 0",
+      "# duration_ms 916721.7022"
+    ],
+    "fails": 2,
+    "complete": true
+  },
+  "follow-bank": {
+    "lines": [
+      "ok 1 - Final bank non-settlement permits transfer with original history and quarantines conflicting settlements",
+      "# tests 1",
+      "# pass 1",
+      "# fail 0",
+      "# cancelled 0",
+      "# skipped 0",
+      "# duration_ms 3557.9757"
+    ],
+    "fails": 0,
+    "complete": true
+  },
+  "e2e-specs": {
+    "status": [
+      [
+        "ok",
+        1,
+        "admin-password-reset.spec.ts:5:1",
+        "Super Admin queues a reset link for the registered staff address and the recipient restores access (2.8s)"
+      ],
+      [
+        "x",
+        2,
+        "agent-deactivation.spec.ts:5:1",
+        "A manager previews active work and disables an Agent using localized management review with current access (10.3s)"
+      ],
+      [
+        "x",
+        3,
+        "agent-profile.spec.ts:5:1",
+        "A manager reads Agent workload, changes default capacity and reviews safe localized profile history (10.5s)"
+      ],
+      [
+        "x",
+        4,
+        "agent-restrictions.spec.ts:6:1",
+        "Agent navigation and Lead actions reflect current access on desktop and mobile (2.0s)"
+      ],
+      [
+        "x",
+        5,
+        "ai-behavior-policy.spec.ts:5:1",
+        "AI behavior policies configure scoped disclosure/handoff and explicit returning rules, preview safe current decisions and preserve original Browser history (10.8s)"
+      ],
+      [
+        "x",
+        6,
+        "ai-copilot-knowledge.spec.ts:7:1",
+        "Human Copilot reads only current Published Campaign Knowledge and safely downloads approved files, exposes stale failure and scoped denial without AI calls, with Arabic/French UI (10.9s)"
+      ],
+      [
+        "x",
+        7,
+        "ai-copilot-summary.spec.ts:6:1",
+        "Human Copilot runs durable synthetic summary HTTP, separates attributed payment claims from native facts, shows stale/history and failure with scoped Arabic/French UI without sending or editing (10.9s)"
+      ],
+      [
+        "x",
+        8,
+        "ai-customer-handoff.spec.ts:9:1",
+        "Actual customer AI Handoff transitions durably to Human waiting with scoped review and explicit acceptance (10.9s)"
+      ],
+      [
+        "x",
+        9,
+        "ai-customer-inbound.spec.ts:5:1",
+        "Customer AI authenticated inbound shows scoped blocked immutable execution history through actual webhook and worker with Human takeover and Arabic/French UI (10.9s)"
+      ],
+      [
+        "x",
+        10,
+        "ai-customer-send.spec.ts:9:1",
+        "AI replies use signed sources, approved content, durable native queues and scoped delivery history with Human takeover and safe localized UI (10.9s)"
+      ],
+      [
+        "x",
+        11,
+        "ai-customer-worker.spec.ts:7:1",
+        "Customer proposal worker runs authenticated inbound through managed Responses HTTP mock, scoped history, published-version fences, failures and Human takeover with Arabic/French UI (10.8s)"
+      ],
+      [
+        "x",
+        12,
+        "ai-followup-policy.spec.ts:5:1",
+        "AI Follow-up policy configures current timing, preserves safe scoped history and stops on Human or reply in a write-free Browser preview (10.9s)"
+      ],
+      [
+        "x",
+        13,
+        "ai-initial-admission.spec.ts:9:1",
+        "Initial AI admission retains blocked and admitted intake history, real scope denial and localized safe UI without fabricating a conversation or send (10.9s)"
+      ],
+      [
+        "x",
+        14,
+        "ai-initial-contact.spec.ts:8:1",
+        "Scoped approval admits initial delivery independently and revocation blocks a queued send (10.7s)"
+      ],
+      [
+        "x",
+        15,
+        "ai-initial-contact.spec.ts:58:1",
+        "First AI contact uses managed approved template UI, fresh real intake, trusted consent and durable mocked delivery with localized history (10.7s)"
+      ],
+      [
+        "x",
+        16,
+        "ai-initial-contact.spec.ts:132:1",
+        "An approved Automation starts AI follow-up from a delivery receipt and staff takeover cancels the queued send (10.5s)"
+      ],
+      [
+        "x",
+        17,
+        "ai-initial-contact.spec.ts:193:1",
+        "A completed follow-up sequence starts the configured human response SLA and escalates once in the browser (10.7s)"
+      ],
+      [
+        "x",
+        18,
+        "ai-initial-contact.spec.ts:236:1",
+        "A Manager recovers exhausted local initial processing and sees queued work before mock delivery (10.7s)"
+      ],
+      [
+        "x",
+        19,
+        "ai-operations-facts.spec.ts:7:1",
+        "Operations Assistant answers scoped counts from Analytics and opens the matching lead in the browser (10.5s)"
+      ],
+      [
+        "x",
+        20,
+        "ai-operations-facts.spec.ts:64:1",
+        "Operations Assistant separates conversation themes from campaign performance and opens an authorized lead (11.0s)"
+      ],
+      [
+        "x",
+        21,
+        "ai-qualification-action.spec.ts:8:1",
+        "Actual customer AI Qualification applies approved typed actions with current permissions, separate receipts and safe Lead UI (10.8s)"
+      ],
+      [
+        "x",
+        22,
+        "ai-qualification-send.spec.ts:9:1",
+        "Actual Qualification receipts continue with approved questions and distinct scoped message actions (11.0s)"
+      ],
+      [
+        "x",
+        23,
+        "ai-runtime-approval.spec.ts:8:1",
+        "AI runtime approval is campaign-scoped, explicit, versioned and revocable from the existing administration UI (10.9s)"
+      ],
+      [
+        "x",
+        24,
+        "ai-simulation.spec.ts:7:1",
+        "Campaign AI simulation runs published evidence and unknown handoff through durable provider HTTP, preserves trace/history, blocks stale context and scoped access, with Arabic/French safe UI (10.9s)"
+      ],
+      [
+        "x",
+        25,
+        "ai-tool-policy.spec.ts:5:1",
+        "Approved customer AI tools configure isolated inheritance and explicit denial with current CAS, safe Browser history and no activation (10.9s)"
+      ],
+      [
+        "x",
+        26,
+        "ambiguous-inbound-acceptance.spec.ts:11:1",
+        "A signed incoming message for two open Leads waits for the scoped Manager to choose one (12.3s)"
+      ],
+      [
+        "ok",
+        27,
+        "analytics.spec.ts:5:1",
+        "Analytics displays trusted scoped cohort facts, explicit conversion, separate exact currencies and modes, safe drilldown and localized failure clearing (4.7s)"
+      ],
+      [
+        "ok",
+        28,
+        "analytics.spec.ts:75:1",
+        "My Performance automatically shows the current month, compares actual completions and opens the matching records (908ms)"
+      ],
+      [
+        "ok",
+        29,
+        "approved-workspace-coverage.spec.ts:9:1",
+        "Role workspaces preserve scoped navigation, layout and working drill-downs (2.9s)"
+      ],
+      [
+        "ok",
+        30,
+        "approved-workspace-shell.spec.ts:6:1",
+        "legacy System appearance resolves once and the direct toggle persists (493ms)"
+      ],
+      [
+        "ok",
+        31,
+        "approved-workspace-shell.spec.ts:23:1",
+        "Agent primary shortcuts and account actions stay in their approved locations (764ms)"
+      ],
+      [
+        "x",
+        32,
+        "audit.spec.ts:5:1",
+        "The audit workspace finds a real scoped administrative event and clears results after access is denied (10.3s)"
+      ],
+      [
+        "x",
+        33,
+        "automation-assignment.spec.ts:5:1",
+        "Automation assigns an unowned lead to the approved campaign agent and shows attributed history (10.7s)"
+      ],
+      [
+        "x",
+        34,
+        "automation-classification.spec.ts:7:1",
+        "A manager approves scoped lead classification and reviews an AI suggestion without changing tags (10.9s)"
+      ],
+      [
+        "x",
+        35,
+        "automation-close-lead.spec.ts:5:1",
+        "An authorized rule closes a lead when Campaign Status changes and required closure fields are present (10.6s)"
+      ],
+      [
+        "x",
+        36,
+        "automation-conversation-conditions.spec.ts:5:1",
+        "Conversation and controller settings independently gate a real internal notification (10.5s)"
+      ],
+      [
+        "x",
+        37,
+        "automation-conversation-handoff.spec.ts:5:1",
+        "Manager approves a conversation handoff rule and can take over the waiting conversation (10.7s)"
+      ],
+      [
+        "x",
+        38,
+        "automation-conversation-summary.spec.ts:7:1",
+        "Manager approves an automation summary and reviews only attributed excerpts in the conversation (10.8s)"
+      ],
+      [
+        "x",
+        39,
+        "automation-field-action.spec.ts:5:1",
+        "Automation sets the approved typed field and retains its actual history after repeated processing (10.7s)"
+      ],
+      [
+        "x",
+        40,
+        "automation-field-conditions.spec.ts:5:1",
+        "A typed field criterion controls execution and is masked when field visibility is withdrawn (10.5s)"
+      ],
+      [
+        "x",
+        41,
+        "automation-human-review.spec.ts:5:1",
+        "A scoped automation requests human review and the manager resolves it from the attention center (10.7s)"
+      ],
+      [
+        "x",
+        42,
+        "automation-owner-date.spec.ts:5:1",
+        "Approve a scoped assigned-agent and date rule and see its effect in the browser (10.6s)"
+      ],
+      [
+        "x",
+        43,
+        "automation-tag-action.spec.ts:5:1",
+        "Add tags from Automations merges the approved tags with the Lead’s existing tags (10.7s)"
+      ],
+      [
+        "x",
+        44,
+        "automation.spec.ts:5:1",
+        "Approved scoped automations create actual tasks and safe internal notices, with durable failure recovery, rule history and localized UI (11.0s)"
+      ],
+      [
+        "ok",
+        45,
+        "batch-b-foundations.spec.ts:17:1",
+        "Lead creation reaches campaigns past page 1 and discards fields from the former scope (2.7s)"
+      ],
+      [
+        "ok",
+        46,
+        "batch-b-foundations.spec.ts:93:1",
+        "Follow-up scheduling uses one campaign instant across browser timezones (2.8s)"
+      ],
+      [
+        "ok",
+        47,
+        "batch-b-foundations.spec.ts:135:1",
+        "Missing campaign sender shows localized next steps to the branch manager (1.7s)"
+      ],
+      [
+        "x",
+        48,
+        "batch-b-startup.spec.ts:6:1",
+        "Lead workspace starts with scoped essentials on a throttled mobile connection (13.6s)"
+      ],
+      [
+        "x",
+        49,
+        "branch-timezone.spec.ts:5:1",
+        "An administrator adjusts a branch timezone and working hours reflects the current value with localized history (10.7s)"
+      ],
+      [
+        "x",
+        50,
+        "bulk-fields.spec.ts:4:1",
+        "Bulk campaign Fields and Status/Tags use current Agent scope, explicit confirmation, real history and safe same-request recovery with localized UI (10.6s)"
+      ],
+      [
+        "x",
+        51,
+        "bulk-follow-ups.spec.ts:4:1",
+        "Bulk Human Follow-ups support typed time, explicit confirmation, current ownership, durable lost-ACK recovery and localized safe UI (11.0s)"
+      ],
+      [
+        "x",
+        52,
+        "calculated-field-filters.spec.ts:5:1",
+        "A calculated filter matches the campaign table, persists in a saved view and rechecks current access (11.0s)"
+      ],
+      [
+        "x",
+        53,
+        "campaign-conversion.spec.ts:5:1",
+        "Campaign setup defines conversion from Status and Analytics lists only the matching lead (10.6s)"
+      ],
+      [
+        "ok",
+        54,
+        "campaign-setup-guide.spec.ts:7:1",
+        "Campaign guide resumes current settings and requires a method only in the declared payment mode (2.5s)"
+      ],
+      [
+        "ok",
+        55,
+        "campaign-setup-guide.spec.ts:54:1",
+        "Campaign guide reports Stripe currency drift in Payment and Review before activation (1.7s)"
+      ],
+      [
+        "x",
+        56,
+        "catalog-failure.spec.ts:6:1",
+        "Independent startup catalogs retain authorized branches and campaigns when Users network request fails, show failure and recover explicitly (10.3s)"
+      ],
+      [
+        "x",
+        57,
+        "contact-sharing.spec.ts:5:1",
+        "Manual Contact sharing requires an administrator and keeps each Branch’s Lead history scoped (11.1s)"
+      ],
+      [
+        "x",
+        58,
+        "conversation-notifications.spec.ts:5:1",
+        "Actual UNKNOWN records a durable attention notice independently of publication failure, with scoped recovery, preferences, wording and historical localized UI (10.9s)"
+      ],
+      [
+        "x",
+        59,
+        "conversation.spec.ts:69:1",
+        "real browser composes, recovers a confirmed failure, shows history and enforces control, DNC, unknown and assignment access (10.7s)"
+      ],
+      [
+        "-",
+        60,
+        "conversation.spec.ts:170:1",
+        "Arabic mobile and French layouts display escaped conversation history and unavailable recovery"
+      ],
+      [
+        "-",
+        61,
+        "conversation.spec.ts:192:1",
+        "browser uploads scanned audio/video/stickers, preserves captions and sends through the real queue and worker"
+      ],
+      [
+        "-",
+        62,
+        "conversation.spec.ts:248:1",
+        "Manager creates and binds an approved composite text template; Agent sends all static parts and body parameters"
+      ],
+      [
+        "-",
+        63,
+        "conversation.spec.ts:442:1",
+        "approval sample setup uploads scanned video, reviews provider failure, retries and downloads safely without sending a customer message"
+      ],
+      [
+        "-",
+        64,
+        "conversation.spec.ts:473:1",
+        "Quick Reply templates send approved labels, correlate signed customer replies and retain duplicate-safe history in the browser"
+      ],
+      [
+        "-",
+        65,
+        "conversation.spec.ts:520:1",
+        "approved video template uses a ready approval sample and a separate scanned customer file with immutable browser recovery and history"
+      ],
+      [
+        "-",
+        66,
+        "conversation.spec.ts:580:1",
+        "Meta source setup creates encrypted credentials, discovers scoped Pages and Forms, handles failure and preserves safe mobile history"
+      ],
+      [
+        "-",
+        67,
+        "conversation.spec.ts:621:1",
+        "shared Form grants and campaign bindings enforce explicit scope, conflicts, history and revoke/restore in the browser"
+      ],
+      [
+        "-",
+        68,
+        "conversation.spec.ts:699:1",
+        "source Webhook and retrieval preserve signed replays, source submissions and scoped failure recovery with Arabic mobile history"
+      ],
+      [
+        "-",
+        69,
+        "conversation.spec.ts:836:1",
+        "source referral picks the proven Campaign over another active thread, preserves safe history and requires explicit review for unknown metadata"
+      ],
+      [
+        "-",
+        70,
+        "conversation.spec.ts:890:1",
+        "Payment setup encrypts and rotates test keys, verifies authentication only, recovers failure and preserves scoped Arabic history"
+      ],
+      [
+        "-",
+        71,
+        "conversation.spec.ts:934:1",
+        "Branch Payment Methods support explicit shared accounts, scoped Agent/Campaign availability, immutable history and truthful payment readiness in the browser"
+      ],
+      [
+        "-",
+        72,
+        "conversation.spec.ts:984:1",
+        "Payment provider options show safe country capabilities, fence credential rotation and retain failure/history without Checkout readiness"
+      ],
+      [
+        "-",
+        73,
+        "conversation.spec.ts:1019:1",
+        "Payment webhook UI prepares an immutable callback, verifies provider configuration and signed delivery separately and retains scoped safe failure/event history"
+      ],
+      [
+        "-",
+        74,
+        "conversation.spec.ts:1066:1",
+        "browser saves an exact idempotent payment request with scoped setup and immutable history without claiming a customer link"
+      ],
+      [
+        "-",
+        75,
+        "conversation.spec.ts:1114:1",
+        "browser issues a safe Checkout link and shows trusted Payment and separate Enrollment; success return and reassignment enforce scope"
+      ],
+      [
+        "-",
+        76,
+        "conversation.spec.ts:1147:1",
+        "browser authorizes receipt credential repair through scoped setup and retains verification history without a new payment write"
+      ],
+      [
+        "-",
+        77,
+        "conversation.spec.ts:1178:1",
+        "browser prepares scoped payment messages without overwriting drafts, sends text and approved templates through policy and rejects stale links"
+      ],
+      [
+        "-",
+        78,
+        "conversation.spec.ts:1229:1",
+        "browser configures scoped PayPal client credentials, rotates and recovers authentication without claiming payee or payment readiness"
+      ],
+      [
+        "-",
+        79,
+        "conversation.spec.ts:1269:1",
+        "browser configures expected PayPal beneficiary with immutable history, stale edit denial, cleared credentials and truthful identity status"
+      ],
+      [
+        "-",
+        80,
+        "conversation.spec.ts:1307:1",
+        "browser configures PayPal Webhook ID, verifies RSA receipt and duplicate/failure history without treating callback claims as paid"
+      ],
+      [
+        "-",
+        81,
+        "conversation.spec.ts:1350:1",
+        "browser issues PayPal link, explicitly queues capture and separates acceptance from signed independent confirmation and enrollment"
+      ],
+      [
+        "-",
+        82,
+        "conversation.spec.ts:1414:1",
+        "browser configures Alma encrypted key, verifies merchant identity and retains scoped rotation/failure history without financial readiness"
+      ],
+      [
+        "-",
+        83,
+        "conversation.spec.ts:1480:1",
+        "browser manages Alma unsigned IPN callbacks and unverified history without treating customer claims or reception as payment"
+      ],
+      [
+        "-",
+        84,
+        "conversation.spec.ts:1550:1",
+        "browser issues Alma with an explicit plan and independently confirms enrollment, reconciles lost ACK without replay and recovers failed reads"
+      ],
+      [
+        "-",
+        85,
+        "conversation.spec.ts:1604:1",
+        "Bank Transfer setup, authorized manual approval and signed durable feed keep claims untrusted and Payment/Enrollment separate"
+      ],
+      [
+        "-",
+        86,
+        "conversation.spec.ts:1707:1",
+        "AI setup configures encrypted scoped credentials, discovers catalog and manages task profiles without claiming inference or assistant activation"
+      ],
+      [
+        "-",
+        87,
+        "conversation.spec.ts:1733:1",
+        "Campaign knowledge edits and previews Draft separately, publishes immutable approved versions and preserves scoped safe history"
+      ],
+      [
+        "-",
+        88,
+        "conversation.spec.ts:1761:1",
+        "Knowledge files are quarantined, scanned, explicitly reviewed and published with immutable scoped safe manifests"
+      ],
+      [
+        "-",
+        89,
+        "conversation.spec.ts:1788:1",
+        "Qualification setup maps current fields, previews typed explicit completion and handoff without writes, and retains scoped version history"
+      ],
+      [
+        "-",
+        90,
+        "conversation.spec.ts:1815:1",
+        "Shared AI profiles require explicit admin Branch use, omit credentials and Manager configuration rights, and revoke with retained safe history"
+      ],
+      [
+        "-",
+        91,
+        "conversation.spec.ts:1839:1",
+        "Effective AI configuration inherits current Branch task profiles, applies explicit Campaign overrides, isolates published context and retains guarded safe history without activation"
+      ],
+      [
+        "ok",
+        92,
+        "dashboard.spec.ts:6:1",
+        "Dashboards show current work by role and open the authorized lead (3.0s)"
+      ],
+      [
+        "x",
+        93,
+        "dynamic-field-operations.spec.ts:6:1",
+        "Saved search and Operations Assistant recheck permissions for current campaign fields (11.1s)"
+      ],
+      [
+        "x",
+        94,
+        "email-connections.spec.ts:2:1",
+        "Operational SMTP UI keeps scoped encrypted accounts separate, tests authentication without sending, retains credentials and shows localized safe failure and history (10.7s)"
+      ],
+      [
+        "ok",
+        95,
+        "external-contact.spec.ts:6:1",
+        "External contact requires governance, current control and an outcome without contacting the provider (3.7s)"
+      ],
+      [
+        "x",
+        96,
+        "financial-attribution.spec.ts:5:1",
+        "Financial reports keep the transferred payment and enrollment in the original campaign for Super Admin only (10.4s)"
+      ],
+      [
+        "x",
+        97,
+        "financial-notifications.spec.ts:4:1",
+        "Trusted payment and separate enrollment reach the current Lead owner inbox with independent preferences, wording, history and localized safe UI (11.0s)"
+      ],
+      [
+        "ok",
+        98,
+        "follow-up-notifications.spec.ts:43:1",
+        "A real follow-up created in UI becomes a deduplicated due notice with wording, preferences, history and current vs historical status in three languages (5.3s)"
+      ],
+      [
+        "ok",
+        99,
+        "follow-up-notifications.spec.ts:88:1",
+        "Failed due notification is visible and recoverable by Manager without replaying the task or exposing internal errors (17.3s)"
+      ],
+      [
+        "ok",
+        100,
+        "follow-up-workspace.spec.ts:14:1",
+        "Agent creates, filters, reschedules and closes assigned follow-ups in the work center (3.8s)"
+      ],
+      [
+        "x",
+        101,
+        "generic-sources.spec.ts:66:1",
+        "Signed intake with AI disabled routes one lead through human follow-up, verified payment and enrollment (10.3s)"
+      ],
+      [
+        "x",
+        102,
+        "google-connections.spec.ts:5:1",
+        "Google managed setup uses actual PKCE callback and durable encrypted HTTP mocks, refreshes, fences account identity, never replays UNKNOWN and preserves scoped localized safe history (10.5s)"
+      ],
+      [
+        "x",
+        103,
+        "google-export-delivery.spec.ts:2:1",
+        "Google export requires a separate UI approval, preserves intent after lost ACK, reconciles UNKNOWN by independent reads without resending and clears revoked private access (10.5s)"
+      ],
+      [
+        "x",
+        104,
+        "google-export-preparation.spec.ts:2:1",
+        "Google export prepares actual scoped private cells through the UI, survives lost ACK across locale, keeps escaped history and permits purge after destination revocation without writing to Google (10.5s)"
+      ],
+      [
+        "ok",
+        105,
+        "google-picker-settings.spec.ts:5:1",
+        "Google Picker prerequisites configure current Manager scope, retain encrypted keys, reject stale saves, rotate with safe history and localized failure clearing without provider or file claims (1.9s)"
+      ],
+      [
+        "x",
+        106,
+        "google-range-capture.spec.ts:3:1",
+        "Google range preparation survives a lost ACK and becomes a typed approved import through the ordinary UI and worker with genuine Lead origin (10.3s)"
+      ],
+      [
+        "x",
+        107,
+        "google-range-capture.spec.ts:25:1",
+        "Manager captures an explicitly shared sheet range through a real durable worker, retains intent across lost ACK and locale, previews private escaped rows, and recovers UNKNOWN only after new consent (10.5s)"
+      ],
+      [
+        "x",
+        108,
+        "google-resource-access.spec.ts:3:1",
+        "Super Admin explicitly shares a Google file, Manager previews only current Campaign resources without Organization credentials, and CAS/revocation/history remain safe across languages (10.5s)"
+      ],
+      [
+        "x",
+        109,
+        "google-selection.spec.ts:20:1",
+        "Google Picker uses a session-bound popup and independent metadata, survives lost admission ACK across locale, retries only readonly failure, pages sheets and preserves safe scoped history (10.5s)"
+      ],
+      [
+        "x",
+        110,
+        "handoff-clock.spec.ts:2:1",
+        "Handoff clock settings expose scoped Branch/Campaign inheritance, weekly calendars, CAS/history and localized failure clearing without timers (10.9s)"
+      ],
+      [
+        "x",
+        111,
+        "import-intake.spec.ts:22:1",
+        "Approved import UI queues once across a lost ACK, shows actual typed row outcomes, recovers an Audit outage without duplicates and opens trusted Lead origin with safe localized history (10.6s)"
+      ],
+      [
+        "x",
+        112,
+        "import-intake.spec.ts:40:1",
+        "Operational import Contact review hides another branch customer from Manager, preserves uploader privacy and resolves through a real Super Admin decision with localized lost-ACK recovery (11.0s)"
+      ],
+      [
+        "x",
+        113,
+        "inbound-automation.spec.ts:5:1",
+        "Manager approves message and conversation rules and observes each internal effect once (10.5s)"
+      ],
+      [
+        "ok",
+        114,
+        "integration-catalog.spec.ts:6:1",
+        "Integration catalog opens a scoped connection for real setup, testing, disabling, reconnecting and history (3.3s)"
+      ],
+      [
+        "x",
+        115,
+        "lead-branch-transfer.spec.ts:6:1",
+        "Super Admin moves a lead to another branch and reviews its scoped transfer history (10.3s)"
+      ],
+      [
+        "x",
+        116,
+        "lead-exports.spec.ts:5:1",
+        "CSV and Excel Export follow applied saved filters and columns, download protected current data and clear revoked access (10.9s)"
+      ],
+      [
+        "x",
+        117,
+        "lead-imports.spec.ts:6:1",
+        "Whole-file Import review and source approval preserve explicit selection, durable progress, duplicate decisions, lost ACK-safe localized capture, retained originals and current-config clearing (10.6s)"
+      ],
+      [
+        "x",
+        118,
+        "lead-imports.spec.ts:43:1",
+        "Private CSV/Excel inspection has real durable worker, lost upload ACK replay, paged safe localized preview, failure recovery and current-scope denial without intake writes (10.9s)"
+      ],
+      [
+        "x",
+        119,
+        "lead-imports.spec.ts:83:1",
+        "Import column mapping survives lost save ACK and locale changes; typed paged validation is escaped/current-scoped and clears after configuration failure (10.6s)"
+      ],
+      [
+        "x",
+        120,
+        "lead-intake-origin.spec.ts:6:1",
+        "Lead intake origin shows authorized historical routing separately from current ownership and clears revoked access in localized UI (10.9s)"
+      ],
+      [
+        "x",
+        121,
+        "lead-notifications.spec.ts:5:1",
+        "Fresh lead and assignment inbox events support scoped wording, personal preferences, read history and current-owner revocation in localized UI (10.9s)"
+      ],
+      [
+        "x",
+        122,
+        "lead-search-names.spec.ts:5:1",
+        "Lead search accepts campaign, branch and owner names within the current assignment scope (10.9s)"
+      ],
+      [
+        "x",
+        123,
+        "lead-table-fields.spec.ts:5:1",
+        "Campaign lead columns show current permitted field values and clear after a display change (10.9s)"
+      ],
+      [
+        "x",
+        124,
+        "notification-email-outbox.spec.ts:4:1",
+        "Fresh opted-in emails expose SMTP acceptance and ambiguous outcomes with no replay and current Lead access (10.9s)"
+      ],
+      [
+        "x",
+        125,
+        "notification-email.spec.ts:4:1",
+        "Email notification setup binds checked accounts with explicit Organization approval, personal opt-in and separate safe wording/history across languages without sending (10.9s)"
+      ],
+      [
+        "x",
+        126,
+        "notifications.spec.ts:5:1",
+        "Notification preferences and scoped wording operate from UI with current CAS, safe previews and language/RTL failure clearing (10.9s)"
+      ],
+      [
+        "x",
+        127,
+        "operational-notifications.spec.ts:5:1",
+        "A verified inbound alert opens scoped review and becomes historical after disposition (10.6s)"
+      ],
+      [
+        "x",
+        128,
+        "performance-routing-policy.spec.ts:5:1",
+        "Campaign managers approve a versioned human performance policy with a named fallback (10.6s)"
+      ],
+      [
+        "ok",
+        129,
+        "personal-account.spec.ts:12:1",
+        "Personal appearance and language persist across browsers, and a session can be ended (2.2s)"
+      ],
+      [
+        "x",
+        130,
+        "platform-acceptance.spec.ts:103:1",
+        "One signed Meta lead proceeds through AI qualification, human handoff, verified checkout, enrollment and analytics (10.8s)"
+      ],
+      [
+        "ok",
+        131,
+        "qualification-answers.spec.ts:6:1",
+        "Human qualification answers are collected through authorized typed Fields with current results, immutable history, duplicate protection and Arabic/French UI (5.4s)"
+      ],
+      [
+        "x",
+        132,
+        "returning-conversation.spec.ts:9:1",
+        "Only the current controller closes a conversation and keeps its history visible (11.9s)"
+      ],
+      [
+        "x",
+        133,
+        "returning-conversation.spec.ts:60:1",
+        "A signed returning message restores the same conversation for an explicit human takeover (11.0s)"
+      ],
+      [
+        "x",
+        134,
+        "returning-conversation.spec.ts:116:1",
+        "An approved returning policy reopens the existing closed Lead and preserves its conversation (10.8s)"
+      ],
+      [
+        "x",
+        135,
+        "returning-conversation.spec.ts:158:1",
+        "A signed returning message reopens a uniquely matched Lead and creates its first conversation for staff (12.2s)"
+      ],
+      [
+        "x",
+        136,
+        "returning-lead-intake.spec.ts:7:38",
+        "A verified returning ad creates a separately routed Lead with scoped intake history (10.9s)"
+      ],
+      [
+        "x",
+        137,
+        "returning-lead-intake.spec.ts:7:38",
+        "A verified returning ad creates a separately routed Lead when the closed Lead has no conversation (10.9s)"
+      ],
+      [
+        "ok",
+        138,
+        "staff-messaging-destination.spec.ts:5:1",
+        "Staff can consent to a masked number configured by their Manager and withdraw from their account (3.4s)"
+      ],
+      [
+        "x",
+        139,
+        "staff-messaging-sender.spec.ts:5:1",
+        "Manager reserves and binds a sender while the Agent sees prepared, accepted and ambiguous internal alerts (10.3s)"
+      ],
+      [
+        "ok",
+        140,
+        "staff-notification-link.spec.ts:6:1",
+        "A staff notification link resumes after sign-in and opens only the assigned Lead (2.0s)"
+      ],
+      [
+        "x",
+        141,
+        "staff-operational-scope.spec.ts:5:1",
+        "Super Admin changes staff role and branch from Users and the old staff session loses access (10.4s)"
+      ],
+      [
+        "x",
+        142,
+        "working-hours.spec.ts:4:1",
+        "Working hours are configured in-platform with scoped history, routing availability and safe localized rendering (10.8s)"
+      ],
+      [
+        "x",
+        143,
+        "workspace-experience.spec.ts:6:1",
+        "Appearance is applied before sign-in, persists, and follows the system when selected (10.4s)"
+      ],
+      [
+        "x",
+        144,
+        "workspace-experience.spec.ts:43:1",
+        "V5 frame and operational dashboard retain their light and dark visual structure (11.0s)"
+      ],
+      [
+        "x",
+        145,
+        "workspace-experience.spec.ts:67:1",
+        "Arabic typography loads locally and the top bar closes its upper edges while scrolling (10.7s)"
+      ],
+      [
+        "x",
+        146,
+        "workspace-experience.spec.ts:102:1",
+        "V5 shares spacing and Light action contrast across forms, menus and navigation (10.8s)"
+      ],
+      [
+        "x",
+        147,
+        "workspace-experience.spec.ts:145:1",
+        "Accessible quick navigation follows role scope and remains usable in Arabic on mobile (10.9s)"
+      ],
+      [
+        "x",
+        148,
+        "workspace-experience.spec.ts:192:1",
+        "An unsaved lead form keeps its values until the manager confirms leaving (10.8s)"
+      ],
+      [
+        "x",
+        149,
+        "workspace-experience.spec.ts:215:1",
+        "Follow-up workspace distinguishes loading, an empty queue and a failed read (10.8s)"
+      ],
+      [
+        "ok",
+        150,
+        "workspace-request-recovery.spec.ts:12:1",
+        "a throttled session probe can recover the current session without resubmitting sign-in (1.8s)"
+      ],
+      [
+        "ok",
+        151,
+        "workspace-request-recovery.spec.ts:35:1",
+        "navigation does not poll unread state again and throttled refresh keeps the lead list and session (2.7s)"
+      ]
+    ],
+    "counts": {
+      "ok": 24,
+      "x": 95,
+      "-": 32
+    },
+    "final": [
+      "  95 failed",
+      "  32 did not run",
+      "  24 passed (19.4m)"
+    ]
+  },
+  "reference-specs": {
+    "status": [
+      [
+        "ok",
+        1,
+        "agent-restrictions.spec.ts:6:1",
+        "Agent navigation and Lead actions reflect current access on desktop and mobile (3.1s)"
+      ]
+    ],
+    "counts": {
+      "ok": 1,
+      "x": 0,
+      "-": 0
+    },
+    "final": [
+      "  1 passed (8.2s)"
+    ]
+  }
+}
