@@ -1,3 +1,4 @@
+import {initialCampaignIssues} from '../ai/initial-readiness.js';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireRole } from '../security.js';
@@ -65,7 +66,7 @@ export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runt
           !(await tx`SELECT ${input.expiresAt!}::timestamptz>clock_timestamp() AS current`)[0]!.current ||
           capability==='SIMULATION' && !context.knowledge ||
           (capability==='CUSTOMER_INFERENCE'||capability==='CUSTOMER_DISPATCH') &&
-           (c.status!=='ACTIVE'||!context.campaignAIEnabled||!context.knowledge||!context.effective.language||!context.messaging.newConversationSender))
+           (c.status!=='ACTIVE'||!context.campaignAIEnabled||!context.knowledge||!context.effective.language||!context.messaging.newConversationSender||(await initialCampaignIssues(tx,c,context)).length>0))
           throw new HttpError(409,'AI_RUNTIME_PREREQUISITES_REQUIRED');
       }
       const mode=runtime?.mode ?? 'LIVE';

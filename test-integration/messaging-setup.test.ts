@@ -1295,9 +1295,20 @@ test('signed Meta callbacks preserve delivery history and never regress on repla
   assert.equal((await callback(payload('sent', epoch + 55, 'wamid.failed-then-delivered'))).statusCode, 200);
   assert.equal((await db`SELECT delivery_state FROM conversation_message WHERE id = ${failedMessageId}`)[0]!
     .delivery_state, 'FAILED');
+  const attentionReason=async()=>(await db`SELECT needs_attention_reason FROM conversation WHERE id=${conversationId}`)[0]!.needs_attention_reason;
+  await db`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,author_user_id,
+    body,provider_message_id,delivery_state,delivery_rank,sent_at)
+    VALUES(${conversationId},${connectionId},${senderId},'OUTBOUND','HUMAN',${managerId},'Other message','wamid.unresolved','SENT',1,now())`;
+  const otherFailure=payload('failed',epoch+68,'wamid.unresolved');
+  assert.equal((await callback(otherFailure)).statusCode,200);
+  assert.equal((await callback(otherFailure)).json().created,0);
+  assert.equal(await attentionReason(),'DELIVERY_FAILED');
   assert.equal((await callback(payload('delivered', epoch + 70, 'wamid.failed-then-delivered'))).statusCode, 200);
   assert.equal((await db`SELECT delivery_state FROM conversation_message WHERE id = ${failedMessageId}`)[0]!
     .delivery_state, 'DELIVERED');
+  assert.equal(await attentionReason(),'DELIVERY_FAILED');
+  assert.equal((await callback(payload('read',epoch+71,'wamid.unresolved'))).statusCode,200);
+  assert.equal(await attentionReason(),null);
   const secondSender = (await db`INSERT INTO messaging_sender
     (organization_id, connection_id, external_sender_id, display_name)
     VALUES (${orgId}, ${connectionId}, '15550002222', 'Other sender') RETURNING id`)[0]!.id as string;

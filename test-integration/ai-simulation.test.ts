@@ -59,6 +59,14 @@ test('Campaign AI simulation executes durable scoped published inference, audite
   const retry=await enqueue();let failures=0;const unavailable={ OPENAI:{ simulate:async()=>{ failures++;throw new AIInferenceError('AI_PROVIDER_UNAVAILABLE',true); } } };
   for(let n=0;n<5;n++)assert.equal(await processOneAISimulation(db,{ adapters:unavailable,retryDelaySeconds:0 }),true);assert.equal(failures,5);const failed=(await api('GET',root+'/'+retry.id)).json();assert.equal(failed.state,'FAILED');assert.equal(failed.error_code,'AI_PROVIDER_UNAVAILABLE');assert.equal(failed.attempt_count,5);
   const invalid=await enqueue();await processOneAISimulation(db,{ adapters:{ OPENAI:{ simulate:async()=>({ decision:'ANSWER',referenceIds:['CAMPAIGN_B_REFERENCE'],handoffReason:null }) } } });assert.equal((await api('GET',root+'/'+invalid.id)).json().error_code,'AI_RESPONSE_INVALID');
+  for(const code of ['AI_PERMISSION_DENIED','AI_AUTH_FAILED'] as const){
+    const proposal=await enqueue();
+    await processOneAISimulation(db,{adapters:{OPENAI:{simulate:async()=>{throw new AIInferenceError(code,false);}}}});
+    const [health]=await db`SELECT status,last_error_code FROM integration_connection WHERE id=${cid}`;
+    assert.equal(health!.status,code==='AI_AUTH_FAILED'?'AUTH_EXPIRED':'CONNECTED');
+    assert.equal((await db`SELECT state FROM ai_campaign_simulation WHERE id=${proposal.id}`)[0]!.state,'FAILED');
+  }
+  assert.equal((await api('POST',cr+'/test',{version:1},'admin')).json().state,'VERIFIED');
   const grantPending=await enqueue();assert.equal((await api('PUT',cr+'/branch-use',{ ...grant,version:1,active:false,reason:'Revoke pending use' },'admin')).statusCode,200);await processOneAISimulation(db);assert.equal((await api('GET',root+'/'+grantPending.id)).json().state,'BLOCKED');assert.deepEqual((await api('GET',root+'/'+first.id)).json().profile,{ id:profile,available:false });
   assert.equal((await api('PUT',cr+'/branch-use',{ ...grant,version:2,reason:'Restore authorized test use' },'admin')).statusCode,200);
   const revoked=await enqueue();await db`UPDATE user_session SET expires_at=clock_timestamp()-interval '1 second' WHERE id=${users.manager!.session}`;assert.equal((await api('POST',root,revoked.body)).statusCode,401);await processOneAISimulation(db);assert.equal((await db`SELECT state FROM ai_campaign_simulation WHERE id=${revoked.id}`)[0]!.state,'BLOCKED');

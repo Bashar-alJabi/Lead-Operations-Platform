@@ -16,11 +16,14 @@ export async function effectiveCampaignContext(tx:postgres.TransactionSql,organi
       const branch=await current(tx,'BRANCH',b.id),campaign=await current(tx,'CAMPAIGN',id),{ effective,sources }=inheritAIOperationalConfig(branch.definition,campaign.definition);
       const followup=((await tx`SELECT version,definition FROM ai_followup_policy WHERE campaign_id=${id} FOR SHARE`)[0] ?? { version:0,definition:emptyAIFollowupPolicy() }) as { version:number;definition:ReturnType<typeof emptyAIFollowupPolicy> };
       const blockers:string[]=[];
-      if(!followup.version)blockers.push('AI_FOLLOWUP_POLICY_REQUIRED');
+      if(followup.definition.enabled) {
+        const message=(await tx`SELECT ai_followup_message_context(${id}) AS message`)[0]?.message;
+        if(!message?.ready)blockers.push(message?.reason??'AI_FOLLOWUP_MESSAGE_REQUIRED');
+      }
       const behaviorBranch=await currentAIBehaviorPolicy(tx,'BRANCH',b.id),behaviorCampaign=await currentAIBehaviorPolicy(tx,'CAMPAIGN',id),behavior=inheritAIBehaviorPolicy(behaviorBranch.definition,behaviorCampaign.definition);
       if(!behavior.effective.disclosure)blockers.push('AI_DISCLOSURE_POLICY_REQUIRED');
       if(!behavior.effective.handoff)blockers.push('AI_HANDOFF_POLICY_REQUIRED');
-      if(!behavior.effective.returningContact)blockers.push('AI_RETURNING_CONTACT_POLICY_REQUIRED');
+      // Missing returning-contact rules default to manual review.
       if(!b.active)blockers.push('BRANCH_DISABLED');if(!c.ai_config.enabled)blockers.push('AI_DISABLED');if(!effective.language)blockers.push('AI_LANGUAGE_REQUIRED');
       const profiles:Record<string,unknown>={};
       for(const task of aiTasks) {
@@ -48,7 +51,7 @@ export async function effectiveCampaignContext(tx:postgres.TransactionSql,organi
         }
       }
       const target=effective.handoffTargetId ? (await tx`SELECT id,name,role FROM user_account WHERE id=${effective.handoffTargetId} AND branch_id=${b.id} AND organization_id=${organizationId} AND active AND role IN ('AGENT','MANAGER') FOR SHARE`)[0] ?? null : null;
-      if(!target)blockers.push(effective.handoffTargetId ? 'AI_HANDOFF_TARGET_UNAVAILABLE' : 'AI_HANDOFF_TARGET_REQUIRED');
+      if(!target && (effective.handoffTargetId || !behavior.effective.handoff?.initialContactWithoutAgent))blockers.push(effective.handoffTargetId ? 'AI_HANDOFF_TARGET_UNAVAILABLE' : 'AI_HANDOFF_TARGET_REQUIRED');
       if(target?.role==='AGENT' && !(await tx`SELECT 1 FROM campaign_agent WHERE campaign_id=${id} AND agent_id=${target.id} AND active FOR SHARE`).length)blockers.push('AI_HANDOFF_AGENT_NOT_ELIGIBLE');
       const sender=await resolveConfiguredSender(tx,{ organizationId:organizationId,branchId:b.id,campaignId:id });if(!sender.sender)blockers.push('AI_MESSAGING_SENDER_UNAVAILABLE');
       const snapshot={ schema:1,organizationId:organizationId,branchId:b.id,campaignId:id,globalGuardrails:globalAIGuardrails,
@@ -56,7 +59,7 @@ export async function effectiveCampaignContext(tx:postgres.TransactionSql,organi
         campaignVersion:c.version,campaignAIEnabled:c.ai_config.enabled===true,branchActive:b.active,knowledge,qualification:{ ...qualification,fieldVersions },handoffTarget:target,
         followup:{ ...followup,maxAttempts:followup.definition.delaysSeconds.length,mandatoryStops:aiFollowupMandatoryStops },
         behavior:{ ...behavior,branchVersion:behaviorBranch.version,campaignVersion:behaviorCampaign.version,mandatoryHandoffTriggers:aiMandatoryHandoffTriggers },
-        messaging:{ timezone:b.timezone,branchPolicyVersion:b.messaging_policy_version,campaignPolicyVersion:c.version,window:c.messaging_policy?.sendingWindow ?? (b.messaging_window?.start ? b.messaging_window : null),maxAttempts:c.messaging_policy?.maxAttempts ?? null,minIntervalSeconds:c.messaging_policy?.minIntervalSeconds ?? null,
+        messaging:{ timezone:c.follow_up_timezone??b.timezone,branchPolicyVersion:b.messaging_policy_version,campaignPolicyVersion:c.version,window:c.messaging_policy?.sendingWindow ?? (b.messaging_window?.start ? b.messaging_window : null),maxAttempts:c.messaging_policy?.maxAttempts ?? null,minIntervalSeconds:c.messaging_policy?.minIntervalSeconds ?? null,
           newConversationSender:sender.sender ?? null,resolutionReason:sender.reason,consentRequired:true },toolPolicy,allowedTools:toolPolicy.allowedTools,blockers };
   return { ...snapshot,hash:effectiveConfigHash(snapshot),previewOnly:true,assistantReady:false,inferenceVerified:false };
 }

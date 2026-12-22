@@ -412,9 +412,10 @@ function HandoffPreference({locale,api,onNotificationChanged}:Pick<Props,'locale
     return()=>{active=false;};
   },[api]);
   async function save() {
+    if(!model || busy)return;
     setBusy(true);setError(false);
     try {
-      await api(path,{method:'PUT',body:JSON.stringify(model)});
+      await api(path,{method:'PUT',body:JSON.stringify({enabled:model.enabled,version:model.version})});
       onNotificationChanged();
       setModel(await api(path));
     }catch{setError(true);}

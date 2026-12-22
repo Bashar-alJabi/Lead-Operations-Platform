@@ -6,7 +6,7 @@ import { copilotExplanationInstruction, copilotExplanationSchema } from './copil
 import { copilotRewriteInstruction, copilotRewriteSchema } from './copilot-rewrite.js';
 import { operationsTopicInstruction, operationsTopicSchema } from './operations-topics.js';
 export class AIInferenceError extends Error {
-  constructor(public code:'AI_AUTH_FAILED'|'AI_RATE_LIMITED'|'AI_PROVIDER_UNAVAILABLE'|'AI_RESPONSE_INVALID'|'AI_MODEL_UNSUPPORTED'|'AI_RESPONSE_INCOMPLETE'|'AI_RESPONSE_REFUSED'|'AI_LIVE_DATA_TRANSFER_DISABLED',public retryable=false){ super(code); }
+  constructor(public code:'AI_AUTH_FAILED'|'AI_PERMISSION_DENIED'|'AI_RATE_LIMITED'|'AI_PROVIDER_UNAVAILABLE'|'AI_RESPONSE_INVALID'|'AI_MODEL_UNSUPPORTED'|'AI_RESPONSE_INCOMPLETE'|'AI_RESPONSE_REFUSED'|'AI_LIVE_DATA_TRANSFER_DISABLED',public retryable=false){ super(code); }
 }
 export type AIInferenceInput={ credential:string;model:string;maxOutputTokens:number;data:unknown };
 export type AIInferenceAdapter={ simulate:(input:AIInferenceInput)=>Promise<unknown>;summarize?:(input:AIInferenceInput)=>Promise<unknown>;
@@ -35,7 +35,8 @@ async function openAIReadInference(input:AIInferenceInput,purpose:keyof typeof i
       body:JSON.stringify({ model:input.model,max_output_tokens:input.maxOutputTokens,store:false,tools:[],
         input:[{ role:'system',content:instruction },{ role:'user',content:JSON.stringify(input.data) }],
         text:{ format:{ type:'json_schema',name:purpose,strict:true,schema } } }) });
-    if(response.status===401 || response.status===403)throw new AIInferenceError('AI_AUTH_FAILED');
+    if(response.status===401)throw new AIInferenceError('AI_AUTH_FAILED');
+    if(response.status===403)throw new AIInferenceError('AI_PERMISSION_DENIED');
     if(response.status===429)throw new AIInferenceError('AI_RATE_LIMITED',true);
     if(response.status===400 || response.status===404 || response.status===422)throw new AIInferenceError('AI_MODEL_UNSUPPORTED');
     if(!response.ok)throw new AIInferenceError('AI_PROVIDER_UNAVAILABLE',response.status>=500);if(!response.body)throw new AIInferenceError('AI_RESPONSE_INVALID');

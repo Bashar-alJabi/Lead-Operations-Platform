@@ -9,7 +9,7 @@ import { AIInferenceError,type AIInferenceRegistry } from '../ai/inference-provi
 import { effectiveCampaignContext } from '../ai/effective-context.js';
 import { effectiveConfigHash } from '../ai/operational-config.js';
 import { groupOperationsTopics, operationsTopicEvidence, operationsTopicQuestion, type OperationsExcerpt } from '../ai/operations-topics.js';
-import { currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,reserveRuntimeInference,runtimeOutcome,
+import { currentRuntimeApproval,recordInferenceAuthenticationFailure,finishRuntimeInference,managedInferenceInput,reserveRuntimeInference,runtimeOutcome,
   type AIRuntime,type RuntimeProfile } from '../ai/runtime-authorization.js';
 
 const sampleLimit=40;
@@ -99,6 +99,7 @@ export async function analyzeOperationsTopics(db:Database,actor:Principal,reques
     await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
       VALUES(${actor.organizationId},${baseline.snapshot.branch.id},${actor.id},${err?'AI_OPERATIONS_TOPICS_UNAVAILABLE':'AI_OPERATIONS_TOPICS_COMPLETED'},
         'CAMPAIGN',${baseline.snapshot.campaign.id},${tx.json({...baseline.trace,errorCode:err?.code??null})})`;
+    if(failure?.code==='AI_AUTH_FAILED' && baseline.input)await recordInferenceAuthenticationFailure(tx,baseline.input?.profile);
     return err;
   });
   if (rejected) throw rejected;

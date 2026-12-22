@@ -11,7 +11,8 @@ export function registerAIFollowupPolicyRoutes(app: FastifyInstance, db: Databas
     const actor = await principalFromRequest(request, db);
     return db.begin(async tx => { const { c } = await knowledgeCampaign(tx, actor, request.params.id, request);
       const current = (await tx`SELECT version,definition,actor_id,reason,updated_at FROM ai_followup_policy WHERE campaign_id=${c.id} FOR SHARE`)[0] ?? { version: 0, definition: emptyAIFollowupPolicy() };
-      return { ...current, mandatoryStops: aiFollowupMandatoryStops, messagingPolicy: c.messaging_policy,
+      const [zone]=await tx`SELECT COALESCE(c.follow_up_timezone,b.timezone) AS timezone FROM campaign c JOIN branch b ON b.id=c.branch_id WHERE c.id=${c.id}`;
+      return { ...current, timezone:zone!.timezone, mandatoryStops: aiFollowupMandatoryStops, messagingPolicy: c.messaging_policy,
         runtimeImplemented: true, liveTransferEnabled: false }; });
   });
   app.put<{ Params: { id: string }; Body: { version: number; definition: AIFollowupPolicy; reason: string } }>(root, {
@@ -42,7 +43,16 @@ export function registerAIFollowupPolicyRoutes(app: FastifyInstance, db: Databas
       const version = (await tx`SELECT version FROM ai_followup_policy WHERE campaign_id=${request.params.id} FOR SHARE`)[0]?.version ?? 0;
       if (version !== request.body.version) throw new HttpError(409, 'AI_FOLLOWUP_VERSION_CONFLICT');
       const now = (await tx`SELECT clock_timestamp() AS now`)[0]!.now as Date;
-      return { ...evaluateAIFollowupTiming(p, { ...request.body, anchorAt: new Date(request.body.anchorAt), now }),
+      const timing=evaluateAIFollowupTiming(p, { ...request.body, anchorAt: new Date(request.body.anchorAt), now });
+      const [window]=await tx`SELECT COALESCE(c.follow_up_timezone,b.timezone) AS timezone,
+        campaign_messaging_open(c.id,${timing.eligibleAt}::timestamptz) AS eligible,
+        campaign_messaging_open(c.id,${now}) AS next_open
+        FROM campaign c JOIN branch b ON b.id=c.branch_id WHERE c.id=${request.params.id}`;
+      const outside=timing.decision==='DUE' && window!.next_open>now;
+      return { ...timing, timezone:window!.timezone,
+        decision:outside?'WAIT':timing.decision,reason:outside?'OUTSIDE_SENDING_WINDOW':timing.reason,
+        eligibleAt:timing.eligibleAt===null?null:outside?window!.next_open:window!.eligible,
+        nextWindowAt:window!.next_open,
         initialEligibleAt: new Date(new Date(request.body.anchorAt).getTime() + p.initialDelaySeconds * 1000).toISOString(), evaluatedAt: now.toISOString(), mandatoryStops: aiFollowupMandatoryStops, previewOnly: true };
     });
   });

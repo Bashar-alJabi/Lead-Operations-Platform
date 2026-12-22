@@ -1,4 +1,4 @@
-export type SendAuthor = 'HUMAN' | 'AI' | 'AUTOMATION' | 'FOLLOW_UP';
+export type SendAuthor = 'HANDOFF_NOTICE' | 'HUMAN' | 'AI' | 'AUTOMATION' | 'FOLLOW_UP';
 export type Sender = {
   id: string;
   connectionId: string;
@@ -87,6 +87,9 @@ export function evaluateSend(input: {
   if (input.author === 'HUMAN') {
     if (input.controllerType !== 'HUMAN' || !input.actorUserId || input.controllerUserId !== input.actorUserId)
       return { allowed: false, reason: 'HUMAN_CONTROLLER_REQUIRED' };
+  } else if (input.author === 'HANDOFF_NOTICE') {
+    if(input.controllerType!=='NONE'||input.conversationState!=='WAITING_FOR_HUMAN')
+      return {allowed:false,reason:'AI_NOTICE_CONTEXT_CHANGED'};
   } else if (input.controllerType !== 'AI' || !['AI_ACTIVE','AI_WAITING_FOR_LEAD'].includes(input.conversationState)) {
     return { allowed: false, reason: 'AI_CONTROLLER_REQUIRED' };
   }

@@ -28,6 +28,18 @@ test('Campaign AI Follow-up policy enforces current scope/session/native shape/v
   const changed=(await api('GET',effective)).json();assert.notEqual(changed.hash,originalHash);assert.equal(changed.followup.version,1);assert.deepEqual(changed.followup.definition,definition);assert.equal(changed.followup.maxAttempts,2);assert.equal(changed.assistantReady,false);assert.equal(changed.allowedTools.length,0);assert.ok(changed.blockers.includes('AI_CUSTOMER_DISPATCH_APPROVAL_REQUIRED'));
   assert.equal((await api('GET','/api/ai/campaigns/'+campaignB+'/effective-configuration')).json().followup.version,0);
   const preview={ version:1,definition,anchorAt:new Date(Date.now()-60000).toISOString(),attemptsSent:0,hasInboundReply:false,leadLifecycle:'OPEN',controllerType:'AI',conversationState:'AI_WAITING_FOR_LEAD' };
+  const [dst]=await db`SELECT messaging_next_open('Europe/Paris','{"start":"02:30","end":"04:00"}','2026-03-29T00:45:00Z') AS spring,
+    messaging_next_open('Europe/Paris','{"start":"02:30","end":"04:00"}','2026-10-25T00:15:00Z') AS autumn,
+    messaging_next_open('Asia/Tokyo','{"start":"22:00","end":"03:00"}','2026-01-03T16:00:00Z') AS overnight`;
+  assert.equal(dst!.spring.toISOString(),'2026-03-29T01:00:00.000Z');
+  assert.equal(dst!.autumn.toISOString(),'2026-10-25T00:30:00.000Z');
+  assert.equal(dst!.overnight.toISOString(),'2026-01-03T16:00:00.000Z');
+  await db`UPDATE campaign SET follow_up_timezone='Asia/Tokyo',messaging_policy='{"sendingWindow":{"start":"09:00","end":"11:00"}}' WHERE id=${campaign}`;
+  const projected=(await api('POST',root+'/preview',{...preview,anchorAt:'2090-01-05T13:00:00Z'})).json();
+  assert.equal(projected.timezone,'Asia/Tokyo');
+  assert.equal(projected.eligibleAt,'2090-01-06T00:00:00.000Z');
+  assert.equal((await api('POST',root+'/preview',{...preview,hasInboundReply:true})).json().eligibleAt,null);
+  await db`UPDATE campaign SET follow_up_timezone=NULL,messaging_policy='{}' WHERE id=${campaign}`;
   const due=await api('POST',root+'/preview',preview);assert.equal(due.statusCode,200,due.body);assert.equal(due.json().decision,'DUE');assert.equal(due.json().sendAllowed,false);assert.equal(due.json().previewOnly,true);assert.equal(due.json().mandatoryStops.humanTakeover,true);assert.ok(due.json().initialEligibleAt);
   assert.equal((await api('POST',root+'/preview',{ ...preview,anchorAt:new Date(Date.now()+60000).toISOString() })).json().decision,'WAIT');
   for(const changed of [{ controllerType:'HUMAN' },{ controllerType:'NONE' },{ leadLifecycle:'CLOSED' },{ leadLifecycle:'ARCHIVED' },{ conversationState:'WAITING_FOR_HUMAN' },{ conversationState:'CLOSED' },{ hasInboundReply:true }])assert.equal((await api('POST',root+'/preview',{ ...preview,...changed,attemptsSent:2 })).json().decision,'STOPPED');

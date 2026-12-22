@@ -8,7 +8,7 @@ import { currentPaymentSession } from '../payments/access.js';
 import { trustedCopilotSnapshot } from '../ai/copilot-context.js';
 import { prepareCopilotRewrite, validateCopilotRewrite } from '../ai/copilot-rewrite.js';
 import { AIInferenceError, type AIInferenceRegistry } from '../ai/inference-provider.js';
-import { currentRuntimeApproval, finishRuntimeInference, managedInferenceInput, reserveRuntimeInference, runtimeOutcome,
+import { currentRuntimeApproval, recordInferenceAuthenticationFailure,finishRuntimeInference, managedInferenceInput, reserveRuntimeInference, runtimeOutcome,
   type AIRuntime, type RuntimeProfile } from '../ai/runtime-authorization.js';
 
 export function registerAICopilotRewriteRoutes(app: FastifyInstance, db: Database, adapters?: AIInferenceRegistry, runtime: AIRuntime | null = null) {
@@ -78,6 +78,7 @@ export function registerAICopilotRewriteRoutes(app: FastifyInstance, db: Databas
       await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
         VALUES(${actor.organizationId},${input.snapshot.b.id},${actor.id},${rejected?'AI_COPILOT_REWRITE_UNAVAILABLE':'AI_COPILOT_REWRITE_COMPLETED'},
           'CONVERSATION',${id},${tx.json({...input.trace,errorCode:rejected?.code??null})})`;
+      if(failure?.code==='AI_AUTH_FAILED')await recordInferenceAuthenticationFailure(tx,input.profile);
       return rejected;
     });
     if (finalFailure) throw finalFailure;

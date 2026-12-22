@@ -226,6 +226,8 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
           (conversation_id, previous_reason, review_note, reviewed_by)
           VALUES (${request.params.id}, ${request.body.expectedReason},
             ${request.body.reviewNote.trim()}, ${actor.id}) RETURNING id`)[0]!;
+        if (request.body.expectedReason === 'DELIVERY_FAILED')
+          await tx`UPDATE message_delivery_failure SET review_id=${reviewed.id} WHERE conversation_id=${request.params.id} AND review_id IS NULL AND recovered_at IS NULL`;
         const changed = (await tx`UPDATE operational_conversation SET needs_attention_reason = NULL,
           version = version + 1 WHERE id = ${request.params.id} RETURNING version`)[0]!;
         await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action,
@@ -254,7 +256,8 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
         if (cv.version !== request.body.version) throw new HttpError(409, 'CONVERSATION_VERSION_CONFLICT');
         if (cv.controller_type === 'HUMAN' && cv.controller_user_id === actor.id
           && cv.state === 'HUMAN_ACTIVE') return { state: cv.state, version: cv.version, existing: true };
-        const attention = ['NO_HUMAN_CONTROLLER','AI_PROCESSING_NOT_READY','AI_CUSTOMER_CONTEXT_TOO_LARGE','AI_QUEUE_BACKPRESSURE','AI_HUMAN_HANDOFF_REQUESTED','AI_CUSTOMER_SEND_BLOCKED'].includes(cv.needs_attention_reason)
+        const attention = ['NO_HUMAN_CONTROLLER','AI_PROCESSING_NOT_READY','AI_CUSTOMER_CONTEXT_TOO_LARGE','AI_QUEUE_BACKPRESSURE','AI_HUMAN_HANDOFF_REQUESTED','AI_CUSTOMER_SEND_BLOCKED',
+          'AI_FOLLOWUP_EXHAUSTED','AI_RUNTIME_APPROVAL_REVOKED'].includes(cv.needs_attention_reason)
           ? null : cv.needs_attention_reason;
         const changed = (await tx`UPDATE operational_conversation SET controller_type = 'HUMAN',
           controller_user_id = ${actor.id}, state = 'HUMAN_ACTIVE',

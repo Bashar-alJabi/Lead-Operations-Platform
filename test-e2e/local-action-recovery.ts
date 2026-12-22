@@ -1,5 +1,6 @@
+import {openFixtureLead,showConversationHistory} from './fixture-lead.js';
 import { expect, type APIResponse, type Page } from '@playwright/test';
-export async function verifyActionRecoveryUI(f: { manager: Page; page: Page; cv: string; kind: 'QUALIFICATION' | 'HANDOFF' | 'SEND'; leadName: string; token: string; execute: () => Promise<APIResponse> }) {
+export async function verifyActionRecoveryUI(f: { lead: string; manager: Page; page: Page; cv: string; kind: 'QUALIFICATION' | 'HANDOFF' | 'SEND'; leadName: string; token: string; execute: () => Promise<APIResponse> }) {
   const { manager, page, cv, kind } = f, origin = 'http://127.0.0.1:4100';
   const control = (offsetSeconds: number, failStep?: boolean) => manager.request.post('/__test__/ai-local-action', { headers: { origin, authorization: 'Bearer ' + f.token }, data: { conversationId: cv, kind, offsetSeconds, failStep } });
   const root = '/api/conversations/' + cv + '/ai-action-jobs';
@@ -11,8 +12,9 @@ export async function verifyActionRecoveryUI(f: { manager: Page; page: Page; cv:
     await expect(jobs).toContainText('Automatic retries stopped'); await expect(jobs).toContainText('AI_LOCAL_ACTION_FAILED'); await expect(jobs.getByRole('button', { name: 'Retry AI action job', exact: true })).toHaveCount(0);
     const failed = (await (await page.request.get(root)).json()).items.find((j: any) => j.kind === kind); expect(failed.failureCount).toBe(5); expect(failed.canRetry).toBe(false);
     expect((await page.request.post(root + '/' + failed.id + '/retry', { headers: { origin }, data: { version: failed.version, reason: 'Agent cannot repair queue' } })).status()).toBe(403);
-    await manager.reload(); await manager.getByRole('row').filter({ hasText: f.leadName }).getByRole('button', { name: 'Details', exact: true }).click();
+    await openFixtureLead(manager,f.lead,f.leadName);await manager.getByRole('tab',{name:'Conversations',exact:true}).click();
     await manager.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..').getByRole('button', { name: 'View messages', exact: true }).click();
+    await showConversationHistory(manager);
     const adminJobs = manager.locator('[data-ai-action-jobs]'), read = () => adminJobs.getByRole('button', { name: 'Review AI action jobs', exact: true }).click();
     await read(); const job = adminJobs.locator('[data-ai-action-job="' + failed.id + '"]'); await expect(job).toContainText('Automatic retries stopped');
     await job.getByRole('button', { name: 'Action job history', exact: true }).click(); await expect(job.locator('[data-ai-action-job-history]')).toContainText('FAILURE');

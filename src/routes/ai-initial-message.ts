@@ -42,10 +42,8 @@ function registerCampaignAIMessageRoutes(app:FastifyInstance,db:Database,purpose
         const rendered=await approvedBodyTemplate(tx,sender.sender.connectionId,c.id,d.templateId,d.bodyParameters,d.headerParameter??undefined,d.urlParameter??undefined,{messageId:randomUUID()});
         const language=(await tx`SELECT COALESCE(NULLIF(cp.definition->'language','null'),bp.definition->'language') AS language FROM campaign ca LEFT JOIN ai_operational_config cp ON cp.scope='CAMPAIGN' AND cp.resource_id=ca.id LEFT JOIN ai_operational_config bp ON bp.scope='BRANCH' AND bp.resource_id=ca.branch_id WHERE ca.id=${c.id}`)[0]!.language;
         if(!language?.supported?.some((tag:string)=>tag.split('-')[0]!.toLowerCase()===rendered.snapshot.language.replace('_','-').split('-')[0]!.toLowerCase()))throw new HttpError(409,`${errorPrefix}_TEMPLATE_LANGUAGE_UNAVAILABLE`);
-        if(initial){
-          const behavior=(await tx`SELECT COALESCE(cp.definition->'disclosure'->>'text',bp.definition->'disclosure'->>'text') AS disclosure FROM campaign ca LEFT JOIN ai_behavior_policy cp ON cp.scope='CAMPAIGN' AND cp.resource_id=ca.id LEFT JOIN ai_behavior_policy bp ON bp.scope='BRANCH' AND bp.resource_id=ca.branch_id WHERE ca.id=${c.id}`)[0]!.disclosure;
-          if(!behavior||!rendered.body.includes(behavior))throw new HttpError(409,'AI_INITIAL_TEMPLATE_DISCLOSURE_REQUIRED');
-        }
+        if (!(await tx`SELECT ai_template_disclosure_valid(${c.id},${rendered.body},${initial}) AS valid`)[0]?.valid)
+          throw new HttpError(409,`${errorPrefix}_TEMPLATE_DISCLOSURE_REQUIRED`);
         if(!(await tx`SELECT ai_initial_template_approval(${c.id},${d.templateId}) AS approval`)[0]!.approval)throw new HttpError(409,`${errorPrefix}_PUBLISHED_TEMPLATE_REQUIRED`);
       }else if(d.bodyParameters.length||d.headerParameter!==null||d.urlParameter!==null)throw new HttpError(400,`${errorPrefix}_MESSAGE_INVALID`);
       const reason=request.body.reason.trim();if(reason.length<3)throw new HttpError(400,'REASON_REQUIRED');

@@ -107,3 +107,14 @@ export function managedInferenceInput(input: AIInferenceInput) {
 export function runtimeOutcome(error: unknown): 'REJECTED' | 'UNKNOWN' {
   return error instanceof HttpError || error instanceof AIInferenceError && error.code !== 'AI_PROVIDER_UNAVAILABLE' ? 'REJECTED' : 'UNKNOWN';
 }
+
+// A provider refusal belongs to the exact credential revision used outside the transaction.
+// The status transition drives the same operational notification as an unsuccessful manual probe.
+export async function recordInferenceAuthenticationFailure(tx:postgres.TransactionSql,
+  profile:Pick<RuntimeProfile,'connection_id'|'connection_version'>|{connectionId:string;connectionVersion:number}) {
+  const id='connectionId' in profile?profile.connectionId:profile.connection_id;
+  const version='connectionVersion' in profile?profile.connectionVersion:profile.connection_version;
+  await tx`UPDATE integration_connection SET status='AUTH_EXPIRED',last_error_code='AI_AUTH_FAILED',
+    last_failure_at=clock_timestamp(),capabilities='{}'
+    WHERE kind='AI' AND id=${id} AND version=${version} AND status='CONNECTED'`;
+}

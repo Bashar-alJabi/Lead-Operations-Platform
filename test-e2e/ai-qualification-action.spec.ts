@@ -1,3 +1,5 @@
+import {openFixtureLead,showConversationHistory} from './fixture-lead.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -6,11 +8,13 @@ import { emptyKnowledge } from '../src/ai/knowledge.js';
 import { emptyAIOperationalConfig } from '../src/ai/operational-config.js';
 import { verifyActionRecoveryUI } from './local-action-recovery.js';
 test('Actual customer AI Qualification applies approved typed actions with current permissions, separate receipts and safe Lead UI', async ({ browser }) => {
+  // Includes failure injection, recovery, authorization and localized UI checks across three sessions.
+  test.setTimeout(180_000);
   const fixture = JSON.parse(await readFile(resolve('.local/e2e/fixture.json'), 'utf8')) as { password: string; testToken: string }, origin = 'http://127.0.0.1:4100';
   const managerContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), context = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), secondContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } });
   const manager = await managerContext.newPage(), page = await context.newPage(), second = await secondContext.newPage(), errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && /same key|unique.*key/i.test(m.text())) errors.push(m.text()); });
-  const login = async (p: Page, name: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(name + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(fixture.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await expect(p.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible(); };
+  const login = async (p: Page, name: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(name + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(fixture.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await verifyAccountMenu(p); };
   try {
     await login(manager, 'manager'); await login(page, 'agent'); await login(second, 'second');
     const me = await (await manager.request.get('/api/auth/me')).json(), agent = await (await page.request.get('/api/auth/me')).json();
@@ -45,21 +49,23 @@ test('Actual customer AI Qualification applies approved typed actions with curre
     expect((await page.request.post('/__test__/ai-qualification-action')).status()).toBe(403);
     expect((await inbound('Qualification fixture: Yes, interested', true)).status()).toBe(200);
     expect((await control({ process: true })).status()).toBe(200);
-    await page.reload(); await page.getByRole('row').filter({ hasText: 'Browser AI Qualification Action Customer' }).getByRole('button', { name: 'Details', exact: true }).click();
-    await page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..').getByRole('button', { name: 'View messages', exact: true }).click();
+    await openFixtureLead(page,lead,'Browser AI Qualification Action Customer');await page.getByRole('tab',{name:'Conversations',exact:true}).click();
+    await page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..').getByRole('button', { name: 'View messages', exact: true }).click(); await showConversationHistory(page);
     const panel = page.locator('[data-ai-customer-history]'), refresh = () => panel.getByRole('button', { name: 'Review AI executions', exact: true }).click();
     await refresh(); await expect(panel).toContainText('QUALIFICATION'); await expect(panel).toContainText('No action or customer message has been executed.');
-    await verifyActionRecoveryUI({manager,page,cv,kind:'QUALIFICATION',leadName:'Browser AI Qualification Action Customer',token:fixture.testToken,execute});
+    await verifyActionRecoveryUI({lead,manager,page,cv,kind:'QUALIFICATION',leadName:'Browser AI Qualification Action Customer',token:fixture.testToken,execute});
     expect((await execute()).status()).toBe(200); expect((await (await execute()).json()).processed).toBe(false);
     await refresh(); await expect(panel.locator('[data-ai-customer-action]')).toContainText('APPLIED'); await expect(panel).toContainText('separate message actions for any reply status.');
     const qr = '/api/leads/' + lead + '/qualification', qual = page.locator('[data-lead-qualification]'), mapped = qual.locator(`[data-qualification-question="${question}"]`);
+    await page.getByRole('tab',{name:'Qualification',exact:true}).click();
     await qual.getByRole('button', { name: 'Reload collected answers', exact: true }).click(); await expect(mapped).toContainText('AI'); await expect(mapped.getByLabel(prompt, { exact: true })).toHaveValue('true');
     await mapped.getByRole('button', { name: 'Collected answer history', exact: true }).click(); await expect(qual.locator('[data-qualification-history]')).toContainText('AI');
     const dto = (await (await page.request.get(root)).json()).items[0]; expect(dto.toolsExecuted).toEqual(['updateQualificationField']); expect(dto.action.value).toBeUndefined(); expect(dto.sendAllowed).toBe(false);
     expect((await second.request.get(qr)).status()).toBe(404); expect((await second.request.get(root)).status()).toBe(404);
     // Current Human UI overwrites only with its real permissions/session and retains both sources in history.
-    await mapped.getByLabel(prompt, { exact: true }).selectOption('false'); await mapped.getByRole('button', { name: 'Save collected answer', exact: true }).click(); await expect(mapped).toContainText('HUMAN');
+    await mapped.getByLabel(prompt, { exact: true }).selectOption('false'); await qual.getByRole('button', { name: 'Save qualification answers', exact: true }).click(); await expect(mapped).toContainText('HUMAN');
     await mapped.getByRole('button', { name: 'Collected answer history', exact: true }).click(); await expect(qual.locator('[data-qualification-history]')).toContainText('AI'); await expect(qual.locator('[data-qualification-history]')).toContainText('HUMAN');
+    await page.getByRole('tab',{name:'Conversations',exact:true}).click();
     // Revoked tool permission after inference yields a separate BLOCKED action and no data change.
     expect((await inbound('Qualification fixture: Yes, interested')).status()).toBe(200); expect((await control({ process: true })).status()).toBe(200);
     expect((await manager.request.put(tools, { headers: { origin }, data: { version: 1, definition: { allowedTools: [] }, reason: 'Revoke before autonomous action' } })).status()).toBe(200);
@@ -70,8 +76,10 @@ test('Actual customer AI Qualification applies approved typed actions with curre
     expect((await manager.request.put('/api/ai/campaigns/' + campaign + '/qualification', { headers: { origin }, data: { version: 1, definition: { ...definition, questions: [definition.questions[1], definition.questions[0]] }, reason: 'Current unmapped evidence question' } })).status()).toBe(200);
     const untrusted = 'Evening <img src=x onerror="window.__aiQualificationXss=1">';
     expect((await inbound('Qualification fixture: ' + untrusted, true)).status()).toBe(200); expect((await control({ process: true })).status()).toBe(200); expect((await execute()).status()).toBe(200);
+    await page.getByRole('tab',{name:'Qualification',exact:true}).click();
     await qual.getByRole('button', { name: 'Reload collected answers', exact: true }).click(); const unmapped = qual.locator(`[data-qualification-question="${free}"]`); await expect(unmapped).toContainText('AI'); await expect(unmapped.getByLabel(textPrompt, { exact: true })).toHaveValue(untrusted);
     await unmapped.getByRole('button', { name: 'Collected answer history', exact: true }).click(); await expect(qual.locator('[data-qualification-history]')).toContainText(untrusted); expect(await qual.locator('img').count()).toBe(0); expect(await page.evaluate(() => Object.hasOwn(window, '__aiQualificationXss'))).toBe(false);
+    await page.getByRole('tab',{name:'Conversations',exact:true}).click();
     // Campaign completion creates a distinct child action, without replaying the old source or dropping Field permissions.
     const currentTools = await (await manager.request.get(tools)).json(), configRoot = '/api/ai/campaigns/' + campaign + '/qualification', currentConfig = await (await manager.request.get(configRoot)).json();
     expect((await manager.request.put(tools, { headers: { origin }, data: { version: currentTools.version, definition: { allowedTools: ['updateQualificationField', 'requestHumanHandoff'] }, reason: 'Approve current qualification child handoff' } })).status()).toBe(200);
@@ -89,14 +97,14 @@ test('Actual customer AI Qualification applies approved typed actions with curre
     expect((await second.request.get('/api/conversations/' + cv + '/ai-handoffs')).status()).toBe(404);
     expect((await (await page.request.get('/api/notifications?language=en')).json()).items.some((n: any) => n.leadId === lead)).toBe(true);
     // Refresh current Conversation version before explicit Human acceptance through the existing controls.
-    await page.reload(); await page.getByRole('row').filter({ hasText: 'Browser AI Qualification Action Customer' }).getByRole('button', { name: 'Details', exact: true }).click();
-    await page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..').getByRole('button', { name: 'View messages', exact: true }).click();
+    await openFixtureLead(page,lead,'Browser AI Qualification Action Customer');await page.getByRole('tab',{name:'Conversations',exact:true}).click();
+    await page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..').getByRole('button', { name: 'View messages', exact: true }).click(); await showConversationHistory(page);
     await page.getByLabel('Takeover reason', { exact: true }).fill('Accept the qualification handoff'); await page.getByRole('button', { name: 'Take over conversation', exact: true }).click();
     await expect(page.locator('[data-ai-handoffs]').getByRole('button', { name: 'Review handoff requests', exact: true })).toBeVisible();
     const accepted = await (await page.request.get('/api/conversations/' + cv + '/ai-handoffs')).json(); expect(accepted.current.controller_type).toBe('HUMAN');
     expect(((await (await page.request.get('/api/conversations/' + cv + '/messages')).json()).items as { direction: string }[]).every(m => m.direction === 'INBOUND')).toBe(true);
     await refresh();
-    await page.getByRole('combobox', { name: 'Language' }).selectOption('fr'); await expect(qual).toContainText('Qualification du Lead'); await expect(panel).toContainText('Qualification enregistrée');
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('fr'); await page.getByRole('tab',{name:'Qualification',exact:true}).click(); await expect(qual).toContainText('Qualification du Lead');await page.getByRole('tab',{name:'Conversations',exact:true}).click(); await expect(panel).toContainText('Qualification enregistrée');
     await page.getByRole('combobox', { name: 'Language' }).selectOption('ar'); await page.setViewportSize({ width: 390, height: 844 }); await refreshArabic();
     async function refreshArabic() { await panel.getByRole('button', { name: 'مراجعة تنفيذ AI', exact: true }).click(); }
     await panel.screenshot({ path: '.local/e2e/ai-qualification-action-ar.png' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true); expect(errors).toEqual([]);

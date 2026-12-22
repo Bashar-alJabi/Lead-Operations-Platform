@@ -132,7 +132,7 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
   { deferredUntil: Date | null; reason?:string }> {
   const message = (await db`SELECT m.conversation_id, m.connection_id, m.sender_id, m.author_type,
       m.author_user_id, m.body, m.delivery_state, m.message_kind, m.template_id,
-      m.template_snapshot,m.attachment_id,m.ai_send_action_id,m.ai_initial_action_id,m.ai_followup_action_id, u.organization_id, u.branch_id, u.role,
+      m.template_snapshot,m.attachment_id,m.ai_notice_action_id,m.ai_send_action_id,m.ai_initial_action_id,m.ai_followup_action_id, u.organization_id, u.branch_id, u.role,
       u.name, u.email, u.active, m.created_at::text AS approval_horizon
     FROM conversation_message m LEFT JOIN user_account u ON u.id = m.author_user_id
     WHERE m.id = ${claimed.messageId}`)[0];
@@ -140,9 +140,10 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
   if (message.author_type === 'AI' && !aiTestTransport && !runtime) return { blocked: 'AI_LIVE_DATA_TRANSFER_DISABLED' };
   if (message.author_type !== 'AI' && (message.author_type !== 'HUMAN' || !message.active || !message.author_user_id))
     return { blocked: 'AUTHOR_NO_LONGER_AUTHORIZED' };
-  if (message.author_type === 'AI' && !message.ai_send_action_id && !message.ai_initial_action_id && !message.ai_followup_action_id) return { blocked: 'AI_SEND_ACTION_REQUIRED' };
+  if (message.author_type === 'AI' && !message.ai_send_action_id && !message.ai_initial_action_id && !message.ai_followup_action_id && !message.ai_notice_action_id) return { blocked: 'AI_SEND_ACTION_REQUIRED' };
   const authority: OutboundPolicyAuthority = message.author_type === 'AI'
-    ? message.ai_followup_action_id ? {kind:'AI_FOLLOWUP_ACTION',actionId:message.ai_followup_action_id}
+    ? message.ai_notice_action_id ? {kind:'AI_HANDOFF_NOTICE',actionId:message.ai_notice_action_id}
+      : message.ai_followup_action_id ? {kind:'AI_FOLLOWUP_ACTION',actionId:message.ai_followup_action_id}
       : message.ai_initial_action_id ? {kind:'AI_INITIAL_ACTION',actionId:message.ai_initial_action_id} : { kind: 'AI_ACTION', actionId: message.ai_send_action_id }
     : { kind: 'HUMAN', principal: { id: message.author_user_id, organizationId: message.organization_id,
       branchId: message.branch_id, role: message.role, name: message.name, email: message.email } satisfies Principal };
@@ -190,6 +191,11 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
       if (decision.provider !== 'META_WHATSAPP_CLOUD') return { blocked: 'PROVIDER_SEND_NOT_SUPPORTED' };
       let dispatchApproval:number|null=null;
       if(configuration){
+        if(message.ai_notice_action_id) {
+          const [notice]=await tx`SELECT proposal_id FROM ai_customer_handoff_action WHERE id=${message.ai_notice_action_id}`;
+          if(!notice || !await approvedCustomerAction(tx,runtime,notice.proposal_id,true))
+            return {blocked:'AI_RUNTIME_APPROVAL_REVOKED'};
+        }
         if(message.ai_send_action_id) {
           const [action]=await tx`SELECT proposal_id FROM ai_customer_send_action WHERE id=${message.ai_send_action_id}`;
           if(!action || !await approvedCustomerAction(tx,runtime,action.proposal_id))
@@ -253,6 +259,7 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
         input: { ...common, body: message.body }, connectionId: message.connection_id as string };
     });
   } catch (error) {
+    if(error instanceof Error && error.message==='AI_NOTICE_CONTEXT_CHANGED')return {blocked:error.message};
     if (error instanceof Error && error.message === 'AI_SEND_CURRENT_DISPATCH_LEASE_REQUIRED') return { blocked: 'AI_SEND_DISPATCH_LEASE_EXPIRED' };
     if (error instanceof Error && error.message === 'AI_SEND_CURRENT_ATTEMPT_REQUIRED') return { blocked: 'AI_SEND_DISPATCH_CONTEXT_CHANGED' };
     if (error instanceof HttpError) return { blocked: error.code === 'CONVERSATION_NOT_FOUND'

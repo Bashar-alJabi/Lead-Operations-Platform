@@ -1,3 +1,5 @@
+import {openFixtureLead,showConversationHistory} from './fixture-lead.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -7,11 +9,13 @@ import { emptyAIOperationalConfig } from '../src/ai/operational-config.js';
 import { verifyActionRecoveryUI } from './local-action-recovery.js';
 
 test('AI replies use signed sources, approved content, durable native queues and scoped delivery history with Human takeover and safe localized UI', async ({ browser }) => {
+  // Includes failure injection, recovery, authorization and localized UI checks across three sessions.
+  test.setTimeout(180_000);
   const f = JSON.parse(await readFile(resolve('.local/e2e/fixture.json'), 'utf8')) as { password: string; testToken: string }, origin = 'http://127.0.0.1:4100';
   const managerContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), agentContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } });
   const manager = await managerContext.newPage(), page = await agentContext.newPage(), errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && /same key|unique.*key/i.test(m.text())) errors.push(m.text()); });
-  const login = async (p: Page, user: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(user + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(f.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await expect(p.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible(); };
+  const login = async (p: Page, user: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(user + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(f.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await verifyAccountMenu(p); };
   const headers = { origin }, fixtureHeaders = { origin, authorization: 'Bearer ' + f.testToken };
   try {
     await login(manager, 'manager'); await login(page, 'agent');
@@ -41,13 +45,13 @@ test('AI replies use signed sources, approved content, durable native queues and
     const dispatch = () => manager.request.post('/__test__/ai-customer-send', { headers: fixtureHeaders, data: { dispatch: true } });
     expect((await page.request.post('/__test__/ai-customer-send')).status()).toBe(403);
     expect((await inbound()).status()).toBe(200); expect((await control({ process: true })).status()).toBe(200);
-    await page.reload(); await page.getByRole('row').filter({ hasText: leadName }).getByRole('button', { name: 'Details', exact: true }).click();
-    const messages = page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..'); await messages.getByRole('button', { name: 'View messages', exact: true }).click();
+    await openFixtureLead(page,lead,leadName); await page.getByRole('tab',{name:'Conversations',exact:true}).click();
+    const messages = page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..'); await messages.getByRole('button', { name: 'View messages', exact: true }).click(); await showConversationHistory(page);
     const panel = page.locator('[data-ai-customer-history]'), read = () => panel.getByRole('button', { name: 'Review AI executions', exact: true }).click();
-    await verifyActionRecoveryUI({ manager, page, cv, kind: 'SEND', leadName, token: f.testToken, execute });
+    await verifyActionRecoveryUI({lead, manager, page, cv, kind: 'SEND', leadName, token: f.testToken, execute });
     await read(); const firstAction = panel.locator('[data-ai-customer-action]').first(); await expect(firstAction).toContainText('sendConversationMessage'); await expect(firstAction).toContainText('QUEUED'); await expect(firstAction).toContainText('queuing alone does not mean sent or received');
     expect((await dispatch()).status()).toBe(200); await read(); await expect(firstAction).toContainText('SENT');
-    await messages.getByRole('button', { name: 'View messages', exact: true }).click(); await expect(messages.locator('li').filter({ hasText: approved })).toContainText('SENT');
+    await messages.getByRole('button', { name: 'View messages', exact: true }).click(); await showConversationHistory(page); await expect(messages.locator('li').filter({ hasText: approved })).toContainText('Sent');
     await read(); await expect(panel).toContainText(approved); expect(await panel.locator('img').count()).toBe(0); expect(await page.evaluate(() => Object.hasOwn(window, '__aiReplyXss'))).toBe(false);
     await page.getByRole('combobox', { name: 'Language' }).selectOption('fr'); await panel.getByRole('button', { name: 'Consulter les exécutions IA', exact: true }).click(); await expect(panel).toContainText('Une réponse IA autorisée');
     await page.getByRole('combobox', { name: 'Language' }).selectOption('ar'); await page.setViewportSize({ width: 390, height: 844 }); await panel.getByRole('button', { name: 'مراجعة تنفيذ AI', exact: true }).click(); await expect(panel).toContainText('الإدراج وحده لا يعني الإرسال');
@@ -59,8 +63,8 @@ test('AI replies use signed sources, approved content, durable native queues and
     const state = (await (await page.request.get('/api/leads/' + lead + '/conversations')).json()).items[0];
     expect((await page.request.post('/api/conversations/' + cv + '/takeover', { headers, data: { version: state.version, reason: 'Human reviews blocked AI send' } })).status()).toBe(200);
     await page.reload();
-    await page.getByRole('row').filter({hasText:leadName}).getByRole('button',{name:'Details',exact:true}).click();
-    await messages.getByRole('button',{name:'View messages',exact:true}).click();
+    await openFixtureLead(page,lead,leadName); await page.getByRole('tab',{name:'Conversations',exact:true}).click();
+    await messages.getByRole('button',{name:'View messages',exact:true}).click(); await showConversationHistory(page);
     const returnPanel=messages.locator('[data-conversation-ai-return]');
     await returnPanel.getByLabel('Reason to return control to AI',{exact:true}).fill('Employee finished the review');
     const resume=returnPanel.getByRole('button',{name:'Return control to AI',exact:true});
@@ -70,7 +74,8 @@ test('AI replies use signed sources, approved content, durable native queues and
     await expect(messages.getByRole('alert')).toContainText('AI_RETURN_CONSENT_REQUIRED');
     await consent('GRANTED');await resume.click();
     await expect(returnPanel).toHaveCount(0);
-    await expect(messages.getByRole('row').filter({hasText:'AI_ACTIVE'})).toHaveCount(1);
+    await expect(messages.getByRole('row').filter({hasText:'AI active'})).toHaveCount(1);
+    expect((await (await page.request.get('/api/conversations/'+cv)).json()).conversation.state).toBe('AI_ACTIVE');
     expect(await messageCount()).toBe(beforeResume);
     expect((await inbound(false)).status()).toBe(200);
     expect((await control({process:true})).status()).toBe(200);
@@ -81,8 +86,8 @@ test('AI replies use signed sources, approved content, durable native queues and
     expect((await (await dispatch()).json()).processed).toBe(true);
     await read();await expect(resumedReply).toContainText('SENT');
     await page.reload();
-    await page.getByRole('row').filter({hasText:leadName}).getByRole('button',{name:'Details',exact:true}).click();
-    await expect(page.getByRole('listitem').filter({hasText:'Conversation returned to AI'})).toContainText('Employee finished the review');
+    await openFixtureLead(page,lead,leadName); await page.getByRole('tab',{name:'Conversations',exact:true}).click();
+    await page.getByRole('tab',{name:'Activity',exact:true}).click();await expect(page.getByRole('listitem').filter({hasText:'Conversation returned to AI'})).toContainText('Employee finished the review');
     const secondContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), second = await secondContext.newPage(); try { await login(second, 'second'); expect((await second.request.get('/api/conversations/' + cv + '/ai-customer-executions')).status()).toBe(404); } finally { await secondContext.close(); }
     expect(errors).toEqual([]);
   } finally { await managerContext.close(); await agentContext.close(); }

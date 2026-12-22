@@ -10,6 +10,15 @@ import { currentHandoffReception } from '../ai/handoff-reception.js';
 import { effectiveCampaignContext } from '../ai/effective-context.js';
 import { currentRuntimeApproval,type AIRuntime } from '../ai/runtime-authorization.js';
 
+async function transferStatus(tx:import('postgres').TransactionSql,runtime:AIRuntime|null,
+  access:Awaited<ReturnType<typeof approvedConversationReadContext>>) {
+  const context=runtime?await effectiveCampaignContext(tx,access.lead.organization_id,access.c,access.b):null;
+  async function mode(capability:'CUSTOMER_INFERENCE'|'CUSTOMER_DISPATCH'|'COPILOT') {
+    return runtime && context && await currentRuntimeApproval(tx,runtime,context,capability) ? runtime.mode : 'OFF';
+  }
+  return {inference:await mode('CUSTOMER_INFERENCE'),summary:await mode('COPILOT'),dispatch:await mode('CUSTOMER_DISPATCH')};
+}
+
 export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Database,runtime:AIRuntime|null=null) {
   app.post<{ Params: { id: string }; Body: { requestId: string } }>('/api/conversations/:id/ai-handoff-summary', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } },
@@ -25,7 +34,7 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
       if (!session) throw new HttpError(403, 'AI_HANDOFF_ACCESS_REVOKED');
       const access = await approvedConversationReadContext(tx, actor, request.params.id, session);
       if (access.lead.branch_id !== initial.branch_id) throw new HttpError(409, 'AI_HANDOFF_SUMMARY_CONTEXT_CHANGED');
-      const current = (await tx`SELECT ai_handoff_action_id FROM operational_conversation WHERE id=${request.params.id}`)[0];
+      const current = (await tx`SELECT action_id AS ai_handoff_action_id FROM current_ai_handoff_reception WHERE conversation_id=${request.params.id}`)[0];
       if (!current?.ai_handoff_action_id) throw new HttpError(409, 'AI_HANDOFF_SUMMARY_CURRENT_ADMISSION_REQUIRED');
       const result = await enqueueHandoffSummary(tx, current.ai_handoff_action_id, request.body.requestId, actor.id, session);
       if (!result) throw new HttpError(409, 'AI_HANDOFF_SUMMARY_CURRENT_ADMISSION_REQUIRED');
@@ -106,13 +115,14 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
         FROM ai_knowledge_publication_asset pa JOIN ai_knowledge_asset ka ON ka.id=pa.asset_id JOIN ai_knowledge_asset_approval ap ON ap.asset_id=ka.id
         WHERE pa.campaign_id=kp.campaign_id AND pa.version=kp.version AND ka.state='REVIEW' AND ap.decision='APPROVED'),'[]'))) AS references
         FROM ai_knowledge_publication kp WHERE campaign_id=${access.lead.campaign_id} ORDER BY version DESC LIMIT 1`)[0] ?? null;
-      const refreshAvailable = !!current.ai_handoff_action_id && !!(await tx`SELECT ai_handoff_summary_context(${current.ai_handoff_action_id}) IS NOT NULL AS available`)[0]?.available;
+      const refreshAvailable = !!current.reception_action_id && !!(await tx`SELECT ai_handoff_summary_context(${current.reception_action_id}) IS NOT NULL AS available`)[0]?.available;
       const {items,nextCursor}=timestampPage(rows,limit);
       await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
         VALUES(${actor.organizationId},${access.lead.branch_id},${actor.id},'AI_HUMAN_HANDOFF_HISTORY_READ','CONVERSATION',${request.params.id},${tx.json({ count: items.length })})`;
+      const transfer=await transferStatus(tx,runtime,access);
       return { items, current, qualification, reception, automationSummaries, automationClassifications, package: { summaries, awaitingCustomerMessage: awaiting, publication, refreshAvailable,
         suggestedNextAction: current.state === 'WAITING_FOR_HUMAN' ? 'REVIEW_AND_ACCEPT_HUMAN_CONTROL' : current.controller_type === 'HUMAN' ? 'REVIEW_AND_RESPOND_AS_CURRENT_CONTROLLER' : 'REVIEW_CURRENT_CONTROL',
-        liveTransferEnabled: false }, nextCursor };
+        transfer,liveTransferEnabled: transfer.summary==='LIVE' }, nextCursor };
     });
   });
   app.get<{ Params: { id: string }; Querystring: { limit?: number; cursor?: string } }>('/api/conversations/:id/ai-customer-executions', {
@@ -124,9 +134,7 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
       const session = await currentPaymentSession(tx, actor, request);
       if (!session) throw new HttpError(403, 'AI_HISTORY_ACCESS_REVOKED');
       const access = await approvedConversationReadContext(tx, actor, request.params.id, session);
-      const context=runtime?await effectiveCampaignContext(tx,actor.organizationId,access.c,access.b):null;
-      const inferenceReady=!!(context && await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_INFERENCE'));
-      const dispatchReady=!!(context && await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_DISPATCH'));
+      const transfer=await transferStatus(tx,runtime,access);
       const rows = await tx`SELECT e.*,e.created_at::text AS cursor_at,e.context->'knowledge'->'version' AS knowledge_version,COALESCE(a.id,h.id,s.id) AS action_id,COALESCE(a.state,h.state,s.state) AS action_state,
         CASE WHEN a.id IS NOT NULL THEN a.error_code WHEN h.id IS NOT NULL THEN h.error_code ELSE s.error_code END AS action_error,
         COALESCE(a.created_at,h.created_at,s.created_at) AS action_created_at,COALESCE(a.tool,h.tool,s.tool) AS action_tool,
@@ -173,7 +181,7 @@ export function registerAICustomerHistoryRoutes(app: FastifyInstance, db: Databa
         action, actions, toolsExecuted: actions.filter(a => a.state === 'APPLIED').map(a => a.tool), sendAllowed: false, mutationsAllowed: false };
       }),
         nextCursor: rows.length > limit && last ? encodeCursor({ timestamp: last.cursor_at, id: last.id }) : null,
-        liveTransferEnabled: runtime?.mode==='LIVE' && dispatchReady, runtimeReady: inferenceReady && dispatchReady };
+        transfer,liveTransferEnabled: transfer.dispatch==='LIVE', runtimeReady: transfer.inference!=='OFF' && transfer.dispatch!=='OFF' };
     });
   });
 }

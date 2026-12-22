@@ -9,7 +9,7 @@ import { copilotSafeReferences, copilotSummaryPurpose } from './copilot-summary.
 import { simulationResult, type SimulationReference, type SimulationProposal } from './simulation.js';
 import { classificationResult, type ClassificationResult } from './automation-classification.js';
 import { scopedRuntimeContext } from './effective-context.js';
-import { configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,matchesRuntimeProfile,
+import { recordInferenceAuthenticationFailure,configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,matchesRuntimeProfile,
   reserveRuntimeInference,runtimeOutcome,runtimeProfile,type AIRuntime } from './runtime-authorization.js';
 
 // Refresh uses a real authorized employee; the initial admission is native and autonomous.
@@ -53,6 +53,7 @@ export async function processOneAIHandoffSummary(db: Database, options: { adapte
   const capability=row.automation_execution_id?'AUTOMATION':'COPILOT';
   const runtimeContext=(tx:postgres.TransactionSql)=>scopedRuntimeContext(tx,row.organization_id,row.branch_id,row.campaign_id);
   let result: ReturnType<typeof simulationResult> | ClassificationResult | null = null, failure: AIInferenceError | null = null, blocked = false;
+  let invokedProfile:Parameters<typeof recordInferenceAuthenticationFailure>[1]|null=null;
   let approvalVersion:number|null=null,outcome:'COMPLETED'|'REJECTED'|'UNKNOWN'='COMPLETED';
   try {
     const input = await db.begin(async tx => {
@@ -73,6 +74,7 @@ export async function processOneAIHandoffSummary(db: Database, options: { adapte
     if (!input) blocked = true;
     else {
       approvalVersion=input.version;
+      invokedProfile=input.profile;
       const adapter=(options.adapters??runtime?.adapters)?.[input.profile.provider];
       const execute = classification ? adapter?.classify : adapter?.summarize;
       if (!execute) throw new AIInferenceError('AI_MODEL_UNSUPPORTED');
@@ -107,6 +109,7 @@ export async function processOneAIHandoffSummary(db: Database, options: { adapte
     await tx`UPDATE ai_handoff_summary SET state=${state},result=${state === 'COMPLETED' ? tx.json(result!) : null},
       error_code=${blocked ? contextError : failure?.code ?? null},completed_lease_token=${token},lease_token=NULL,lease_until=NULL,
       available_at=clock_timestamp()+(${delay ?? Math.min(300, 2 ** held.attempt_count)}*interval '1 second'),version=version+1 WHERE id=${row.id}`;
+    if(invokedProfile && failure?.code==='AI_AUTH_FAILED')await recordInferenceAuthenticationFailure(tx,invokedProfile);
   });
   return true;
 }

@@ -82,10 +82,7 @@ export async function applyDeliveryEvent(tx: postgres.TransactionSql, eventId: s
         delivery_rank = ${incomingRank}, delivery_provider_at = ${incomingAt},
         last_error_code = ${value.status === 'failed' ? 'PROVIDER_DELIVERY_FAILED' : null}
         WHERE id = ${message.id}`;
-      if (value.status === 'failed') await tx`UPDATE operational_conversation SET needs_attention_reason = 'DELIVERY_FAILED'
-        WHERE id = ${message.conversation_id} AND needs_attention_reason IS NULL`;
-      else await tx`UPDATE operational_conversation SET needs_attention_reason = NULL
-        WHERE id = ${message.conversation_id} AND needs_attention_reason = 'DELIVERY_FAILED'`;
+
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action,
         target_type, target_id, detail)
         SELECT l.organization_id, COALESCE(t.source_branch_id,l.branch_id), NULL, 'MESSAGE_DELIVERY_UPDATED', 'MESSAGE',

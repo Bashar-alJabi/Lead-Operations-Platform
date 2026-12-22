@@ -51,6 +51,16 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  assert.equal((await api('GET',root)).json().ready,true);assert.equal((await api('PUT',root,{version:0,definition,reason:'Stale request'})).statusCode,409);
  assert.equal((await api('PUT',root,{version:1,definition,reason:'Forbidden Agent'},'agent')).statusCode,404);
  const followupRoot='/api/ai/campaigns/'+campaign+'/followup-message';
+ const plain=(await db`INSERT INTO provider_message_template(connection_id,external_template_id,name,language,status,components)
+  VALUES(${mc},'plain-1','plain_notice','en','APPROVED',${db.json([{type:'BODY',text:'Approved reminder.'}])}) RETURNING id`)[0]!.id;
+ assert.equal((await api('PUT','/api/messaging/campaigns/'+campaign+'/templates/'+plain,{version:0,bound:true})).statusCode,200);
+ const behaviorPath='/api/ai/campaigns/'+campaign+'/behavior-policy';
+ const behavior=(await api('GET',behaviorPath)).json();
+ const every={...behavior.definition,disclosure:{mode:'EVERY_AI_MESSAGE',text:disclosure}};
+ assert.equal((await api('PUT',behaviorPath,{version:behavior.version,definition:every,reason:'Identify every AI message'})).statusCode,200);
+ const invalid=await api('PUT',followupRoot,{version:0,definition:{...definition,templateId:plain,bodyParameters:[]},reason:'Missing required identification'});
+ assert.equal(invalid.statusCode,409,invalid.body);
+ assert.equal(invalid.json().error,'AI_FOLLOWUP_TEMPLATE_DISCLOSURE_REQUIRED');
  const followupDefinition={...definition,bodyParameters:['Approved campaign follow-up']};
  const approval={version:0,definition:followupDefinition,reason:'Approve separate follow-up content'};
  assert.equal((await api('GET',followupRoot)).json().version,0);
@@ -67,11 +77,18 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  await assert.rejects(db`UPDATE ai_followup_message_policy SET version=2,actor_id=${users.agent!.id} WHERE campaign_id=${campaign}`,/AI_FOLLOWUP_MESSAGE_CURRENT_ACCESS_REQUIRED/);
  assert.equal((await api('PUT',followupRoot,{version:1,definition:{...followupDefinition,templateId:null,bodyParameters:[]},reason:'Clear independent approval'})).statusCode,200);
  assert.equal((await api('GET',followupRoot)).json().ready,false);
- assert.equal((await api('PUT',followupRoot,{...approval,version:2})).statusCode,200);
+
  assert.equal((await db`SELECT count(*)::int AS n FROM conversation_message`)[0]!.n,0);
  const timing=await api('PUT','/api/ai/campaigns/'+campaign+'/followup-policy',{version:0,
   definition:{enabled:true,initialDelaySeconds:0,delaysSeconds:[1],stopOnReply:true,finalAction:'COMPLETE'},reason:'Enable synthetic follow-up timing'});
  assert.equal(timing.statusCode,200,timing.body);
+ const issues=(await api('GET','/api/campaigns/'+campaign+'/readiness')).json().issues;
+ assert.ok(issues.some((code:string)=>code.startsWith('AI_FOLLOWUP')),JSON.stringify(issues));
+ const preview=(await api('GET','/api/ai/campaigns/'+campaign+'/effective-configuration')).json();
+ assert.equal(preview.assistantReady,false);
+ assert.ok(preview.blockers.some((code:string)=>code.startsWith('AI_FOLLOWUP')));
+ assert.equal((await api('PUT',followupRoot,{...approval,version:2})).statusCode,200);
+ assert.equal((await api('GET','/api/campaigns/'+campaign+'/readiness')).json().ready,true);
  let n=0;const intake=async(status='GRANTED')=>{const phone='+1555888'+String(++n).padStart(4,'0'),ct=(await db`INSERT INTO contact(organization_id,name,phone_normalized) VALUES(${org},'Synthetic customer',${phone}) RETURNING id`)[0]!.id;
    await db`INSERT INTO lead(organization_id,branch_id,campaign_id,contact_id,source_kind,lifecycle) VALUES(${org},${branch},${campaign},${ct},'MANUAL','CLOSED')`;
    if(status==='GRANTED')await db`INSERT INTO messaging_consent(contact_id,channel,status,source,evidence) VALUES(${ct},'WHATSAPP','GRANTED','Trusted synthetic consent','Synthetic explicit opt-in record')`;
@@ -275,10 +292,13 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  const recurringPolicy={enabled:true,initialDelaySeconds:0,delaysSeconds:[1,1],stopOnReply:true,finalAction:'HANDOFF'};
  assert.equal((await api('PUT','/api/ai/campaigns/'+campaign+'/followup-policy',{version:1,definition:recurringPolicy,
   reason:'Two follow-up delays followed by human escalation'})).statusCode,200);
+ const summaryProfile=await api('POST','/api/ai/profiles',{connectionId:ac.json().id,name:'Summary',task:'SUMMARIZATION',
+  modelId:'synthetic-initial-model',maxOutputTokens:512,active:true,reason:'Scoped summary profile'});
+ assert.equal(summaryProfile.statusCode,201,summaryProfile.body);
  const slaConfigPath='/api/ai/campaigns/'+campaign+'/configuration';
  const slaConfig=(await api('GET',slaConfigPath)).json();
  assert.equal((await api('PUT',slaConfigPath,{version:slaConfig.version,
-  definition:{...slaConfig.definition,handoffSlaMinutes:1},reason:'Configure the human response target'})).statusCode,200);
+  definition:{...slaConfig.definition,profiles:{...slaConfig.definition.profiles,SUMMARIZATION:summaryProfile.json().id},handoffSlaMinutes:1},reason:'Configure the human response target'})).statusCode,200);
  const sequence=await intake();await processOneAIInitialContact(db);assert.equal(await dispatch(),true);assert.equal(sends,7);
  const sequencePath='/api/leads/'+sequence.lead+'/ai-followups';
  const firstStep=(await api('GET',sequencePath)).json().items[0];assert.equal(firstStep.ordinal,1);
@@ -296,6 +316,8 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  assert.equal(seqCv!.state,'WAITING_FOR_HUMAN');assert.equal(seqCv!.controller_type,'NONE');
  assert.equal((await db`SELECT assigned_agent_id FROM lead WHERE id=${sequence.lead}`)[0]!.assigned_agent_id,null);
  assert.equal(await processOneAIFollowupSchedule(db),false);
+ const summaries=await db`SELECT context->>'sourceKind' AS origin FROM ai_handoff_summary WHERE action_id=${lastStep.id}`;
+ assert.deepEqual(summaries.map(row=>row.origin),['AI_FOLLOWUP']);
  const slaRoot='/api/conversations/'+seqCv!.id+'/handoff-sla';
  const followupTimer=(await api('GET',slaRoot)).json().timer;
  assert.equal(followupTimer.actionId,lastStep.id);assert.equal(followupTimer.state,'WAITING');
@@ -350,16 +372,17 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  async function advanceTestQueue(){await db`UPDATE background_job SET run_after=clock_timestamp() WHERE id=${job!.job_id}`;}
  await advanceTestQueue();assert.equal(await dispatch(),true);assert.equal(sends,12);
  assert.equal((await api('GET',deferredPath)).json().items[0].reason,'OUTSIDE_SENDING_WINDOW');
- assert.equal((await api('PUT',messagingPolicy,{version:await policyVersion(),sendingWindow:null,maxAttempts:null,minIntervalSeconds:180})).statusCode,200);
+ assert.equal((await api('PUT',messagingPolicy,{version:await policyVersion(),sendingWindow:null,maxAttempts:1,minIntervalSeconds:180})).statusCode,200);
  await advanceTestQueue();assert.equal(await dispatch(),true);assert.equal(sends,12);
  assert.equal((await api('GET',deferredPath)).json().items[0].reason,'FREQUENCY_LIMIT');
  assert.equal((await db`SELECT attempts FROM background_job WHERE id=${job!.job_id}`)[0]!.attempts,0);
  assert.equal((await db`SELECT count(*)::int AS n FROM outbound_send_attempt WHERE job_id=${job!.job_id}`)[0]!.n,0);
- assert.equal((await api('PUT',messagingPolicy,{version:await policyVersion(),sendingWindow:null,maxAttempts:null,minIntervalSeconds:null})).statusCode,200);
+ assert.equal((await api('PUT',messagingPolicy,{version:await policyVersion(),sendingWindow:null,maxAttempts:1,minIntervalSeconds:null})).statusCode,200);
  await advanceTestQueue();assert.equal(await dispatch(),true);assert.equal(sends,13);
  assert.equal((await api('GET',deferredPath)).json().items[0].state,'SENT');
  assert.equal(await processOneAIFollowupFinalization(db),true);
 
+ assert.equal((await api('PUT',messagingPolicy,{version:await policyVersion(),sendingWindow:null,maxAttempts:null,minIntervalSeconds:null})).statusCode,200);
  const interrupted=await intake();await processOneAIInitialContact(db);assert.equal(await dispatch(),true);assert.equal(sends,14);
  await delay(1100);assert.equal(await processOneAIFollowupSchedule(db),true);assert.equal(await processOneAIFollowupSend(db),true);
  mode='UNKNOWN';assert.equal(await dispatch(),true);assert.equal(sends,15);
@@ -463,6 +486,18 @@ test('Initial contact config to actual trusted intake, durable worker, central p
    const fresh=await intake();assert.equal(await processOneAIInitialContact(db,runtime),true);
    const [attempted]=await db`SELECT message_id,conversation_id,state FROM ai_initial_send_action WHERE admission_id=${fresh.admission}`;
    assert.equal(attempted!.state,'APPLIED');
+   async function verifyTransfer(dispatch:'SYNTHETIC'|'OFF'){
+    for(const endpoint of ['ai-customer-executions','ai-handoffs']){
+      const response=await managed.inject({method:'GET',url:'/api/conversations/'+attempted!.conversation_id+'/'+endpoint,
+        headers:{origin:process.env.APP_ORIGIN!,cookie:users.manager!.cookie}});
+      assert.equal(response.statusCode,200,response.body);
+      const data=response.json();
+      const contract=endpoint==='ai-handoffs'?data.package:data;
+      assert.deepEqual(contract.transfer,{inference:'SYNTHETIC',dispatch,summary:'OFF'});
+      assert.equal(contract.liveTransferEnabled,false);
+    }
+   }
+   await verifyTransfer('SYNTHETIC');
    const before=sends;
    assert.equal(await processOneMessagingJob(db,{...metaWhatsAppSendAdapter},{aiRuntime:runtime}),true);
    assert.equal(sends,before+1);
@@ -481,11 +516,21 @@ test('Initial contact config to actual trusted intake, durable worker, central p
    assert.equal((await db`SELECT state FROM ai_runtime_inference_attempt WHERE operation_id=${proposal!.id}`)[0]!.state,'COMPLETED');
    const revoked=await approve('CUSTOMER_DISPATCH',{version:1,enabled:false,reason:'Withdraw customer delivery approval'});
    assert.equal(revoked.statusCode,200,revoked.body);
+   await verifyTransfer('OFF');
    for(let index=0;index<4;index++)if(!await processOneAICustomerSend(db,runtime))break;
    const [blocked]=await db`SELECT state,error_code FROM ai_local_action_queue WHERE proposal_id=${proposal!.id} AND kind='SEND'`;
    assert.deepEqual({...blocked},{state:'BLOCKED',error_code:'AI_RUNTIME_APPROVAL_REVOKED'});
    assert.equal((await db`SELECT count(*)::int AS n FROM conversation_message WHERE conversation_id=${attempted!.conversation_id} AND author_type='AI'`)[0]!.n,1);
    assert.equal(sends,before+1);
+   for(const [id,reason] of [[seqCv!.id,'AI_FOLLOWUP_EXHAUSTED'],[attempted!.conversation_id,'AI_RUNTIME_APPROVAL_REVOKED']]){
+    const [cv]=await db`SELECT version,needs_attention_reason FROM conversation WHERE id=${id}`;
+    assert.equal(cv!.needs_attention_reason,reason);
+    const path='/api/conversations/'+id;
+    const take=await api('POST',path+'/takeover',{version:cv!.version,reason:'Manager responds after handoff'});
+    assert.equal(take.statusCode,200,take.body);
+    const reply=await api('POST',path+'/messages',{templateId:template,templateParameters:['Verified by manager'],idempotencyKey:randomUUID()});
+    assert.equal(reply.statusCode,202,reply.body);
+   }
   }finally{await managed.close();}
  });
 });

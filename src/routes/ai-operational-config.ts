@@ -65,10 +65,10 @@ export function registerAIOperationalConfigRoutes(app:FastifyInstance,db:Databas
       const context=await effectiveCampaignContext(tx,actor.organizationId,c,b);
       const inference=!!await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_INFERENCE');
       const delivery=!!await currentRuntimeApproval(tx,runtime,context,'CUSTOMER_DISPATCH');
-      const issues=await initialCampaignIssues(tx,c);
+      const issues=await initialCampaignIssues(tx,c,context);
       const blockers=[...new Set([...context.blockers,...issues,...(!inference?['AI_CUSTOMER_INFERENCE_APPROVAL_REQUIRED']:[]),
         ...(!delivery?['AI_CUSTOMER_DISPATCH_APPROVAL_REQUIRED']:[])])];
-      const assistantReady=c.status==='ACTIVE' && c.ai_config.enabled===true && inference && delivery && issues.length===0;
+      const assistantReady=c.status==='ACTIVE' && c.ai_config.enabled===true && inference && delivery && blockers.length===0;
       return {...context,blockers,assistantReady,previewOnly:!assistantReady,transport:runtime?.mode??'OFF'};
     });
   });

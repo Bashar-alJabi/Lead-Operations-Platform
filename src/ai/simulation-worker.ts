@@ -11,7 +11,7 @@ import { copilotExplanation,copilotExplanationPurpose,customerIntentReferences,t
 import { HttpError,type Principal } from '../security.js';
 import { effectiveConfigHash } from './operational-config.js';
 import { simulationProviderInput,simulationResult,type SimulationReference,type SimulationProposal } from './simulation.js';
-import { configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,reserveRuntimeInference,runtimeOutcome,
+import { recordInferenceAuthenticationFailure,configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,reserveRuntimeInference,runtimeOutcome,
   type AIRuntime,type RuntimeProfile } from './runtime-authorization.js';
 type ReadWorkerOptions={ adapters?:AIInferenceRegistry;runtime?:AIRuntime|null;leaseSeconds?:number;retryDelaySeconds?:number };
 export const processOneAISimulation=(db:Database,options:ReadWorkerOptions={})=>processOneAIReadExecution(db,'CAMPAIGN_SIMULATION',options);
@@ -44,6 +44,7 @@ async function processOneAIReadExecution(db:Database,kind:'CAMPAIGN_SIMULATION'|
     const held=(await tx`SELECT 1 FROM ai_campaign_simulation WHERE id=${row.id} AND state='RUNNING' AND lease_token=${token} AND lease_until>clock_timestamp() FOR SHARE`)[0];return held ? current : null;
   };
   let result:ReturnType<typeof simulationResult>|null=null,intent:CopilotIntent|null=null,failure:AIInferenceError|null=null,blocked=false;
+  let invokedProfile:Parameters<typeof recordInferenceAuthenticationFailure>[1]|null=null;
   let approvalVersion:number|null=null,outcome:'COMPLETED'|'REJECTED'|'UNKNOWN'='COMPLETED';
   const configuration=(current:Awaited<ReturnType<typeof authorize>>) => kind==='COPILOT_SUMMARY'
     ? (current as CopilotContext).campaignContext : current as Awaited<ReturnType<typeof effectiveCampaignContext>>;
@@ -62,6 +63,7 @@ async function processOneAIReadExecution(db:Database,kind:'CAMPAIGN_SIMULATION'|
     if(!input)blocked=true;
     else {
       approvalVersion=input.version;
+      invokedProfile=input.profile;
       const adapter=(options.adapters??runtime?.adapters)?.[input.profile.provider],refs=row.references_json as SimulationReference[];
       const providerInput={ credential:input.credential,model:input.profile.model_id,maxOutputTokens:input.profile.max_output_tokens };
       const shape=(data:unknown)=>approvalVersion===null?{...providerInput,data}:managedInferenceInput({...providerInput,data});
@@ -99,5 +101,7 @@ async function processOneAIReadExecution(db:Database,kind:'CAMPAIGN_SIMULATION'|
     await tx`UPDATE ai_campaign_simulation SET state=${state},result=${state==='COMPLETED' ? tx.json(result!) : null},copilot_intent=${state==='COMPLETED'?intent:null},
       error_code=${blocked ? 'AI_SIMULATION_CONTEXT_REVOKED_OR_CHANGED' : failure?.code ?? null},
       completed_lease_token=${token},lease_token=NULL,lease_until=NULL,available_at=clock_timestamp()+(${delay ?? Math.min(300,2**held.attempt_count)}*interval '1 second'),version=version+1 WHERE id=${row.id}`;
-  });return true;
+    if(invokedProfile && failure?.code==='AI_AUTH_FAILED')await recordInferenceAuthenticationFailure(tx,invokedProfile);
+  });
+  return true;
 }

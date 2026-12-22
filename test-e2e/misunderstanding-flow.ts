@@ -34,7 +34,7 @@ export async function verifyMisunderstandingUI(f: { manager: Page; page: Page; s
   await page.getByRole('combobox', { name: 'Language' }).selectOption('en'); await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByLabel('Takeover reason', { exact: true }).fill('Human accepts repeated misunderstanding Handoff');
   const accepted = page.waitForResponse(r => r.url().endsWith('/api/conversations/' + cv + '/takeover') && r.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Take over conversation', exact: true }).click(); expect((await accepted).status()).toBe(200); await expect(page.getByText('HUMAN_ACTIVE', { exact: false }).first()).toBeVisible();
-  expect((await (await page.request.get('/api/conversations/' + cv)).json()).conversation.controller_type).toBe('HUMAN');
+  await page.getByRole('button', { name: 'Take over conversation', exact: true }).click(); expect((await accepted).status()).toBe(200); await expect(page.getByRole('cell',{name:'Staff active',exact:true})).toBeVisible();
+  expect((await (await page.request.get('/api/conversations/' + cv)).json()).conversation).toMatchObject({controller_type:'HUMAN',state:'HUMAN_ACTIVE'});
   await read(); await expect(history.locator('[data-ai-misunderstanding]').first()).toContainText('Computed count at observation: 3');
 }

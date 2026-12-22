@@ -1,3 +1,4 @@
+import {processOneAIHumanHandoff,requestAIHumanHandoff} from '../src/ai/customer-handoff.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -73,7 +74,7 @@ test('Authenticated AI replies preserve native content/action/outbox proof, curr
   };
   const activate = () => db`UPDATE conversation SET controller_type='AI',controller_user_id=NULL,state='AI_ACTIVE',needs_attention_reason=NULL WHERE id=${cv}`;
   let decision = 'ANSWER';
-  const adapters = { OPENAI: { simulate: async () => null, proposeCustomer: async () => ({ decision, referenceIds: decision === 'ANSWER' ? ['section:prices'] : [], questionId: decision === 'QUESTION' ? question : null, answerValue: null, sourceQuote: null, handoffReason: null }) } };
+  const adapters = { OPENAI: { simulate: async () => null, proposeCustomer: async () => ({ decision, referenceIds: decision === 'ANSWER' ? ['section:prices'] : [], questionId: decision === 'QUESTION' ? question : null, answerValue: null, sourceQuote: null, handoffReason: decision==='HANDOFF'?'UNKNOWN_ANSWER':null }) } };
   const source = async (queuedOnly = false) => { await activate(); const id = randomUUID(); assert.equal((await receive(id)).statusCode, 200); assert.equal(await processOneInboundEvent(db), true);
     const p = (await db`SELECT p.* FROM ai_customer_proposal p JOIN integration_event e ON e.id=p.event_id WHERE e.payload->'message'->>'id'=${id}`)[0]!;
     assert.ok(p); if (!queuedOnly) { assert.equal(await processOneAICustomerProposal(db, { adapters }), true); assert.equal((await db`SELECT state FROM ai_customer_proposal WHERE id=${p.id}`)[0]!.state, 'PROPOSED'); } return p; };
@@ -233,6 +234,52 @@ test('Authenticated AI replies preserve native content/action/outbox proof, curr
   const queue = (await api('GET', '/api/conversations/' + cv + '/ai-action-jobs')).json().items.find((r: any) => r.proposalId === atomic.id); assert.equal(queue.kind, 'SEND'); assert.equal(queue.canRetry, true);
   assert.equal((await api('POST', '/api/conversations/' + cv + '/ai-action-jobs/' + queue.id + '/retry', { version: queue.version, reason: 'Synthetic repair completed' })).statusCode, 200);
   assert.equal(await processOneAICustomerSend(db), true); assert.equal((await action(atomic.id)).state, 'APPLIED'); await dispatch();
+  await t.test('Unknown answers use one approved transition, keep handoff and recheck consent at dispatch',async()=>{
+    decision='HANDOFF';
+    const allowedTools=['sendConversationMessage','requestHumanHandoff'];
+    const grant=async(names:string[])=>{
+      const version=(await api('GET',tools)).json().version;
+      const response=await api('PUT',tools,{version,definition:{allowedTools:names},reason:'Synthetic transition permissions'});
+      assert.equal(response.statusCode,200,response.body);
+    };
+    await grant(allowedTools);
+    const transitionMessage='A colleague needs to verify this information.';
+    const current=(await api('GET',behaviorPath)).json();
+    const definition={...current.definition,handoff:{transitionMessage,initialContactWithoutAgent:false,misunderstandingLimit:null}};
+    const updated=await api('PUT',behaviorPath,{version:current.version,definition,reason:'Approved verification transition'});
+    assert.equal(updated.statusCode,200,updated.body);
+    const previous=calls;
+    const handoff=async()=>{
+      const proposal=await source();
+      assert.equal(await processOneAIHumanHandoff(db),true);
+      const replay=await db.begin(tx=>requestAIHumanHandoff(tx,proposal.id));
+      assert.equal(replay.duplicate,true);
+      assert.equal((await db`SELECT state FROM conversation WHERE id=${cv}`)[0]!.state,'WAITING_FOR_HUMAN');
+      const [notice]=await db`SELECT * FROM ai_handoff_notice WHERE action_id=${replay.actionId}`;
+      assert.ok(notice);
+      return notice;
+    };
+    const accepted=await handoff();
+    assert.equal(accepted.blocked_reason,null);
+    await dispatch();
+    assert.equal((await msg(accepted.message_id)).delivery_state,'SENT');
+    assert.equal(observedBody,'Synthetic configured AI identity\n\n'+transitionMessage);
+    assert.equal(calls,previous+1);
+    const revoked=await handoff();
+    await consent('REVOKED');await dispatch();
+    assert.equal((await msg(revoked.message_id)).delivery_state,'FAILED');
+    assert.equal(calls,previous+1);
+    await consent('GRANTED');
+    const invalidated=await handoff();
+    await grant(['requestHumanHandoff']);await dispatch();
+    assert.equal((await msg(invalidated.message_id)).delivery_state,'FAILED');
+    const blocked=await handoff();
+    assert.equal(blocked.message_id,null);assert.ok(blocked.blocked_reason);
+    assert.equal(calls,previous+1);
+    await grant(['sendConversationMessage']);
+    await activate();
+    decision='ANSWER';
+  });
   await t.test('Fresh typed Qualification receipts continue through the same current send authority with exact own-write proof and Handoff priority', () => verifyQualificationSend(db, {
     api, branch, campaign, lead, cv, sender, agent: users.agent!.id, second: users.second!.id, source: () => source(true), dispatch,
   }));

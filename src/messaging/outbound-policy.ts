@@ -7,7 +7,7 @@ type ApprovedScope = { organizationId: string; branchId: string; campaignId: str
 async function loadOutboundScope(tx: postgres.TransactionSql, conversationId: string, actor: Principal | null, approved: ApprovedScope | null) {
   const scope = (await tx`SELECT l.id AS lead_id, l.organization_id, l.branch_id, l.campaign_id,
       l.contact_id, l.assigned_agent_id, l.lifecycle, ct.phone_normalized,
-      b.active AS branch_active, b.timezone, b.messaging_window,
+      b.active AS branch_active, b.timezone, COALESCE(ca.follow_up_timezone,b.timezone) AS follow_up_timezone, b.messaging_window,
       ca.status AS campaign_status, ca.messaging_config, ca.messaging_policy
     FROM operational_conversation cv JOIN lead l ON l.id = cv.lead_id
     LEFT JOIN contact ct ON ct.id = l.contact_id JOIN branch b ON b.id = l.branch_id
@@ -25,6 +25,23 @@ async function loadOutboundScope(tx: postgres.TransactionSql, conversationId: st
     FROM operational_conversation WHERE id = ${conversationId} FOR UPDATE`)[0];
   if (!conversation) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
   return { scope, conversation };
+}
+
+// A notice is bound to the exact approved handoff while the customer is still waiting.
+export async function lockNoticeScope(tx:postgres.TransactionSql,actionId:string,conversationId:string,dispatch:boolean){
+  const [parent]=await tx`SELECT p.branch_id,p.campaign_id,p.lead_id,p.organization_id FROM ai_customer_handoff_action a
+    JOIN ai_customer_proposal p ON p.id=a.proposal_id WHERE a.id=${actionId} AND a.conversation_id=${conversationId}`;
+  if(!parent)throw new HttpError(409,'AI_NOTICE_CONTEXT_CHANGED');
+  await tx`SELECT id FROM branch WHERE id=${parent.branch_id} FOR SHARE`;
+  await tx`SELECT id FROM campaign WHERE id=${parent.campaign_id} FOR SHARE`;
+  const locked=await loadOutboundScope(tx,conversationId,null,{organizationId:parent.organization_id,
+    branchId:parent.branch_id,campaignId:parent.campaign_id,leadId:parent.lead_id});
+  const [proof]=dispatch
+    ?await tx`SELECT context FROM ai_handoff_notice WHERE action_id=${actionId} AND message_id IS NOT NULL
+       AND context=ai_notice_context(action_id,message_id)`
+    :await tx`SELECT ai_notice_context(${actionId},NULL) AS context`;
+  if(!proof?.context)throw new HttpError(409,dispatch?'AI_NOTICE_CONTEXT_CHANGED':'AI_NOTICE_NOT_APPROVED');
+  return {...locked,notice:proof.context};
 }
 
 export function lockOutboundScope(tx: postgres.TransactionSql, actor: Principal, conversationId: string) {
@@ -91,7 +108,7 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
       WHERE m.id = ${excludeMessageId} AND cv.id = ${conversation.id}`;
     if (delivery?.predates_closure) return { allowed: false as const, reason: 'CONVERSATION_CLOSED' };
   }
-  if (conversation.needs_attention_reason) return { allowed: false as const, reason: conversation.needs_attention_reason as string };
+  if (conversation.needs_attention_reason && !(author==='HANDOFF_NOTICE' && conversation.needs_attention_reason==='AI_HUMAN_HANDOFF_REQUESTED' && 'notice' in locked)) return { allowed: false as const, reason: conversation.needs_attention_reason as string };
   if (!scope.phone_normalized || scope.phone_normalized !== conversation.participant_ref) {
     await tx`UPDATE operational_conversation SET needs_attention_reason = 'PARTICIPANT_CHANGED' WHERE id = ${conversation.id}`;
     return { allowed: false as const, reason: 'PARTICIPANT_CHANGED' };
@@ -125,11 +142,14 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
   const withinMetaServiceWindow = inboundAge !== null && inboundAge >= 0 && inboundAge < 24 * 60 * 60 * 1000;
   const policy = scope.messaging_policy || {};
   const sendingWindow = policy.sendingWindow ?? (scope.messaging_window?.start ? scope.messaging_window : null);
-  const proactive = author !== 'HUMAN';
-  const attempt = proactive ? (await tx`SELECT count(*)::integer AS attempts, max(m.created_at) AS last_sent_at
+  const proactive = deferTemporalPolicy || author === 'FOLLOW_UP';
+  // The interval remains a safeguard across automated contacts. Only proactive sends spend the dedicated quota.
+  const attempt = author!=='HUMAN' ? (await tx`SELECT count(*) FILTER (WHERE m.ai_followup_action_id IS NOT NULL OR m.author_type='FOLLOW_UP')::integer AS attempts, max(COALESCE(m.sent_at,
+      (SELECT max(a.started_at) FROM outbound_send_attempt a WHERE a.message_id=m.id),m.created_at)) AS last_sent_at
     FROM conversation_message m JOIN operational_conversation c ON c.id = m.conversation_id
     WHERE c.lead_id = ${scope.lead_id} AND m.direction = 'OUTBOUND'
       AND m.author_type IN ('AI','AUTOMATION','FOLLOW_UP')
+      AND (m.delivery_state IN ('QUEUED','SENT','DELIVERED','READ','UNKNOWN') OR m.sent_at IS NOT NULL)
       AND (${excludeMessageId ?? null}::uuid IS NULL OR m.id <> ${excludeMessageId ?? null}::uuid)`)[0] : null;
   const decision = evaluateSend({ author, actorUserId: actor?.id,
     controllerType: conversation.controller_type, controllerUserId: conversation.controller_user_id,
@@ -138,10 +158,10 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
     sender: { ...resolved.sender, requiresTemplate: resolved.sender.requiresTemplate ||
       (connection.provider === 'META_WHATSAPP_CLOUD' && !withinMetaServiceWindow) },
     templateId,
-    timezone: scope.timezone, sendingWindow,
+    timezone: proactive ? scope.follow_up_timezone : scope.timezone, sendingWindow,
     attempts: attempt?.attempts ?? 0, maxAttempts: proactive ? policy.maxAttempts : null,
     lastSentAt: attempt?.last_sent_at ?? null,
-    minIntervalSeconds: proactive ? policy.minIntervalSeconds : null, now });
+    minIntervalSeconds: author!=='HUMAN' ? policy.minIntervalSeconds : null, now });
   if (!decision.allowed) {
     const reason=decision.reason??'MESSAGE_BLOCKED';
     if (deferTemporalPolicy && reason==='FREQUENCY_LIMIT' && attempt?.last_sent_at && policy.minIntervalSeconds) {
@@ -149,10 +169,7 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
     }
     if (deferTemporalPolicy && reason==='OUTSIDE_SENDING_WINDOW' && sendingWindow && sendingWindow.start!==sendingWindow.end
       && /^([01]\d|2[0-3]):[0-5]\d$/.test(sendingWindow.start) && /^([01]\d|2[0-3]):[0-5]\d$/.test(sendingWindow.end)) {
-      const [next]=await tx`SELECT min(opens_at) AS instant FROM (
-        SELECT ((((${now}::timestamptz AT TIME ZONE ${scope.timezone})::date+offset_days.day)+${sendingWindow.start}::time)
-          AT TIME ZONE ${scope.timezone}) AS opens_at FROM generate_series(0,2) AS offset_days(day)
-      ) candidates WHERE opens_at>${now}::timestamptz`;
+      const [next]=await tx`SELECT campaign_messaging_open(${scope.campaign_id},${now}) AS instant`;
       if (next?.instant) return {allowed:false as const,reason,retryAt:next.instant as Date};
     }
     return {allowed:false as const,reason};

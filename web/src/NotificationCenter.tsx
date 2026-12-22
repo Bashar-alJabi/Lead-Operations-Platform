@@ -61,6 +61,9 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
   return day===today.toDateString()?stream.today:day===yesterday.toDateString()?stream.yesterday:stream.older;
  };
  function reportError(failure:unknown){
+  if(failure instanceof ApiError && [401,403,404].includes(failure.status)){
+   setFeed(null);setHistory(null);setReview(null);setNotice('');
+  }
   if(failure instanceof ApiError&&failure.status===429)setRetryUntil(Date.now()+(failure.retryAfter??30)*1000);
   setError(String(failure));
  }
@@ -115,7 +118,7 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
    if(n===epoch.current)setFeed(current=>cursor&&current?{...next,items:[...current.items,...next.items]}:next);
   }
   catch(failure){if(n===epoch.current){
-   if(link&&failure instanceof ApiError&&failure.status===404)setError({ar:'انتهت صلاحية الرابط أو لم يعد الإشعار متاحًا لحسابك.',en:'The link expired or the notification is no longer available to your account.',fr:'Le lien a expiré ou la notification ne vous est plus accessible.'}[locale]);
+   if(link&&failure instanceof ApiError&&failure.status===404){setFeed(null);setError({ar:'انتهت صلاحية الرابط أو لم يعد الإشعار متاحًا لحسابك.',en:'The link expired or the notification is no longer available to your account.',fr:'Le lien a expiré ou la notification ne vous est plus accessible.'}[locale]);}
    else reportError(failure);
   }}
   finally{if(n===epoch.current)setBusy(false);}

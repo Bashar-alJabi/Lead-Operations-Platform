@@ -46,10 +46,7 @@ async function fixture(t:TestContext,aiConnectionAdapters?:AIAdapterRegistry){
  return {db,app,org,branch,other,campaign,users,api,def,rule,create,matches,execute};
 }
 
-test('Automation summaries require the approved scoped source, preserve evidence and stop before inference on revoked approval',async t=>{
- const {db,org,branch,campaign,users,api,def,rule,create,matches,execute}=await fixture(t,{
-  OPENAI:{listModels:async()=>['synthetic-automation-summary']},
- });
+async function configureSummary(api:Awaited<ReturnType<typeof fixture>>['api'],branch:string,campaign:string){
  process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
  const credential='synthetic-only-automation-summary';
  const connection=await api('POST','/api/ai/connections',{branchId:branch,name:'Automation summary test',provider:'OPENAI',credential,
@@ -64,6 +61,14 @@ test('Automation summaries require the approved scoped source, preserve evidence
  const config=emptyAIOperationalConfig();config.profiles.SUMMARIZATION=model.json().id;
  const configured=await api('PUT',`/api/ai/campaigns/${campaign}/configuration`,{version:0,definition:config,reason:'Approve scoped summary profile'});
  assert.equal(configured.statusCode,200,configured.body);
+ return credential;
+}
+
+test('Automation summaries require the approved scoped source, preserve evidence and stop before inference on revoked approval',async t=>{
+ const {db,org,branch,campaign,users,api,def,rule,create,matches,execute}=await fixture(t,{
+  OPENAI:{listModels:async()=>['synthetic-automation-summary']},
+ });
+ const credential=await configureSummary(api,branch,campaign);
  const action={triggerType:'CONVERSATION_STATE_CHANGED',actionType:'REQUEST_CONVERSATION_SUMMARY',delayMinutes:0,priority:'NORMAL',note:''};
  assert.equal((await api('POST','/api/automations',{...def,...action,branchId:branch,campaignId:campaign},'agent')).statusCode,403);
  await rule({...action,name:'Approve automation summary'});
@@ -231,7 +236,10 @@ test('Automation classification uses approved campaign labels and evidence with 
 });
 
 test('Automation requests one authorized AI handoff, retains ownership, and links its downstream event to the rule',async t=>{
- const {db,org,branch,campaign,users,api,def,rule,create,matches,execute}=await fixture(t);
+ const {db,org,branch,campaign,users,api,def,rule,create,matches,execute}=await fixture(t,{
+  OPENAI:{listModels:async()=>['synthetic-automation-summary']},
+ });
+ await configureSummary(api,branch,campaign);
  const request={triggerType:'CONVERSATION_STATE_CHANGED',actionType:'REQUEST_CONVERSATION_HANDOFF',delayMinutes:0,priority:'NORMAL',note:''};
  assert.equal((await api('POST','/api/automations',{...def,...request,branchId:branch,campaignId:campaign},'agent')).statusCode,403);
  const id=await rule(request);
@@ -242,8 +250,10 @@ test('Automation requests one authorized AI handoff, retains ownership, and link
  };
  await tools(0,['requestHumanHandoff']);
  await db`UPDATE campaign SET ai_config='{"enabled":true}' WHERE id=${campaign}`;
- const clockConfig=await api('PUT',`/api/ai/campaigns/${campaign}/configuration`,{version:0,
-  definition:{...emptyAIOperationalConfig(),handoffSlaMinutes:1},reason:'Time the human response to an approved automation'});
+ const path=`/api/ai/campaigns/${campaign}/configuration`;
+ const current=(await api('GET',path)).json();
+ const clockConfig=await api('PUT',path,{version:current.version,
+  definition:{...current.definition,handoffSlaMinutes:1},reason:'Time the human response to an approved automation'});
  assert.equal(clockConfig.statusCode,200,clockConfig.body);
  const connection=(await db`INSERT INTO integration_connection(organization_id,branch_id,kind,provider,name)
   VALUES(${org},${branch},'MESSAGING','META_WHATSAPP_CLOUD','Synthetic automation handoff') RETURNING id`)[0]!.id;
@@ -257,6 +267,8 @@ test('Automation requests one authorized AI handoff, retains ownership, and link
   return {lead,cv:cv!.id};
  }
  const first=await fixtureConversation();
+ await db`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,body,delivery_state)
+   VALUES(${first.cv},${connection},${sender},'INBOUND','CUSTOMER','Verify enrollment dates','RECEIVED')`;
  await db`INSERT INTO conversation(lead_id,connection_id,sender_id,channel,participant_ref,controller_type,state)
   VALUES(${first.lead},${connection},${sender},'SYNTHETIC_SECOND_CHANNEL','+15554000001','AI','AI_ACTIVE')`;
  await matches();
@@ -286,6 +298,16 @@ test('Automation requests one authorized AI handoff, retains ownership, and link
  assert.equal(timer.actionId,handoff.execution_id);assert.equal(timer.state,'WAITING');
  assert.equal((await api('GET',slaRoot,undefined,'other')).statusCode,404);
  assert.equal((await db`SELECT source_kind FROM ai_handoff_reception_event WHERE action_id=${handoff.execution_id}`)[0]!.source_kind,'AUTOMATION');
+ const summary=async()=>(await db`SELECT state,context->>'sourceKind' AS origin FROM ai_handoff_summary
+  WHERE action_id=${handoff.execution_id} AND conversation_id=${first.cv}`)[0]!;
+ assert.deepEqual(await summary(),{state:'QUEUED',origin:'AUTOMATION'});
+ const adapters:AIInferenceRegistry={OPENAI:{simulate:async()=>{throw Error('Unexpected simulation');},summarize:async input=>{
+   const data=input.data as {references:{id:string;text:string}[]};
+   assert.equal(data.references.length,1);
+   return {decision:'ANSWER',referenceIds:[data.references[0]!.id],handoffReason:null};
+ }}};
+ assert.equal(await processOneAIHandoffSummary(db,{adapters}),true);
+ assert.equal((await summary()).state,'COMPLETED');
  assert.equal((await db`SELECT count(*)::int AS n FROM notification_event WHERE source_id=${handoff.execution_id}
   AND event_type='AI_HANDOFF_REQUESTED'`)[0]!.n,1);
  await assert.rejects(db`INSERT INTO ai_handoff_reception_event(action_id,source_kind,snapshot)
@@ -321,7 +343,8 @@ test('Automation requests one authorized AI handoff, retains ownership, and link
  assert.equal((await db`SELECT e.result_code FROM automation_execution e JOIN automation_source s ON s.id=e.source_id
   WHERE e.rule_id=${fallbackRule} AND s.lead_id=${ambiguous}`)[0]!.result_code,'AUTOMATION_HANDOFF_CONVERSATION_UNAVAILABLE');
  assert.equal((await db`SELECT count(*)::int AS n FROM automation_conversation_handoff`)[0]!.n,1);
- assert.equal((await db`SELECT count(*)::int AS n FROM conversation_message`)[0]!.n,0);
+ assert.deepEqual([...(await db`SELECT direction,author_type,body FROM conversation_message`)],
+  [{direction:'INBOUND',author_type:'CUSTOMER',body:'Verify enrollment dates'}]);
 });
 
 test('Campaign Status stays independent and approved closure shares the current required-field and Audit guards',async t=>{

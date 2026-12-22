@@ -23,13 +23,15 @@ export function CampaignAIFollowupPolicy({ campaignId, locale, api }: { campaign
   const loadSequence = useRef(0), locked = busy || !ready;
   const [history, setHistory] = useState<{ items: { version: number; reason: string; created_at: string }[]; nextVersion: number | null }>({ items: [], nextVersion: null });
   const [past, setPast] = useState<{ version: number; definition: Policy } | null>(null);
+  const [zone,setZone]=useState('');
+  const zones={ar:['توقيت الإدخال','توقيت المتابعة','أول موعد متاح'],en:['Input time zone','Follow-up time zone','First eligible time'],fr:['Fuseau de saisie','Fuseau des relances','Première échéance']}[locale];
   const [anchor, setAnchor] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16));
   const [attempts, setAttempts] = useState(0), [reply, setReply] = useState(false), [controller, setController] = useState('AI'), [lifecycle, setLifecycle] = useState('OPEN'), [state, setState] = useState('AI_WAITING_FOR_LEAD');
   async function reload() {
     const sequence = ++loadSequence.current;
-    const [data, items] = await Promise.all([api<{ version: number; definition: Policy }>(root), api<typeof history>(root + '/history')]);
+    const [data, items] = await Promise.all([api<{ version: number; definition: Policy; timezone:string }>(root), api<typeof history>(root + '/history')]);
     if (sequence !== loadSequence.current) return;
-    setVersion(data.version); setPolicy(data.definition); setHistory(items); setPreview(null); setPast(null); setReady(true);
+    setZone(data.timezone); setVersion(data.version); setPolicy(data.definition); setHistory(items); setPreview(null); setPast(null); setReady(true);
   }
   useEffect(() => {
     let active = true; setBusy(true); setReady(false); setError('');
@@ -52,14 +54,15 @@ export function CampaignAIFollowupPolicy({ campaignId, locale, api }: { campaign
       <label>{t.reason}<input aria-label={t.reason} required minLength={3} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label><button disabled={busy}>{t.save}</button>
       </fieldset>
     </form>
-    <fieldset className="workflow-form" disabled={locked}><label>{t.anchor}<input aria-label={t.anchor} type="datetime-local" value={anchor} onChange={e => setAnchor(e.target.value)} /></label>
+    <fieldset className="workflow-form" disabled={locked}><p>{zones[0]} · <bdi>{Intl.DateTimeFormat().resolvedOptions().timeZone}</bdi> · {zones[1]} · <bdi>{zone}</bdi></p><label>{t.anchor}<input aria-label={t.anchor} type="datetime-local" value={anchor} onChange={e => setAnchor(e.target.value)} /></label>
       <label>{t.sent}<input aria-label={t.sent} type="number" min={0} max={2147483647} step={1} value={attempts} onChange={e => setAttempts(Number(e.target.value))} /></label>
       <label>{t.controller}<select aria-label={t.controller} value={controller} onChange={e => setController(e.target.value)}>{['AI', 'HUMAN', 'NONE'].map(v => <option key={v}>{v}</option>)}</select></label>
       <label>{t.lifecycle}<select aria-label={t.lifecycle} value={lifecycle} onChange={e => setLifecycle(e.target.value)}>{['OPEN', 'CLOSED', 'ARCHIVED'].map(v => <option key={v}>{v}</option>)}</select></label>
       <label>{t.state}<select aria-label={t.state} value={state} onChange={e => setState(e.target.value)}>{['AI_ACTIVE', 'AI_WAITING_FOR_LEAD', 'AI_HANDOFF_REQUIRED', 'WAITING_FOR_HUMAN', 'HUMAN_ACTIVE', 'CLOSED'].map(v => <option key={v}>{v}</option>)}</select></label>
       <label className="check-row"><input aria-label={t.answered} type="checkbox" checked={reply} onChange={e => setReply(e.target.checked)} />{t.answered}</label>
       <button disabled={busy} onClick={() => void action(async () => { setPreview(await api(root + '/preview', { method: 'POST', body: JSON.stringify({ version, definition: policy, anchorAt: new Date(anchor).toISOString(), attemptsSent: attempts, hasInboundReply: reply, controllerType: controller, leadLifecycle: lifecycle, conversationState: state }) })); })}>{t.preview}</button>
-    </fieldset>{preview && <pre className="knowledge-content" data-ai-followup-preview>{JSON.stringify(preview, null, 2)}</pre>}
+    </fieldset>{preview && typeof preview.eligibleAt==='string' && typeof preview.timezone==='string' && <p data-followup-local>{zones[2]} · <time dateTime={preview.eligibleAt}>{new Date(preview.eligibleAt).toLocaleString(locale,{timeZone:preview.timezone})}</time> <bdi>{preview.timezone}</bdi></p>}
+    {preview && <pre className="knowledge-content" data-ai-followup-preview>{JSON.stringify(preview, null, 2)}</pre>}
     <ul className="timeline">{history.items.map(h => <li key={h.version}><span>{h.reason}<button className="link" disabled={busy} onClick={() => void action(async () => { setPast(await api(root + '/versions/' + h.version)); })}>{t.past} {h.version}</button></span><time dir="auto">{new Date(h.created_at).toLocaleString(locale)}</time></li>)}</ul>
     {history.nextVersion && <button disabled={busy} onClick={() => void action(async () => { const more = await api<typeof history>(root + '/history?before=' + history.nextVersion); setHistory(h => ({ items: [...h.items, ...more.items], nextVersion: more.nextVersion })); })}>{t.more}</button>}
     {past && <pre className="knowledge-content" data-ai-followup-version>{JSON.stringify(past, null, 2)}</pre>}

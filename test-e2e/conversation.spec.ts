@@ -31,24 +31,7 @@ async function login(page:Page,name='agent') {
   await page.getByRole('button',{ name:'Sign in',exact:true }).click();
   await verifyAccountMenu(page);
 }
-async function openFixtureLead(page: Page, id: string, ...expectedText: string[]) {
-  await visitWorkspace(page,'Leads');
-  const search = page.locator('.lead-search-form');
-  const input = search.getByRole('textbox', { name: 'Name, phone, email or lead ID', exact: true });
-  if(await input.inputValue() !== id) {
-  const [response] = await Promise.all([
-    page.waitForResponse(result => {
-      const url = new URL(result.url());
-      return result.request().method()==='GET' && url.pathname==='/api/leads' && url.searchParams.get('q')===id;
-    }),
-    input.fill(id),
-  ]);
-  expect(response.ok()).toBeTruthy();
-  }
-  const row = page.locator(`[data-lead-row="${id}"]`);
-  for (const value of expectedText) await expect(row).toContainText(value);
-  await row.getByRole('button', { name: 'Details', exact: true }).click();
-}
+import {openFixtureLead} from './fixture-lead.js';
 async function selectPaymentCampaign(page:Page,id:string) {
   const methods=page.locator('.payment-methods');
   const list=methods.getByLabel('Allowed payment Campaigns',{exact:true});

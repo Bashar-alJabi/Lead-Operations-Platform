@@ -61,7 +61,7 @@ export function registerMessagingPolicyRoutes(app: FastifyInstance, db: Database
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
-    const row = (await db`SELECT c.version, c.messaging_policy, b.messaging_window, b.timezone
+    const row = (await db`SELECT c.version, c.messaging_policy, b.messaging_window, b.timezone AS branch_timezone, COALESCE(c.follow_up_timezone,b.timezone) AS timezone
       FROM campaign c JOIN branch b ON b.id = c.branch_id
       WHERE c.id = ${request.params.id} AND c.organization_id = ${actor.organizationId}
         AND (${actor.role === 'SUPER_ADMIN'} OR c.branch_id = ${actor.branchId})`)[0];
@@ -71,7 +71,7 @@ export function registerMessagingPolicyRoutes(app: FastifyInstance, db: Database
     return { version: row.version, sendingWindow: policy.sendingWindow ?? null,
       effectiveSendingWindow: policy.sendingWindow ?? branchWindow,
       maxAttempts: policy.maxAttempts ?? null, minIntervalSeconds: policy.minIntervalSeconds ?? null,
-      timezone: row.timezone, consentRequired: true };
+      timezone: row.timezone, branchTimezone: row.branch_timezone, consentRequired: true };
   });
 
   app.put<{ Params: { id: string }; Body: CampaignPolicy }>('/api/messaging/campaigns/:id/policy', {
