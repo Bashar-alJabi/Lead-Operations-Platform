@@ -27,7 +27,8 @@ export function pendingPaymentLead(tx: postgres.TransactionSql, actor: Principal
     WHERE (i.lead_id,i.branch_id,i.campaign_id)=(l.id,l.branch_id,l.campaign_id)
       AND i.organization_id=${actor.organizationId} AND (${mode}='ALL' OR i.mode=${mode})
       AND NOT EXISTS(SELECT 1 FROM transferred_financial_history h WHERE h.intent_id=i.id)
-      AND (p.state='PENDING' OR p.id IS NULL AND d.state='ACCEPTED' AND a.expires_at>statement_timestamp())
+      AND (p.state='PENDING' OR p.id IS NULL AND d.state='ACCEPTED' AND a.intent_id IS NOT NULL
+        AND (a.expires_at IS NULL OR a.expires_at>statement_timestamp()))
   ) OR EXISTS (
     SELECT 1 FROM bank_transfer_request r LEFT JOIN payment_record p ON p.bank_request_id=r.id
     WHERE (r.lead_id,r.branch_id)=(l.id,l.branch_id) AND r.organization_id=${actor.organizationId} AND (${mode}='ALL' OR r.mode=${mode})

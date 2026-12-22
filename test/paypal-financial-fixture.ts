@@ -1,6 +1,6 @@
 import type { PayPalCaptureStatus } from '../src/payments/paypal-orders.js';
 export type SyntheticPayPalOrder={ id:string;intentId:string;merchantId:string;currency:string;amount:string;
-  status:'PAYER_ACTION_REQUIRED'|'APPROVED'|'COMPLETED';captureId:string;captureStatus:PayPalCaptureStatus };
+  status:'VOIDED'|'PAYER_ACTION_REQUIRED'|'APPROVED'|'COMPLETED';captureId:string;captureStatus:PayPalCaptureStatus };
 // Synthetic transport only. Production imports neither this fixture nor its credentials/certificate.
 export function syntheticPayPalFinancialTransport() {
   const orders=new Map<string,SyntheticPayPalOrder>();const orderKeys:string[]=[];const captureKeys:string[]=[];

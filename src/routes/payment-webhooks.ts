@@ -175,8 +175,12 @@ export function registerPaymentWebhookRoutes(app:FastifyInstance,db:Database,ada
     const actor=await principalFromRequest(request,db);const limit=request.query.limit ?? 20;const cursor=decodeCursor(request.query.cursor);
     return db.begin(async(tx)=> { const c=await managed(tx,actor,request,request.params.id);
       // Setup telemetry has no raw event, customer, amount, provider metadata or financial status claim.
-      const rows=await tx`SELECT e.id,e.webhook_id,e.mode,e.external_event_id,e.event_type,e.provider_created_at,e.received_at,e.received_at::text AS cursor_at,j.state,j.attempts,j.attempt_limit,j.error_code
+      const rows=await tx`SELECT e.id,e.webhook_id,e.mode,e.external_event_id,e.event_type,e.provider_created_at,e.received_at,e.received_at::text AS cursor_at,j.state,j.attempts,j.attempt_limit,j.error_code,
+        ac.lead_id,ac.intent_id,ac.current_action
         FROM payment_webhook_event e JOIN payment_receipt_job j ON j.event_id=e.id
+        LEFT JOIN paypal_approval_context ac ON ac.event_id=e.id AND ac.organization_id=${actor.organizationId}
+          AND (${actor.role==='SUPER_ADMIN'} OR ac.branch_id=${actor.branchId})
+          AND EXISTS(SELECT 1 FROM lead l WHERE (l.id,l.organization_id,l.branch_id)=(ac.lead_id,ac.organization_id,ac.branch_id))
         WHERE e.connection_id=${c.id}
         AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_checkout_resource(e.connection_id,e.mode,e.object_id,e.id))
         AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))

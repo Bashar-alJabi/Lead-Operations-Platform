@@ -425,8 +425,16 @@ test('Final bank non-settlement permits transfer with original history and quara
   const move={version:original.version,branchId:otherBranch,campaignId:destination!.id,agentId:null,reason:'Move after final verification'};
   const r=await f.request();
   const path=root+'/bank-transfers/'+r.id;
+  // Database guards compare both ends at microsecond precision. A JavaScript timestamp
+  // can fall on either side of the valid interval on a fast local connection.
+  async function evidenceTime(id:string) {
+    const [stamp]=await db`SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS instant
+      FROM bank_transfer_request WHERE id=${id} AND created_at<=clock_timestamp()`;
+    assert.ok(stamp);
+    return stamp.instant as string;
+  }
   const evidence={requestReference:r.reference,evidenceSource:'BANK_ISSUED_DOCUMENT',evidenceReference:'BANK-FINAL-43178',
-    evidenceAt:new Date().toISOString(),reason:'Bank confirms cancellation of this exact instruction with no settlement',bankVerified:true,settlementUnavailable:true};
+    evidenceAt:await evidenceTime(r.id),reason:'Bank confirms cancellation of this exact instruction with no settlement',bankVerified:true,settlementUnavailable:true};
   const resolve=(proof:object=evidence,actor='manager')=>api('POST',path+'/resolve-unpaid',proof,actor);
   assert.equal((await api('POST',root+'/branch-transfers',move,'admin')).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
   assert.equal((await resolve({...evidence,settlementUnavailable:false})).statusCode,400);
@@ -457,10 +465,10 @@ test('Final bank non-settlement permits transfer with original history and quara
   const source=(await api('POST',`/api/payments/bank-accounts/${accountId}/sources`,{
     description:'Synthetic independent bank settlement connector',secret,trustedSourceApproved:true,
   })).json();
-  const send=async(r:{reference:string;amount:string;currency:string})=>{
+  const send=async(r:{reference:string;amount:string;currency:string;created_at:string})=>{
     const raw=JSON.stringify({eventId:'evt-'+randomUUID(),transactionId:'REVIEW-'+randomUUID(),mode:'TEST',
       accountIdentifier:accountInput.accountIdentifier,reference:r.reference,amount:r.amount,currency:r.currency,
-      settledAt:new Date().toISOString(),status:'SETTLED'}),stamp=Math.floor(Date.now()/1000).toString();
+      settledAt:new Date(Date.parse(r.created_at)+1).toISOString(),status:'SETTLED'}),stamp=Math.floor(Date.now()/1000).toString();
     const signature=createHmac('sha256',secret).update(stamp+'.'+raw).digest('hex');
     return app.inject({method:'POST',url:'/api/webhooks/bank-settlements/'+source.id,payload:raw,
       headers:{'content-type':'application/json','x-bank-signature':`t=${stamp},v1=${signature}`}});
@@ -510,14 +518,22 @@ test('Final bank non-settlement permits transfer with original history and quara
   const pending=await f.request(lead2);
   assert.equal((await send(pending)).statusCode,200);
   const rejected=await api('POST',`/api/leads/${lead2}/bank-transfers/${pending.id}/resolve-unpaid`,
-    {...evidence,requestReference:pending.reference,evidenceAt:new Date().toISOString()});
+    {...evidence,requestReference:pending.reference,evidenceAt:await evidenceTime(pending.id)});
   assert.equal(rejected.json().error,'BANK_SETTLEMENT_EVIDENCE_EXISTS');
   assert.equal(await processOneBankSettlement(db),true);
-  assert.equal((await db`SELECT state FROM payment_record WHERE bank_request_id=${pending.id}`)[0]!.state,'CONFIRMED');
+  const [observed]=await db`SELECT j.state,j.error_code,j.attempts,a.outcome,
+    (extract(epoch FROM e.settled_at-r.created_at)*1000000)::int AS lag_us,p.state AS payment
+    FROM bank_settlement_event e JOIN bank_settlement_job j ON j.event_id=e.id
+    JOIN bank_transfer_request r ON (r.account_id,r.reference)=(e.account_id,e.reference)
+    LEFT JOIN bank_settlement_attempt a ON a.event_id=e.id AND a.number=j.attempts
+    LEFT JOIN payment_record p ON p.bank_request_id=r.id WHERE r.id=${pending.id}`;
+  t.diagnostic(JSON.stringify(observed));
+  assert.ok(observed && observed.lag_us>0 && observed.state==='PROCESSED' && observed.outcome==='PROCESSED'
+    && observed.payment==='CONFIRMED' && !observed.error_code,JSON.stringify(observed));
 
   const race=await f.request(lead2),raceRoot=`/api/leads/${lead2}`;
   const racePath=`${raceRoot}/bank-transfers/${race.id}`;
-  const at=new Date().toISOString();
+  const at=await evidenceTime(race.id);
   const current=(await api('GET',raceRoot)).json().lead;
   const [closure,settlement,transfer]=await Promise.all([
     api('POST',racePath+'/resolve-unpaid',{...evidence,requestReference:race.reference,evidenceAt:at},'admin'),

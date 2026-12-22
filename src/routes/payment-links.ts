@@ -136,7 +136,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
       return pageResult(rows,limit,(row)=> {
         const {issues,currencies}=paymentPreparation(row,adapters);
         if(row.provider==='BANK_TRANSFER')issues.push('PAYMENT_CHECKOUT_UNSUPPORTED');
-        return { id:row.id,name:row.name,version:row.version,currencies,provider:row.provider,plans:availablePaymentPlans(row),preparationAvailable:issues.length===0,issues };
+        return { id:row.id,name:row.name,mode:row.config.mode,version:row.version,currencies,provider:row.provider,plans:availablePaymentPlans(row),preparationAvailable:issues.length===0,issues };
       });
     });
   });

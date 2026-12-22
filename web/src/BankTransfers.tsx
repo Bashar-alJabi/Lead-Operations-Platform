@@ -1,9 +1,13 @@
+import { useFinancialRefresh } from './useFinancialRefresh.js';
 import { useEffect,useRef,useState } from 'react';
 import { EnrollmentEvidence, type EnrollmentConfirmation } from './EnrollmentEvidence.js';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Locale='ar'|'en'|'fr';
 type Props={ locale:Locale;api:Api };
 const copy={
+  payment:['الدفع','Payment','Paiement'],enrollment:['التسجيل','Enrollment','Inscription'],
+  enrolledAt:['تاريخ التسجيل','Enrollment date','Date d’inscription'],confirmedAt:['تاريخ التأكيد','Confirmation date','Date de confirmation'],
+  settledAt:['تاريخ التسوية','Settlement date','Date du règlement'],
   title:['التحويل البنكي','Bank Transfer','Virement bancaire'],setup:['إعداد التحويل البنكي','Bank Transfer setup','Configuration du virement'],
   note:['لا تصريح العميل أو إيصال مرفوع يثبت الدفع. اعتماد يدوي بعد مراجعة حركة مسوّاة في البنك، أو feed موقّعة من مصدر مصرفي معتمد فقط.',
     'Customer claims and uploaded receipts do not prove payment. Only authorized review of a settled bank transaction or a signed feed from an approved bank source confirms payment.',
@@ -49,9 +53,9 @@ type Source={ id:string;description:string;active:boolean;callbackUrl:string;ver
 type Event={ id:string;reference:string;transaction_id:string;amount:string;currency:string;state:string;error_code:string|null;attempts:number;version:number };
 type AccountHistory={ version:number;created_at:string;snapshot:{ mode:string;beneficiary:string;account_identifier:string;instructions:string;active:boolean;reason:string } };
 type Attempt={ number:number;outcome:string;error_code:string|null;finished_at:string };
-type Method={ id:string;name:string;version:number;currencies:string[];provider:string;preparationAvailable:boolean };
+type Method={ id:string;mode:string;name:string;version:number;currencies:string[];provider:string;preparationAvailable:boolean };
 type Transfer={ id:string;reference:string;method_name:string;amount:string;currency:string;mode:string;beneficiary:string;account_identifier:string;bank_name:string;instructions:string;
-  payment_id:string|null;payment_state:string|null;enrollment_id:string|null;confirmation_source:string|null;transaction_id:string|null;reason:string|null;settled_at:string|null;confirmed_at:string|null;
+  payment_id:string|null;payment_state:string|null;enrollment_id:string|null;enrolled_at:string|null;confirmation_source:string|null;transaction_id:string|null;reason:string|null;settled_at:string|null;confirmed_at:string|null;
   enrollmentConfirmation:EnrollmentConfirmation|null;
   settlement_state:'CONFIRMED'|'AWAITING_SETTLEMENT'|'NOT_SETTLED_FINAL';requires_financial_review:boolean;
   non_settlement_evidence:{source:'BANK_PORTAL'|'BANK_ISSUED_DOCUMENT';reference:string;evidenceAt:string;verifiedAt:string;reason:string}|null;
@@ -111,12 +115,20 @@ export function BankTransferSetup({ locale,api,branches,initialId }:Props&{ bran
   </section>;
 }
 
-export function LeadBankTransfers({ leadId,role,locale,api }:Props&{ leadId:string;role:string }) {
+export function LeadBankTransfers({ leadId,role,locale,api,revision,active }:Props&{ leadId:string;role:string;revision:number;active:boolean }) {
   const t=labels(locale);const generation=useRef(0);const [methods,setMethods]=useState<Method[]>([]),[methodCursor,setMethodCursor]=useState<string|null>(null),[items,setItems]=useState<Transfer[]>([]),[cursor,setCursor]=useState<string|null>(null);
   const [methodId,setMethodId]=useState(''),[currency,setCurrency]=useState(''),[amount,setAmount]=useState(''),[requestId,setRequestId]=useState(()=>crypto.randomUUID());
   const [selected,setSelected]=useState<Transfer|null>(null),[transaction,setTransaction]=useState(''),[settled,setSettled]=useState(''),[reason,setReason]=useState(''),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[copied,setCopied]=useState(false);
   const [unpaid,setUnpaid]=useState<Transfer|null>(null);
   const [conflicts,setConflicts]=useState<{transferId:string;items:SettlementConflict[];nextCursor:string|null}|null>(null);
+  const refreshError=useFinancialRefresh<Transfer>({active,revision,busy,api,path:`/api/leads/${leadId}/bank-transfers`,visible:items.length,
+    apply:page=>{
+      setItems(page.items);setCursor(page.nextCursor);
+      const pending=(old:Transfer|null)=>page.items.find(r=>r.id===old?.id && !r.archived && r.settlement_state==='AWAITING_SETTLEMENT')??null;
+      setSelected(pending);setUnpaid(pending);
+    },
+    deny:()=>{setItems([]);setMethods([]);setSelected(null);setUnpaid(null);setConflicts(null);setCursor(null);setMethodCursor(null);},
+  });
   const selectedMethod=methods.find((m)=>m.id===methodId);
   async function load(next:string|null=null) { const v=generation.current;const p=await api<{ items:Transfer[];nextCursor:string|null }>(`/api/leads/${leadId}/bank-transfers?limit=20`+(next ? '&cursor='+encodeURIComponent(next) : ''));if(v!==generation.current)return;setItems((old)=>next ? [...old,...p.items] : p.items);setCursor(p.nextCursor); }
   async function loadMethods(next:string|null=null) { const v=generation.current;const p=await api<{ items:Method[];nextCursor:string|null }>(`/api/leads/${leadId}/payment-methods?limit=50`+(next ? '&cursor='+encodeURIComponent(next) : ''));if(v!==generation.current)return;setMethods((old)=>next ? [...old,...p.items.filter((m)=>m.provider==='BANK_TRANSFER')] : p.items.filter((m)=>m.provider==='BANK_TRANSFER'));setMethodCursor(p.nextCursor); }
@@ -128,9 +140,9 @@ export function LeadBankTransfers({ leadId,role,locale,api }:Props&{ leadId:stri
     if(request===generation.current)setConflicts((old)=>({...result,transferId,items:cursor && old?.transferId===transferId ? [...old.items,...result.items] : result.items}));
   }
   useEffect(()=>{ generation.current++;setItems([]);setMethods([]);setSelected(null);setUnpaid(null);setConflicts(null);setMethodId('');setAmount('');setCurrency('');setRequestId(crypto.randomUUID());void run(async()=>{ await Promise.all([load(),loadMethods()]); });return ()=>{ generation.current++; }; },[leadId,api]);
-  return <section data-bank-transfers><h3>{t('title')}</h3><p>{t('note')}</p>{error && <p role="alert">{error}</p>}
+  return <section data-bank-transfers><h3>{t('title')}</h3><p>{t('note')}</p>{(error||refreshError) && <p role="alert">{error||refreshError}</p>}
     <form onSubmit={(e)=>{ e.preventDefault();void run(async()=>{ await api(`/api/leads/${leadId}/bank-transfers`,post({ requestId,methodId,methodVersion:selectedMethod?.version,amount,currency }));setRequestId(crypto.randomUUID());await load(); }); }}>
-      <label>{t('method')}<select aria-label={t('method')} required disabled={busy} value={methodId} onChange={(e)=>{ setMethodId(e.target.value);setCurrency('');setRequestId(crypto.randomUUID()); }}><option value="">{t('choose')}</option>{methods.map((m)=><option key={m.id} value={m.id} disabled={!m.preparationAvailable}>{m.name}</option>)}</select></label>
+      <label>{t('method')}<select aria-label={t('method')} required disabled={busy} value={methodId} onChange={(e)=>{ setMethodId(e.target.value);setCurrency('');setRequestId(crypto.randomUUID()); }}><option value="">{t('choose')}</option>{methods.map((m)=><option key={m.id} value={m.id} disabled={!m.preparationAvailable}>{m.name} · {m.mode}</option>)}</select></label>
       <label>{t('amount')}<input aria-label={t('amount')} required disabled={busy} maxLength={32} inputMode="decimal" value={amount} onChange={(e)=>{ setAmount(e.target.value);setRequestId(crypto.randomUUID()); }} /></label>
       <label>{t('currency')}<select aria-label={t('currency')} required disabled={busy} value={currency} onChange={(e)=>{ setCurrency(e.target.value);setRequestId(crypto.randomUUID()); }}><option value="">{t('choose')}</option>{selectedMethod?.currencies.map((c)=><option key={c}>{c}</option>)}</select></label><button disabled={busy || !selectedMethod?.preparationAvailable}>{t('request')}</button>
     </form>{methodCursor && <button disabled={busy} onClick={()=>void run(()=>loadMethods(methodCursor))}>{t('more')}</button>}
@@ -138,7 +150,10 @@ export function LeadBankTransfers({ leadId,role,locale,api }:Props&{ leadId:stri
     <ul>{items.map((r)=><li key={r.id} data-bank-transfer={r.id}><strong>{r.method_name} · {r.amount} {r.currency} · {r.mode}</strong>
       {r.archived && <p>{locale==='ar' ? 'سجل الفرع الأصلي' : locale==='fr' ? 'Historique de l’agence d’origine' : 'Original branch history'} · {r.origin_branch}</p>}
       <p>{t('reference')}: <code>{r.reference}</code></p><p>{r.beneficiary} · {r.account_identifier} · {r.bank_name}</p><p>{r.instructions}</p>
-      {r.payment_id ? <><p>Payment: {r.payment_state} · {r.confirmed_at}</p><p>Enrollment: {r.enrollment_id}</p><p>{t(r.confirmation_source==='AUTHORIZED_MANUAL' ? 'manual' : 'feed')} · {r.transaction_id} · {r.settled_at}</p><p>{r.reason}</p></> :
+      {r.payment_id ? <><p>{t('payment')}: {r.payment_state}</p>
+        {r.confirmed_at && <p>{t('confirmedAt')}: <time dateTime={r.confirmed_at}>{new Date(r.confirmed_at).toLocaleString(locale)}</time></p>}
+        {r.enrollment_id && <p>{t('enrollment')}: <bdi>{r.enrollment_id}</bdi></p>}
+        {r.enrolled_at && <p>{t('enrolledAt')}: <time dateTime={r.enrolled_at}>{new Date(r.enrolled_at).toLocaleString(locale)}</time></p>}<p>{t(r.confirmation_source==='AUTHORIZED_MANUAL' ? 'manual' : 'feed')} · {r.transaction_id}</p>{r.settled_at && <p>{t('settledAt')}: <time dateTime={r.settled_at}>{new Date(r.settled_at).toLocaleString(locale)}</time></p>}<p>{r.reason}</p></> :
         <p>{t(r.settlement_state==='NOT_SETTLED_FINAL' ? 'notSettled' : 'pending')}</p>}
       {r.enrollmentConfirmation && <EnrollmentEvidence confirmation={r.enrollmentConfirmation} locale={locale} />}
       {r.non_settlement_evidence && <p>{t(r.non_settlement_evidence.source==='BANK_PORTAL' ? 'portal' : 'document')} · <bdi>{r.non_settlement_evidence.reference}</bdi> ·{' '}

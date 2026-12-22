@@ -19,3 +19,9 @@ export async function signOutFromMenu(page: Page) {
   const { logout } = await openAccount(page);
   await logout.click();
 }
+
+export async function notificationPreferences(page:Page) {
+  await page.getByRole('button',{name:'Account menu',exact:true}).click();
+  await page.getByRole('button',{name:'My account',exact:true}).click();
+  await page.getByRole('navigation',{name:'My account',exact:true}).getByRole('button',{name:'Notifications',exact:true}).click();
+}

@@ -53,7 +53,7 @@ test('PayPal capture is explicit, verifies approval/identity first, preserves a 
     if(init.method==='POST') { posts++;assert.equal(target,'https://api-m.sandbox.paypal.com/v2/checkout/orders/'+orderId+'/capture');assert.equal(init.body,'{}');keys.push((init.headers as Record<string,string>)['PayPal-Request-Id']!);return Response.json(order('COMPLETED')); }
     return Response.json(current);
   });
-  await assert.rejects(paypalOrdersAdapter.capture(config,credentials,intent,orderId),(e)=>e instanceof PaymentCheckoutError && e.code==='PAYMENT_APPROVAL_REQUIRED');assert.equal(posts,0);
+  await assert.rejects(paypalOrdersAdapter.capture(config,credentials,intent,orderId),(e)=>e instanceof PaymentCheckoutError && e.code==='PAYMENT_PAYER_ACTION_REQUIRED');assert.equal(posts,0);
   current=order('APPROVED');const a=await paypalOrdersAdapter.capture(config,credentials,intent,orderId);await paypalOrdersAdapter.capture(config,credentials,intent,orderId);
   assert.equal(a.writePerformed,true);assert.deepEqual(keys,['lop-capture:'+id,'lop-capture:'+id]);assert.equal(a.order.capture?.id,captureId);assert.equal('paymentStatus' in a,false);
   current=order('COMPLETED');const recovered=await paypalOrdersAdapter.capture(config,credentials,intent,orderId);assert.equal(recovered.writePerformed,false);assert.equal(posts,2);

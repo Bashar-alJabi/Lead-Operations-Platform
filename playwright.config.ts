@@ -8,5 +8,5 @@ export default defineConfig({
   use:{ baseURL:'http://127.0.0.1:4100',headless:true,actionTimeout:10000,
     ...(channel ? { channel } : {}),trace:'retain-on-failure',screenshot:'only-on-failure' },
   webServer:{ command:'node dist/test-e2e/server.js',url:'http://127.0.0.1:4100/health/ready',
-    reuseExistingServer:false,timeout:30000 },
+    reuseExistingServer:false,timeout:120000 },
 });

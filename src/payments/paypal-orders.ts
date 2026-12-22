@@ -111,7 +111,8 @@ export const paypalOrdersAdapter={ currencyPrecision:paypalCurrencyPrecision,ide
     input(intent);beneficiary(config,intent);if(!resourceId.test(id))throw new HttpError(400,'PAYMENT_SESSION_ID_INVALID');const accessToken=await token(config,credentials);
     const before=await read(config,accessToken,intent,id);
     if(before.status==='COMPLETED')return { order:before,writePerformed:false };
-    if(before.status!=='APPROVED')throw new PaymentCheckoutError('PAYMENT_APPROVAL_REQUIRED','REJECTED');
+    if(before.status==='VOIDED')throw new PaymentCheckoutError('PAYMENT_ORDER_VOIDED','REJECTED');
+    if(before.status!=='APPROVED')throw new PaymentCheckoutError('PAYMENT_PAYER_ACTION_REQUIRED','REJECTED');
     return { order:order(await request(config,accessToken,'/v2/checkout/orders/'+id+'/capture',{},'lop-capture:'+intent.id),config,intent,id,true),writePerformed:true };
   },async retrievePayment(config:PaymentConfig,credentials:PaymentCredentials,intent:CheckoutIntent,id:string,captureId:string):Promise<PayPalPaymentEvidence> {
     input(intent);beneficiary(config,intent);if(!resourceId.test(id) || !resourceId.test(captureId))throw new HttpError(400,'PAYMENT_SESSION_ID_INVALID');const accessToken=await token(config,credentials);

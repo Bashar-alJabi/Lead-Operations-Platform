@@ -146,7 +146,7 @@ export function registerPaymentMethodRoutes(app:FastifyInstance,db:Database) {
     const items=rows.slice(0,limit);const last=items.at(-1);return { items:items.map((row)=> {
       const {issues,currencies}=paymentPreparation(row);
       if(!issues.length && request.query.currency && !currencies.includes(request.query.currency))issues.push('PAYMENT_CURRENCY_NOT_OFFERED');
-      return { id:row.id,name:row.name,currencies,version:row.version,provider:row.provider,available:issues.length===0,preparationAvailable:issues.length===0,issues };
+      return { id:row.id,name:row.name,mode:row.config.mode,currencies,version:row.version,provider:row.provider,available:issues.length===0,preparationAvailable:issues.length===0,issues };
     }),nextCursor:rows.length>limit && last ? encodeCursor({ timestamp:last.cursor_at,id:last.id }) : null };
     });
   });

@@ -44,6 +44,8 @@ export async function processOnePaymentReceipt(db:Database,adapters:CheckoutAdap
     if(snapshot.sessionId!==orderId || snapshot.intentId!==claim.i.id || snapshot.mode!==claim.i.mode || snapshot.minor!==claim.i.minor
       || snapshot.currency!==claim.i.currency || (snapshot.paymentStatus==='PAID' && (snapshot.status!=='COMPLETE' || !snapshot.paymentRef)))
       throw new PaymentCheckoutError('PAYMENT_SESSION_MISMATCH','REJECTED');
+    if(receipts[claim.i.provider]?.readDelayed?.(claim.receipt.eventType,snapshot))
+      throw new PaymentCheckoutError('PAYMENT_RECEIPT_READ_DELAYED','RETRYABLE');
   }catch(e) { snapshot=null;error=e instanceof PaymentCheckoutError ? e : new PaymentCheckoutError('PAYMENT_PROVIDER_UNAVAILABLE','RETRYABLE'); }
   await db.begin(async(tx)=> {
     const j=(await tx`SELECT * FROM payment_receipt_job WHERE event_id=${claim.e.id} FOR UPDATE`)[0]!;

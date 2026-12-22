@@ -5,7 +5,13 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const kinds=new Map<string,PaymentReceiptKind>([['CHECKOUT.ORDER.APPROVED','APPROVAL_REQUIRED'],['PAYMENT.CAPTURE.COMPLETED','RESOURCE_UPDATED'],
   ['PAYMENT.CAPTURE.PENDING','RESOURCE_UPDATED'],['PAYMENT.CAPTURE.DECLINED','PAYMENT_FAILED']]);
 // Normalization grants no authenticity, payee/money authority or capture permission.
-export const paypalReceiptAdapter:PaymentReceiptAdapter={ decode(raw,mode) {
+export const paypalReceiptAdapter:PaymentReceiptAdapter={
+  readDelayed(type,snapshot) {
+    if(snapshot.paymentStatus==='PAID')return false;
+    if(type==='PAYMENT.CAPTURE.COMPLETED')return true;
+    return type==='PAYMENT.CAPTURE.DECLINED' && snapshot.providerEvidence?.captureStatus!=='DECLINED';
+  },
+  decode(raw,mode) {
   const e=parsePayPalPaymentReceipt(raw,mode);const kind=kinds.get(e.type) ?? 'UNSUPPORTED';const resource=JSON.parse(e.raw).resource;
   let lookupResourceId:string|null=null;let intentHint:string|null=null;
   if(kind!=='UNSUPPORTED') {

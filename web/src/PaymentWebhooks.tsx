@@ -1,10 +1,11 @@
+import { approvalLabel,type ApprovalAction } from './paymentApproval.js';
 import { useEffect,useRef,useState } from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Locale='ar'|'en'|'fr';
 type Row={ id:string;version:number;state:string;connection_version:number;mode:string;external_endpoint_id:string|null;callback_url:string;created_at:string;last_signed_at:string|null };
 type Probe={ id:string;state:string;error_code:string|null;created_at:string;finished_at:string|null;connection_version:number;snapshot:{ enabledEvents:string[] }|null };
 type Detail=Row&{ current:boolean;endpointVerified:boolean;signedDeliveryVerified:boolean;webhookReady:boolean;financialProcessingReady:boolean;publicHttps:boolean;requiredEvents:string[];latestProbe:Probe|null };
-type Event={ id:string;external_event_id:string;event_type:string;mode:string;provider_created_at:string;received_at:string;state:string;attempts:number;attempt_limit:number;error_code:string|null };
+type Event={ id:string;lead_id:string|null;intent_id:string|null;current_action:ApprovalAction|null;external_event_id:string;event_type:string;mode:string;provider_created_at:string;received_at:string;state:string;attempts:number;attempt_limit:number;error_code:string|null };
 const recoveryLabels={ ar:{ retry:'إعادة التحقق من الإيصال',history:'محاولات تأكيد الإيصال',repair:'استخدام بيانات الاتصال الحالية المفحوصة لهذا الإيصال',note:'لإلغاء المفتاح التاريخي: دوّر المفتاح وافحص خيارات الاتصال أولًا. يلزم الحساب والمزود والبيئة نفسها. الاسترداد للقراءة فقط ولا ينشئ دفعًا جديدًا. إذا استُنفدت نافذة التحقق، هذا الاختيار يجيز خمس محاولات إضافية مع الاحتفاظ بجميع المحاولات السابقة والطلب الأصلي.',repaired:'بيانات بديلة معتمدة' },
   en:{ retry:'Retry receipt verification',history:'Receipt verification attempts',repair:'Use verified current connection credentials for this receipt',note:'For a revoked historical key, rotate it and inspect options first. Provider, account and mode must match. Recovery is read-only and creates no new payment. If the verification window is exhausted, this selection approves five more attempts while preserving every earlier attempt and original input.',repaired:'Approved replacement credentials' },
   fr:{ retry:'Vérifier à nouveau l’événement',history:'Tentatives de vérification',repair:'Utiliser les identifiants actuels vérifiés pour cet événement',note:'Remplacez la clé révoquée puis vérifiez les options. Fournisseur, compte et mode doivent correspondre. Récupération en lecture seule, sans nouveau paiement. Si la fenêtre est épuisée, ce choix autorise cinq tentatives supplémentaires en conservant toutes les tentatives et données originales.',repaired:'Identifiants de remplacement approuvés' } };
@@ -115,7 +116,9 @@ export function PaymentWebhooks({ connectionId,connectionVersion,disabled,locale
     {events.length===0 && <p>{t.emptyEvents}</p>}<ul className="payment-webhook-events">{events.map((e)=><li key={e.id}><bdi>{e.external_event_id}</bdi> · <bdi>{e.event_type}</bdi> · <bdi>{e.mode}</bdi> · <bdi>{e.state}</bdi>
       <p>{t.created}: <time>{new Date(e.provider_created_at).toLocaleString(locale)}</time> · {t.receivedAt}: <time>{new Date(e.received_at).toLocaleString(locale)}</time></p><p><bdi>{e.error_code}</bdi></p>
       <button className="secondary" disabled={busy} onClick={()=>void inspectReceipt(e.id)}>{recoveryLabels[locale].history}</button>
-      {e.event_type==='CHECKOUT.ORDER.APPROVED' && <p>{locale==='ar' ? 'افتح Lead المصرح بها واطلب capture؛ إعادة هذا الإيصال لا تنفذ الدفع.' : locale==='fr' ? 'Ouvrez le Lead autorisé et demandez la capture ; cet événement ne confirme pas le paiement.' : 'Open the authorized Lead and request capture; retrying this receipt does not execute payment.'}</p>}
+      {e.event_type==='CHECKOUT.ORDER.APPROVED' && <p>{approvalLabel(e.current_action,locale)}
+        {e.lead_id && e.intent_id && <> · {locale==='ar'?'الفرصة':locale==='fr'?'Prospect':'Lead'} <bdi>{e.lead_id}</bdi>
+          {' · '}{locale==='ar'?'الطلب':locale==='fr'?'Demande':'Request'} <bdi>{e.intent_id}</bdi></>}</p>}
       {(provider==='STRIPE' || e.attempts>0) && e.event_type!=='CHECKOUT.ORDER.APPROVED' && e.state==='NEEDS_ATTENTION' && <button disabled={busy || reason.trim().length<3 || (e.attempts>=e.attempt_limit && !useCurrentCredentials)} onClick={()=> {
         setBusy(true);setError('');void api(root+'/webhook-events/'+e.id+'/retry',{ method:'POST',body:JSON.stringify({ attempts:e.attempts,reason,
           ...(useCurrentCredentials ? { useCurrentCredentials:true,connectionVersion } : {}) }) })

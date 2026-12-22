@@ -1,3 +1,4 @@
+import { verifyAccountMenu, signOutFromMenu } from './account-menu.js';
 import { expect, test, type APIResponse } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -7,17 +8,17 @@ test('Financial reports keep the transferred payment and enrollment in the origi
   const headers={origin:'http://127.0.0.1:4100'};
   await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
   async function login(name:string) {
+    await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
     await page.getByLabel('Email',{exact:true}).fill(name+'@browser.test');
     await page.getByLabel('Password',{exact:true}).fill(password);
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+    await verifyAccountMenu(page);
   }
   async function result(response:APIResponse,status=200) {
     expect(response.status(),await response.text()).toBe(status);
     return response.json();
   }
   await page.goto('/');
-  await page.getByRole('combobox',{name:'Language'}).selectOption('en');
   await login('admin');
   const {items:branches}=await result(await page.request.get('/api/branches'));
   const source=branches.find((b:{name:string})=>b.name==='Browser Branch');
@@ -78,7 +79,7 @@ test('Financial reports keep the transferred payment and enrollment in the origi
   const rows=await result(await page.request.get('/api/analytics/financial-records?paymentMode=TEST&campaignId='+original));
   expect(rows.items.map((item:{id:string})=>item.id)).toEqual([proof.payment_id]);
 
-  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await signOutFromMenu(page);
   await login('manager');
   const manager=await openAnalytics();
   await expect(manager.locator('[data-analytics-revenue] tbody tr')).toHaveCount(0);

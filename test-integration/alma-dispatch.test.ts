@@ -113,6 +113,8 @@ test('Alma durable one-write and independent native proof enforce concurrency, c
   assert.equal((await agentApi('POST',requests,{ ...requestBody,plan:{ installments:2,deferredMonths:0,deferredDays:0 } })).statusCode,409);
   const results=await Promise.all(Array.from({ length:8 },dispatch));assert.ok(results.some(Boolean));assert.equal(writes(),1);
   const acceptedDto=(await agentApi('GET',requests+'/'+accepted)).json();assert.equal(acceptedDto.linkSource,'CREATION_ACK');assert.equal(acceptedDto.customerUrl,'https://pay.sandbox.getalma.eu/payment_'+accepted.replaceAll('-',''));assert.equal(acceptedDto.enrollmentId,null);
+  assert.equal(acceptedDto.mode,'TEST');assert.equal(acceptedDto.expiresAt,null);
+  for(const mode of ['TEST','LIVE'])assert.equal((await api('GET','/api/dashboard?paymentMode='+mode)).json().counts.pendingPayment,mode==='TEST'?'1':'0');
   assert.deepEqual(acceptedDto.plan,requestBody.plan);assert.equal((await agentApi('POST',requests,requestBody)).json().customerUrl,acceptedDto.customerUrl);
   assert.equal((await state(accepted)).state,'ACCEPTED');assert.equal((await db`SELECT count(*)::int n FROM payment_dispatch_attempt WHERE intent_id=${accepted}`)[0]!.n,1);
   const admitted=(await db`SELECT * FROM payment_write_admission WHERE intent_id=${accepted}`)[0]!;

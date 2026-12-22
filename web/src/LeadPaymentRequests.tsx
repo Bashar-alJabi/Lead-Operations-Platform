@@ -1,9 +1,11 @@
+import { useFinancialRefresh } from './useFinancialRefresh.js';
 import { useEffect, useRef, useState } from 'react';
+import { approvalLabel,type ApprovalAction } from './paymentApproval.js';
 import { EnrollmentEvidence, type EnrollmentConfirmation } from './EnrollmentEvidence.js';
 type Locale='ar'|'en'|'fr';type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Plan={ installments:number;deferredMonths:number;deferredDays:number };
-type Method={ id:string;name:string;version:number;currencies:string[];provider:string;plans:(Plan&{ minMinor:string;maxMinor:string })[];preparationAvailable:boolean;issues:string[] };
-type Intent={ id:string;methodName:string;methodVersion:number;amount:string;currency:string;createdAt:string;state:string;customerUrl:string|null;
+type Method={ id:string;mode:string;name:string;version:number;currencies:string[];provider:string;plans:(Plan&{ minMinor:string;maxMinor:string })[];preparationAvailable:boolean;issues:string[] };
+type Intent={ id:string;mode:string;approvalAction:ApprovalAction|null;methodName:string;methodVersion:number;amount:string;currency:string;createdAt:string;state:string;customerUrl:string|null;
   errorCode:string|null;expiresAt:string|null;paymentState:string|null;paymentReference:string|null;confirmedAt:string|null;enrollmentId:string|null;enrolledAt:string|null;
   provider:string;plan:Plan|null;linkSource:string|null;verificationState:string|null;verificationError:string|null;captureState:string|null;captureError:string|null;captureAvailable:boolean;
   archived?:boolean;originBranch?:string|null;enrollmentConfirmation:EnrollmentConfirmation|null };
@@ -33,7 +35,7 @@ const labels={
     method:'Moyen de la demande',amount:'Montant de la demande',currency:'Devise de la demande',prepare:'Enregistrer la demande de lien',refresh:'Actualiser les demandes',more:'Autres demandes',moreMethods:'Autres moyens',choose:'Choisir un moyen',
     empty:'Aucune demande enregistrée.',saved:'Demande enregistrée une fois. Consultez son état ci-dessous.',unavailable:'Moyen indisponible',hint:'Utilisez des chiffres anglais et un point décimal, sans arrondi ni séparateur de milliers.',date:'Date de demande' },
 } as const;
-export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage }: { locale:Locale;leadId:string;api:Api;onPrepareMessage:(intentId:string)=>void }) {
+export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage,revision,active }: { revision:number;active:boolean;locale:Locale;leadId:string;api:Api;onPrepareMessage:(intentId:string)=>void }) {
   const t=labels[locale];const [methods,setMethods]=useState<Method[]>([]);const [items,setItems]=useState<Intent[]>([]);
   const [methodCursor,setMethodCursor]=useState<string|null>(null);const [cursor,setCursor]=useState<string|null>(null);
   const [methodId,setMethodId]=useState('');const [amount,setAmount]=useState('');const [currency,setCurrency]=useState('');
@@ -43,6 +45,10 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage }: { lo
   const [copied,setCopied]=useState(false);const [attempts,setAttempts]=useState<{ number:number;state:string;error_code:string|null }[]>([]);
   const pending=useRef<{ fingerprint:string;requestId:string }|null>(null);const generation=useRef(0);
   const selected=methods.find((m)=>m.id===methodId);const root=`/api/leads/${leadId}`;
+  const refreshError=useFinancialRefresh<Intent>({active,revision,busy,api,path:root+'/payment-link-requests',visible:items.length,
+    apply:page=>{setItems(page.items);setCursor(page.nextCursor);},
+    deny:()=>{setItems([]);setMethods([]);setAttempts([]);setFinancialIntent(null);setFinancialHistory([]);setCursor(null);setMethodCursor(null);},
+  });
   async function loadMethods(next?:string) { const page=await api<{ items:Method[];nextCursor:string|null }>(root+'/payment-link-options'+(next ? '?cursor='+encodeURIComponent(next) : ''));
     setMethods((old)=>next ? [...old,...page.items.filter((m)=>m.provider!=='BANK_TRANSFER')] : page.items.filter((m)=>m.provider!=='BANK_TRANSFER'));setMethodCursor(page.nextCursor); }
   async function loadRequests(next?:string) { const page=await api<{ items:Intent[];nextCursor:string|null }>(root+'/payment-link-requests'+(next ? '?cursor='+encodeURIComponent(next) : ''));
@@ -69,21 +75,21 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage }: { lo
     await api(root+'/payment-link-requests',{ method:'POST',body:JSON.stringify({ ...body,requestId:pending.current!.requestId }) });
     pending.current=null;setAmount('');setNotice(true);await loadRequests();await loadMethods();
   }
-  return <section className="lead-payment-requests"><h3>{t.title}</h3><p>{t.note}</p>{error && <p role="alert" className="error">{error}</p>}{notice && <p role="status">{t.saved}</p>}
+  return <section className="lead-payment-requests"><h3>{t.title}</h3><p>{t.note}</p>{(error||refreshError) && <p role="alert" className="error">{error||refreshError}</p>}{notice && <p role="status">{t.saved}</p>}
     <button className="secondary" disabled={busy} onClick={()=>void action(async()=>{ await loadMethods();await loadRequests(); })}>{t.refresh}</button>
     <form onSubmit={(e)=>{ e.preventDefault();void action(save); }}><label>{t.method}<select aria-label={t.method} required disabled={busy} value={methodId}
       onChange={(e)=>{ const id=e.target.value;setMethodId(id);setPlan('');setCurrency(methods.find((m)=>m.id===id)?.currencies[0] ?? '');setNotice(false); }}>
-      <option value="">{t.choose}</option>{methods.map((m)=><option key={m.id} value={m.id} disabled={!m.preparationAvailable}>{m.name}{m.preparationAvailable ? '' : ' · '+t.unavailable}</option>)}</select></label>
+      <option value="">{t.choose}</option>{methods.map((m)=><option key={m.id} value={m.id} disabled={!m.preparationAvailable}>{m.name} · {m.mode}{m.preparationAvailable ? '' : ' · '+t.unavailable}</option>)}</select></label>
       <label>{t.amount}<input aria-label={t.amount} inputMode="decimal" required maxLength={32} value={amount} disabled={busy} onChange={(e)=>{ setAmount(e.target.value);setNotice(false); }} /></label><p>{t.hint}</p>
       <label>{t.currency}<select aria-label={t.currency} required disabled={busy || !selected} value={currency} onChange={(e)=>{ setCurrency(e.target.value);setNotice(false); }}>
         <option value="">—</option>{selected?.currencies.map((code)=><option key={code}>{code}</option>)}</select></label>
       {selected?.provider==='ALMA' && <><p>{a.note}</p><label>{a.plan}<select aria-label={a.plan} required disabled={busy} value={plan} onChange={(e)=>setPlan(e.target.value)}><option value="">{t.choose}</option>
         {selected.plans.map((p)=><option key={planKey(p)} value={planKey(p)}>{p.installments} {a.count} · {p.deferredMonths} {a.months} · {p.deferredDays} {a.days}</option>)}</select></label></>}
       <button disabled={busy || !selected?.preparationAvailable || selected.provider==='ALMA' && !plan}>{t.prepare}</button></form>
-    <ul>{methods.filter((m)=>!m.preparationAvailable).map((m)=><li key={m.id}>{m.name}: {m.issues.map((issue)=><bdi key={issue}>{issue} </bdi>)}</li>)}</ul>
+    <ul>{methods.filter((m)=>!m.preparationAvailable).map((m)=><li key={m.id}>{m.name} · {m.mode}: {m.issues.map((issue)=><bdi key={issue}>{issue} </bdi>)}</li>)}</ul>
     {methodCursor && <button className="secondary" disabled={busy} onClick={()=>void action(()=>loadMethods(methodCursor))}>{t.moreMethods}</button>}
     {!items.length && !busy && !error && <p>{t.empty}</p>}<ul className="payment-request-history">{items.map((item)=><li key={item.id} data-payment-request={item.id}>
-      {item.methodName} · <bdi>{item.amount} {item.currency}</bdi> · {states[locale][item.state as keyof typeof states.en] ?? item.state} · <span>{t.date}: {new Date(item.createdAt).toLocaleString(locale)}</span>
+      {item.methodName} · <strong><bdi>{item.mode}</bdi></strong> · <bdi>{item.amount} {item.currency}</bdi> · {states[locale][item.state as keyof typeof states.en] ?? item.state} · <span>{t.date}: {new Date(item.createdAt).toLocaleString(locale)}</span>
       {item.archived && <p>{locale==='ar' ? 'سجل الفرع الأصلي' : locale==='fr' ? 'Historique de l’agence d’origine' : 'Original branch history'} · {item.originBranch}</p>}
       {item.errorCode && <p><bdi>{item.errorCode}</bdi></p>}
       {item.expiresAt && <p>{financeLabels[locale].expires}: {new Date(item.expiresAt).toLocaleString(locale)}</p>}
@@ -97,6 +103,7 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage }: { lo
         <button className="secondary" disabled={busy} onClick={()=>onPrepareMessage(item.id)}>{locale==='ar' ? 'تجهيز رسالة برابط الدفع' : locale==='fr' ? 'Préparer un message de paiement' : 'Prepare payment message'}</button></p>}
       {item.paymentState && <p>{financeLabels[locale].payment}: {states[locale][item.paymentState as keyof typeof states.en] ?? item.paymentState}</p>}
       {item.provider==='PAYPAL' && <p>{captureLabels[locale].note}</p>}
+      {item.approvalAction && <p>{approvalLabel(item.approvalAction,locale)} · <bdi>{item.id}</bdi></p>}
       {item.captureState && <p>{captureLabels[locale].state}: {item.captureState==='ACCEPTED' && item.paymentState!=='CONFIRMED' ? captureLabels[locale].accepted : item.captureState} <bdi>{item.captureError}</bdi></p>}
       {item.captureAvailable && <button disabled={busy} onClick={()=>void action(async()=>{
         await api(root+'/payment-link-requests/'+item.id+'/capture',{ method:'POST',body:'{}' });await loadRequests();

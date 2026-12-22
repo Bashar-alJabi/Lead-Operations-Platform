@@ -15,7 +15,7 @@ export function captureActorIntent(i:postgres.Row,a:postgres.Row):postgres.Row {
 }
 async function history(tx:postgres.TransactionSql,id:string):Promise<PaymentAttemptEvidence[]> {
   // Explicit reauthorization may resume a pre-write approval denial without erasing its historical rejection.
-  return (await tx`SELECT number,CASE WHEN state='REJECTED' AND error_code='PAYMENT_APPROVAL_REQUIRED' THEN 'RETRYABLE' ELSE state END AS state
+  return (await tx`SELECT number,CASE WHEN state='REJECTED' AND error_code IN ('PAYMENT_APPROVAL_REQUIRED','PAYMENT_PAYER_ACTION_REQUIRED') THEN 'RETRYABLE' ELSE state END AS state
     FROM payment_capture_attempt WHERE intent_id=${id} ORDER BY number`) as unknown as PaymentAttemptEvidence[];
 }
 async function finish(tx:postgres.TransactionSql,i:postgres.Row,state:string,code:string|null,runAfterMs:number|null=null) {
@@ -84,7 +84,7 @@ export async function processOnePaymentCapture(db:Database,adapters:PaymentCaptu
     }else {
       error ??=new PaymentCheckoutError('PAYMENT_CAPTURE_MISMATCH','UNKNOWN');
       await tx`UPDATE payment_capture_attempt SET state=${error.certainty},error_code=${error.code},finished_at=clock_timestamp() WHERE id=${claim.token}`;
-      if(error.code==='PAYMENT_APPROVAL_REQUIRED') {
+      if(error.code==='PAYMENT_PAYER_ACTION_REQUIRED') {
         await finish(tx,claim.i,'BLOCKED',error.code);await release(tx,claim.i,claim.token);return;
       }
       const resolution=resolvePaymentAttempt({ nowMs:await paymentDbClock(tx),firstDispatchMs:Number(j.first_dispatch_ms),history:await history(tx,claim.i.id),policy:j.policy },error.retryAfterSeconds);

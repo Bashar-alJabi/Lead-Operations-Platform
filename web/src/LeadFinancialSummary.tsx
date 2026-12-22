@@ -10,8 +10,8 @@ const words={
   fr:{title:'Résumé des paiements confirmés',mode:'Mode',amount:'Montant confirmé',payments:'Paiements',enrollments:'Inscriptions',empty:'Aucun paiement confirmé dans votre périmètre.',failed:'Impossible d’actualiser le résumé.',refresh:'Actualiser le résumé'},
 };
 
-export function LeadFinancialSummary({leadId,locale,active,api}:{
-  leadId:string;locale:Locale;active:boolean;api:<T>(path:string,options?:RequestInit)=>Promise<T>;
+export function LeadFinancialSummary({leadId,locale,active,api,onRead}:{
+  leadId:string;locale:Locale;active:boolean;onRead:(allowed:boolean)=>void;api:<T>(path:string,options?:RequestInit)=>Promise<T>;
 }){
   const t=words[locale];
   const [rows,setRows]=useState<Total[]|null>(null);
@@ -33,11 +33,11 @@ export function LeadFinancialSummary({leadId,locale,active,api}:{
       setWaiting(true);
       try{
         const {items}=await api<{items:Total[]}>(`/api/leads/${leadId}/financial-summary`,{signal:controller.signal});
-        if(alive){setRows(items);setFailed(false);}
+        if(alive){setRows(items);setFailed(false);onRead(true);}
         earliest=Date.now()+30_000;
       }catch(failure){
         if(!alive)return;
-        if(failure instanceof ApiError&&(failure.status===401||failure.status===403||failure.status===404))setRows(null);
+        if(failure instanceof ApiError&&(failure.status===401||failure.status===403||failure.status===404)){setRows(null);onRead(false);}
         earliest=Date.now()+30_000;
         if(failure instanceof ApiError&&failure.status===429){
           earliest=Date.now()+(failure.retryAfter??30)*1000;
@@ -55,7 +55,7 @@ export function LeadFinancialSummary({leadId,locale,active,api}:{
     document.addEventListener('visibilitychange',wake);
     void read();
     return ()=>{alive=false;pending?.abort();window.clearTimeout(timer);document.removeEventListener('visibilitychange',wake);};
-  },[active,api,leadId,refresh]);
+  },[active,api,leadId,refresh,onRead]);
   const integer=(value:string)=>new Intl.NumberFormat(locale).format(BigInt(value));
   return <section className="panel lead-financial-summary"><h3>{t.title}</h3>
     <button type="button" className="secondary" disabled={waiting||limited} onClick={()=>setRefresh(value=>value+1)}>{t.refresh}</button>

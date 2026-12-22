@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { LeadPaymentRequests } from './LeadPaymentRequests';
 import { LeadConversations } from './LeadConversations';
 import { LeadBankTransfers } from './BankTransfers';
@@ -16,6 +16,8 @@ export function LeadCustomerOperations({ leadId,lifecycle,role,actorId,locale,ap
   initialConversationId?:string;
   sections:(value:LeadDetailTab)=>React.ReactNode;
 }) {
+  const [financialRevision,setFinancialRevision]=useState(0);
+  const onFinancialRead=useCallback((allowed:boolean)=>setFinancialRevision(n=>allowed?n+1:0),[]);
   const [paymentIntentId,setPaymentIntentId]=useState<string|null>(null);
   const t={
     ar:{jump:'أقسام العميل المحتمل',overview:'نظرة عامة',conversation:'المحادثات',followups:'المتابعات',qualification:'التأهيل',payment:'الدفع والتسجيل',activity:'سجل النشاط'},
@@ -31,13 +33,13 @@ export function LeadCustomerOperations({ leadId,lifecycle,role,actorId,locale,ap
       actorId={actorId} locale={locale} api={api} paymentIntentId={paymentIntentId}
       onClearPayment={()=>setPaymentIntentId(null)} onClosed={onConversationClosed}/>
       :item==='payment'?<Fragment>
-        <LeadFinancialSummary leadId={leadId} locale={locale} api={api} active={tab==='payment'}/>
+        <LeadFinancialSummary leadId={leadId} locale={locale} api={api} active={tab==='payment'} onRead={onFinancialRead}/>
         {sections(item)}
-        <section className="panel"><h3>{t.payment}</h3>
-          <LeadBankTransfers key={leadId} leadId={leadId} role={role} locale={locale} api={api}/>
-          <LeadPaymentRequests leadId={leadId} locale={locale} api={api}
+        {financialRevision>0 && <section className="panel"><h3>{t.payment}</h3>
+          <LeadBankTransfers revision={financialRevision} active={tab==='payment'} key={leadId} leadId={leadId} role={role} locale={locale} api={api}/>
+          <LeadPaymentRequests revision={financialRevision} active={tab==='payment'} leadId={leadId} locale={locale} api={api}
             onPrepareMessage={id=>{setPaymentIntentId(id);onTab('conversation');}}/>
-        </section>
+        </section>}
       </Fragment>:sections(item)}
   </WorkspaceTabs>;
 }

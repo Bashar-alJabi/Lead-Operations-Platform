@@ -176,19 +176,48 @@ test('Durable payment issuance and trusted confirmation preserve authorization, 
       version,branchId:otherBranch,campaignId:destination!.id,agentId:null,reason:'Move after independent financial resolution',
     },'admin');
     assert.equal((await move(unknownLead.id,unknownLead.version)).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
+    // A revoked requester cannot start a provider call. The archived request remains protected after a round trip.
+    const blockedLead=await subject();
+    const blocked=await request('agent',blockedLead.id);
+    assert.equal((await move(blockedLead.id,blockedLead.version)).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
+    await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${users.agent!.session}`;
+    const [firstMove]=await Promise.all([move(blockedLead.id,blockedLead.version),processOnePaymentDispatch(db,adapters)]);
+    await db`UPDATE user_session SET revoked_at=NULL WHERE id=${users.agent!.session}`;
+    assert.equal((await dispatchState(blocked)).state,'BLOCKED');
+    const moved=firstMove.statusCode===200 ? firstMove : await move(blockedLead.id,blockedLead.version);
+    assert.equal(moved.statusCode,200,moved.body);
+    const path='/api/leads/'+blockedLead.id+'/payment-link-requests';
+    assert.deepEqual((await api('GET',path,undefined,'other')).json().items,[]);
+    const archived=(await api('GET',path+'/'+blocked,undefined,'admin')).json();
+    assert.equal(archived.archived,true);assert.equal(archived.originBranch,'A');
+    assert.equal(archived.paymentState,null);assert.equal(archived.enrollmentId,null);
+    const back=await api('POST','/api/leads/'+blockedLead.id+'/branch-transfers',{
+      version:moved.json().version,branchId:branch,campaignId:campaign,agentId:users.agent!.id,reason:'Return without restoring previous requests',
+    },'admin');
+    assert.equal(back.statusCode,200,back.body);
+    for(const actor of ['manager','agent']){
+      assert.deepEqual((await api('GET',path,undefined,actor)).json().items,[]);
+      assert.equal((await api('GET',path+'/'+blocked+'/attempts',undefined,actor)).statusCode,404);
+    }
+    await assert.rejects(db`DELETE FROM lead_transfer_unissued_history WHERE intent_id=${blocked}`,/LEAD_TRANSFER_HISTORY_IMMUTABLE/);
     const expiredLead=await subject();
     const intent=await request('agent',expiredLead.id);
     await processOnePaymentDispatch(db,adapters);
     const snapshot=snapshots.get(intent)!;
     assert.ok(snapshot.url);
     assert.equal((await move(expiredLead.id,expiredLead.version)).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
-    await send(intent,snapshot.sessionId,'checkout.session.expired');
-    await drain();
-    assert.equal((await move(expiredLead.id,expiredLead.version)).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
-    snapshot.status='EXPIRED';snapshot.url=null;
     const event='evt_'+randomUUID().replaceAll('-','');
     await send(intent,snapshot.sessionId,'checkout.session.expired',event);
     await drain();
+    const receipt=async()=>(await db`SELECT j.state,j.error_code,j.attempts FROM payment_receipt_job j
+      JOIN payment_webhook_event e ON e.id=j.event_id WHERE e.external_event_id=${event}`)[0]!;
+    assert.equal((await receipt()).state,'RETRY');
+    assert.equal((await receipt()).error_code,'PAYMENT_RECEIPT_READ_DELAYED');
+    assert.equal((await move(expiredLead.id,expiredLead.version)).json().error,'LEAD_TRANSFER_PAYMENT_REVIEW');
+    snapshot.status='EXPIRED';snapshot.url=null;
+    await delay(2100);await drain();
+    assert.equal((await receipt()).attempts,2);
+    assert.equal((await receipt()).state,'PROCESSED');
     const transferred=await move(expiredLead.id,expiredLead.version);
     assert.equal(transferred.statusCode,200,transferred.body);
     const root='/api/leads/'+expiredLead.id+'/payment-link-requests';

@@ -1,3 +1,4 @@
+import type { CheckoutSnapshot } from './checkout-provider.js';
 import type { PaymentConfig } from './providers.js';
 export type PaymentReceiptKind='RESOURCE_UPDATED'|'PAYMENT_FAILED'|'APPROVAL_REQUIRED'|'UNSUPPORTED';
 export type PaymentReceiptEnvelope={ schemaVersion:1;profileId:string;externalId:string;eventType:string;mode:PaymentConfig['mode'];
@@ -5,7 +6,9 @@ export type PaymentReceiptEnvelope={ schemaVersion:1;profileId:string;externalId
   // Omitted means legacy resource lookup. Null means no safe hosted-resource lookup is available.
   lookupResourceId?:string|null };
 // Decoding grants no authenticity or financial authority. Only a stored verified receipt enters the caller.
-export interface PaymentReceiptAdapter { decode(raw:Buffer,mode:PaymentConfig['mode']):PaymentReceiptEnvelope }
+export interface PaymentReceiptAdapter { decode(raw:Buffer,mode:PaymentConfig['mode']):PaymentReceiptEnvelope;
+  readDelayed?(eventType:string,snapshot:CheckoutSnapshot):boolean;
+}
 export type PaymentReceiptAdapters=Readonly<Record<string,PaymentReceiptAdapter>>;
 export class PaymentReceiptError extends Error {
   constructor(readonly code:'PAYMENT_RECEIPT_PROFILE_UNSUPPORTED'|'PAYMENT_RECEIPT_CONTENT_INVALID') { super(code); }

@@ -70,13 +70,14 @@ test('PayPal actual adapter completes scoped durable issuance/capture/trusted fi
   const due=async(id:string)=>db.begin(async(tx)=> { await tx`ALTER TABLE payment_capture_job DISABLE TRIGGER payment_capture_job_guard`;
     await tx`UPDATE payment_capture_job SET run_after=clock_timestamp() WHERE intent_id=${id}`;await tx`ALTER TABLE payment_capture_job ENABLE TRIGGER payment_capture_job_guard`; });
   await t.test('exact money, configured expectation, immutable issuance and safe nullable expiry do not imply paid',async()=> {
-    const option=(await api('GET','/api/leads/'+lead+'/payment-link-options',undefined,'agent')).json().items.find((m:{ id:string })=>m.id===method);assert.equal(option.preparationAvailable,true);
+    const option=(await api('GET','/api/leads/'+lead+'/payment-link-options',undefined,'agent')).json().items.find((m:{ id:string })=>m.id===method);assert.equal(option.preparationAvailable,true);assert.equal(option.mode,'TEST');
     const invalid=await api('POST',requests,{ requestId:randomUUID(),methodId:method,methodVersion:1,amount:'25.00',currency:'JPY' },'agent');assert.equal(invalid.statusCode,400);
     const guardId=await request();const invalidPolicy={ maxAttempts:5,retentionMs:43200000,dispatchBudgetMs:20000,retryBaseMs:2000,retryMaxMs:60000 };
     await assert.rejects(db`UPDATE payment_dispatch SET state='RUNNING',lease_token=${randomUUID()},lease_until=clock_timestamp()+interval '60 seconds',
       first_dispatch_ms=floor(extract(epoch FROM clock_timestamp())*1000)::bigint,policy=${db.json(invalidPolicy)} WHERE intent_id=${guardId}`,/PAYMENT_ORDER_POLICY_INVALID/);
     await processOnePaymentDispatch(db);
-    const o=await issued();const dto=await get(o);assert.equal(dto.expiresAt,null);assert.equal(dto.paymentState,null);assert.equal(dto.enrollmentId,null);
+    const o=await issued();const dto=await get(o);assert.equal(dto.expiresAt,null);assert.equal(dto.mode,'TEST');
+    for(const mode of ['TEST','LIVE'])assert.equal((await api('GET','/api/dashboard?paymentMode='+mode)).json().counts.pendingPayment,mode==='TEST'?'1':'0');assert.equal(dto.paymentState,null);assert.equal(dto.enrollmentId,null);
     assert.equal(dto.customerUrl,'https://www.sandbox.paypal.com/checkoutnow?token='+o.id);assert.equal(dto.captureAvailable,true);
     const i=(await db`SELECT * FROM payment_link_intent WHERE id=${o.intentId}`)[0]!;assert.equal(i.options_snapshot.beneficiaryVerification,'CONFIGURED_EXPECTATION');
     assert.equal(i.options_snapshot.chargesEnabled,undefined);assert.equal(i.options_snapshot.country,undefined);assert.equal(i.config_snapshot.expectedMerchantId,'ABCD234EFGH56');
@@ -88,14 +89,25 @@ test('PayPal actual adapter completes scoped durable issuance/capture/trusted fi
     assert.equal(await countEnrollment(),0);
     // A signed approval, including customer claims, grants neither capture authorization nor money confirmation.
     o.status='APPROVED';assert.equal((await signed(o,'CHECKOUT.ORDER.APPROVED')).statusCode,200);await drain();
+    assert.equal((await get(o)).approvalAction,'REQUEST_CAPTURE');
+    const approval=(await api('GET',cr+'/webhook-events')).json().items.find((x:{intent_id:string})=>x.intent_id===o.intentId);
+    assert.equal(approval.lead_id,lead);assert.equal(approval.current_action,'REQUEST_CAPTURE');
+    assert.equal((await api('GET',cr+'/webhook-events',undefined,'agent')).statusCode,403);
     assert.equal(await countEnrollment(),0);assert.equal(transport.captureKeys.length,0);
   });
   await t.test('unapproved order is rejected without financial write or enrollment',async()=> {
     const o=await issued();const before=transport.captureKeys.length;assert.equal((await capture(o)).statusCode,202);await processOnePaymentCapture(db);
-    const dto=await get(o);assert.equal(dto.captureState,'BLOCKED');assert.equal(dto.captureError,'PAYMENT_APPROVAL_REQUIRED');assert.equal(dto.enrollmentId,null);
-    assert.equal(transport.captureKeys.length,before);assert.equal((await api('GET',requests+'/'+o.intentId+'/capture-attempts',undefined,'agent')).json().items[0].error_code,'PAYMENT_APPROVAL_REQUIRED');
+    const dto=await get(o);assert.equal(dto.captureState,'BLOCKED');assert.equal(dto.captureError,'PAYMENT_PAYER_ACTION_REQUIRED');assert.equal(dto.enrollmentId,null);
+    assert.equal(dto.customerUrl,'https://www.sandbox.paypal.com/checkoutnow?token='+o.id);
+    assert.equal(transport.captureKeys.length,before);assert.equal((await api('GET',requests+'/'+o.intentId+'/capture-attempts',undefined,'agent')).json().items[0].error_code,'PAYMENT_PAYER_ACTION_REQUIRED');
     o.status='APPROVED';assert.equal((await capture(o)).statusCode,202);await processOnePaymentCapture(db);assert.equal((await get(o)).captureState,'ACCEPTED');
     assert.equal(transport.captureKeys.length,before+1);assert.equal(await countEnrollment(),0);
+  });
+  await t.test('voided orders cannot be shared or recaptured',async()=>{
+    const o=await issued();o.status='VOIDED';const before=transport.captureKeys.length;
+    await capture(o);await processOnePaymentCapture(db);
+    const dto=await get(o);assert.equal(dto.customerUrl,null);assert.equal(dto.captureAvailable,false);
+    assert.equal(dto.captureState,'FAILED');assert.equal(transport.captureKeys.length,before);
   });
   await t.test('concurrent explicit capture requests and workers perform one capture; accepted response alone never enrolls',async()=> {
     const o=await issued();o.status='APPROVED';const responses=await Promise.all(Array.from({ length:8 },()=>capture(o)));
@@ -113,6 +125,10 @@ test('PayPal actual adapter completes scoped durable issuance/capture/trusted fi
     await Promise.all(Array.from({ length:6 },()=>processOnePaymentReceipt(db)));assert.equal((await get(o)).paymentState,'CONFIRMED');assert.equal(await countEnrollment(),1);
     const p=(await db`SELECT f.* FROM payment_confirmation f JOIN payment_webhook_event e ON e.id=f.event_id WHERE e.external_event_id=${eventId}`)[0]!;
     assert.deepEqual((await get(o)).enrollmentConfirmation,{source:'SIGNED_PROVIDER_EVENT',reference:p.event_id,verifiedAt:p.verified_at.toISOString()});
+    await signed(o,'CHECKOUT.ORDER.APPROVED');await drain();
+    assert.equal((await get(o)).approvalAction,'CONFIRMED');
+    const approval=(await api('GET',cr+'/webhook-events')).json().items.find((x:{intent_id:string})=>x.intent_id===o.intentId);
+    assert.equal(approval.current_action,'CONFIRMED');assert.equal(await countEnrollment(),1);
     assert.equal(p.session_id,o.id);assert.equal(p.provider_evidence.captureId,o.captureId);assert.equal(p.minor,'2500');assert.equal(p.payment_ref,o.captureId);
     assert.equal((await db`SELECT lifecycle FROM lead WHERE id=${lead}`)[0]!.lifecycle,'OPEN');
     o.captureStatus='PENDING';await signed(o,'PAYMENT.CAPTURE.PENDING');await drain();assert.equal((await get(o)).paymentState,'CONFIRMED');assert.equal(await countEnrollment(),1);
@@ -146,9 +162,18 @@ test('PayPal actual adapter completes scoped durable issuance/capture/trusted fi
   });
   await t.test('pending independent capture cannot enroll, invalid payee cannot confirm, and explicit read-only credential recovery retains audit',async()=> {
     const o=await issued();o.status='APPROVED';o.captureStatus='PENDING';await capture(o);await processOnePaymentCapture(db);
-    const eventId='WH-PENDING-PROOF123';await signed(o,undefined,eventId);await drain();assert.equal((await get(o)).paymentState,'PENDING');assert.equal(await countEnrollment(),2);
+    const eventId='WH-PENDING-PROOF123';await signed(o,'PAYMENT.CAPTURE.PENDING',eventId);await drain();assert.equal((await get(o)).paymentState,'PENDING');assert.equal(await countEnrollment(),2);
     const pending=(await db`SELECT id FROM payment_record WHERE intent_id=${o.intentId}`)[0]!;
     await assert.rejects(db`INSERT INTO enrollment(lead_id,payment_id) VALUES (${lead},${pending.id})`,/ENROLLMENT_TRUSTED_PAYMENT_REQUIRED/);
+    const delayedId='WH-DELAYED-CAPTURE123';
+    const delayed=async()=>(await db`SELECT j.state,j.error_code,j.attempts FROM payment_receipt_job j
+      JOIN payment_webhook_event e ON e.id=j.event_id WHERE e.external_event_id=${delayedId}`)[0]!;
+    for(let i=0;i<2;i++)assert.equal((await signed(o,'PAYMENT.CAPTURE.COMPLETED',delayedId)).statusCode,200);
+    await drain();
+    assert.equal((await delayed()).state,'RETRY');
+    assert.equal((await delayed()).error_code,'PAYMENT_RECEIPT_READ_DELAYED');
+    assert.equal((await get(o)).paymentState,'PENDING');
+    assert.equal(await countEnrollment(),2);
     const expected=o.merchantId;o.merchantId='JKLM234NPQR56';o.captureStatus='COMPLETED';const mismatchId='WH-BENEFICIARY-MISMATCH123';await signed(o,undefined,mismatchId);await drain();
     const event=(await db`SELECT e.id,j.attempts,j.state,j.error_code FROM payment_webhook_event e JOIN payment_receipt_job j ON j.event_id=e.id WHERE e.external_event_id=${mismatchId}`)[0]!;
     assert.equal(event.state,'NEEDS_ATTENTION');assert.equal(event.error_code,'PAYMENT_SESSION_MISMATCH');assert.equal((await get(o)).paymentState,'PENDING');assert.equal(await countEnrollment(),2);
@@ -156,6 +181,11 @@ test('PayPal actual adapter completes scoped durable issuance/capture/trusted fi
     o.merchantId=expected;const recovered=await api('POST',retry,{ attempts:event.attempts,reason:'Verified expected beneficiary restored in synthetic provider',useCurrentCredentials:true,connectionVersion:1 });
     assert.equal(recovered.statusCode,200,recovered.body);await drain();assert.equal((await get(o)).paymentState,'CONFIRMED');assert.equal(await countEnrollment(),3);
     assert.equal((await db`SELECT count(*)::integer AS n FROM payment_receipt_credential WHERE event_id=${event.id}`)[0]!.n,1);
+    await new Promise(resolve=>setTimeout(resolve,2100));
+    await drain();
+    assert.equal((await delayed()).attempts,2);
+    assert.equal((await delayed()).state,'PROCESSED');
+    assert.equal(await countEnrollment(),3);
   });
   await t.test('reassignment fences a queued capture and only the current owner can explicitly reauthorize it',async()=> {
     const o=await issued();o.status='APPROVED';await capture(o);const before=transport.captureKeys.length;
