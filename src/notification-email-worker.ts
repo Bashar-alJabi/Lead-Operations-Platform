@@ -1,3 +1,4 @@
+import {recordWorkerPulse} from './worker-health.js';
 import {createDatabase} from './db.js';
 import {processOneEmailPublication} from './notification-email-outbox.js';
 import {processOneNotificationEmail} from './notification-email-dispatch.js';
@@ -11,7 +12,11 @@ async function tick(){if(running||stopping)return;running=true;try{
   const sent=process.env.EMAIL_NOTIFICATION_SMTP_ENABLED==='1' && await processOneNotificationEmail(db,sendNotificationSmtp);
   if(!prepared&&!sent)break;
  }
-}catch{process.stderr.write(JSON.stringify({level:'error',event:'email_notification_materialization_failed'})+'\n');}finally{running=false;}}
+
+    await recordWorkerPulse(db,'notification-email-worker',true);
+  }catch{
+    await recordWorkerPulse(db,'notification-email-worker',false);
+    process.stderr.write(JSON.stringify({level:'error',event:'email_notification_materialization_failed'})+'\n');}finally{running=false;}}
 await tick();
 if(process.env.EMAIL_NOTIFICATION_WORKER_ONCE==='1')await db.end();
 else{

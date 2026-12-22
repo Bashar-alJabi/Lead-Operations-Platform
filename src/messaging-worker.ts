@@ -1,3 +1,4 @@
+import {recordWorkerPulse} from './worker-health.js';
 import { createDatabase } from './db.js';
 import { processOneMessagingJob } from './messaging/send-worker.js';
 
@@ -10,7 +11,11 @@ async function tick() {
   running = true;
   try {
     for (let i = 0; i < 10 && !stopping && await processOneMessagingJob(db); i += 1) { /* bounded outbound batch */ }
+
+    await recordWorkerPulse(db,'messaging-worker',true);
   } catch {
+    await recordWorkerPulse(db,'messaging-worker',false);
+
     process.stderr.write('Messaging worker cycle failed; retrying.\n');
   } finally { running = false; }
 }

@@ -1,3 +1,4 @@
+import {recordWorkerPulse} from './worker-health.js';
 import { createDatabase } from './db.js';
 import { processOnePaymentDispatch } from './payments/dispatch-worker.js';
 import { processOnePaymentReceipt } from './payments/confirmation-worker.js';
@@ -11,7 +12,11 @@ async function tick() {
     const receipt=await processOnePaymentReceipt(db);const read=await processOneIndependentPaymentRead(db);
     const bank=await processOneBankSettlement(db);
     const dispatch=await processOnePaymentDispatch(db);const capture=await processOnePaymentCapture(db);if(!receipt && !read && !bank && !dispatch && !capture)break;
-  } }catch { process.stderr.write('Payment worker cycle failed; durable leases will recover.\n'); }
+  }
+    await recordWorkerPulse(db,'payment-worker',true);
+  }catch {
+    await recordWorkerPulse(db,'payment-worker',false);
+     process.stderr.write('Payment worker cycle failed; durable leases will recover.\n'); }
   finally { running=false; }
 }
 await tick();const timer=setInterval(()=>void tick(),2000);

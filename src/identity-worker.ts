@@ -1,3 +1,4 @@
+import {recordWorkerPulse} from './worker-health.js';
 import { createDatabase } from './db.js';
 import { processOneIdentityEmailJob } from './identity-email.js';
 
@@ -10,7 +11,11 @@ async function tick() {
   running = true;
   try {
     for (let i = 0; i < 10 && await processOneIdentityEmailJob(db); i += 1) { /* bounded batch */ }
+
+    await recordWorkerPulse(db,'identity-worker',true);
   } catch {
+    await recordWorkerPulse(db,'identity-worker',false);
+
     process.stderr.write('Identity email worker cycle failed; retrying.\n');
   } finally {
     running = false;

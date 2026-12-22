@@ -15,7 +15,7 @@ catch {
   await writeFile(configPath, JSON.stringify(config), { flag: 'wx', mode: 0o600 });
 }
 
-const pg = new EmbeddedPostgres({ databaseDir: dataDir, ...config, persistent: true });
+const pg = new EmbeddedPostgres({ databaseDir: dataDir, ...config, initdbFlags:['--encoding=UTF8'], persistent: true });
 let initialized = true;
 try { await access(join(dataDir, 'PG_VERSION')); }
 catch { initialized = false; }
@@ -24,7 +24,7 @@ await pg.start();
 if (!initialized) await pg.createDatabase('lead_operations');
 const url = `postgres://${encodeURIComponent(config.user)}:${encodeURIComponent(config.password)}@127.0.0.1:${config.port}/lead_operations`;
 await writeFile(join(root, 'database-url'), url, { mode: 0o600 });
-process.stdout.write('Local PostgreSQL ready on 127.0.0.1:5432. DATABASE_URL is in .local/database-url (ignored by Git).\n');
+process.stdout.write('Local PostgreSQL ready on 127.0.0.1:'+config.port+'. DATABASE_URL is in .local/database-url (ignored by Git).\n');
 
 async function stop() { await pg.stop(); process.exit(0); }
 process.once('SIGINT', stop);

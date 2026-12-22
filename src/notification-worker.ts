@@ -1,3 +1,4 @@
+import {recordWorkerPulse} from './worker-health.js';
 import {createDatabase} from './db.js';
 import {processOneFollowUpNotification} from './follow-up-notifications.js';
 import {processOneConversationAttentionNotification} from './conversation-attention-notifications.js';
@@ -23,8 +24,12 @@ async function tick(){if(running||stopping)return;running=true;
    if(await processors[index]!(db)){next=(index+1)%processors.length;handled=true;break;}
   }
   if(!handled)break;
- }}
- catch{process.stderr.write(JSON.stringify({level:'error',event:'notification_worker_cycle_failed'})+'\n');}
+ }
+    await recordWorkerPulse(db,'notification-worker',true);
+  }
+ catch{
+    await recordWorkerPulse(db,'notification-worker',false);
+    process.stderr.write(JSON.stringify({level:'error',event:'notification_worker_cycle_failed'})+'\n');}
  finally{running=false;}}
 await tick();process.stdout.write(JSON.stringify({level:'info',event:'notification_worker_started',batch,poll})+'\n');const timer=setInterval(()=>void tick(),poll);
 for(const signal of ['SIGINT','SIGTERM'] as const)process.once(signal,async()=>{stopping=true;clearInterval(timer);while(running)await new Promise(resolve=>setTimeout(resolve,50));await db.end();});

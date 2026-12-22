@@ -1,3 +1,4 @@
+import {recordWorkerPulse} from './worker-health.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createDatabase } from './db.js';
 import { processOnePendingDeliveryEvent } from './messaging/delivery-events.js';
@@ -15,7 +16,11 @@ async function tick() {
       const inbound = !stopping && await processOneInboundEvent(db);
       if (!callback && !inbound) break;
     }
+
+    await recordWorkerPulse(db,'messaging-events-worker',true);
   } catch {
+    await recordWorkerPulse(db,'messaging-events-worker',false);
+
     process.stderr.write(JSON.stringify({ level: 'error', component: 'messaging-events-worker',
       code: 'EVENT_WORKER_CYCLE_FAILED', at: new Date().toISOString() }) + '\n');
   } finally { running = false; }

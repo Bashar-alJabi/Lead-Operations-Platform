@@ -1,3 +1,4 @@
+import {recordWorkerPulse} from './worker-health.js';
 import {createDatabase} from './db.js';
 import {processOneImportFile} from './imports/service.js';
 import {processOneImportReview} from './imports/review.js';
@@ -8,8 +9,12 @@ const db=createDatabase();let running=false,stopping=false;
 async function tick(){if(running||stopping)return;running=true;try{for(let i=0;i<batch&&!stopping;i++){
  const file=await processOneImportFile(db),review=await processOneImportReview(db);let intake=false;
  for(let n=0;n<25&&!stopping;n++){if(!await processOneImportIntake(db))break;intake=true;}if(!file&&!review&&!intake)break;
-}}
- catch{process.stderr.write(JSON.stringify({level:'error',event:'import_worker_cycle_failed'})+'\n');}finally{running=false;}}
+}
+    await recordWorkerPulse(db,'import-worker',true);
+  }
+ catch{
+    await recordWorkerPulse(db,'import-worker',false);
+    process.stderr.write(JSON.stringify({level:'error',event:'import_worker_cycle_failed'})+'\n');}finally{running=false;}}
 await tick();if(once)await db.end();else{
  process.stdout.write(JSON.stringify({level:'info',event:'import_worker_started',batch,poll})+'\n');const timer=setInterval(()=>void tick(),poll);
  for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,async()=>{stopping=true;clearInterval(timer);while(running)await new Promise(r=>setTimeout(r,50));await db.end();});

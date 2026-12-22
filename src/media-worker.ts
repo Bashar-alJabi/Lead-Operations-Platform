@@ -1,3 +1,4 @@
+import {recordWorkerPulse} from './worker-health.js';
 import { createDatabase } from './db.js';
 import { processOneInboundAttachment } from './media/inbound-worker.js';
 import { processOneTemplateSample } from './media/template-sample-worker.js';
@@ -12,8 +13,12 @@ async function tick() {
     const sample=!stopping && await processOneTemplateSample(db);
     const knowledge=!stopping && await processOneKnowledgeAsset(db);
     if (!inbound && !sample && !knowledge) break;
-  } }
-  catch { process.stderr.write('Media worker cycle failed; retrying.\n'); }
+  }
+    await recordWorkerPulse(db,'media-worker',true);
+  }
+  catch {
+    await recordWorkerPulse(db,'media-worker',false);
+     process.stderr.write('Media worker cycle failed; retrying.\n'); }
   finally { running = false; }
 }
 await tick();

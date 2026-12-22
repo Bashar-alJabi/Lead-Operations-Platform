@@ -46,6 +46,8 @@ export function splitStatements(source: string): string[] {
 export async function migrate(): Promise<void> {
   const db = createDatabase();
   try {
+    const [encoding] = await db`SELECT current_setting('server_encoding') AS name`;
+    if (encoding?.name !== 'UTF8') throw new Error('UTF8 database required before migration. Restore into a new UTF8 database first.');
     await db`CREATE TABLE IF NOT EXISTS schema_migration (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
     const files = (await readdir('migrations')).filter((name) => /^\d+_.*\.sql$/.test(name)).sort();
     for (const file of files) {
