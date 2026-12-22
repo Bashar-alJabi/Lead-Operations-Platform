@@ -73,7 +73,14 @@ export async function processOneGoogleExportPreparation(db:Database,options:{ret
     SELECT ${j.id},x.row_number,x.lead_id,x.branch_id,x.campaign_id,x.cells,google_export_cell_bytes(x.cells),${j.version+1} FROM jsonb_to_recordset(${step.json(rows as postgres.JSONValue[])}) x(row_number integer,lead_id uuid,branch_id uuid,campaign_id uuid,cells jsonb) RETURNING payload_bytes`:[];
    const count=j.prepared_rows+page.count,bytes=j.payload_bytes+inserted.reduce((sum,r)=>sum+r.payload_bytes,0);if(bytes>8388608)throw new HttpError(409,'GOOGLE_EXPORT_PAYLOAD_LIMIT');
    await transition(step,j,count===j.expected_rows?'READY':'WAITING',null,{count,bytes,cursorAt:page.next?.at??j.cursor_text,cursorId:page.next?.id??j.cursor_id});
-  });}catch(e){const revoked=e instanceof HttpError,failures=revoked?j.failures:Math.min(j.failures+1,5);await transition(tx,j,revoked?'NEEDS_ATTENTION':failures===5?'DEAD_LETTER':'WAITING',revoked?'GOOGLE_EXPORT_ACCESS_CHANGED':'GOOGLE_EXPORT_PREPARATION_FAILED',{failures,delay:options.retryDelayMs??1000*2**failures});}
+  });}catch(e){
+   const code=e instanceof HttpError
+    ? ['GOOGLE_EXPORT_PAYLOAD_LIMIT','GOOGLE_EXPORT_SOURCE_CHANGED'].includes(e.code)?e.code:'GOOGLE_EXPORT_ACCESS_CHANGED'
+    : null;
+   const failures=code?j.failures:Math.min(j.failures+1,5);
+   await transition(tx,j,code?'NEEDS_ATTENTION':failures===5?'DEAD_LETTER':'WAITING',
+    code??'GOOGLE_EXPORT_PREPARATION_FAILED',{failures,delay:options.retryDelayMs??1000*2**failures});
+  }
   return true;
  });
 }

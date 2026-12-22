@@ -1,3 +1,4 @@
+import {maxImportColumns} from '../field-limits.js';
 import { intakeFieldWritable } from '../intake-fields.js';
 import type postgres from 'postgres';
 import {validateFieldValue,type FieldType,type FieldOption,type FieldValidation} from '../fields.js';
@@ -23,7 +24,7 @@ export function convertImportCell(raw:string|null,type:FieldType,validation:Fiel
  return value;
 }
 export function validateImportMapping(entries:ImportMappingEntry[],width:number,targets:ImportMappingTarget[]){
- if(!entries.length||entries.length>64)throw new HttpError(400,'IMPORT_MAPPING_REQUIRED');
+ if(!entries.length||entries.length>maxImportColumns)throw new HttpError(400,'IMPORT_MAPPING_REQUIRED');
  const columns=new Set<number>(),used=new Set<string>(),byId=new Map(targets.map(t=>[t.id,t]));
  for(const e of entries){
   if(!Number.isInteger(e.column)||e.column<0||e.column>=width||columns.has(e.column))throw new HttpError(400,'IMPORT_MAPPING_COLUMN_INVALID');columns.add(e.column);
@@ -40,6 +41,7 @@ export function mapImportRow(rowNumber:number,cells:(string|null)[],entries:Impo
    const validation=target?.validation??{maxLength:e.kind==='CONTACT_NAME'?200:e.kind==='CONTACT_PHONE'?50:320};
    const converted=convertImportCell(cells[e.column]??null,type,validation);if(converted===null)continue;
    const value=validateFieldValue(type,converted,target?.options??[],validation) as postgres.JSONValue;
+   if(value===null)continue;
    if(target)fields.push({fieldId:target.id,value});else contact[e.kind==='CONTACT_NAME'?'name':e.kind==='CONTACT_PHONE'?'phone':'email']=value as string;
   }catch(e2){if(!(e2 instanceof HttpError))throw e2;errors.push({column:e.column,code:e2.code});}
  }

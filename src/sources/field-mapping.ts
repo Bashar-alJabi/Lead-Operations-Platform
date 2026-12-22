@@ -87,6 +87,7 @@ export function previewSourceMapping(entries:MappingEntry[],questions:SourceQues
       const converted=convert(entry,source.get(entry.sourceKey) ?? [],target);if (converted===null) continue;
       const type=target?.field_type ?? (entry.kind==='CONTACT_PHONE' ? 'PHONE' : entry.kind==='CONTACT_EMAIL' ? 'EMAIL' : 'TEXT');
       const value=validateFieldValue(type,converted,target?.options ?? [],target?.validation ?? { maxLength:entry.kind==='CONTACT_NAME' ? 200 : 500 });
+      if (value===null) continue;
       if (target) fields.push({ fieldId:target.id,value });else contact[entry.kind==='CONTACT_NAME' ? 'name' : entry.kind==='CONTACT_PHONE' ? 'phone' : 'email']=value as string;
     } catch (error) { if (!(error instanceof HttpError)) throw error;errors.push({ sourceKey:entry.sourceKey,code:error.code }); }
   }

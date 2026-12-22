@@ -75,6 +75,26 @@ test('Actual Lead intake retains immutable fresh post-routing origin with real a
   const originalPhone = (await db`SELECT c.phone_normalized FROM lead l JOIN contact c ON c.id=l.contact_id WHERE l.id=${lead}`)[0]!.phone_normalized;
   const review = await create({ phone: originalPhone, email: 'separate@intake-origin.test' }); assert.equal(review.statusCode, 202, review.body);
   const contact = (await db`SELECT contact_id FROM lead WHERE id=${lead}`)[0]!.contact_id;
+  const submission = {requestId:randomUUID(),branchId:branch,campaignId:campaign,
+    contact:{name:'Separate applications',email:'applications@intake-origin.test'}};
+  const retry = (body:object) => api('POST','/api/leads',body);
+  const responses=await Promise.all([retry(submission),retry(submission)]);
+  assert.equal(responses[0].statusCode,201,responses[0].body);
+  assert.deepEqual(responses[0].json(),responses[1].json());
+  assert.equal((await retry({...submission,contact:{...submission.contact,name:'Different'}})).statusCode,409);
+  assert.equal((await api('POST','/api/leads',submission,'other')).statusCode,403);
+  const next=await retry({...submission,requestId:randomUUID()});
+  assert.equal(next.statusCode,201,next.body);
+  assert.notEqual(next.json().id,responses[0].json().id);
+  const matching=await db`SELECT l.id,l.contact_id FROM lead l JOIN contact c ON c.id=l.contact_id
+    WHERE c.email_normalized='applications@intake-origin.test'`;
+  assert.equal(matching.length,2);
+  assert.equal(matching[0]!.contact_id,matching[1]!.contact_id);
+  const ambiguous={...submission,requestId:randomUUID(),contact:{name:'Review',phone:originalPhone,email:'separate@intake-origin.test'}};
+  const pending=await retry(ambiguous);
+  assert.equal(pending.statusCode,202,pending.body);
+  assert.deepEqual((await retry(ambiguous)).json(),pending.json());
+  assert.equal((await create({phone:'---',email:'unrelated@example.test'})).statusCode,400);
   const beforeReview = await counts();
   await db`UPDATE campaign SET status='DRAFT',version=version+1 WHERE id=${campaign}`;
   assert.equal((await api('POST', '/api/contact-reviews/'+review.json().reviewId+'/resolve', { contactId: contact })).statusCode, 409);
@@ -106,6 +126,21 @@ test('Actual Lead intake retains immutable fresh post-routing origin with real a
   const rejected = await racing; assert.equal(rejected.statusCode, 403, rejected.body);
   assert.equal((await db`SELECT count(*)::int AS n FROM conversation_message`)[0]!.n, 0);
   assert.equal((await db`SELECT count(*)::int AS n FROM ai_customer_proposal`)[0]!.n, 0);
+  const invited = (await db`INSERT INTO user_account(organization_id,branch_id,name,role,email,credential_state)
+    VALUES(${org},${branch},'Pending','AGENT','pending@intake-origin.test','INVITED') RETURNING id`)[0]!.id;
+  await db`INSERT INTO campaign_agent(campaign_id,agent_id) VALUES(${campaign},${invited})`;
+  async function allocate() {
+    const response=await create();
+    assert.equal(response.statusCode,201,response.body);
+    const id=response.json().id;
+    const [row]=await db`SELECT assigned_agent_id FROM lead WHERE id=${id}`;
+    const closed=await api('POST','/api/leads/'+id+'/lifecycle',{lifecycle:'CLOSED'});
+    assert.equal(closed.statusCode,200,closed.body);
+    return row!.assigned_agent_id;
+  }
+  assert.equal(await allocate(),users.agent!.id);
+  await db`UPDATE user_account SET credential_state='READY',password_hash='synthetic' WHERE id=${invited}`;
+  for (let turn=0;turn<6;turn++) assert.equal(await allocate(),turn%2===0?invited:users.agent!.id);
   assert.equal((await db`SELECT count(*)::int AS n FROM payment_record`)[0]!.n, 0);
   assert.equal((await db`SELECT count(*)::int AS n FROM background_job`)[0]!.n, 0);
 });

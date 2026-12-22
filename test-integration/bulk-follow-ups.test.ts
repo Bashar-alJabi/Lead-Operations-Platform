@@ -51,6 +51,10 @@ test('Bulk Follow-ups deny Agents and enforce Branch, Organization and task-owne
  assert.equal((await api('POST','/api/leads/bulk/followups',{...input,dueAt:'tomorrow'})).statusCode,400);
  assert.equal((await api('POST','/api/leads/bulk/followups/preview',{ids:Array.from({length:51},()=>randomUUID())})).statusCode,400);
  const created=await api('POST','/api/leads/bulk/followups',input,'agent');assert.equal(created.statusCode,403,created.body);
+ assert.deepEqual((await preview(leads.slice(0,2),'manager',users.agent!.id)).map(item=>item.status),['ELIGIBLE','FAILED']);
+ const forged=await api('POST','/api/leads/bulk/followups',{...input,requestId:randomUUID(),ownerUserId:users.second!.id,
+  items:[{...input.items[0],ownerUserId:users.second!.id}]});
+ assert.equal(forged.json().results[0].error,'FOLLOW_UP_OWNER_NOT_ELIGIBLE');
  const individual=await api('POST','/api/leads/'+leads[0]+'/followups',{dueAt:input.dueAt},'agent');assert.equal(individual.statusCode,201,individual.body);
  const ownerChanged=await api('POST','/api/leads/bulk/followups',{...input,requestId:randomUUID(),items:[{...input.items[0],ownerUserId:users.manager!.id}]});assert.equal(ownerChanged.statusCode,200,ownerChanged.body);assert.equal(ownerChanged.json().results[0].error,'FOLLOW_UP_OWNER_CHANGED');
  const changedLead=await api('POST','/api/leads/'+leads[0]+'/assignment',{version:1,agentId:null});assert.equal(changedLead.statusCode,200,changedLead.body);
@@ -61,6 +65,42 @@ test('Bulk Follow-ups deny Agents and enforce Branch, Organization and task-owne
  assert.ok((await preview([leads[2]!],'admin')).every(i=>i.status==='FAILED'),'Admin has no implicit eligible branch owner');
  assert.equal((await preview([leads[2]!],'admin',users.other!.id))[0]!.status,'ELIGIBLE');
  await db`UPDATE user_session SET revoked_at=now() WHERE id=${users.manager!.session}`;assert.equal((await api('POST','/api/leads/bulk/followups',input)).statusCode,401);
+});
+
+test('Unassignment preserves owner history, independent work and branch authority; archive cancels once and reopening starts fresh', async t=>{
+ const {db,leads,users,api,preview,body}=await fixture(t);
+ const lead=leads[0]!,root='/api/leads/'+lead;
+ const create=(ownerUserId?:string)=>api('POST',root+'/followups',{dueAt:'2001-01-01T00:00:00Z',ownerUserId});
+ const work=(await create()).json().id,managerTask=(await create(users.manager!.id)).json().id;
+ const [review]=await db`INSERT INTO follow_up(lead_id,due_at) VALUES(${lead},now()) RETURNING id`;
+ assert.equal((await api('POST',root+'/assignment',{version:1,agentId:null})).statusCode,200);
+ assert.equal((await db`SELECT owner_user_id FROM follow_up WHERE id=${work}`)[0]!.owner_user_id,null);
+ assert.equal((await api('POST',root+'/assignment',{version:2,agentId:users.second!.id})).statusCode,200);
+ const owners=await db`SELECT id,owner_user_id FROM follow_up WHERE lead_id=${lead}`;
+ assert.equal(owners.find(row=>row.id===work)?.owner_user_id,users.second!.id);
+ assert.equal(owners.find(row=>row.id===managerTask)?.owner_user_id,users.manager!.id);
+ assert.equal(owners.find(row=>row.id===review!.id)?.owner_user_id,null);
+ const history=await db`SELECT detail FROM follow_up_history WHERE follow_up_id=${work} AND event_type='OWNER_CHANGED_BY_REASSIGNMENT' ORDER BY id`;
+ assert.deepEqual(history.map(row=>row.detail),[{from:users.agent!.id,to:null},{from:null,to:users.second!.id}]);
+ const patch=(who:string)=>api('PATCH','/api/followups/'+work,{version:3,status:'COMPLETED'},who);
+ assert.equal((await patch('agent')).statusCode,404);
+ assert.equal((await patch('second')).statusCode,200);
+ const existing=await body([lead]);
+ for(let i=0;i<2;i++)assert.equal((await api('POST',root+'/lifecycle',{lifecycle:'ARCHIVED'})).statusCode,200);
+ assert.equal((await create()).statusCode,409);
+ assert.equal((await preview([lead]))[0]!.status,'FAILED');
+ assert.equal((await api('POST','/api/leads/bulk/followups',existing)).json().results[0].status,'FAILED');
+ assert.equal((await api('GET','/api/followups?status=ALL&leadId='+lead)).json().total,0);
+ assert.deepEqual((await api('GET','/api/followups/assigned-leads?q='+lead)).json().items,[]);
+ assert.equal((await db`SELECT status FROM follow_up WHERE id=${work}`)[0]!.status,'COMPLETED');
+ assert.equal((await db`SELECT count(*)::int AS n FROM follow_up_history WHERE follow_up_id=${managerTask}
+  AND event_type='CANCELLED' AND detail->>'reason'='LEAD_ARCHIVED'`)[0]!.n,1);
+ assert.equal((await db`SELECT count(*)::int AS n FROM audit_log WHERE target_id=${managerTask} AND action='FOLLOW_UP_CANCELLED'`)[0]!.n,1);
+ await assert.rejects(db`INSERT INTO follow_up(lead_id,due_at) VALUES(${lead},now())`,/LEAD_ARCHIVED/);
+ assert.equal((await api('POST',root+'/lifecycle',{lifecycle:'OPEN'})).statusCode,200);
+ assert.equal(await processOneFollowUpNotification(db),false);
+ assert.equal((await db`SELECT state FROM follow_up_notification_queue WHERE follow_up_id=${managerTask}`)[0]!.state,'CANCELLED');
+ assert.equal((await create()).statusCode,201);
 });
 
 test('Bulk Follow-up item Audit failure rolls back task and due queue, resumes independent receipts, and native history cannot be forged or rewritten',async t=>{

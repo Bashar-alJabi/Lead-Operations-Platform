@@ -157,6 +157,7 @@ function App() {
   const t: Record<LabelKey, string> = { ...labels[locale], ...profileLabels[locale], ...managementLabels[locale],
     ...identityLabels[locale], ...deliveryLabels[locale], ...contactLabels[locale], ...fieldLabels[locale], ...workflowLabels[locale] };
   const [user, setUser] = useState<User | null>(null);
+  const pendingIntake=useRef<{body:string;requestId:string}|null>(null);
   const preferenceQueue=useRef(Promise.resolve());
   const signedOutLanguage=useRef<Locale|undefined>(undefined);
   function applyPreferences(preferences:AccountPreferences) {
@@ -422,6 +423,11 @@ function App() {
     setInitialImportId(null); setCatalogTarget(null); setDeactivationTarget(null); setNotificationLink(undefined); setSelectedNotification(undefined); setUser(null); setForm({}); setLeadQuery(''); setLeadPage(1); setPage('dashboard');
   }
 
+  function keyedLead(payload:object) {
+    const body=JSON.stringify(payload);
+    if(pendingIntake.current?.body!==body) pendingIntake.current={body,requestId:crypto.randomUUID()};
+    return {...payload,requestId:pendingIntake.current.requestId};
+  }
   async function submit(path: string, payload: unknown, after?: () => void) {
     setBusy(true); setError('');
     try { const result = await api<{ reviewId?: string }>(path, { method: 'POST', body: JSON.stringify(payload) });
@@ -815,14 +821,14 @@ function App() {
         <AIHumanHandoffQueue locale={locale} api={api} onOpenLead={id=>openLead(id,'conversation')}/>
       </LeadTool>}
       <div className="toolbar">{canManage && (page !== 'branches' || isAdmin) && <button
-        aria-expanded={showForm} onClick={()=>guardCreation(()=>{setShowForm(!showForm);setForm(page==='leads'&&user.branchId?{branchId:user.branchId}:{});setLeadFieldValues({});setLeadCreationReady(false);})}>
+        aria-expanded={showForm} onClick={()=>guardCreation(()=>{pendingIntake.current=null;setShowForm(!showForm);setForm(page==='leads'&&user.branchId?{branchId:user.branchId}:{});setLeadFieldValues({});setLeadCreationReady(false);})}>
         <Icon name="plus"/>{page === 'leads' ? t.newLead : page === 'campaigns' ? t.newCampaign : page === 'branches' ? t.newBranch : t.newUser}
       </button>}</div>
       {showForm && <section className="panel form-panel"><h2>{page === 'leads' ? t.newLead : page === 'campaigns' ? t.newCampaign : page === 'branches' ? t.newBranch : t.newUser}</h2>
         <form onSubmit={(event) => { event.preventDefault(); if (page === 'branches') void submit('/api/branches', { name: form.name, timezone: form.timezone });
           if (page === 'campaigns') void submit('/api/campaigns', { name: form.name, branchId: form.branchId, routingMethod: form.routingMethod || 'MANUAL' });
-           if (page === 'leads' && leadCreationReady) void submit('/api/leads', { branchId: form.branchId, campaignId: form.campaignId, contact: { name: form.name, phone: form.phone || undefined, email: form.email || undefined },
-             fields: Object.entries(leadFieldValues).filter(([, value]) => value !== null && value !== undefined && value !== '').map(([fieldId, value]) => ({ fieldId, value })) }, () => setLeadFieldValues({}));
+           if (page === 'leads' && leadCreationReady) void submit('/api/leads', keyedLead({ branchId: form.branchId, campaignId: form.campaignId, contact: { name: form.name, phone: form.phone || undefined, email: form.email || undefined },
+             fields: Object.entries(leadFieldValues).filter(([, value]) => value !== null && value !== undefined && value !== '').map(([fieldId, value]) => ({ fieldId, value })) }), () => {pendingIntake.current=null;setLeadFieldValues({});});
           if (page === 'users') void submit('/api/users', { branchId: form.role === 'SUPER_ADMIN' ? undefined : form.branchId, role: form.role, name: form.name, email: form.email }); }}>
           {page === 'branches' && <>{field('name', t.name)}{field('timezone', t.timezone)}</>}
           {page === 'campaigns' && <>{field('name', t.name)}{select('branchId', t.branch, branchOptions)}{select('routingMethod', t.routing, ['MANUAL','ROUND_ROBIN','WEIGHTED','PERFORMANCE'].map((value) => ({ value, text: value })))}</>}

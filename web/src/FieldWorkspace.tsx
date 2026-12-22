@@ -1,3 +1,4 @@
+import {stringLimit} from '../../src/field-limits.js';
 import { useEffect, useState } from 'react';
 import type { FieldOption } from './LeadFields.js';
 
@@ -134,7 +135,7 @@ export function FieldWorkspace({ locale, campaigns, role, api, initialCampaignId
         <label>{t.mode}<select value={create.valueMode} onChange={(event) => setCreate({ ...create, valueMode: event.target.value })}>
           {['MANUAL','SOURCE','SYSTEM'].map((mode) => <option key={mode}>{mode}</option>)}</select></label>}
       {create.fieldType === 'CURRENCY' && <label>{t.currency}<input maxLength={3} value={validation.currency ?? ''} onChange={(event) => setValidation({ ...validation, currency: event.target.value })} /></label>}
-      {['minLength','maxLength','min','max'].map((key) => <label key={key}>{t[key as 'minLength'|'maxLength'|'min'|'max']}<input type="number" value={validation[key] ?? ''}
+      {['minLength','maxLength','min','max'].map((key) => <label key={key}>{t[key as 'minLength'|'maxLength'|'min'|'max']}<input type="number" max={key==='minLength'?stringLimit(create.fieldType):undefined} value={validation[key] ?? ''}
         onChange={(event) => setValidation({ ...validation, [key]: event.target.value })} /></label>)}
       {isSelect && <div className="field-options"><h3>{t.options}</h3>{options.map((option, index) => <div className="option-row" key={index}>
         <input aria-label={t.optionValue} placeholder={t.optionValue} value={option.value} onChange={(event) => setOptions(options.map((item, i) => i === index ? { ...item, value: event.target.value } : item))} />
@@ -168,7 +169,7 @@ export function FieldWorkspace({ locale, campaigns, role, api, initialCampaignId
           {['MANUAL','SOURCE','SYSTEM'].map((mode) => <option key={mode}>{mode}</option>)}</select></label>}
       <label className="check-row"><input type="checkbox" checked={editing.active} onChange={(event) => setEditing({ ...editing, active: event.target.checked })} />{t.active}</label>
       {editing.field_type === 'CURRENCY' && <label>{t.currency}<input maxLength={3} value={editing.validation.currency ?? ''} onChange={(event) => setEditValidation('currency', event.target.value)} /></label>}
-      {['minLength','maxLength','min','max'].map((key) => <label key={key}>{t[key as 'minLength'|'maxLength'|'min'|'max']}<input type="number" value={editing.validation[key] ?? ''}
+      {['minLength','maxLength','min','max'].map((key) => <label key={key}>{t[key as 'minLength'|'maxLength'|'min'|'max']}<input type="number" max={key==='minLength'?stringLimit(editing.field_type):undefined} value={editing.validation[key] ?? ''}
         onChange={(event) => setEditValidation(key, event.target.value)} /></label>)}
       {['SINGLE_SELECT','MULTI_SELECT','STATUS','INTEREST','TAGS'].includes(editing.field_type) && <div className="field-options"><h3>{t.options}</h3>
         {editing.options.map((option, index) => <div className="option-row" key={index}>

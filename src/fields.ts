@@ -1,3 +1,4 @@
+import {stringLimit} from './field-limits.js';
 import { HttpError } from './security.js';
 
 export const fieldTypes = ['TEXT','LONG_TEXT','NUMBER','PHONE','EMAIL','DATE','TIME','DATETIME','SINGLE_SELECT',
@@ -25,7 +26,7 @@ export function validateFieldConfiguration(fieldType: FieldType, valueMode: stri
   if (!selectTypes.includes(fieldType) && fieldType !== 'TAGS' && options.length > 0) throw new HttpError(400, 'FIELD_OPTIONS_NOT_ALLOWED');
   const values = new Set<string>();
   for (const option of options) {
-    if (!option.value || option.value.length > 100 || !option.label.trim() || option.label.length > 200 || values.has(option.value)) {
+    if (!option.value.trim() || option.value!==option.value.trim() || option.value.length > 100 || !option.label.trim() || option.label.length > 200 || values.has(option.value)) {
       throw new HttpError(400, 'FIELD_OPTION_INVALID');
     }
     values.add(option.value);
@@ -33,6 +34,13 @@ export function validateFieldConfiguration(fieldType: FieldType, valueMode: stri
   if (validation.minLength !== undefined && (!Number.isInteger(validation.minLength) || validation.minLength < 0)) throw new HttpError(400, 'FIELD_VALIDATION_INVALID');
   if (validation.maxLength !== undefined && (!Number.isInteger(validation.maxLength) || validation.maxLength < 1 || validation.maxLength > 20000)) throw new HttpError(400, 'FIELD_VALIDATION_INVALID');
   if (validation.minLength !== undefined && validation.maxLength !== undefined && validation.minLength > validation.maxLength) throw new HttpError(400, 'FIELD_VALIDATION_INVALID');
+  const min = validation.minLength ?? 0;
+  const max = Math.min(validation.maxLength ?? Infinity, stringLimit(fieldType));
+  if (min > max || fieldType==='DATE' && max<10 || fieldType==='TIME' && ![5,8].some(n=>min<=n&&n<=max)
+      || fieldType==='DATETIME' && max<17 || fieldType==='PHONE' && max<9 || fieldType==='EMAIL' && max<5
+      || ['SINGLE_SELECT','INTEREST','STATUS'].includes(fieldType) &&
+        !options.some(o=>o.active && o.value.length>=min && o.value.length<=max))
+    throw new HttpError(400,'FIELD_VALIDATION_INVALID');
   if (validation.min !== undefined && (!Number.isFinite(validation.min))) throw new HttpError(400, 'FIELD_VALIDATION_INVALID');
   if (validation.max !== undefined && (!Number.isFinite(validation.max))) throw new HttpError(400, 'FIELD_VALIDATION_INVALID');
   if (validation.min !== undefined && validation.max !== undefined && validation.min > validation.max) throw new HttpError(400, 'FIELD_VALIDATION_INVALID');
@@ -49,7 +57,7 @@ export function validateFieldValue(fieldType: FieldType, input: unknown, options
     if (typeof input !== 'string') return invalid();
     const value = input.trim();
     if (value.length === 0) return invalid();
-    const max = fieldType === 'LONG_TEXT' ? 20000 : fieldType === 'URL' ? 2048 : 500;
+    const max = stringLimit(fieldType);
     if (value.length > max || value.length < (validation.minLength ?? 0) || value.length > (validation.maxLength ?? max)) return invalid();
     if (['SINGLE_SELECT','STATUS','INTEREST'].includes(fieldType) && !allowed.has(value)) return invalid();
     if (fieldType === 'PHONE') {
@@ -89,9 +97,9 @@ export function validateFieldValue(fieldType: FieldType, input: unknown, options
   }
   if (fieldType === 'BOOLEAN') return typeof input === 'boolean' ? input : invalid();
   if (fieldType === 'MULTI_SELECT' || fieldType === 'TAGS') {
-    if (!Array.isArray(input) || input.length > 50 || input.some((item) => typeof item !== 'string' || !item || item.length > 100)) return invalid();
+    if (!Array.isArray(input) || input.length > 50 || input.some((item) => typeof item !== 'string' || !item.trim() || item.length > 100)) return invalid();
     if (new Set(input).size !== input.length || input.some((item) => fieldType === 'MULTI_SELECT' && !allowed.has(item))) return invalid();
-    return input;
+    return input.length ? input : null;
   }
   return invalid();
 }

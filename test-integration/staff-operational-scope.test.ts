@@ -51,9 +51,13 @@ test('Staff scope changes revoke prior sessions, preserve assignments and audit,
   assert.equal((await api('GET','/api/auth/me',undefined,agent)).statusCode,200);
   assert.equal((await api('POST',`/api/leads/${lead!.id}/assignment`,{version:lead!.version,agentId:null})).statusCode,200);
   const followup=await api('POST',`/api/leads/${lead!.id}/followups`,{ownerUserId:agent.id,dueAt:new Date(Date.now()+3600000).toISOString()});
-  assert.equal(followup.statusCode,201,followup.body);
+  assert.equal(followup.statusCode,400,followup.body);
+  assert.equal(followup.json().error,'FOLLOW_UP_OWNER_NOT_ELIGIBLE');
+  // Existing mismatched tasks from before migration 277 still block a scope change.
+  const [legacy]=await db`INSERT INTO follow_up(lead_id,owner_user_id,due_at)
+    VALUES(${lead!.id},${agent.id},now()) RETURNING id`;
   assert.equal((await api('PUT',root,payload)).json().error,'STAFF_SCOPE_REASSIGN_WORK');
-  const cancelled=await api('PATCH',`/api/followups/${followup.json().id}`,{version:1,status:'CANCELLED',reason:'Scope change'});
+  const cancelled=await api('PATCH',`/api/followups/${legacy!.id}`,{version:1,status:'CANCELLED',reason:'Scope change'});
   assert.equal(cancelled.statusCode,200,cancelled.body);
   const [connection]=await db`INSERT INTO integration_connection(organization_id,branch_id,kind,provider,name,status)
     VALUES(${org!.id},${original!.id},'MESSAGING','META_WHATSAPP_CLOUD','Synthetic staff scope','CONNECTED') RETURNING id`;

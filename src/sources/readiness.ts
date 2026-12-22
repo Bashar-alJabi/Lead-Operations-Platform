@@ -13,7 +13,7 @@ export async function campaignIntakeFlowReady(sql:Database|postgres.TransactionS
 }
 
 // Bounded metadata only. Never return credentials, customer values or hidden field identifiers.
-export async function sourceBindingRows(db:Database,campaignId:string|null,after:string|null,limit:number,bindingId:string|null=null,connectionId:string|null=null) {
+export async function sourceBindingRows(db:Database|postgres.TransactionSql,campaignId:string|null,after:string|null,limit:number,bindingId:string|null=null,connectionId:string|null=null) {
   return db`SELECT b.id,b.connection_id,b.resource_id,b.campaign_id,b.external_campaign_id,b.external_adset_id,b.external_ad_id,
     b.active,b.connection_version,b.version,b.created_at,b.updated_at,f.external_id AS form_external_id,f.name AS form_name,
     p.external_id AS page_external_id,p.name AS page_name,c.name AS connection_name,c.status AS connection_status,
@@ -50,7 +50,7 @@ export async function sourceBindingRows(db:Database,campaignId:string|null,after
       AND (${bindingId}::uuid IS NULL OR b.id=${bindingId}::uuid)
       AND (${after}::uuid IS NULL OR b.id>${after}::uuid) ORDER BY b.id LIMIT ${limit}`;
 }
-export async function sourceCampaignIssues(db:Database,campaign:Record<string,any>,lock=false):Promise<string[]> {
+export async function sourceCampaignIssues(db:Database|postgres.TransactionSql,campaign:Record<string,any>,lock=false):Promise<string[]> {
   if (!['META','GENERIC_SOURCE'].includes(campaign.source_kind))
     return campaign.source_kind==='MANUAL' || isImportCampaignSource(campaign.source_kind) ? [] : ['SOURCE_BINDING_NOT_READY'];
   if (lock) await db`SELECT fd.id FROM field_definition fd JOIN campaign_field cf ON cf.field_id=fd.id WHERE cf.campaign_id=${campaign.id} FOR SHARE OF fd,cf`;
@@ -71,10 +71,10 @@ export async function sourceConnectionRuntime(db:Database,connectionId:string) {
   do {
     const rows=await sourceBindingRows(db,null,after,100,null,connectionId);
     for (const row of rows) {
-      if (row.campaign_status!=='ACTIVE'||row.ai_enabled||checkedCampaigns.has(row.campaign_id)||sourceBindingIssues(row).length) continue;
+      if (row.campaign_status!=='ACTIVE'||checkedCampaigns.has(row.campaign_id)||sourceBindingIssues(row).length) continue;
       checkedCampaigns.add(row.campaign_id);
       ready=await campaignIntakeFlowReady(db,{id:row.campaign_id,branch_id:row.branch_id,organization_id:row.organization_id,
-        messaging_config:{enabled:row.messaging_enabled}});
+        ai_config:{enabled:row.ai_enabled},messaging_config:{enabled:row.messaging_enabled}});
       if (ready) break;
     }
     after=!ready && rows.length===100 ? rows.at(-1)!.id as string : null;

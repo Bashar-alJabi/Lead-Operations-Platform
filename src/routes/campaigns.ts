@@ -53,7 +53,7 @@ async function managedCampaign(sql: Database | postgres.TransactionSql, actor: P
   return campaign;
 }
 
-async function readiness(sql: Database | postgres.TransactionSql, campaign: postgres.Row,lock=false,
+async function readiness(sql: postgres.TransactionSql, campaign: postgres.Row,lock=false,
   intake = undefined as Awaited<ReturnType<typeof intakeFieldReadiness>> | undefined): Promise<string[]> {
   const issues: string[] = [];
   if (!campaign.branch_active) issues.push('BRANCH_INACTIVE');
@@ -67,7 +67,7 @@ async function readiness(sql: Database | postgres.TransactionSql, campaign: post
     const [policy] = await sql`SELECT 1 FROM campaign_performance_routing_policy WHERE campaign_id=${campaign.id}`;
     if (!policy) issues.push('PERFORMANCE_POLICY_REQUIRED');
   }
-  issues.push(...await sourceCampaignIssues(sql as Database,campaign,lock));
+  issues.push(...await sourceCampaignIssues(sql,campaign,lock));
   if (campaign.source_kind==='MANUAL' || isImportCampaignSource(campaign.source_kind)) {
     const fields = intake ?? await intakeFieldReadiness(sql,campaign.id,lock);
     if (campaign.source_kind==='MANUAL') {
@@ -125,7 +125,8 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
         FROM field_definition fd JOIN campaign_field cf ON cf.field_id=fd.id
         WHERE cf.campaign_id=${campaign.id} AND fd.organization_id=${actor.organizationId} AND cf.active AND fd.active
         ORDER BY cf.position,fd.id`;
-      const required=fields.some(field=>field.required_stage==='LEAD_CREATION'&&!field.writable);
+      const [check]=await tx`SELECT ${missingIntakeFields(tx,'MANUAL',actor.role)} AS blocked FROM campaign c WHERE c.id=${campaign.id}`;
+      const required=check?.blocked;
       const issue=campaign.status!=='ACTIVE'||!campaign.branch_active||isImportCampaignSource(campaign.source_kind) ? 'ACTIVE_CAMPAIGN_NOT_FOUND' :
         required ? 'MANUAL_INTAKE_FIELDS_NOT_READY' : null;
       return {ready:issue===null,issue,items:fields.filter(field=>field.writable).map(({writable,...item})=>item)};

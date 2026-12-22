@@ -315,7 +315,11 @@ test('Lead assignment, notes, and human follow-up preserve history and permissio
   const overdueTaskId = await makeTask('Queue contact', '2020-01-02T18:09:10.123456Z');
   const reschedule = await makeTask('Queue reschedule', '2042-01-02T18:09:10.123457Z');
   const finish = await makeTask('Queue completion', '2042-01-02T18:09:10.123458Z');
-  const otherOwner = await makeTask('Queue other owner', '2042-01-02T18:09:10.123459Z', { ownerUserId: agent1Id });
+  const deniedOwner = await send('POST', `/api/leads/${leadId}/followups`, { dueAt, ownerUserId: agent1Id }, managerA);
+  assert.equal(deniedOwner.statusCode, 400, deniedOwner.body);
+  assert.equal(deniedOwner.json().error, 'FOLLOW_UP_OWNER_NOT_ELIGIBLE');
+  const otherOwner = await makeTask('Queue other owner', '2042-01-02T18:09:10.123459Z', { ownerUserId: managerAId });
+  assert.equal((await send('PATCH', `/api/followups/${otherOwner}`, { version: 1, ownerUserId: agent1Id }, managerA)).statusCode, 400);
   const automated = await makeTask('Background follow-up', '2042-01-02T18:09:10.123460Z');
   await db`UPDATE follow_up SET kind='AI' WHERE id=${automated}`;
   const today = await db`SELECT (((now() AT TIME ZONE 'Pacific/Kiritimati')::date + time '00:00') AT TIME ZONE 'Pacific/Kiritimati')::text AS boundary`;

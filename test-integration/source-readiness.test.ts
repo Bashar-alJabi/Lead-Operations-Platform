@@ -103,6 +103,14 @@ test('Source readiness requires current operational setup and activation fences 
   const activated=await Promise.all([activate(),activate()]);assert.ok(activated.every((r)=>r.statusCode===200));
   assert.equal(activated[0]!.json().version,activated[1]!.json().version);assert.equal((await db`SELECT count(*)::integer AS n FROM audit_log WHERE target_id=${campaign} AND action='CAMPAIGN_ACTIVATED'`)[0]!.n,1);
   assert.equal((await api('GET',base+'/webhook',undefined,'admin')).json().intakeReady,true);assert.equal((await api('GET',mapping)).json().intakeReady,true);
+  await db`UPDATE campaign SET ai_config='{"enabled":true}' WHERE id=${campaign}`;
+  assert.equal((await api('GET',mapping)).json().intakeReady,false);
+  await db`INSERT INTO ai_initial_message_policy(campaign_id,version,definition,actor_id,session_id,reason)
+    SELECT ${campaign},1,'{"templateId":null,"bodyParameters":[],"headerParameter":null,"urlParameter":null}',user_id,id,'Synthetic test'
+    FROM user_session WHERE user_id=${users.manager!.id}`;
+  assert.equal((await api('GET',mapping)).json().intakeReady,true);
+  assert.equal((await api('GET',base+'/webhook',undefined,'admin')).json().intakeReady,true);
+  await db`UPDATE campaign SET ai_config='{"enabled":false}' WHERE id=${campaign}`;
   await db`UPDATE messaging_sender SET health='UNKNOWN' WHERE id=${humanSender!.id}`;
   assert.equal((await api('GET',base+'/webhook',undefined,'admin')).json().intakeReady,false);
   assert.equal((await api('GET',mapping)).json().intakeReady,false);

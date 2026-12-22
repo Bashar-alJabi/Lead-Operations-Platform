@@ -25,3 +25,18 @@ test('field values are typed and reject inactive options, unsafe URLs, and inval
   assert.deepEqual(validateFieldValue('CURRENCY', { amount: 12.34, currency: 'USD' }, [], { currency: 'USD' }), { amount: 12.34, currency: 'USD' });
   assert.throws(() => validateFieldValue('CURRENCY', { amount: 1e40, currency: 'USD' }, [], { currency: 'USD' }), { code: 'FIELD_VALUE_INVALID' });
 });
+
+test('configuration and input share hard length limits and require usable options', () => {
+  validateFieldConfiguration('TEXT','MANUAL',[],{minLength:500},null);
+  for (const [type,minLength] of [['TEXT',501],['LONG_TEXT',20001],['URL',2049],['EMAIL',321],['DATE',11]] as const)
+    assert.throws(()=>validateFieldConfiguration(type,'MANUAL',[],{minLength},null),{code:'FIELD_VALIDATION_INVALID'});
+  assert.throws(()=>validateFieldConfiguration('STATUS','MANUAL',options,{minLength:4},null),{code:'FIELD_VALIDATION_INVALID'});
+});
+test('multi-valued fields treat no selection as missing, and whitespace as invalid',()=>{
+  for (const type of ['TAGS','MULTI_SELECT'] as const) {
+    assert.equal(validateFieldValue(type,[],options,{}),null);
+    assert.throws(()=>validateFieldValue(type,[' '],options,{}),{code:'FIELD_VALUE_INVALID'});
+  }
+  assert.equal(validateFieldValue('BOOLEAN',false,[],{}),false);
+  assert.equal(validateFieldValue('NUMBER',0,[],{}),0);
+});

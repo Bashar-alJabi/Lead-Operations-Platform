@@ -1,3 +1,4 @@
+import {maxManualFields,maxImportColumns,stringLimits,stringLimit} from './field-limits.js';
 import type postgres from 'postgres';
 import type { Database } from './db.js';
 import type { Role } from './security.js';
@@ -18,9 +19,14 @@ export function intakeFieldWritable(sql: Sql, method: IntakeMethod, role: Role) 
 }
 
 export function missingIntakeFields(sql: Sql, method: IntakeMethod, role: Role) {
+  const limit=method==='IMPORT'?maxImportColumns:maxManualFields;
+  // Include legacy definitions created before type limits were enforced.
   return sql`EXISTS(SELECT 1 FROM campaign_field cf JOIN field_definition fd ON fd.id=cf.field_id
     WHERE cf.campaign_id=c.id AND fd.organization_id=c.organization_id AND cf.active AND fd.active
-      AND cf.required_stage='LEAD_CREATION' AND NOT ${intakeFieldWritable(sql,method,role)})`;
+      AND cf.required_stage='LEAD_CREATION'
+    HAVING count(*)>${limit} OR bool_or(NOT ${intakeFieldWritable(sql,method,role)}
+      OR (fd.validation->>'minLength')::numeric >
+        COALESCE((${JSON.stringify(stringLimits)}::jsonb->>fd.field_type)::integer,${stringLimit('TEXT')})))`;
 }
 
 export async function intakeFieldReadiness(sql: Sql, campaignId: string, lock = false) {

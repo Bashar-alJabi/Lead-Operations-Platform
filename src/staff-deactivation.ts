@@ -33,7 +33,7 @@ export async function previewStaffDeactivation(db: Database, actor: Principal, r
       COALESCE(sum(followups),0)::int AS followups,COALESCE(sum(conversations),0)::int AS conversations
       FROM staff_active_work(${id})`;
     const agents = await tx`SELECT u.id,u.name FROM user_account u
-      WHERE u.active AND u.role='AGENT' AND u.organization_id=${actor.organizationId}
+      WHERE u.active AND u.credential_state='READY' AND u.role='AGENT' AND u.organization_id=${actor.organizationId}
         AND u.branch_id=${target!.branch_id} AND u.id<>${id}
         AND (${after}::uuid IS NULL OR u.id>${after}::uuid)
         AND EXISTS(SELECT 1 FROM campaign_agent ca JOIN staff_active_work(${id}) w ON w.owned

@@ -1,3 +1,5 @@
+import {maxManualFields} from '../field-limits.js';
+import { manualLeadRequest } from '../manual-lead-request.js';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, requireLead, requireRole } from '../security.js';
@@ -50,13 +52,13 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
     reply.code(201); return { id: rows[0]!.id };
   });
 
-  app.post<{ Body: { branchId: string; campaignId: string; contact: { name: string; phone?: string; email?: string }; fields?: ManualFieldInput[] } }>('/api/leads', {
+  app.post<{ Body: { requestId?: string; branchId: string; campaignId: string; contact: { name: string; phone?: string; email?: string }; fields?: ManualFieldInput[] } }>('/api/leads', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['branchId','campaignId','contact'], properties: {
-      branchId: { type: 'string', format: 'uuid' }, campaignId: { type: 'string', format: 'uuid' },
+      requestId: { type:'string', format:'uuid' }, branchId: { type: 'string', format: 'uuid' }, campaignId: { type: 'string', format: 'uuid' },
       contact: { type: 'object', additionalProperties: false, required: ['name'], properties: {
         name: { type: 'string', minLength: 1, maxLength: 200 }, phone: { type: 'string', maxLength: 50 }, email: { type: 'string', maxLength: 320 },
       } },
-      fields: { type: 'array', maxItems: 200, items: { type: 'object', additionalProperties: false, required: ['fieldId','value'], properties: {
+      fields: { type: 'array', maxItems: maxManualFields, items: { type: 'object', additionalProperties: false, required: ['fieldId','value'], properties: {
         fieldId: { type: 'string', format: 'uuid' }, value: {},
       } } },
     } } },
@@ -77,6 +79,8 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
       const fieldValues = await prepareManualFieldValues(tx, campaign.id, actor, request.body.fields ?? []);
       const intakeSession = await currentPaymentSession(tx, actor, request);
       if (!intakeSession) throw new HttpError(403, 'LEAD_INTAKE_ACCESS_REVOKED');
+      const receipt = await manualLeadRequest(tx,actor,request.body);
+      if(receipt.prior) return receipt.prior;
       for (const identity of identityLockKeys(actor.organizationId, normalized)) await tx`SELECT pg_advisory_xact_lock(hashtextextended(${identity}, 0))`;
       const matches = await tx`SELECT id FROM contact WHERE organization_id = ${actor.organizationId}
         AND ((${normalized.phoneNormalized}::text IS NOT NULL AND phone_normalized = ${normalized.phoneNormalized})
@@ -93,7 +97,7 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
           RETURNING id`;
         await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id, detail)
           VALUES (${actor.organizationId}, ${request.body.branchId}, ${actor.id}, 'CONTACT_MATCH_REVIEW_CREATED', 'SOURCE_SUBMISSION', ${review[0]!.id}, ${tx.json({ reason })})`;
-        return { reviewId: review[0]!.id as string };
+        return receipt.record({ reviewId: review[0]!.id as string });
       }
       let contactId = matches[0]?.id as string | undefined;
       if (!contactId) {
@@ -114,7 +118,7 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
         VALUES (${actor.organizationId}, ${request.body.branchId}, ${actor.id}, 'LEAD_CREATED', 'LEAD', ${leadId})`;
       await routeLead(tx, campaign.id, request.body.branchId, campaign.routing_method, campaign.timezone, leadId);
       await recordLeadIntakeOrigin(tx, leadId, intakeSubmission.id, { kind: 'HUMAN_MANUAL', actorId: actor.id, sessionId: intakeSession });
-      return { id: leadId };
+      return receipt.record({ id: leadId });
     });
     if ('reviewId' in result) { reply.code(202); return { reviewId: result.reviewId, status: 'NEEDS_ATTENTION' }; }
     reply.code(201); return result;

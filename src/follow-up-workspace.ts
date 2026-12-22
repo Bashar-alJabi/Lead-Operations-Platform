@@ -59,7 +59,7 @@ export async function listFollowUpWorkspace(tx: postgres.TransactionSql, actor: 
       LEFT JOIN contact c ON c.id=l.contact_id AND c.organization_id=l.organization_id
       CROSS JOIN LATERAL (SELECT COALESCE(ca.follow_up_timezone,b.timezone) AS timezone) zone
       CROSS JOIN LATERAL (SELECT (f.due_at AT TIME ZONE zone.timezone)::date AS local_date) due
-      WHERE ${leadOperationalScope(tx, actor)}
+      WHERE ${leadOperationalScope(tx, actor)} AND l.lifecycle<>'ARCHIVED'
         AND (${actor.role !== 'AGENT'} OR f.owner_user_id=${actor.id})
         AND (${query.branchId ?? null}::uuid IS NULL OR l.branch_id=${query.branchId ?? null}::uuid)
         AND (${query.leadId ?? null}::uuid IS NULL OR l.id=${query.leadId ?? null}::uuid)
@@ -112,11 +112,11 @@ export async function listAssignedFollowUpLeads(tx: postgres.TransactionSql, act
       l.created_at::text AS cursor_at
     FROM lead l
     JOIN user_account assigned ON (assigned.id,assigned.branch_id,assigned.organization_id)=(l.assigned_agent_id,l.branch_id,l.organization_id)
-      AND assigned.active AND assigned.role='AGENT'
+      AND assigned.active AND assigned.credential_state='READY' AND assigned.role='AGENT'
     JOIN campaign ca ON (ca.id,ca.branch_id,ca.organization_id)=(l.campaign_id,l.branch_id,l.organization_id)
     JOIN branch b ON b.id=l.branch_id AND b.organization_id=l.organization_id
     LEFT JOIN contact c ON c.id=l.contact_id AND c.organization_id=l.organization_id
-    WHERE ${leadOperationalScope(tx, actor)}
+    WHERE ${leadOperationalScope(tx, actor)} AND l.lifecycle<>'ARCHIVED'
       AND (${search}='' OR strpos(lower(normalize(c.name,NFKC)),${search})>0
         OR strpos(lower(normalize(ca.name,NFKC)),${search})>0 OR l.id::text=${search})
       AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR

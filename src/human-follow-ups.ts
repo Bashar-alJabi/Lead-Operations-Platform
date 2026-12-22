@@ -1,14 +1,16 @@
 import type postgres from 'postgres';
 import {HttpError,type Principal} from './security.js';
 export type HumanFollowUpInput={dueAt:string;note?:string;ownerUserId?:string;priority?:'LOW'|'NORMAL'|'HIGH'};
-export type FollowUpLead={id:string;branch_id:string;assigned_agent_id:string|null};
+export type FollowUpLead={id:string;branch_id:string;assigned_agent_id:string|null;lifecycle:string};
 export function humanFollowUpOwner(actor:Principal,lead:FollowUpLead,input:Pick<HumanFollowUpInput,'ownerUserId'>){
  return input.ownerUserId??(actor.role==='AGENT'?actor.id:lead.assigned_agent_id??actor.id);
 }
 export async function requireHumanFollowUpOwner(tx:postgres.TransactionSql,actor:Principal,lead:FollowUpLead,owner:string){
+ if(lead.lifecycle==='ARCHIVED')throw new HttpError(409,'LEAD_ARCHIVED');
  if(actor.role==='AGENT'&&owner!==actor.id)throw new HttpError(403,'FOLLOW_UP_OWNER_DENIED');
  const found=await tx`SELECT id FROM user_account WHERE id=${owner} AND organization_id=${actor.organizationId}
-  AND branch_id=${lead.branch_id} AND active AND role IN ('MANAGER','AGENT') FOR SHARE`;
+  AND branch_id=${lead.branch_id} AND active AND credential_state='READY'
+  AND (role='MANAGER' OR role='AGENT' AND id=${lead.assigned_agent_id}) FOR SHARE`;
  if(!found.length)throw new HttpError(400,'FOLLOW_UP_OWNER_NOT_ELIGIBLE');
 }
 // Shared Human service. Background AI/Automation use their own approved execution authority.

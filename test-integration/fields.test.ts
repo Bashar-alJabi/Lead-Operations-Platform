@@ -200,6 +200,9 @@ test('dynamic field definitions, bindings, values, history, and role scope', asy
     { ...binding, position: 5, requiredStage: 'CLOSE' }, managerA)).statusCode, 200);
   assert.equal((await send('POST', `/api/leads/${leadId}/lifecycle`, { lifecycle: 'CLOSED' }, managerA)).statusCode, 409);
   assert.equal((await send('PUT', `/api/leads/${leadId}/fields/${closeId}`, { value: 'Qualified' }, agent)).statusCode, 200);
+  await db`UPDATE lead_field_value SET value='[]' WHERE field_id=${closeId} AND lead_id=${leadId}`;
+  assert.equal((await send('POST', `/api/leads/${leadId}/lifecycle`, { lifecycle: 'CLOSED' }, managerA)).statusCode, 409);
+  await db`UPDATE lead_field_value SET value='"Qualified"' WHERE field_id=${closeId} AND lead_id=${leadId}`;
   assert.equal((await send('POST', `/api/leads/${leadId}/lifecycle`, { lifecycle: 'CLOSED' }, managerA)).statusCode, 200);
   assert.equal((await send('PUT', `/api/leads/${leadId}/fields/${closeId}`, { value: null, version: 1 }, agent)).statusCode, 409);
 

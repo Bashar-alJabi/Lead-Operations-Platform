@@ -68,9 +68,9 @@ export function registerSourceMappingRoutes(app:FastifyInstance,db:Database):voi
     }
     const [runtime]=await sourceBindingRows(db,scope.camp.id,null,1,scope.binding.id);
     const setupIssues=sourceBindingIssues(runtime!);
-    const intakeReady=setupIssues.length===0 && scope.camp.status==='ACTIVE' && !runtime!.ai_enabled
+    const intakeReady=setupIssues.length===0 && scope.camp.status==='ACTIVE'
       && await campaignIntakeFlowReady(db,{id:scope.camp.id,organization_id:runtime!.organization_id,branch_id:scope.camp.branch_id,
-        messaging_config:{enabled:runtime!.messaging_enabled}});
+        ai_config:{enabled:runtime!.ai_enabled},messaging_config:{enabled:runtime!.messaging_enabled}});
     return { latest:await visibleRevision(db,actor,scope.camp.id,latest),publishedVersion:published?.version ?? null,
       bindingVersion:scope.binding.version,connectionVersion:scope.form.version,resourceVersion:scope.resource.version,questions:scope.questions,
       configured:issues.length===0,issues,draftWarnings,setupReady:setupIssues.length===0,setupIssues,

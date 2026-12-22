@@ -6,9 +6,16 @@ import { rankHumanPerformance, type PerformancePolicy } from '../src/performance
 const agent = (id: string, assigned_count = 0, weight = 1, capacity: number | null = null, working_hours: unknown = {}) =>
   ({ id, assigned_count, weight, capacity, working_hours });
 
-test('round robin uses current human workload and deterministic tie break', () => {
-  assert.equal(chooseAgent([agent('b', 2), agent('a', 1)], 'ROUND_ROBIN', 'UTC').agentId, 'a');
-  assert.equal(chooseAgent([agent('b'), agent('a')], 'ROUND_ROBIN', 'UTC').agentId, 'a');
+test('round robin advances after closure and skips removed, full and off-hours members', () => {
+  const at = new Date('2026-10-05T07:00:00Z');
+  let cursor: string | null = null;
+  assert.deepEqual(Array.from({ length: 6 }, () => {
+    cursor = chooseAgent([agent('b'), agent('a')], 'ROUND_ROBIN', 'UTC', at, cursor).agentId;
+    return cursor;
+  }), ['a','b','a','b','a','b']);
+  const candidates = [agent('a'), agent('c', 1, 1, 1), agent('d', 0, 1, null, { mon: [] }), agent('e', 9)];
+  assert.equal(chooseAgent(candidates, 'ROUND_ROBIN', 'UTC', at, 'b').agentId, 'e');
+  assert.equal(chooseAgent(candidates, 'ROUND_ROBIN', 'UTC', at, 'e').agentId, 'a');
 });
 
 test('weighted routing and capacity never choose ineligible agent', () => {

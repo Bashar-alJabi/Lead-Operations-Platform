@@ -59,3 +59,16 @@ test('Google private export denies current Field revocation and stale setup/sess
  const pending=api('POST','/api/lead-exports/'+next+'/google-preparations',intent);let waiting=false;try{for(let n=0;n<40;n++){waiting=(await db`SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%integration_connection%'`).length>0;if(waiting)break;await new Promise(r=>setTimeout(r,20));}assert.ok(waiting,'approval is actually blocked on the Connection lock');await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${f.actors.manager!.sid}`;}finally{release();await hold;}
  assert.equal((await pending).statusCode,403);assert.equal((await db`SELECT 1 FROM google_export_job WHERE request_id=${intent.requestId}`).length,0);assert.equal((await api('POST','/api/lead-exports/'+next+'/google-preparations',intent,'alternate')).statusCode,202);
 });
+
+test('oversized UTF8 payload stays private and reports the payload limit, not access revocation',async t=>{
+ const f=await setup(t,220),{db}=f;
+ await db`INSERT INTO lead_field_value(lead_id,field_id,value,source,updated_by)
+   SELECT id,${f.fields[0]!},to_jsonb(${f.long}::text),'MANUAL',${f.actors.manager!.id}
+   FROM lead WHERE campaign_id=${f.campaign} AND id<>${f.leads[0]!} ON CONFLICT DO NOTHING`;
+ const source=await f.source(),job=await f.create(source),calls=f.calls();
+ for(let n=0;n<12&&await f.worker();n++) { /* bounded local preparation */ }
+ const [result]=await db`SELECT state,error_code FROM google_export_job WHERE id=${job.id}`;
+ assert.equal(result!.state,'NEEDS_ATTENTION');
+ assert.equal(result!.error_code,'GOOGLE_EXPORT_PAYLOAD_LIMIT');
+ assert.equal(f.calls(),calls);
+});

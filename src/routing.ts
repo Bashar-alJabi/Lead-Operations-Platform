@@ -26,20 +26,34 @@ function eligibleAgents(candidates: Candidate[], timezone: string, at: Date): Ca
     && isWithinWorkingHours(agent.working_hours, timezone, at));
 }
 
-function assignFromEligible(eligible: Candidate[], method: BaselineMethod): Decision {
+function assignFromEligible(eligible: Candidate[], method: BaselineMethod, lastAgentId: string | null): Decision {
   if (!eligible.length) return { agentId: null, reason: 'NO_ELIGIBLE_AGENT' };
   if (method === 'MANUAL') return { agentId: null, reason: 'MANUAL_ROUTING' };
-  const weighted = method === 'WEIGHTED';
+  if (method === 'ROUND_ROBIN') {
+    eligible.sort((a, b) => a.id.localeCompare(b.id));
+    const next = lastAgentId && eligible.find(agent => agent.id.localeCompare(lastAgentId) > 0);
+    return { agentId: (next || eligible[0]!).id, reason: method };
+  }
   eligible.sort((a, b) => {
-    const left = a.assigned_count / (weighted ? a.weight : 1);
-    const right = b.assigned_count / (weighted ? b.weight : 1);
+    const left = a.assigned_count / a.weight;
+    const right = b.assigned_count / b.weight;
     return left - right || a.id.localeCompare(b.id);
   });
   return { agentId: eligible[0]!.id, reason: method };
 }
 
-export function chooseAgent(candidates: Candidate[], method: BaselineMethod, timezone: string, at = new Date()): Decision {
-  return assignFromEligible(eligibleAgents(candidates, timezone, at), method);
+export function chooseAgent(candidates: Candidate[], method: BaselineMethod, timezone: string, at = new Date(), lastAgentId: string | null = null): Decision {
+  return assignFromEligible(eligibleAgents(candidates, timezone, at), method, lastAgentId);
+}
+
+// Under the branch lock, reserve the turn in the same transaction as the assignment.
+async function allocateBaseline(tx: postgres.TransactionSql, campaignId: string, eligible: Candidate[], method: BaselineMethod) {
+  if (method !== 'ROUND_ROBIN' || !eligible.length) return assignFromEligible(eligible, method, null);
+  const [cursor] = await tx`SELECT last_agent_id FROM campaign_round_robin WHERE campaign_id=${campaignId}`;
+  const decision = assignFromEligible(eligible, method, cursor?.last_agent_id ?? null);
+  await tx`INSERT INTO campaign_round_robin(campaign_id,last_agent_id) VALUES(${campaignId},${decision.agentId})
+    ON CONFLICT(campaign_id) DO UPDATE SET last_agent_id=excluded.last_agent_id`;
+  return decision;
 }
 
 async function performanceDecision(
@@ -53,7 +67,7 @@ async function performanceDecision(
   const samples = await sampleHumanPerformance(tx, campaignId, branchId, eligible.map(agent => agent.id), policy, at);
   const winner = rankHumanPerformance(eligible, samples, policy);
   if (!winner) {
-    const fallback = assignFromEligible(eligible, policy.fallback_method);
+    const fallback = await allocateBaseline(tx, campaignId, eligible, policy.fallback_method);
     return { agentId: fallback.agentId, reason: 'INSUFFICIENT_HUMAN_SAMPLE_FALLBACK',
       performance: { ...evidence, fallbackMethod: policy.fallback_method } };
   }
@@ -68,7 +82,7 @@ export async function decideLeadRouting(tx: postgres.TransactionSql, campaignId:
     WITH membership AS MATERIALIZED (
       SELECT u.id, ca.weight, COALESCE(ca.capacity_override, u.capacity) AS capacity, u.working_hours
       FROM campaign_agent ca JOIN user_account u ON u.id = ca.agent_id
-      WHERE ca.campaign_id = ${campaignId} AND ca.active AND u.active
+      WHERE ca.campaign_id = ${campaignId} AND ca.active AND u.active AND u.credential_state='READY'
         AND u.role = 'AGENT' AND u.branch_id = ${branchId}
         AND u.id IS DISTINCT FROM ${excludeId}::uuid
         AND (${preferredId}::uuid IS NULL OR u.id = ${preferredId}::uuid)
@@ -87,7 +101,7 @@ export async function decideLeadRouting(tx: postgres.TransactionSql, campaignId:
   }
   return method === 'PERFORMANCE'
     ? await performanceDecision(tx, campaignId, branchId, eligibleAgents(candidates, timezone, at), at)
-    : chooseAgent(candidates, method, timezone, at);
+    : await allocateBaseline(tx, campaignId, eligibleAgents(candidates, timezone, at), method);
 }
 
 export async function routeLead(tx: postgres.TransactionSql, campaignId: string, branchId: string, method: string, timezone: string, leadId: string): Promise<void> {

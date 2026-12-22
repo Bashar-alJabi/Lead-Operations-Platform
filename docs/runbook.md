@@ -966,3 +966,27 @@ Preview تستعملinputs مفترضة وDBclock؛تختبرWAIT/DUE/stops/exha
 المستخدم: طبّق الفلاتر أوSaved View منLeads،راجع أعمدةExport وحقولCampaign إن وجدت،اخترfiltered/selected ثمpreview/confirmation. يوضح الطلب WAITING/DONE/count/history. تنزيلCSV يعيدقراءةقيموصلاحياتحالية منmanifest الخاصة. عندlost ACK استخدمزرإعادةطلبالإنشاءنفسه؛عندDead Letter أصلحالسببالتشغيليثمزرRetry failed processing بصلاحيةصاحبالطلبالحالية. لا تغيّرhash/cursor/receipt أوDB rows يدويًا. الإلغاءمنقائمةالصادراتيحذفmembership دونتعديلLeads،وTTL تمنعالتنزيلوتنظفmembership فيدورةworker. التاريخيبقىمحفوظًا.
 
 الـprocessing error generic فيUI؛راجعstructured event `export_worker_cycle_failed` أوhistory/errorCode. إذاكانAudit نفسهغيرقابلللكتابةتفشلtransaction كلهاولا تُنشرصفحةبلاAudit. ملفجزئيأوقراءةمنقطعةلا تُعدنجاحًا؛أعدتنزيلالطلببعدتصحيحالوصول أوإنشئintent جديدةللنطاقالحالي. CSV تحتويبادئةنصيةلبعضالخلايا؛لا تعدهاround-trip خامًا أوتزيلحمايتها ثم تفتحهاكصيغ. لاpublic artifact أوfilesystem cleanup commands؛القيملا تُخزنفيملفخاصقديم.
+
+### مراجعة الهوية والحقول قبل اعتماد المعالجة
+
+نفّذ القراءة على نسخة محمية حديثة بحساب مخوّل بالفرع فقط. اربط ‎$1 بمعرّف المؤسسة و‎$2 بمعرّف الفرع. تحدد النتائج مواضع المراجعة دون استخراج بيانات الاتصال أو نصوص الطلبات.
+
+```sql
+BEGIN READ ONLY;
+SELECT l.id AS lead_id, l.contact_id, s.id AS submission_id
+FROM lead l
+LEFT JOIN contact c ON c.id=l.contact_id AND c.organization_id=l.organization_id
+LEFT JOIN source_submission s ON s.lead_id=l.id AND s.organization_id=l.organization_id AND s.branch_id=l.branch_id
+WHERE l.organization_id=$1 AND l.branch_id=$2
+ AND (c.phone_normalized !~ '^\+[1-9][0-9]{7,14}$'
+ OR s.raw_payload#>>'{contact,phone}' ~ '^[[:space:]().-]+$')
+ORDER BY l.id;
+SELECT l.id AS lead_id, v.field_id, cf.required_stage
+FROM lead l JOIN lead_field_value v ON v.lead_id=l.id
+JOIN campaign_field cf ON cf.field_id=v.field_id AND cf.campaign_id=l.campaign_id
+WHERE l.organization_id=$1 AND l.branch_id=$2 AND cf.required_stage IN ('LEAD_CREATION','CLOSE')
+ AND v.value='[]'::jsonb;
+ROLLBACK;
+```
+
+راجع المصدر والتاريخ ضمن صلاحيات السجل. وجود طلبين للشخص نفسه لا يثبت التكرار. راجع الحالات الملتبسة مع مالك البيانات دون دمج أو فصل آلي. لا تكشف القراءة مدخلات خارج هذا الفرع أو بيانات لم تُحفظ في المصدر. عند إنشاء طلب يدوي أرسل requestId جديداً لكل طلب مقصود، واحتفظ بالمفتاح والحمولة نفسيهما عند إعادة المحاولة. تتعارض إعادة استخدام المفتاح مع حمولة مختلفة برمز 409.

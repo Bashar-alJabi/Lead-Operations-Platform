@@ -1,3 +1,4 @@
+import {maxImportColumns} from '../field-limits.js';
 import type {FastifyInstance} from 'fastify';
 import type {Database} from '../db.js';
 import {HttpError,principalFromRequest} from '../security.js';
@@ -36,7 +37,7 @@ export function registerImportMappingRoutes(app:FastifyInstance,db:Database){
   });
  });
  app.post<{Params:{id:string};Body:{sheet:number;version:number;configurationHash:string;requestId:string;entries:ImportMappingEntry[]}}>(root+'/mapping',{schema:{params,body:{type:'object',additionalProperties:false,required:['sheet','version','configurationHash','requestId','entries'],properties:{
-  sheet,version:{type:'integer',minimum:0},requestId:uuid,configurationHash:{type:'string',pattern:'^[a-f0-9]{64}$'},entries:{type:'array',minItems:1,maxItems:64,items:{type:'object',additionalProperties:false,required:['column','kind'],properties:{column:{type:'integer',minimum:0,maximum:63},kind:{type:'string',enum:['CONTACT_NAME','CONTACT_PHONE','CONTACT_EMAIL','LEAD_FIELD']},fieldId:uuid}}},
+  sheet,version:{type:'integer',minimum:0},requestId:uuid,configurationHash:{type:'string',pattern:'^[a-f0-9]{64}$'},entries:{type:'array',minItems:1,maxItems:maxImportColumns,items:{type:'object',additionalProperties:false,required:['column','kind'],properties:{column:{type:'integer',minimum:0,maximum:maxImportColumns-1},kind:{type:'string',enum:['CONTACT_NAME','CONTACT_PHONE','CONTACT_EMAIL','LEAD_FIELD']},fieldId:uuid}}},
  }}}},async(request,reply)=>{
   const actor=await principalFromRequest(request,db);reply.header('Cache-Control','no-store');return db.begin(async tx=>{
    const j=await importFile(tx,actor,request,request.params.id,true);ready(j);const b=request.body,entries=[...b.entries].sort((a,b)=>a.column-b.column);

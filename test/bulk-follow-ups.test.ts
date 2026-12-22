@@ -9,7 +9,7 @@ test('Bulk Follow-up retry binds due time, priority, owner and Lead snapshots wh
  for(const changed of [{...input,dueAt:'2099-11-16T10:30:00Z'},{...input,priority:'HIGH' as const},{...input,ownerUserId:'different'},{...input,items:[{...input.items[0]!,leadVersion:2}]},{...input,note:'changed'}])assert.notDeepEqual(bulkFollowUpHash(input),bulkFollowUpHash(changed));
 });
 test('Human Follow-up defaults preserve Agent self, current assignment and acting branch manager without inventing an Admin owner',()=>{
- const lead={id:'lead',branch_id:'branch',assigned_agent_id:'assigned'},actor={id:'caller',role:'MANAGER'} as Principal;
+ const lead={id:'lead',branch_id:'branch',assigned_agent_id:'assigned',lifecycle:'OPEN'},actor={id:'caller',role:'MANAGER'} as Principal;
  assert.equal(humanFollowUpOwner(actor,lead,{}),'assigned');assert.equal(humanFollowUpOwner(actor,{...lead,assigned_agent_id:null},{}),'caller');
  assert.equal(humanFollowUpOwner({...actor,role:'AGENT'},lead,{}),'caller');assert.equal(humanFollowUpOwner({...actor,role:'SUPER_ADMIN'},lead,{ownerUserId:'explicit'}),'explicit');
 });

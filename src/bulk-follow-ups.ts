@@ -25,14 +25,14 @@ export async function executeBulkFollowUps(db:Database,actor:Principal,request:F
   if(Date.now()>=deadline){results.push({id:item.id,status:'FAILED',error:'BULK_REQUEST_PAUSED'});continue;}
   try{const result=await db.begin(async tx=>{
    await tx`SET LOCAL statement_timeout='8s'`;await tx`SET LOCAL lock_timeout='750ms'`;
-   const lead=(await tx`SELECT l.id,l.branch_id,l.campaign_id,l.assigned_agent_id,l.version FROM lead l WHERE l.id=${item.id} AND ${bulkScope(tx,actor)} FOR UPDATE OF l`)[0];
+   const lead=(await tx`SELECT l.id,l.branch_id,l.campaign_id,l.assigned_agent_id,l.lifecycle,l.version FROM lead l WHERE l.id=${item.id} AND ${bulkScope(tx,actor)} FOR UPDATE OF l`)[0];
    if(!lead)throw new HttpError(404,'LEAD_NOT_FOUND');
    const session=await bulkSession(tx,actor,request),typed=lead as FollowUpLead;
    // A receipt does not grant current Lead/owner authority or revive a cancelled task.
-   await requireHumanFollowUpOwner(tx,actor,typed,item.ownerUserId);
    const receipt=(await tx`SELECT follow_up_id FROM bulk_follow_up_receipt WHERE batch_id=${batch.id} AND lead_id=${lead.id}`)[0];
+   if(!receipt && lead.version!==item.leadVersion)throw new HttpError(409,'LEAD_VERSION_CONFLICT');
+   await requireHumanFollowUpOwner(tx,actor,typed,item.ownerUserId);
    if(receipt)return {status:'REPLAYED' as const,followUpId:receipt.follow_up_id as string};
-   if(lead.version!==item.leadVersion)throw new HttpError(409,'LEAD_VERSION_CONFLICT');
    if(humanFollowUpOwner(actor,typed,input)!==item.ownerUserId)throw new HttpError(409,'FOLLOW_UP_OWNER_CHANGED');
    const task=await createHumanFollowUp(tx,actor,typed,input);
    await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)

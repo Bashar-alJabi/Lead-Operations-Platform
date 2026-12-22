@@ -8,7 +8,7 @@ import { calculatedFilterType, calculationKinds, fieldTypes, validateFieldConfig
 import { decodeCursor, timestampPage } from '../pagination.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, requireRole, type Principal } from '../security.js';
 import { leadFilterFieldAccess } from '../lead-query.js';
-import { importCampaignSources, intakeFieldWritable, isImportCampaignSource } from '../intake-fields.js';
+import { missingIntakeFields, intakeFieldReadiness, importCampaignSources, isImportCampaignSource } from '../intake-fields.js';
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const bindingParam = { type: 'object', additionalProperties: false, required: ['id','fieldId'], properties: {
@@ -158,6 +158,12 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     return db.begin(async (tx) => {
+      // Match the binding writer's campaign-before-definition lock order when restoring required inputs.
+      if (request.body.active) await tx`SELECT c.id FROM campaign c JOIN campaign_field cf ON cf.campaign_id=c.id
+        JOIN field_definition fd ON fd.id=cf.field_id
+        WHERE c.organization_id=${actor.organizationId} AND fd.id=${request.params.id} AND NOT fd.active
+          AND cf.active AND cf.required_stage='LEAD_CREATION' AND c.status='ACTIVE'
+        ORDER BY c.id FOR NO KEY UPDATE OF c`;
       const rows = await tx`SELECT id, branch_id, campaign_id, field_type, value_mode, calculation, options, version,active FROM field_definition
         WHERE id = ${request.params.id} AND organization_id = ${actor.organizationId} FOR UPDATE`;
       const field = rows[0];
@@ -181,18 +187,16 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
         const values = await tx`SELECT 1 FROM lead_field_value WHERE field_id = ${field.id} LIMIT 1`;
         if (inUse.length || values.length) throw new HttpError(409, 'FIELD_TYPE_IN_USE');
       }
-      if (request.body.active && !field.active && (await tx`SELECT 1 FROM campaign_field cf
-        JOIN field_definition fd ON fd.id=cf.field_id JOIN campaign c ON c.id=cf.campaign_id
-        WHERE cf.field_id=${field.id} AND cf.active AND cf.required_stage='LEAD_CREATION' AND c.status='ACTIVE'
-          AND ((c.source_kind='MANUAL' AND NOT ${intakeFieldWritable(tx,'MANUAL','MANAGER')})
-            OR (c.source_kind IN ${tx([...importCampaignSources])} AND NOT ${intakeFieldWritable(tx,'IMPORT','MANAGER')}))
-        LIMIT 1`).length)
-        throw new HttpError(409,'REQUIRED_INTAKE_FIELD_NOT_WRITABLE');
       if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'FIELD_ACCESS_REVOKED');
       const updated = await tx`UPDATE field_definition SET label = ${request.body.label.trim()}, description = ${request.body.description?.trim() ?? null},
         field_type = ${nextType}, value_mode = ${nextMode}, calculation = ${nextCalculation ? tx.json(nextCalculation) : null},
         options = ${tx.json(request.body.options)}, validation = ${tx.json(request.body.validation)}, active = ${request.body.active},
         version = version + 1, updated_at = now() WHERE id = ${field.id} RETURNING version`;
+      if (request.body.active && !field.active && (await tx`SELECT 1 FROM campaign c JOIN campaign_field binding ON binding.campaign_id=c.id
+        WHERE binding.field_id=${field.id} AND binding.active AND binding.required_stage='LEAD_CREATION' AND c.status='ACTIVE'
+          AND ((c.source_kind='MANUAL' AND ${missingIntakeFields(tx,'MANUAL','MANAGER')})
+            OR (c.source_kind IN ${tx([...importCampaignSources])} AND ${missingIntakeFields(tx,'IMPORT','MANAGER')}))
+        LIMIT 1`).length) throw new HttpError(409,'REQUIRED_INTAKE_FIELD_NOT_WRITABLE');
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id, detail)
         VALUES (${actor.organizationId}, ${field.branch_id}, ${actor.id}, 'FIELD_UPDATED', 'FIELD', ${field.id},
           ${tx.json({ fromVersion: field.version, toVersion: updated[0]!.version })})`;
@@ -262,6 +266,11 @@ export function registerFieldRoutes(app: FastifyInstance, db: Database): void {
           show_in_table = EXCLUDED.show_in_table, show_in_details = EXCLUDED.show_in_details, filterable = EXCLUDED.filterable,
           usable_by_automation = EXCLUDED.usable_by_automation, usable_by_ai = EXCLUDED.usable_by_ai, version = campaign_field.version + 1
         RETURNING version`;
+      if (campaign.status==='ACTIVE' && request.body.active && request.body.requiredStage==='LEAD_CREATION') {
+        const ready=await intakeFieldReadiness(tx,campaign.id);
+        if(campaign.source_kind==='MANUAL' && !ready.manualManager)throw new HttpError(409,'MANUAL_INTAKE_FIELDS_NOT_READY');
+        if(isImportCampaignSource(campaign.source_kind) && !ready.importManager)throw new HttpError(409,'IMPORT_INTAKE_FIELDS_NOT_READY');
+      }
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
         VALUES (${actor.organizationId}, ${campaign.branch_id}, ${actor.id}, 'CAMPAIGN_FIELD_CONFIGURED', 'FIELD', ${field.id})`;
       return { version: updated[0]!.version };

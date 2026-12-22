@@ -1,3 +1,4 @@
+import {intakeFieldReadiness} from '../src/intake-fields.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -32,6 +33,31 @@ test('Campaign intake, scheduling and precise pagination preserve scoped contrac
   const second = await user('Second Agent', 'AGENT', branch, '2025-01-01T00:00:59.999998Z');
   const api = (method: 'GET'|'POST'|'PUT'|'PATCH', path: string, payload?: object, actor = manager) =>
     app.inject({ method, url: path, payload, headers: { origin, cookie: actor.cookie } });
+  await t.test('required input counts respect both API capacities and reject impossible legacy lengths',async()=>{
+    const [target]=await db`INSERT INTO campaign(organization_id,branch_id,name) VALUES(${org},${foreign},'Limits') RETURNING id`;
+    const id=target!.id;
+    let count=0;
+    for(const n of [64,65,200,201]){
+      await db`WITH defs AS (INSERT INTO field_definition(organization_id,branch_id,campaign_id,key,label,field_type)
+        SELECT ${org},${foreign},${id},'key_'||i,'Label '||i,'TEXT' FROM generate_series(${count+1}::int,${n}::int) i RETURNING id)
+        INSERT INTO campaign_field(campaign_id,field_id,required_stage,visible_to_manager,editable_by_manager)
+        SELECT ${id},id,'LEAD_CREATION',true,true FROM defs`;
+      const ready=await intakeFieldReadiness(db,id);
+      assert.equal(ready.manualManager,n<=200);
+      assert.equal(ready.importManager,n<=64);
+      count=n;
+    }
+    const [inactive]=await db`UPDATE field_definition SET active=false WHERE campaign_id=${id} AND key='key_201' RETURNING id,version`;
+    await db`UPDATE campaign SET status='ACTIVE' WHERE id=${id}`;
+    const reactivated=await api('PATCH','/api/fields/'+inactive!.id,{version:inactive!.version,label:'Label 201',validation:{},options:[],active:true},admin);
+    assert.equal(reactivated.statusCode,409,reactivated.body);
+    assert.equal(reactivated.json().error,'REQUIRED_INTAKE_FIELD_NOT_WRITABLE');
+    assert.equal((await intakeFieldReadiness(db,id)).manualManager,true);
+    await db`UPDATE campaign_field SET active=false WHERE campaign_id=${id} AND field_id IN
+      (SELECT id FROM field_definition WHERE campaign_id=${id} AND key<>'key_1')`;
+    await db`UPDATE field_definition SET validation='{"minLength":501}' WHERE campaign_id=${id} AND key='key_1'`;
+    assert.equal((await intakeFieldReadiness(db,id)).manualSuperAdmin,false);
+  });
   async function pages(path: string) {
     const seen: string[] = [];
     let cursor = '';
