@@ -18,7 +18,7 @@ Refresh من`POST /api/conversations/:id/ai-handoff-summary` يتطلبrequestId
 
 تستخدمprovider-independent`AIInferenceAdapter.summarize` وextractive evidence selector الموجودة؛اشتراكextractor لايعنياشتراكHuman authority أوBusiness context. Payload مقتصرعلىpurpose/language/safe attributed references،بحد20مقتطفًا وآخر2000character لكلنص؛selected output حتى8مراجعحقيقية دونfree-text invention أوtools/send/mutation. يتمحذفالمقتطفالحساس بالكامل،بمافيهأنماطالبطاقات/الأسراروالأرقامالعربية؛هذاdevelopment minimization وليسادعاءLive DLP مكتملة.
 
-Live-off يُفحصقبلقراءةconnection_secret أوتكوينProvider payload. لاenvironment switch لتفعيله. Explicit adapter injection مقبولةفقطفي`lead_operations_test` وخارجProduction. Live Verification Pending External Credential/Approval؛التطويروBrowser يستخدمانبياناتاصطناعيةوHTTP mocks فقط.
+يصف هذا الجزء النسخة السابقة للتفويض. راجع [عقد التشغيل الحالي](ai-runtime-authorization.md) لتحديد متى يجوز النقل الخارجي لكل قدرة. يبقى النقل محجوبًا دون تحقق شروط التفويض الخاصة بالمسار. حقن بديل الاختبار محصور في lead_operations_test خارج الإنتاج. اختبارات التطوير والمتصفح تعتمد بيانات اصطناعية ومحاكاة HTTP، والتحقق الحي معلّق على اعتماد خارجي.
 
 ## API وUI
 

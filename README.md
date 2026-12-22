@@ -1,5 +1,7 @@
 # Lead Operations & Sales Management Platform
 
+راجع [سجل قرارات المالك](docs/product-decisions.md) مع المواصفات قبل التنفيذ والقبول. تسري القرارات الأحدث ضمن موضوعها فقط. لا تستعد صلاحية أو سلوكًا قديمًا من نموذج أو تقرير تاريخي.
+
 لتشغيل المنصة على Windows، افتح `start-preview.cmd` للمعاينة أو `start-development.cmd` للتطوير. استخدم `stop-preview.cmd` أو `stop-development.cmd` للإيقاف. [الإعداد والتشخيص والصيانة](docs/runbook.md#تشغيل-المنصة-محليًا-بضغطة-واحدة)
 
 ## 1. About the Project

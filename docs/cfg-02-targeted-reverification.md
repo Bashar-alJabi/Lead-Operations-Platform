@@ -1,5 +1,7 @@
 # إعادة التحقق المستقلة والموجّهة من CFG-02
 
+> وثيقة مؤرخة بحدود النسخة المذكورة أدناه. راجع [سجل القرارات والقبول الحالي](product-decisions.md) قبل اعتماد أي صلاحية أو نتيجة.
+
 ## النسخة والنطاق
 
 أُعيد التحقق في 2026-12-03 من `2bb010a7aecbcea53c81d6e972c51da84db4dd13` على `codex/full-platform-build`. كان HEAD مطابقًا للمرجع البعيد وشجرة العمل نظيفة عند البدء. راجعت التغييرات بين `c945e12` و`2bb010a`، مع [التدقيق الأصلي](final-requirements-audit.md) و[إعادة التحقق السابقة](final-audit-reverification.md) و[سجل الإصلاح](functional-security-remediation.md). استندت معايير القبول إلى [قواعد التفعيل](02-business-rules-permissions.md#17-campaign-activation-rules) و[عقد الدفع](payment-provider-requirements.md) و[متطلبات معالج الحملة](03-integrations-ui-requirements.md).
