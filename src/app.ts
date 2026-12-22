@@ -134,6 +134,10 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
     logController: new SafeRequestLogController(), bodyLimit: 1024 * 1024,
     ajv: { customOptions: { removeAdditional: false } },
   });
+  app.addHook('onSend',async(request,reply,payload)=>{
+    if(request.url.startsWith('/api/'))reply.header('Cache-Control','private, no-store');
+    return payload;
+  });
   await app.register(cookie);
   await app.register(helmet);
   await app.register(rateLimit, { max: options.globalRateLimitMax ?? 120, timeWindow: '1 minute',

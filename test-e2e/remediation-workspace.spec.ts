@@ -5,7 +5,7 @@ import { login } from './returning-conversation-fixture.js';
 import { visitWorkspace } from './workspace-navigation.js';
 import { openFixtureLead } from './fixture-lead.js';
 
-const fixture=async()=>JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;leadId:string};
+const fixture=async()=>JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;leadId:string;conversationId:string};
 
 test('Mobile analytics exposes results and the effective period before expanding filters',async({page})=>{
   await page.setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
@@ -86,4 +86,15 @@ test('Mobile conversation puts the message before optional controls while retain
   await panel.evaluate(e=>e.scrollIntoView({block:'start'}));
   await expect(message).toBeInViewport();
   await page.screenshot({path:'.local/e2e/remediation-chat-ar.png'});
+});
+
+test('Authenticated analytics and conversation reads prevent storage',async({page})=>{
+  await page.setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
+  const {password,leadId,conversationId}=await fixture();
+  await login(page,'manager@browser.test',password);
+  for(const path of ['/api/analytics/overview','/api/leads/'+leadId+'/conversations','/api/conversations/'+conversationId]){
+    const response=await page.request.get(path);
+    expect(response.status(),path).toBe(200);
+    expect(response.headers()['cache-control']).toBe('private, no-store');
+  }
 });

@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test,type Page} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -14,7 +16,7 @@ test('Lead search accepts campaign, branch and owner names within the current as
   await page.getByLabel('Email',{exact:true}).fill(name+'@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+  await verifyAccountMenu(page);
  }
  try{
   await login(manager,'manager');await login(agent,'agent');
@@ -29,13 +31,13 @@ test('Lead search accepts campaign, branch and owner names within the current as
   const assignment=`/api/leads/${id}/assignment`;
   expect((await manager.request.post(assignment,{headers,data:{version:1,agentId:owner,reason:'Assign named search fixture'}})).status()).toBe(200);
   await agent.reload();
+  await visitWorkspace(agent,'Leads');
   const search=agent.locator('.lead-search-form').getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true});
-  const apply=agent.getByRole('button',{name:'Apply filters',exact:true});
   const row=agent.locator(`[data-lead-row="${id}"]`);
   async function runSearch(value:string){
-   await search.fill(value);
-   await Promise.all([agent.waitForResponse(response=>new URL(response.url()).pathname==='/api/leads'&&
-    new URL(response.url()).searchParams.get('q')===value),apply.click()]);
+   const [result]=await Promise.all([agent.waitForResponse(response=>new URL(response.url()).pathname==='/api/leads'&&
+    new URL(response.url()).searchParams.get('q')===value),search.fill(value)]);
+   expect(result.ok()).toBeTruthy();
   }
   for(const term of ['NaMeD sEaRcH',branchName,ownerName]){
    await runSearch(term);

@@ -6,7 +6,7 @@ import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, req
 import { routeLead } from '../routing.js';
 import { recordLeadIntakeOrigin } from '../lead-intake-origin.js';
 import { currentPaymentSession } from '../payments/access.js';
-import { decodeCursor, encodeCursor } from '../pagination.js';
+import { decodeCursor, encodeCursor, timestampPage } from '../pagination.js';
 import { identityLockKeys, normalizeContact } from '../contacts.js';
 import { prepareManualFieldValues, storeManualFieldValues, type ManualFieldInput } from '../field-values.js';
 import { isImportCampaignSource } from '../intake-fields.js';
@@ -26,11 +26,18 @@ const pageQuery={type:'object',additionalProperties:false,properties:{...operati
 export function registerOperationsRoutes(app: FastifyInstance, db: Database): void {
   registerCampaignRoutes(app, db);
   registerBranchTimezoneRoutes(app, db);
-  app.get('/api/branches', async (request) => {
-    const actor = await principalFromRequest(request, db);
-    const rows = await db`SELECT id, name, timezone, active, business_hours, ai_defaults, created_at FROM branch
-      WHERE organization_id = ${actor.organizationId} AND (${actor.role === 'SUPER_ADMIN'} OR id = ${actor.branchId}) ORDER BY name`;
-    return { items: rows };
+  app.get<{Querystring:{limit?:number;cursor?:string}}>('/api/branches',{schema:{querystring:{
+    type:'object',additionalProperties:false,properties:{limit:{type:'integer',minimum:1,maximum:100},cursor:{type:'string',format:'uuid'}}
+  }}},async request=>{
+    const actor=await principalFromRequest(request,db);
+    const {cursor,limit=100}=request.query;
+    const rows=await db`SELECT id,name,timezone,active FROM branch
+      WHERE organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR id=${actor.branchId})
+        AND (${cursor??null}::uuid IS NULL OR name>(SELECT b.name FROM branch b
+          WHERE b.id=${cursor??null} AND b.organization_id=${actor.organizationId}
+            AND (${actor.role==='SUPER_ADMIN'} OR b.id=${actor.branchId})))
+      ORDER BY name LIMIT ${limit+1}`;
+    return {items:rows.slice(0,limit),nextCursor:rows.length>limit?rows[limit-1]!.id:null};
   });
 
   app.post<{ Body: { name: string; timezone: string } }>('/api/branches', {
@@ -189,13 +196,14 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
     });
   });
 
-  app.get<{ Params: { id: string } }>('/api/leads/:id', { schema: { params: idParam } }, async (request) => {
+  app.get<{Params:{id:string};Querystring:{summary?:boolean;relatedCursor?:string}}>('/api/leads/:id', { schema: { params:idParam,querystring:{type:'object',additionalProperties:false,properties:{summary:{type:'boolean'},relatedCursor:{type:'string',maxLength:256}}} } }, async (request) => {
     const actor = await principalFromRequest(request, db);
     return db.begin(async tx => {
       const lead = await requireLead(tx, actor, request.params.id, true);
       if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'LEAD_ACCESS_REVOKED');
-      const boundary = await leadActivityBoundary(tx, lead.id, actor.role==='SUPER_ADMIN');
-      const activities = await tx`SELECT id,CASE WHEN id>=COALESCE(${boundary}::bigint,0) THEN actor_user_id END AS actor_user_id,
+      const cursor=decodeCursor(request.query.relatedCursor);
+      const boundary = request.query.summary ? null : await leadActivityBoundary(tx, lead.id, actor.role==='SUPER_ADMIN');
+      const activities = request.query.summary ? undefined : await tx`SELECT id,CASE WHEN id>=COALESCE(${boundary}::bigint,0) THEN actor_user_id END AS actor_user_id,
         event_type,CASE WHEN id>=COALESCE(${boundary}::bigint,0) OR event_type='NOTE_ADDED' THEN detail ELSE '{}'::jsonb END AS detail,
         created_at FROM lead_activity a WHERE lead_id=${lead.id}
           AND (${boundary}::bigint IS NULL OR id>=${boundary}::bigint OR event_type NOT IN
@@ -204,11 +212,14 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
           AND ${financialActivityVisible(tx,actor)}
         ORDER BY id DESC LIMIT 100`;
       const relatedLeads = lead.contact_id ? await tx`
-        SELECT l.id,l.lifecycle,l.created_at,campaign.name AS campaign_name
+        SELECT l.id,l.lifecycle,l.created_at,l.created_at::text AS cursor_at,campaign.name AS campaign_name
         FROM lead l JOIN campaign ON campaign.id=l.campaign_id AND campaign.organization_id=l.organization_id AND campaign.branch_id=l.branch_id
         WHERE l.id<>${lead.id} AND l.contact_id=${lead.contact_id} AND ${leadOperationalScope(tx,actor)}
-        ORDER BY l.created_at DESC,l.id DESC LIMIT 20` : [];
-      return { lead, activities, relatedLeads };
+          AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR
+            (l.created_at,l.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
+        ORDER BY l.created_at DESC,l.id DESC LIMIT 21` : [];
+      const related=timestampPage(relatedLeads,20);
+      return { lead, activities, relatedLeads:related.items, nextRelatedCursor:related.nextCursor };
     });
   });
 }

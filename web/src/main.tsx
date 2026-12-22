@@ -237,6 +237,7 @@ function App() {
   }
   const [fieldRefresh, setFieldRefresh] = useState(0);
   const [leadActivityRevision, setLeadActivityRevision] = useState(0);
+  const [branchCursor,setBranchCursor]=useState<string|null>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [nextCampaignCursor, setNextCampaignCursor] = useState<string | null>(null);
@@ -266,7 +267,7 @@ function App() {
   const [deactivationTarget, setDeactivationTarget] = useState<{id:string;name:string;operatorId:string}|null>(null);
   const [staffDestination, setStaffDestination] = useState<{id:string;name:string}|null>(null);
   const [nextUserCursor, setNextUserCursor] = useState<string | null>(null);
-  const [detail, setDetail] = useState<{ lead: Lead; activities: { id: number; event_type: string; created_at: string }[];
+  const [detail, setDetail] = useState<{ lead: Lead; nextRelatedCursor:string|null;
     relatedLeads: { id: string; lifecycle: Lead['lifecycle']; campaign_name: string; created_at: string }[] } | null>(null);
   const [detailScope, setDetailScope] = useState('');
   const [busy, setBusy] = useState(false);
@@ -356,14 +357,17 @@ function App() {
     setBusy(true); setError('');
     try {
       const [branchResult, campaignResult, leadResult, userResult] = await Promise.allSettled([
-        api<{ items: Branch[] }>('/api/branches'), api<{ items: Campaign[]; nextCursor: string | null }>('/api/campaigns'),
+        api<{ items: Branch[];nextCursor:string|null }>('/api/branches'), api<{ items: Campaign[]; nextCursor: string | null }>('/api/campaigns'),
         leadListLoaded.current ? api<LeadPage>(leadListUrl(leadQuery,leadFieldColumns,leadPage,leadPageSize)) : Promise.resolve(null),
         user.role === 'AGENT' ? Promise.resolve({ items: [] as ManagedUser[], nextCursor: null }) : api<{ items: ManagedUser[]; nextCursor: string | null }>('/api/users'),
       ]);
       if (sequence !== refreshSequence.current) return;
       const limited = (result:PromiseSettledResult<unknown>) =>
         result.status === 'rejected' && result.reason instanceof ApiError && result.reason.status === 429;
-      if (!limited(branchResult)) setBranches(branchResult.status === 'fulfilled' ? branchResult.value.items : []);
+      if (!limited(branchResult)) {
+        setBranches(branchResult.status==='fulfilled'?branchResult.value.items:[]);
+        setBranchCursor(branchResult.status==='fulfilled'?branchResult.value.nextCursor:null);
+      }
       if (!limited(campaignResult)) {
         setCampaigns(campaignResult.status === 'fulfilled' ? campaignResult.value.items : []);
         setNextCampaignCursor(campaignResult.status === 'fulfilled' ? campaignResult.value.nextCursor : null);
@@ -388,7 +392,7 @@ function App() {
   }
   useEffect(() => {
     leadListLoaded.current=false;
-    setBranches([]); setCampaigns([]); setLeads([]); setCampaignTableFields([]); setLeadFieldColumns(null); setUsers([]); setNextCampaignCursor(null); setLeadTotal(0); setNextUserCursor(null); setLeadRetryAfter(0); setLeadLoading(false);
+    setBranchCursor(null); setBranches([]); setCampaigns([]); setLeads([]); setCampaignTableFields([]); setLeadFieldColumns(null); setUsers([]); setNextCampaignCursor(null); setLeadTotal(0); setNextUserCursor(null); setLeadRetryAfter(0); setLeadLoading(false);
     if(user)setLeadColumns(defaultLeadColumns(user.role));
     setHoursResource(null); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null);
     void refresh(); return () => { refreshSequence.current++; leadRevision.current++; leadRequest.current?.abort(); };
@@ -410,7 +414,7 @@ function App() {
     setDetail(null); setDetailScope('');
     if (!selectedLead || !currentDetailScope) return;
     const controller = new AbortController();
-    void api<typeof detail>(`/api/leads/${selectedLead}`, { signal: controller.signal }).then(result => {
+    void api<typeof detail>(`/api/leads/${selectedLead}?summary=true`, { signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) { setDetail(result); setDetailScope(currentDetailScope); }
     }).catch(failure => { if (!controller.signal.aborted) setError(String(failure)); });
     return () => controller.abort();
@@ -679,6 +683,18 @@ function App() {
     onSignOut={()=>void api('/api/auth/logout', { method: 'POST' }).then(endSession).catch(failure => setError(String(failure)))}>
     {discardAction&&<DiscardDialog locale={locale} onCancel={()=>setDiscardAction(null)} onDiscard={()=>{setDiscardAction(null);discardAction();}}/>}
     <Suspense fallback={<div className="loading" role="status">{t.loading}</div>}>
+    {isAdmin&&branchCursor&&<button type="button" className="secondary" disabled={busy} onClick={async()=>{
+      const sequence=refreshSequence.current;
+      setBusy(true);
+      try{
+        const result=await api<{items:Branch[];nextCursor:string|null}>('/api/branches?cursor='+encodeURIComponent(branchCursor));
+        if(sequence===refreshSequence.current){
+          setBranches(rows=>[...new Map([...rows,...result.items].map(row=>[row.id,row])).values()]);
+          setBranchCursor(result.nextCursor);
+        }
+      }catch(failure){if(sequence===refreshSequence.current)setError(String(failure));}
+      finally{if(sequence===refreshSequence.current)setBusy(false);}
+    }}>{{ar:'عرض فروع إضافية',en:'Load more branches',fr:'Afficher plus d’agences'}[locale]}</button>}
     {selectedCampaign && campaignGuideStep && (page==='paymentSetup'||page==='automations') &&
       <button className="link" onClick={()=>setPage('campaigns')}>{campaignGuideLabels[locale].resume}</button>}
     {error && <div role="alert" className="error">{error}</div>}
@@ -784,10 +800,20 @@ function App() {
         <ul>{detail.relatedLeads.map(related => <li key={related.id}>
           <button type="button" className="link" onClick={()=>openLead(related.id)}>{related.campaign_name} · {new Date(related.created_at).toLocaleDateString(locale)}</button>
         </li>)}</ul>
+        {detail.nextRelatedCursor&&<button className="secondary" type="button" disabled={busy} onClick={async()=>{
+          setBusy(true);
+          try{
+            const next=await api<NonNullable<typeof detail>>('/api/leads/'+selectedLead+'?summary=true&relatedCursor='+encodeURIComponent(detail.nextRelatedCursor!));
+            setDetail(current=>current!==detail?current:{...next,relatedLeads:[...new Map([...current.relatedLeads,...next.relatedLeads].map(row=>[row.id,row])).values()]});
+          }catch(failure){
+            if(failure instanceof ApiError&&[401,403,404].includes(failure.status))setDetail(current=>current===detail?null:current);
+            setError(String(failure));
+          }finally{setBusy(false);}
+        }}>{{ar:'عرض المزيد من العملاء المرتبطين',en:'More related leads',fr:'Plus de prospects associés'}[locale]}</button>}
       </details>}
       {canManage && <div className="actions">{(['OPEN','CLOSED','ARCHIVED'] as const).filter((state) => state !== detail.lead.lifecycle).map((state) =>
         <button key={state} className="secondary" onClick={() => { setBusy(true); api(`/api/leads/${selectedLead}/lifecycle`, { method: 'POST', body: JSON.stringify({ lifecycle: state }) })
-          .then(() => api<typeof detail>(`/api/leads/${selectedLead}`)).then(result => {setDetail(result);setDetailScope(currentDetailScope);}).catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{state === 'OPEN' ? t.reopen : state === 'CLOSED' ? t.close : t.archive}</button>)}</div>}
+          .then(() => api<typeof detail>(`/api/leads/${selectedLead}?summary=true`)).then(result => {setDetail(result);setDetailScope(currentDetailScope);}).catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{state === 'OPEN' ? t.reopen : state === 'CLOSED' ? t.close : t.archive}</button>)}</div>}
       </section>
       <LeadCustomerOperations key={currentDetailScope+':'+selectedLead+':'+detail.lead.campaign_id}
         leadId={selectedLead} lifecycle={detail.lead.lifecycle} role={user.role} actorId={user.id} locale={locale} api={api}
@@ -803,7 +829,7 @@ function App() {
             {section==='overview'&&canManage&&<LeadIntakeOrigin leadId={selectedLead} revision={detail.lead.version} locale={locale} api={api}/>}
             <LeadWorkflow lead={detail.lead} role={user.role} locale={locale} api={api} activityRevision={leadActivityRevision}
               section={section} onChanged={async()=>{
-                const result=await api<typeof detail>('/api/leads/'+selectedLead);
+                const result=await api<typeof detail>('/api/leads/'+selectedLead+'?summary=true');
                 setDetail(current=>current?.lead.id===selectedLead?result:current);
                 setLeadActivityRevision(n=>n+1);
               }}/>

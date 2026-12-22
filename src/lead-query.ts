@@ -106,11 +106,11 @@ function searchCurrentLeadFields(tx:postgres.TransactionSql,actor:Principal,sear
      WHEN 'DATE' THEN starts_with(fv.value#>>'{}',${search})
      WHEN 'TIME' THEN starts_with(fv.value#>>'{}',${search})
      WHEN 'DATETIME' THEN starts_with(lower(fv.value#>>'{}'),${search})
-     ELSE strpos(lower(normalize(fv.value#>>'{}',NFKC)),${search})>0 END
+     ELSE strpos(lower(normalize(fv.value#>>'{}',NFKC) COLLATE pg_catalog.pg_unicode_fast),${search})>0 END
     WHEN 'number' THEN (fv.value#>>'{}')::numeric=${numeric}::numeric
     WHEN 'boolean' THEN fv.value#>>'{}'=${search}
     WHEN 'array' THEN EXISTS(SELECT 1 FROM jsonb_array_elements_text(fv.value) v(value)
-     WHERE strpos(lower(normalize(v.value,NFKC)),${search})>0)
+     WHERE strpos(lower(normalize(v.value,NFKC) COLLATE pg_catalog.pg_unicode_fast),${search})>0)
     WHEN 'object' THEN fd.field_type='CURRENCY' AND (
      lower(fv.value->>'currency')=${search} OR
      CASE WHEN jsonb_typeof(fv.value->'amount')='number' THEN (fv.value->>'amount')::numeric=${numeric}::numeric ELSE false END
@@ -118,7 +118,7 @@ function searchCurrentLeadFields(tx:postgres.TransactionSql,actor:Principal,sear
     OR EXISTS(SELECT 1 FROM jsonb_array_elements(fd.options) opt(value)
      WHERE ((jsonb_typeof(fv.value)='string' AND fv.value#>>'{}'=opt.value->>'value')
        OR (jsonb_typeof(fv.value)='array' AND fv.value ? (opt.value->>'value')))
-       AND strpos(lower(normalize(opt.value->>'label',NFKC)),${search})>0)))`;
+       AND strpos(lower(normalize(opt.value->>'label',NFKC) COLLATE pg_catalog.pg_unicode_fast),${search})>0)))`;
  const calculated=searchableCalculations.length ? tx`EXISTS(
   SELECT 1 FROM (
    SELECT array_agg(DISTINCT fd.calculation->>'kind') AS kinds
@@ -156,16 +156,16 @@ export function leadPredicate(tx:postgres.TransactionSql,actor:Principal,q:LeadF
   AND (${!q.humanQueue} OR EXISTS(SELECT 1 FROM operational_conversation cv WHERE cv.lead_id=l.id
    AND (${q.humanQueue==='HANDOFF'} AND ${requiresStaffHandoff(tx)} OR ${q.humanQueue==='REPLY'} AND ${awaitingStaffReply(tx,actor)})))
   AND (${q.lifecycle??null}::text IS NULL OR l.lifecycle=${q.lifecycle??null}) AND (${q.sourceKind??null}::text IS NULL OR l.source_kind=${q.sourceKind??null})
-  AND (${search}='' OR starts_with(lower(c.name),${search}) OR starts_with(c.email_normalized,${search})
+  AND (${search}='' OR starts_with(lower(normalize(c.name,NFKC) COLLATE pg_catalog.pg_unicode_fast),${search}) OR starts_with(c.email_normalized,${search})
     OR (${phone!==''} AND starts_with(c.phone_normalized,${phone})) OR l.id=${id}::uuid
     OR EXISTS(SELECT 1 FROM campaign matching_campaign
       WHERE (matching_campaign.id,matching_campaign.organization_id,matching_campaign.branch_id)=(l.campaign_id,l.organization_id,l.branch_id)
-       AND starts_with(lower(normalize(matching_campaign.name,NFKC)),${search}))
+       AND starts_with(lower(normalize(matching_campaign.name,NFKC) COLLATE pg_catalog.pg_unicode_fast),${search}))
     OR EXISTS(SELECT 1 FROM branch matching_branch WHERE matching_branch.id=l.branch_id AND matching_branch.organization_id=l.organization_id
-       AND starts_with(lower(normalize(matching_branch.name,NFKC)),${search}))
+       AND starts_with(lower(normalize(matching_branch.name,NFKC) COLLATE pg_catalog.pg_unicode_fast),${search}))
     OR EXISTS(SELECT 1 FROM user_account matching_owner
       WHERE (matching_owner.id,matching_owner.organization_id,matching_owner.branch_id)=(l.assigned_agent_id,l.organization_id,l.branch_id)
-       AND starts_with(lower(normalize(matching_owner.name,NFKC)),${search}))
+       AND starts_with(lower(normalize(matching_owner.name,NFKC) COLLATE pg_catalog.pg_unicode_fast),${search}))
     OR ${searchCurrentLeadFields(tx,actor,search,phone,asOf)})
   AND (${q.from??null}::text::timestamptz IS NULL OR l.created_at>=${q.from??null}::text::timestamptz) AND (${q.to??null}::text::timestamptz IS NULL OR l.created_at<=${q.to??null}::text::timestamptz)
   AND (${q.followup??null}::text IS NULL OR ${q.followup==='NONE'} AND NOT EXISTS(SELECT 1 FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN')
