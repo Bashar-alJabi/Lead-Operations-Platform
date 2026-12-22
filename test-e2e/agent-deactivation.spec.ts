@@ -16,7 +16,7 @@ test('A manager previews active work and disables an Agent using localized manag
   await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('button',{name:'Users',exact:true}).click();
+  await page.getByRole('button',{name:'Team',exact:true}).click();
   const {items}=await expectResult(await page.request.get('/api/users'));
   const agent=items.find((item:{email:string})=>item.email===agentEmail);
   const {id:campaign}=await expectResult(await page.request.post('/api/campaigns',{headers,data:{

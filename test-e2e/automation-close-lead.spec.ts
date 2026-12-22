@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -12,7 +14,7 @@ test('An authorized rule closes a lead when Campaign Status changes and required
   await page.getByLabel('Email', { exact: true }).fill('manager@browser.test');
   await page.getByLabel('Password', { exact: true }).fill(fixture.password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  await verifyAccountMenu(page);
   const { branchId } = await (await page.request.get('/api/auth/me')).json();
   const campaign = await page.request.post('/api/campaigns', { headers, data: { branchId, name: 'Synthetic closure automation campaign' } });
   expect(campaign.status(), await campaign.text()).toBe(201);
@@ -35,7 +37,7 @@ test('An authorized rule closes a lead when Campaign Status changes and required
   const requiredField = await addField('browser_closure_required', 'Closure evidence', 'TEXT', 'CLOSE');
   const activate = await page.request.post(campaignPath + '/activate', { headers });
   expect(activate.status(), await activate.text()).toBe(200);
-  await page.getByRole('button', { name: 'Automations', exact: true }).click();
+  await visitWorkspace(page,'Automations');
   const workspace = page.locator('[data-automation-workspace]'), editor = workspace.locator('[data-automation-editor]');
   async function approve(name: string, action: string) {
     await workspace.getByRole('button', { name: 'New automation', exact: true }).click();
@@ -79,6 +81,7 @@ test('An authorized rule closes a lead when Campaign Status changes and required
   await expect(outcomes.filter({ hasText: 'Required closure fields are missing' })).toHaveCount(1);
   await outcomes.filter({ hasText: 'Action applied' }).getByRole('button', { name: 'Open lead', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Synthetic ready for closure' })).toBeVisible();
+  await page.getByRole('tab',{name:'Activity',exact:true}).click();
   await expect(page.getByText('Lead closed by automation', { exact: true })).toBeVisible();
   const completed = await page.request.get('/api/leads/' + closed);
   expect((await completed.json()).lead.lifecycle).toBe('CLOSED');

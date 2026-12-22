@@ -11,7 +11,7 @@ test('A manager reads Agent workload, changes default capacity and reviews safe 
   await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('button',{name:'Users',exact:true}).click();
+  await page.getByRole('button',{name:'Team',exact:true}).click();
   const agent=(await (await page.request.get('/api/users')).json()).items.find((item:{email:string})=>item.email==='agent@browser.test');
   const root='/api/users/'+agent.id+'/agent-profile';
   const before=(await (await page.request.get(root)).json());

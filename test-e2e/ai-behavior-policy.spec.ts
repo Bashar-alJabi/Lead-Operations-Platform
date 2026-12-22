@@ -1,3 +1,4 @@
+import { verifyAccountMenu } from './account-menu.js';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -6,13 +7,13 @@ test('AI behavior policies configure scoped disclosure/handoff and explicit retu
   const fixture = JSON.parse(await readFile(resolve('.local/e2e/fixture.json'), 'utf8')) as { password: string };
   const context = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), agentContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), page = await context.newPage(), agent = await agentContext.newPage(), errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && /same key|unique.*key/i.test(m.text())) errors.push(m.text()); }); const origin = 'http://127.0.0.1:4100';
-  const login = async (p: Page, name: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(name + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(fixture.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await expect(p.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible(); };
+  const login = async (p: Page, name: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(name + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(fixture.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await verifyAccountMenu(p); };
   try {
     await login(page, 'manager'); const manager = await (await page.request.get('/api/auth/me')).json();
     const made = await page.request.post('/api/campaigns', { headers: { origin }, data: { name: 'Browser AI Behavior Policy', branchId: manager.branchId, routingMethod: 'MANUAL' } }); expect(made.status()).toBe(201); const c = await made.json(), root = '/api/ai/campaigns/' + c.id + '/behavior-policy', defaults = '/api/ai/branches/' + manager.branchId + '/behavior-defaults';
     const branchBefore = await (await page.request.get(defaults)).json();
     let release!: () => void; const delayedLoad = new Promise<void>(resolve => { release = resolve; }); await page.route('**' + root, async route => { if (route.request().method() === 'GET') await delayedLoad; await route.continue(); });
-    await page.getByRole('button', { name: 'Campaigns', exact: true }).click(); await page.getByRole('button', { name: 'Retry', exact: true }).click(); await page.getByRole('row').filter({ hasText: 'Browser AI Behavior Policy' }).getByRole('button', { name: 'Details', exact: true }).click();
+    await page.getByRole('button', { name: 'Campaigns', exact: true }).click(); await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click(); await page.getByRole('row').filter({ hasText: 'Browser AI Behavior Policy' }).getByRole('button', { name: 'Details', exact: true }).click();
     const panel = page.locator('[data-campaign-ai-behavior]'), branch = panel.locator('[data-ai-behavior-scope="BRANCH"]'), campaign = panel.locator('[data-ai-behavior-scope="CAMPAIGN"]');
     await expect(campaign.getByRole('button', { name: 'Save AI behavior', exact: true })).toBeDisabled(); release();
     const label = (scope: 'Branch AI behavior defaults' | 'Campaign AI behavior', field: string) => scope + ' · ' + field;

@@ -1,3 +1,4 @@
+import { visitWorkspace } from './workspace-navigation.js';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -29,8 +30,9 @@ test('AI runtime approval is campaign-scoped, explicit, versioned and revocable 
   const root=`/api/ai/campaigns/${campaignId}`;
   const saved=await page.request.put(root+'/configuration',{headers,data:{version:0,definition:config,reason:'Select a scoped profile'}});
   expect(saved.status(),await saved.text()).toBe(200);
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
-  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+
+  await visitWorkspace(page,'Campaigns');
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
   await (await campaignRow(page,name)).getByRole('button',{name:'Details',exact:true}).click();
   const panel=page.locator('[data-campaign-ai-runtime]');
   await expect(panel).toContainText('Isolated synthetic transport');

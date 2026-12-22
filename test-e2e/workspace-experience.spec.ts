@@ -1,25 +1,21 @@
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {login} from './returning-conversation-fixture.js';
 
-test('Appearance is applied before sign-in, persists, and follows the system when selected',async({page})=>{
+test('Appearance is applied before sign-in, persists, and stays explicit after system changes',async({page})=>{
   await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
   await page.goto('/');
   await page.getByRole('combobox',{name:'Language'}).selectOption('en');
   const appearance=page.getByRole('button',{name:/^Appearance:/});
-  const options=page.getByRole('menu',{name:'Appearance'});
+  await expect(page.getByRole('menu',{name:'Appearance'})).toHaveCount(0);
   const background=()=>page.locator('html').evaluate(element=>getComputedStyle(element).backgroundColor);
-  await expect(appearance).toHaveAccessibleName('Appearance: System');
+  await expect(appearance).toHaveAccessibleName('Appearance: Light');
   const light=await background();
   expect(light).toBe('rgb(234, 234, 244)');
-  await appearance.press('ArrowDown');
-  await expect(options.getByRole('menuitemradio',{name:'System'})).toBeFocused();
-  await options.getByRole('menuitemradio',{name:'System'}).press('End');
-  const darkChoice=options.getByRole('menuitemradio',{name:'Dark'});
-  await expect(darkChoice).toBeFocused();
-  await darkChoice.press('Enter');
-  await expect(options).not.toBeVisible();
+  await appearance.press('Enter');
+  await expect(appearance).toHaveAttribute('aria-pressed','true');
   await expect(appearance).toBeFocused();
   await expect(page.locator('html')).toHaveAttribute('data-appearance','dark');
   await expect.poll(background).not.toEqual(light);
@@ -28,15 +24,12 @@ test('Appearance is applied before sign-in, persists, and follows the system whe
   await page.reload();
   await expect(appearance).toHaveAccessibleName('Appearance: Dark');
   await expect.poll(background).toBe(dark);
-  await appearance.click();
-  await expect(darkChoice).toHaveAttribute('aria-checked','true');
-  await darkChoice.press('Escape');
+  await appearance.press('Space');
   await expect(appearance).toBeFocused();
-  await appearance.click();
-  await options.getByRole('menuitemradio',{name:'System'}).click();
+  await expect(appearance).toHaveAttribute('aria-pressed','false');
   await expect.poll(background).toBe(light);
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
-  await expect.poll(background).toBe(dark);
+  await expect.poll(background).toBe(light);
   await expect(page.locator('.auth-card').getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
 });
 
@@ -52,8 +45,8 @@ test('V5 frame and operational dashboard retain their light and dark visual stru
     {name:'Dark',canvas:'rgb(23, 20, 35)',sidebar:'rgb(20, 16, 33)'},
   ];
   for(const variant of variants){
-    await appearance.click();
-    await page.getByRole('menuitemradio',{name:variant.name,exact:true}).click();
+    if(await appearance.getAttribute('aria-label')!=='Appearance: '+variant.name)await appearance.click();
+    await expect(appearance).toHaveAccessibleName('Appearance: '+variant.name);
     await expect(page.locator('.workspace-frame')).toHaveCSS('background-color',variant.canvas);
     await expect(page.locator('.sidebar')).toHaveCSS('background-color',variant.sidebar);
     await expect(page.locator('.sidebar')).toHaveCSS('width','226px');
@@ -61,6 +54,7 @@ test('V5 frame and operational dashboard retain their light and dark visual stru
     await expect(page.locator('.dashboard-focus .workflow-motif li')).toHaveCount(3);
   }
   await page.getByRole('button',{name:'Open notification center',exact:true}).click();
+  await page.getByRole('button',{name:'View all notifications',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Notifications',level:1})).toBeVisible();
 });
 
@@ -108,7 +102,7 @@ test('V5 shares spacing and Light action contrast across forms, menus and naviga
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('fr');
 
   const nav=page.locator('.sidebar nav');
-  const leads=nav.getByRole('button',{name:'Prospects',exact:true});
+  const leads=nav.getByRole('button',{name:'Opérations',exact:true});
   await leads.click();
   await expect(leads).toHaveCSS('color','rgb(255, 255, 255)');
   await leads.hover();
@@ -131,14 +125,12 @@ test('V5 shares spacing and Light action contrast across forms, menus and naviga
 
   const appearance=page.locator('.workspace-controls .appearance-trigger');
   await appearance.click();
-  const menu=page.getByRole('menu',{name:'Apparence'});
-  await expect(menu).toHaveCSS('gap','4px');
-  const selected=menu.getByRole('menuitemradio',{checked:true});
-  await expect(selected).toHaveCSS('color','rgb(255, 255, 255)');
-  await expect(selected.locator('.ui-icon')).toHaveCSS('color','rgb(255, 255, 255)');
-  await menu.getByRole('menuitemradio',{name:'Sombre',exact:true}).click();
+  await expect(appearance).toHaveAttribute('aria-pressed','true');
+  await expect(appearance).toBeFocused();
+  await expect(page.getByRole('menu',{name:'Apparence'})).toHaveCount(0);
+  await expect(appearance.locator('.appearance-icon')).toBeVisible();
   await expect(leads).toHaveCSS('color','rgb(36, 16, 68)');
-  await nav.getByRole('button',{name:'Automatisations',exact:true}).click();
+  await nav.getByRole('button',{name:'Gouvernance',exact:true}).click();
   await expect(page.locator('[data-automation-processing]>label+button')).toHaveCSS('margin-block-start','12px');
 });
 
@@ -159,13 +151,13 @@ test('Accessible quick navigation follows role scope and remains usable in Arabi
   await dashboard.press('Enter');
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('heading',{name:'Dashboard',exact:true})).toBeFocused();
-  await expect(page.locator('[data-dashboard-metric="active"]')).toBeVisible();
+  await expect(page.locator('[data-dashboard-metric="monthlyEnrollments"]')).toBeVisible();
   await menu.click();
   await search.press('Escape');
   await expect(menu).toBeFocused();
 
   await page.setViewportSize({width:390,height:844});
-  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+  await verifyAccountMenu(page);
   await page.getByRole('combobox',{name:'Language'}).selectOption('ar');
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   const mobile=page.getByRole('button',{name:'قائمة التنقل'});
@@ -173,18 +165,18 @@ test('Accessible quick navigation follows role scope and remains usable in Arabi
   await mobile.click();
   await expect(mobile).toHaveAttribute('aria-expanded','true');
   const nav=page.getByRole('navigation',{name:'التنقل في المنصة'});
-  await nav.getByRole('button',{name:'الفرص',exact:true}).click();
+  await nav.getByRole('button',{name:'العملاء المحتملون',exact:true}).click();
   await expect(mobile).toHaveAttribute('aria-expanded','false');
-  await expect(page.locator('main h1')).toHaveText('الفرص');
+  await expect(page.locator('main h1')).toHaveText('العملاء المحتملون');
   await page.getByRole('combobox',{name:'Language'}).selectOption('fr');
   await expect(page.locator('html')).toHaveAttribute('dir','ltr');
   await expect(page.locator('main h1')).toHaveText('Prospects');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   const appearance=page.getByRole('button',{name:/^Apparence:/});
   await appearance.click();
-  const options=page.getByRole('menu',{name:'Apparence'});
-  await expect(options).toBeVisible();
-  const rectangle=await options.boundingBox();
+  await expect(appearance).toBeFocused();
+  await expect(page.getByRole('menu',{name:'Apparence'})).toHaveCount(0);
+  const rectangle=await appearance.boundingBox();
   expect(rectangle?.x).toBeGreaterThanOrEqual(0);
   expect(rectangle!.x+rectangle!.width).toBeLessThanOrEqual(390);
 });
@@ -193,10 +185,11 @@ test('An unsaved lead form keeps its values until the manager confirms leaving',
   const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
   await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
   await login(page,'manager@browser.test',password);
+  await page.locator('.sidebar').getByRole('button',{name:'Leads',exact:true}).click();
   await page.getByRole('button',{name:'New lead',exact:true}).click();
   const contact=page.locator('.form-panel').getByLabel('Contact',{exact:true});
   await contact.fill('Synthetic unsaved contact');
-  const dashboard=page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Dashboard',exact:true});
+  const dashboard=page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Branch dashboard',exact:true});
   await dashboard.click();
   const dialog=page.getByRole('dialog',{name:'Unsaved changes'});
   await expect(dialog.getByRole('button',{name:'Keep editing',exact:true})).toBeFocused();
@@ -217,23 +210,23 @@ test('Follow-up workspace distinguishes loading, an empty queue and a failed rea
   await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
   await login(page,'agent@browser.test',password);
   const nav=page.getByRole('navigation',{name:'Workspace navigation'});
-  const path='**/api/followups';
+  const path=/\/api\/followups\?/;
   let respond!:()=>void;
   const pending=new Promise<void>(ready=>{respond=ready;});
   await page.route(path,async route=>{
     await pending;
-    await route.fulfill({json:{items:[],nextCursor:null}});
+    await route.fulfill({json:{items:[],nextCursor:null,total:0,counts:{overdue:0,today:0,upcoming:0,completed:0}}});
   });
-  await nav.getByRole('button',{name:'Follow-ups',exact:true}).click();
+  await nav.getByRole('button',{name:'My tasks',exact:true}).click();
   try{
     await expect(page.getByRole('status',{name:'',exact:true}).filter({hasText:'Loading follow-ups'})).toBeVisible();
-    await expect(page.getByText('No follow-ups in your scope', {exact:true})).not.toBeVisible();
+    await expect(page.getByText('No tasks match these filters.', {exact:true})).not.toBeVisible();
   }finally{respond();}
-  await expect(page.getByText('No follow-ups in your scope',{exact:true})).toBeVisible();
+  await expect(page.getByText('No tasks match these filters.',{exact:true})).toBeVisible();
   await page.unroute(path);
   await page.route(path,route=>route.fulfill({status:503,json:{error:'SYNTHETIC_READ_FAILURE'}}));
   await nav.getByRole('button',{name:'Dashboard',exact:true}).click();
-  await nav.getByRole('button',{name:'Follow-ups',exact:true}).click();
+  await nav.getByRole('button',{name:'My tasks',exact:true}).click();
   await expect(page.locator('main').getByRole('alert')).toBeVisible();
-  await expect(page.getByText('No follow-ups in your scope',{exact:true})).not.toBeVisible();
+  await expect(page.getByText('No tasks match these filters.',{exact:true})).not.toBeVisible();
 });

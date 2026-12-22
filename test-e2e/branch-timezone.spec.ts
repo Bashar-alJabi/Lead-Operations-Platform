@@ -10,12 +10,12 @@ test('An administrator adjusts a branch timezone and working hours reflects the 
   await page.getByLabel('Email',{exact:true}).fill('admin@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('button',{name:'Branches',exact:true}).click();
+  await page.getByRole('button',{name:'Branches & team',exact:true}).click();
   const name='Timezone test branch '+randomUUID().slice(0,8);
   const created=await page.request.post('/api/branches',{headers:{origin:'http://127.0.0.1:4100'},data:{name,timezone:'UTC'}});
   expect(created.status(),await created.text()).toBe(201);
   const {id}=await created.json();
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
   const branch=page.getByRole('row').filter({hasText:name});
   await branch.getByRole('button',{name:'Configure working hours',exact:true}).click();
   const settings=page.locator('[data-branch-timezone]');
