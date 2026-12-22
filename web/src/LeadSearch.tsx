@@ -1,3 +1,4 @@
+import { CompactControls } from './CompactControls.js';
 import {FieldFilterValue} from './FieldFilterValue.js';
 import type {FilterField} from './field-filter.js';
 import {fieldFilterValue,fieldFilterInputValue} from './field-filter.js';
@@ -238,6 +239,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
       if(filterChanged && filtersReady && !retryAfter) void submit(stagedQuery,stagedColumns);
     }}>
     <label>{t.search}<input value={form.q} maxLength={200} placeholder={searchExample} onChange={(event) => set('q', event.target.value)} /></label>
+    <CompactControls label={{ar:'فلاتر القائمة',en:'List filters',fr:'Filtres de liste'}[locale]}>
     {currentUser.role==='SUPER_ADMIN' && select('branchId', t.branch, branches.map((item) => ({ value: item.id, label: item.name })))}
     <LeadFilterSelect title={t.campaign} searchLabel={searchNames.campaigns} locale={locale} api={api} value={form.campaignId}
       url={'/api/campaigns?'+searchScope} options={campaigns.filter(item=>!form.branchId||item.branch_id===form.branchId)}
@@ -275,6 +277,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
       {choices.nextAfter&&<button className="secondary" type="button" disabled={busy} onClick={()=>void moreTableChoices()}>{tableWords.more}</button>}
     </fieldset>}
     </details>
+    </CompactControls>
   </form>
   {!filtersReady && form.from && form.to && <p role="alert" className="error">{{ar:'يجب أن يسبق تاريخ البدء تاريخ الانتهاء.',en:'The start must be before the end.',fr:'Le début doit précéder la fin.'}[locale]}</p>}
   {activeFilters.some(([,value])=>value) && <div className="actions lead-active-filters" aria-label={quick.active}>

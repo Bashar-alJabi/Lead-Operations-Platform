@@ -88,11 +88,12 @@ export function LeadQualification({ leadId, locale, api, onChanged }: { leadId: 
     <button className="link" disabled={busy||changed.length>0} onClick={() => { setBusy(true); setError(''); setHistory(null); void reload().catch(f => setError(String(f))).finally(() => setBusy(false)); }}>{t.reload}</button>
     {error && <div role="alert" className="error">{error}</div>}
     {state && <><small>{t.version}: {state.definitionVersion}</small>{!state.enabled && <p>{t.disabled}</p>}<>
-      <p>{t.info}</p><div data-qualification-result>{state.result ? <><strong>{state.result.complete ? t.complete : t.incomplete}</strong>
+      {!state.enabled && state.questions.length>0&&<h4>{{ar:'الإجابات المحفوظة',en:'Saved answers',fr:'Réponses enregistrées'}[locale]}</h4>}
+      {state.enabled&&<><p>{t.info}</p><div data-qualification-result>{state.result ? <><strong>{state.result.complete ? t.complete : t.incomplete}</strong>
         {required>0&&<progress aria-label={t.pending} max={required} value={Math.max(0,required-missing.size)}/>}
-        <p>{t.pending}: {state.result.missingQuestionIds.length}</p>{state.result.handoff && <p>{t.handoff}</p>}</> : <p>{t.restricted}</p>}</div>
+        <p>{t.pending}: {state.result.missingQuestionIds.length}</p>{state.result.handoff && <p>{t.handoff}</p>}</> : <p>{t.restricted}</p>}</div></>}
       {state.questions.map(q => <div className="lead-field" data-qualification-question={q.id} data-answer-missing={state.enabled&&missing.has(q.id)||undefined} key={q.id}>
-        <label>{q.prompt}{q.required && <small>{t.required}</small>}{state.enabled&&q.editable ? q.field
+        <label>{q.prompt}{state.enabled && q.required && <small>{t.required}</small>}{state.enabled&&q.editable ? q.field
           ? <FieldInput field={q.field} value={drafts[q.id]} ariaLabel={q.prompt} booleanLabels={t} onChange={value => setDrafts(d => ({ ...d, [q.id]: value }))} />
           : <textarea aria-label={q.prompt} maxLength={4000} value={drafts[q.id] == null ? '' : String(drafts[q.id])} onChange={e => setDrafts(d => ({ ...d, [q.id]: e.target.value || null }))} />
           : <strong>{format(q.value)}</strong>}</label><small>{t.source}: {q.source === 'FORM' ? t.form : q.source ?? '—'}</small>

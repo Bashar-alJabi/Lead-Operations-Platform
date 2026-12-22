@@ -1,4 +1,5 @@
-import {useEffect, useState} from 'react';
+import { useVisibleRefresh } from './useVisibleRefresh.js';
+import {useEffect, useRef, useState} from 'react';
 import {Icon} from './WorkspaceIcons';
 import {ApiError} from './api';
 
@@ -23,11 +24,13 @@ export function NotificationPreview({locale, api, onOpen, onPreferences}: {
   const [result,setResult]=useState<Result>({state:'loading'});
   const t=labels[locale];
 
+  const refresh=useRef<()=>Promise<void>>(async()=>{});
+  useVisibleRefresh(result.state==='ready',()=>refresh.current());
   useEffect(()=>{
     const request=new AbortController();
     let timer:number|undefined;
     setResult({state:'loading'});
-    void api<{items:Item[];unreadCount:number}>(`/api/notifications?language=${locale}&limit=5&withUnreadCount=true`,{signal:request.signal}).then(feed=>{
+    const read=()=>api<{items:Item[];unreadCount:number}>(`/api/notifications?language=${locale}&limit=5&withUnreadCount=true`,{signal:request.signal}).then(feed=>{
       if(!request.signal.aborted)setResult({state:'ready',...feed});
     },failure=>{
       if(request.signal.aborted)return;
@@ -35,6 +38,8 @@ export function NotificationPreview({locale, api, onOpen, onPreferences}: {
       setResult({state:'failed',retryAfter:wait});
       if(wait!==null)timer=window.setTimeout(()=>setResult({state:'failed',retryAfter:null}),wait*1000);
     });
+    refresh.current=read;
+    void read();
     return ()=>{request.abort();window.clearTimeout(timer);};
   },[api,locale,revision]);
 

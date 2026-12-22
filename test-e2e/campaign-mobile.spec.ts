@@ -1,0 +1,37 @@
+import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {login,headers} from './returning-conversation-fixture.js';
+import {visitWorkspace} from './workspace-navigation.js';
+
+test('Admin campaign cards translate draft and manual routing, related settings wrap in Arabic',async({page})=>{
+  const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8'));
+  await login(page,'admin@browser.test',password);
+  const scope=await (await page.request.get('/api/campaigns?limit=10')).json();
+  const branchId=scope.items[0].branch_id;
+  const name='Synthetic localization review';
+  const create=await page.request.post('/api/campaigns',{headers,data:{branchId,name,routingMethod:'MANUAL'}});
+  expect(create.status()).toBe(201);
+  await visitWorkspace(page,'Campaigns');
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
+  const row=page.getByRole('row').filter({hasText:name});
+  await expect(row).toContainText('Manual assignment');
+  const theme=page.getByRole('button',{name:/^Appearance:/});
+  if(await theme.getAttribute('aria-pressed')!=='true')await theme.click();
+  const language=page.getByRole('combobox',{name:'Language',exact:true});
+  await language.selectOption('fr');
+  await expect(row.locator('.campaign-card-status')).toHaveText('Brouillon');
+  await expect(row.locator('.campaign-card-routing')).toContainText('Attribution manuelle');
+  await page.screenshot({path:'.local/e2e/remediation-admin-fr.png'});
+  await language.selectOption('ar');
+  await page.setViewportSize({width:390,height:844});
+  await expect(row.locator('.campaign-card-status')).toHaveText('مسودة');
+  await expect(row.locator('.campaign-card-routing')).toContainText('توزيع يدوي');
+  await language.selectOption('en');
+  await visitWorkspace(page,'Payment setup');
+  await language.selectOption('ar');
+  const nav=page.locator('.workspace-subnav');
+  await expect(nav.getByRole('button',{name:'إعداد الدفع',exact:true})).toHaveAttribute('aria-current','page');
+  expect(await nav.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await expect(nav.getByRole('button').last()).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});

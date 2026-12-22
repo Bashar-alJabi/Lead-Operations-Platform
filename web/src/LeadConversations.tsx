@@ -1,3 +1,4 @@
+import { CompactControls } from './CompactControls.js';
 import { useEffect, useRef, useState } from 'react';
 import { MessageAttachment, type Attachment } from './MessageAttachment';
 import { leadLabel } from './LeadLabels.js';
@@ -379,6 +380,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       {!archived&&<button type="button" className="secondary" aria-expanded={contextOpen} onClick={()=>setContextOpen(open=>!open)}>
         {{ar:'المساعد والسجل',en:'Copilot and history',fr:'Copilote et historique'}[locale]}
       </button>}</header>
+      {!archived&&selected?.needs_attention_reason&&<p className="attention" role="status">{attentionReasonLabel(selected.needs_attention_reason,locale)}</p>}
       {archived ? <p>{archiveLabel} · {selected?.origin_branch} / {selected?.origin_campaign}</p> :
         <ConversationNotificationDelivery key={'notice-'+selectedId} conversationId={selectedId} locale={locale} api={api} role={role}/>}
       {reviewable && <div className="panel"><h5>{locale === 'ar' ? 'مراجعة سبب المنع' : locale === 'fr' ? 'Examen du blocage' : 'Review attention'}</h5>
@@ -400,10 +402,11 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
         {reviewBefore && <button className="secondary" disabled={busy}
           onClick={() => void loadAttentionReviews(selectedId, reviewBefore).catch((failure) => setError(String(failure)))}>{t.more}</button>}
       </div>}
-      {!archived && selected?.state !== 'CLOSED' && <div className="actions"><label>{t.takeoverReason}
+      {!archived && selected?.state !== 'CLOSED' && <CompactControls key={'actions-'+selectedId} label={{ar:'إجراءات المحادثة',en:'Conversation actions',fr:'Actions de conversation'}[locale]}>
+      <div className="actions"><label>{t.takeoverReason}
         <input value={takeoverReason} minLength={3} maxLength={500} onChange={(event) => setTakeoverReason(event.target.value)} />
       </label><button className="secondary" disabled={busy || takeoverReason.trim().length < 3}
-        onClick={() => void takeover()}>{t.takeover}</button></div>}
+        onClick={() => void takeover()}>{t.takeover}</button></div>
       {selected?.ai_control_enabled&&selected.state==='HUMAN_ACTIVE'&&selected.controller_type==='HUMAN'&&lifecycle==='OPEN'
         &&(role!=='AGENT'||selected.controller_user_id===actorId)&&<div className="actions" data-conversation-ai-return>
         <label>{aiReturn.reason}<input value={returnReason} minLength={3} maxLength={500} onChange={event=>setReturnReason(event.target.value)} /></label>
@@ -416,6 +419,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           <button className="secondary" disabled={busy||closeReason.trim().length<3}
             onClick={()=>void closeConversation()}>{closeLabels.action}</button>
         </div>}
+      </CompactControls>}
       {!archived&&selected&&<ExternalContact key={selectedId} locale={locale} api={api} conversationId={selectedId}
         revision={selected.version} onRecorded={onClosed}/>}
       <div className="conversation-layout" data-archived={archived} data-context-open={contextOpen}>

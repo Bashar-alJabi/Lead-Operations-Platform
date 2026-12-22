@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from './useVisibleRefresh.js';
 import {useEffect,useRef,useState} from 'react';
 import {NotificationTemplates} from './NotificationTemplates.js';
 import {ApiError} from './api.js';
@@ -106,16 +107,20 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
    }
   } catch(failure){if(n===epoch.current)reportError(failure);}
  }
- async function read(cursor?:string) {
+ // Keep paging and history stable while a user is reviewing prior entries.
+ useVisibleRefresh(!!feed&&!busy&&!link&&!history&&!review&&!retryUntil&&feed.items.length<=50,()=>read(undefined,true));
+ async function read(cursor?:string,background=false) {
   if(retryUntil>Date.now())return;
-  const n=++epoch.current;setHistory(null);setReview(null);setError('');setBusy(true);
+  const n=++epoch.current;
+  if(!background){setHistory(null);setReview(null);setError('');setBusy(true);}
   const params=new URLSearchParams({language:locale,unreadOnly:String(unreadOnly)});
+  if(background&&feed&&feed.items.length>10)params.set('limit',String(feed.items.length));
   if(link)params.set('link',link);
   if(kind)params.set('eventType',kind);
   if(cursor)params.set('cursor',cursor);
   try{
    const next=await api<Feed>('/api/notifications?'+params);
-   if(n===epoch.current)setFeed(current=>cursor&&current?{...next,items:[...current.items,...next.items]}:next);
+   if(n===epoch.current){setError('');setFeed(current=>cursor&&current?{...next,items:[...current.items,...next.items]}:next);}
   }
   catch(failure){if(n===epoch.current){
    if(link&&failure instanceof ApiError&&failure.status===404){setFeed(null);setError({ar:'انتهت صلاحية الرابط أو لم يعد الإشعار متاحًا لحسابك.',en:'The link expired or the notification is no longer available to your account.',fr:'Le lien a expiré ou la notification ne vous est plus accessible.'}[locale]);}

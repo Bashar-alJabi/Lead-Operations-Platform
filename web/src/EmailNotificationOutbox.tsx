@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {NotificationApi,NotificationLocale} from './NotificationCenter.js';
 const words={
- ar:{title:'قائمة بريد الإشعارات الشخصية',note:'تظهر هنا إشعارات حسابك التي جرى تجهيزها للبريد وما زلت مخولًا بفتح فرصها. الانتظار لا يثبت قبول البريد أو وصوله. التفعيل لا يعيد إرسال الأحداث السابقة.',refresh:'تحديث قائمة البريد',older:'إشعارات بريد أقدم',empty:'لا رسائل بريد في هذه الصفحة.',waiting:'بانتظار الإرسال',language:'لغة الإرسال',version:'إصدار التفضيل'},
+ ar:{title:'قائمة بريد الإشعارات الشخصية',note:'تظهر هنا إشعارات حسابك التي جرى تجهيزها للبريد وما زلت مخولًا بعرض العملاء المحتملين المرتبطين بها. الانتظار لا يثبت قبول البريد أو وصوله. التفعيل لا يعيد إرسال الأحداث السابقة.',refresh:'تحديث قائمة البريد',older:'إشعارات بريد أقدم',empty:'لا رسائل بريد في هذه الصفحة.',waiting:'بانتظار الإرسال',language:'لغة الإرسال',version:'إصدار التفضيل'},
  en:{title:'Your notification email queue',note:'Email prepared for your account is shown while you retain access to its lead. Queued does not mean accepted or delivered. Activation does not resend previous events.',refresh:'Refresh email queue',older:'Older queued emails',empty:'No emails on this page.',waiting:'Waiting to send',language:'Delivery language',version:'Preference version'},
  fr:{title:'Votre file d’e-mails de notification',note:'Les e-mails préparés pour votre compte restent visibles si vous avez accès au prospect. En attente ne signifie ni accepté ni livré. L’activation ne renvoie pas les événements précédents.',refresh:'Actualiser la file e-mail',older:'E-mails précédents',empty:'Aucun e-mail sur cette page.',waiting:'En attente d’envoi',language:'Langue d’envoi',version:'Version de préférence'},
 };

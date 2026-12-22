@@ -1,6 +1,13 @@
 type Locale = 'ar' | 'en' | 'fr';
 
 const wording: Record<string, readonly [string, string, string]> = {
+  DRAFT:['مسودة','Draft','Brouillon'],
+  ACTIVE:['نشطة','Active','Active'],
+  INACTIVE:['غير نشطة','Inactive','Inactive'],
+  MANUAL_ROUTING:['توزيع يدوي','Manual assignment','Attribution manuelle'],
+  ROUND_ROBIN:['بالتناوب','Round robin','À tour de rôle'],
+  PERFORMANCE:['حسب الأداء','Performance based','Selon les performances'],
+  WEIGHTED:['توزيع مرجّح','Weighted','Pondérée'],
   OPEN:['مفتوح','Open','Ouvert'],
   CLOSED:['مغلق','Closed','Fermé'],
   ARCHIVED:['مؤرشف','Archived','Archivé'],
@@ -36,4 +43,8 @@ const wording: Record<string, readonly [string, string, string]> = {
 
 export function leadLabel(value: string, locale: Locale): string {
   return wording[value]?.[locale === 'ar' ? 0 : locale === 'en' ? 1 : 2] ?? value.replaceAll('_',' ');
+}
+
+export function routingLabel(value:string|undefined,locale:Locale){
+  return value?leadLabel(value==='MANUAL'?'MANUAL_ROUTING':value,locale):'—';
 }

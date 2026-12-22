@@ -266,3 +266,17 @@
   .lead-query-panel>.lead-search-form{grid-template-columns:minmax(235px,1.7fr) repeat(5,minmax(100px,1fr))}
   .lead-filter-actions{grid-column:span 3;justify-content:flex-end}
 }
+
+button.compact-toggle { display:none }
+.compact-controls { display:contents }
+.analytics-inner-title { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%) }
+@media(max-width:760px){
+  .conversation-panel { scroll-margin-block-start:4rem }
+  button.compact-toggle { display:flex; justify-content:space-between; inline-size:100%; gap:var(--space-2); margin-block:var(--space-2) }
+  .compact-controls[data-open=false]:not(:focus-within) { display:none }
+  .workspace-tabs,.workspace-subnav { flex-wrap:wrap }
+  .workspace-tabs button,.workspace-subnav button { white-space:normal; overflow-wrap:anywhere; max-inline-size:100% }
+  .analytics-report-criteria { display:flex; flex-wrap:wrap; gap:var(--space-2); overflow-wrap:anywhere }
+  .lead-query-panel .lead-quick-views { flex-wrap:nowrap; overflow:auto; padding-block:var(--space-2) }
+  .lead-quick-views button { flex:none }
+}

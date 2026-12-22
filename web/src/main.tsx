@@ -11,7 +11,7 @@ import { ManualCampaignPicker } from './ManualCampaignPicker.js';
 import { LeadIntakeOrigin } from './LeadIntakeOrigin.js';
 import { campaignGuideLabels,type CampaignSetupStep } from './CampaignSetupGuide.js';
 import { LeadSearch, defaultLeadColumns, type LeadColumn } from './LeadSearch.js';
-import { leadLabel } from './LeadLabels.js';
+import { leadLabel, routingLabel } from './LeadLabels.js';
 import type { LeadDetailTab } from './LeadCustomerOperations.js';
 import { BranchTimeWorkspace } from './BranchTimeWorkspace.js';
 import { AgentProfileWorkspace,agentProfileLabel } from './AgentProfileWorkspace.js';
@@ -831,7 +831,7 @@ function App() {
              fields: Object.entries(leadFieldValues).filter(([, value]) => value !== null && value !== undefined && value !== '').map(([fieldId, value]) => ({ fieldId, value })) }), () => {pendingIntake.current=null;setLeadFieldValues({});});
           if (page === 'users') void submit('/api/users', { branchId: form.role === 'SUPER_ADMIN' ? undefined : form.branchId, role: form.role, name: form.name, email: form.email }); }}>
           {page === 'branches' && <>{field('name', t.name)}{field('timezone', t.timezone)}</>}
-          {page === 'campaigns' && <>{field('name', t.name)}{select('branchId', t.branch, branchOptions)}{select('routingMethod', t.routing, ['MANUAL','ROUND_ROBIN','WEIGHTED','PERFORMANCE'].map((value) => ({ value, text: value })))}</>}
+          {page === 'campaigns' && <>{field('name', t.name)}{select('branchId', t.branch, branchOptions)}{select('routingMethod', t.routing, ['MANUAL','ROUND_ROBIN','WEIGHTED','PERFORMANCE'].map((value) => ({ value, text: routingLabel(value,locale) })))}</>}
            {page === 'leads' && <><label>{t.branch}<select required value={form.branchId??''} onChange={event=>{
              const branchId=event.target.value;setForm(current=>({...current,branchId,campaignId:''}));setLeadFieldValues({});setLeadCreationReady(false);
            }}><option value="">{t.select}</option>{branches.filter(branch=>branch.active).map(branch=><option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
@@ -856,8 +856,8 @@ function App() {
         {page === 'campaigns' && campaigns.map((campaign) => <tr key={campaign.id} role="row">
           <td role="cell" className="campaign-card-name"><span className="campaign-card-icon"><Icon name="campaign"/></span><strong dir="auto">{campaign.name}</strong></td>
           <td role="cell" className="campaign-card-branch"><small aria-hidden="true">{t.branch}</small><bdi>{branches.find((item) => item.id === campaign.branch_id)?.name || '—'}</bdi></td>
-          <td role="cell" className="campaign-card-status"><span className="badge" data-tone={campaign.status==='ACTIVE' ? 'positive' : 'neutral'}>{campaign.status}</span></td>
-          <td role="cell" className="campaign-card-routing"><small aria-hidden="true">{t.routing}</small>{campaign.routing_method}<small>{campaign.agents?.map((agent) => agent.name).join(', ') || '—'}</small></td>
+          <td role="cell" className="campaign-card-status"><span className="badge" data-tone={campaign.status==='ACTIVE' ? 'positive' : 'neutral'}>{leadLabel(campaign.status,locale)}</span></td>
+          <td role="cell" className="campaign-card-routing"><small aria-hidden="true">{t.routing}</small>{routingLabel(campaign.routing_method,locale)}<small>{campaign.agents?.map((agent) => agent.name).join(', ') || '—'}</small></td>
           <td role="cell" className="campaign-card-action">{canManage && <button className="link" onClick={() => setSelectedCampaign(campaign.id)}>{t.details}<Icon name="chevron" directional/></button>}</td>
         </tr>)}
         {page === 'branches' && branches.map((branch) => <tr key={branch.id}><td><strong>{branch.name}</strong></td><td>{branch.timezone}</td><td>{branch.active ? t.active : t.inactive}<button className="link" data-hours-open={branch.id} onClick={()=>setHoursResource({scope:'BRANCH',id:branch.id,name:branch.name})}>{locale==='ar'?'إعداد ساعات العمل':locale==='fr'?'Configurer les horaires':'Configure working hours'}</button></td></tr>)}

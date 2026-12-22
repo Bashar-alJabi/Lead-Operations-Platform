@@ -1,3 +1,4 @@
+import { CompactControls } from './CompactControls.js';
 import {FieldFilterValue} from './FieldFilterValue.js';
 import type {FilterField} from './field-filter.js';
 import {fieldFilterValue} from './field-filter.js';
@@ -224,6 +225,15 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead,initialV
   ? {ar:'قيمة حقل في الحملة',en:'Campaign field value',fr:'Valeur d’un champ de campagne'}[locale]:t.none;
  const chosenField=fields.find(f=>f.id===form.fieldId);
  const currentReport=report??achievement;
+ const criteria=new URLSearchParams(applied);
+ const scope=[
+  branches.find(b=>b.id===criteria.get('branchId'))?.name,
+  campaigns.find(c=>c.id===criteria.get('campaignId'))?.name,
+  agents.find(a=>a.id===criteria.get('assignedAgentId'))?.name
+ ].filter(Boolean);
+ const amounts=report?.revenue??achievement?.financialByMode.flatMap(group=>group.revenue)??[];
+ const currencies=[...new Set(amounts.map(row=>row.currency))];
+ const filterTitle={ar:'الفترة والفلاتر',en:'Period and filters',fr:'Période et filtres'}[locale];
  function selectBasis(view:AnalyticsBasis){
   if(view===basis)return;
   setBasis(view);
@@ -240,7 +250,8 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead,initialV
   void load(form,basis,period);
  }
  return <section className="panel" data-analytics-workspace>
-  <h2>{personal?p.personal:t.title}</h2>{personal&&<p>{p.personalScope}</p>}
+  <h2 className={personal?undefined:"analytics-inner-title"}>{personal?p.personal:t.title}</h2>{personal&&<p>{p.personalScope}</p>}
+  <CompactControls label={filterTitle}>
   <div className="analytics-scope-buttons">
    <button type="button" className="secondary" aria-pressed={basis==='COHORT'} disabled={busy} onClick={()=>selectBasis('COHORT')}>{p.cohort}</button>
    <button type="button" className="secondary" aria-pressed={basis==='ACHIEVEMENT'} disabled={busy} onClick={()=>selectBasis('ACHIEVEMENT')}>{p.achievement}</button>
@@ -267,9 +278,10 @@ export function AnalyticsWorkspace({locale,api,user,branches,onOpenLead,initialV
     <label>{p.to}<input type="date" required min={form.from||undefined} value={form.to} onChange={e=>change('to',e.target.value)}/></label>
    </>}
    <button disabled={busy}>{t.apply}</button>
-  </form>{busy&&<p className="loading" role="status">{t.loading}</p>}{error&&<p className="error" role="alert">{t.error}</p>}
+  </form></CompactControls>{busy&&<p className="loading" role="status">{t.loading}</p>}{error&&<p className="error" role="alert">{t.error}</p>}
   {currentReport?.period&&<p className="analytics-report-criteria">
    <strong>{rangeLabel(locale,currentReport.period.from,currentReport.period.to)}</strong>
+   <span>{[achievement?p.achievement:p.cohort,...scope,criteria.get('paymentMode'),...currencies].filter(Boolean).join(' · ')}</span>
    <span>{p.timezone} <bdi>{currentReport.timezone}</bdi></span>
    {achievement&&<button className="secondary" type="button" disabled={busy} onClick={()=>void load(form)}>{t.refresh}</button>}
   </p>}

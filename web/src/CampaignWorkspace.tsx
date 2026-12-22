@@ -1,3 +1,4 @@
+import {leadLabel,routingLabel} from './LeadLabels.js';
 import { useEffect, useState } from 'react';
 import { CampaignTemplates, senderReadinessMessage } from './CampaignTemplates';
 import { CampaignSources } from './CampaignSources';
@@ -179,7 +180,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
       if(next==='payment' || next==='review')void reloadReadiness().catch(failure=>setError(String(failure)));
     }}/>}
     <div className="campaign-stage-content">
-    {show('basics')&&<section className="panel"><p>{t.status}: <strong>{campaign.status}</strong> · {t.version}: {campaign.version}</p>
+    {show('basics')&&<section className="panel"><p>{t.status}: <strong>{leadLabel(campaign.status,locale)}</strong> · {t.version}: {campaign.version}</p>
       <form className="campaign-form" onSubmit={(event) => { event.preventDefault(); void mutate(`/api/campaigns/${id}`, 'PATCH', {
         version: campaign.version, name: form.name, sourceKind: form.sourceKind, routingMethod: form.routingMethod,
         messagingEnabled: form.messagingEnabled, aiEnabled: form.aiEnabled,paymentWorkflow:form.paymentWorkflow,
@@ -197,7 +198,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
         <label>{t.source}<select disabled={!editable || busy} value={form.sourceKind} onChange={(e) => setForm({ ...form, sourceKind: e.target.value })}>
           {[...new Set([form.sourceKind, 'MANUAL','META','GENERIC_SOURCE','IMPORT_CSV','IMPORT_EXCEL','IMPORT_GOOGLE_SHEETS'])].map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
         <label>{t.routing}<select disabled={!editable || busy} value={form.routingMethod} onChange={(e) => setForm({ ...form, routingMethod: e.target.value })}>
-          {['MANUAL','ROUND_ROBIN','WEIGHTED','PERFORMANCE'].map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+          {['MANUAL','ROUND_ROBIN','WEIGHTED','PERFORMANCE'].map((item) => <option key={item} value={item}>{routingLabel(item,locale)}</option>)}</select></label>
         <label>{t.conversion}<select disabled={!editable || busy} value={form.conversion} onChange={(e) => setForm({ ...form, conversion: e.target.value })}>
           <option value="">{t.none}</option><option value="PAYMENT_CONFIRMED">{t.payment}</option><option value="ENROLLMENT_CONFIRMED">{t.enrollment}</option>
           <option value="FIELD_VALUE">{conversionText.field}</option></select></label>
