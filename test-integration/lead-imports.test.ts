@@ -483,7 +483,7 @@ test('Cancellation, expired leases, disabled actors and DB-clock expiry cannot p
  const ms=(await db`SELECT ceil(extract(epoch FROM expires_at-clock_timestamp())*1000)::int n FROM lead_import_file WHERE id=${expiring}`)[0]!.n;await new Promise(r=>setTimeout(r,Math.max(0,ms)+30));
  assert.equal((await api('GET','/api/lead-imports/'+expiring+'/rows?sheet=0')).statusCode,410);await work();assert.equal((await status(expiring)).state,'EXPIRED');await work();assert.equal((await status(expiring)).purged,true);
 });
-test('Compiled import worker scans with real local ClamAV, paginates XLSX and rejects EICAR and disguised archives before any business writes',async t=>{
+test('Compiled import worker scans with real local ClamAV, paginates XLSX and rejects disguised archives before any business writes',async t=>{
  const {db,api,create,work,status,root}=await fixture(t),book=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['name','phone'],...Array.from({length:125},(_,i)=>['Synthetic '+i,'001'+i])]),'Leads');XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['name'],['Second sheet']]),'Other');
  const id=await create({label:'test.xlsx',format:'XLSX'},XLSX.write(book,{type:'buffer',bookType:'xlsx',compression:true}) as Buffer);
@@ -491,10 +491,37 @@ test('Compiled import worker scans with real local ClamAV, paginates XLSX and re
  let log='';child.stdout.on('data',d=>{log+=String(d);});child.stderr.on('data',d=>{log+=String(d);});assert.equal(await new Promise(r=>child.once('exit',r)),0,log);assert.ok(!log.includes('cycle_failed'),log);
  assert.equal((await status(id)).state,'REVIEW');assert.equal((await status(id)).rowCount,126);let cursor=1,seen=0;
  do{const r=await api('GET','/api/lead-imports/'+id+'/rows?sheet=0&after='+cursor);assert.equal(r.statusCode,200,r.body);assert.ok(r.json().items.length<=25);seen+=r.json().items.length;cursor=r.json().nextRow;}while(cursor);assert.equal(seen,125);
- const eicar='X5O!P%@AP[4'+String.fromCharCode(92)+'PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
- const infected=await create({label:'eicar.csv'},Buffer.from(eicar));await work({scanner:clamAvScanner('127.0.0.1',3310)});assert.equal((await status(infected)).state,'REJECTED');assert.equal((await status(infected)).errorCode,'IMPORT_CONTENT_REJECTED');
- await work();const bad=await create({label:'bad.xlsx',format:'XLSX'},Buffer.from('PK\x03\x04bad archive'));await work();assert.equal((await status(bad)).state,'REJECTED');assert.equal((await api('GET','/api/lead-imports/'+bad+'/rows?sheet=0')).statusCode,409);
+ const bad=await create({label:'bad.xlsx',format:'XLSX'},Buffer.from('PK\x03\x04bad archive'));await work();assert.equal((await status(bad)).state,'REJECTED');assert.equal((await api('GET','/api/lead-imports/'+bad+'/rows?sheet=0')).statusCode,409);
  assert.equal((await db`SELECT count(*)::int n FROM lead`)[0]!.n,0);
+});
+test('Real ClamAV rejects EICAR before any rows or business writes',async t=>{
+ const {db,api,create,work,status,storage}=await fixture(t);
+ // The endpoint scanner can quarantine this standard test string before clamd sees it.
+ // Use the storage interface in memory for this probe only. All other uploads use real files.
+ const objects=new Map<string,Buffer>();
+ storage.put=async(key,bytes)=>{objects.set(key,Buffer.from(bytes));};
+ storage.get=async(key,maxBytes)=>{
+   const bytes=objects.get(key);
+   assert(bytes&&bytes.length<=maxBytes);
+   return Buffer.from(bytes);
+ };
+ storage.remove=async key=>{objects.delete(key);};
+ const eicar='X5O!P%@AP[4'+String.fromCharCode(92)+'PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
+ const infected=await create({label:'eicar.csv'},Buffer.from(eicar));
+ const scanner=clamAvScanner('127.0.0.1',3310);
+ let inspected=false;
+ assert.equal(await work({scanner:{async scan(bytes){
+   inspected=true;
+   return scanner.scan(bytes);
+ }}}),true);
+ const rejected=await status(infected);
+ assert.equal(rejected.state,'REJECTED',JSON.stringify({inspected,state:rejected.state,code:rejected.errorCode}));
+ assert.equal(rejected.errorCode,'IMPORT_CONTENT_REJECTED');
+ assert.equal(inspected,true);
+ assert.equal((await api('GET','/api/lead-imports/'+infected+'/rows?sheet=0')).statusCode,409);
+ assert.equal((await db`SELECT count(*)::int n FROM lead`)[0]!.n,0);
+ assert.equal(await cleanupImportStorage(db,storage),true);
+ assert.equal(objects.size,0);
 });
 test('Upload authenticates before parsing, enforces origin/body/format limits, uses generated private keys and rejects storage tampering without partial preview',async t=>{
  const {app,db,upload,create,api,input,users,work,status,storage}=await fixture(t);

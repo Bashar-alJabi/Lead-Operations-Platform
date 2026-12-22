@@ -67,6 +67,16 @@ test('message delivery observability and recovery preserve acceptance, authoriza
       const response = await api('POST', `/api/conversations/${cv}/messages`, name, payload);
       assert.equal(response.statusCode,202,response.body); return { id: response.json().id as string, key, payload };
     };
+    async function acknowledge(expectedReason:'DELIVERY_FAILED'|'SEND_OUTCOME_UNKNOWN') {
+      const current=(await api('GET','/api/conversations/'+cv,'manager')).json().conversation;
+      const response=await api('POST','/api/conversations/'+cv+'/attention/acknowledge','manager',{
+        version:current.version,expectedReason,reviewConfirmed:true,
+        reviewNote:'Synthetic provider review completed. Delivery will not be replayed.',
+      });
+      assert.equal(response.statusCode,200,response.body);
+      assert.equal(response.json().acknowledgedReason,expectedReason);
+      return response.json().reviewId;
+    }
     let calls = 0;
     const success: MessagingSendAdapter = { sendText: async () => ({ providerMessageId: `wamid.success-${++calls}` }),
       sendTemplate: async () => ({ providerMessageId: `wamid.template-${++calls}` }) };
@@ -126,7 +136,11 @@ test('message delivery observability and recovery preserve acceptance, authoriza
     await db.begin((tx)=>applyDeliveryEvent(tx,event));
     const deliveryEvents = (await api('GET',path(first.id)+'/delivery-events','agent')).json();
     assert.equal(deliveryEvents.items[0].status,'FAILED'); assert.equal(deliveryEvents.items[0].payload,undefined);
+    // A summary reset cannot erase the open incident. Only explicit review can close it.
     await db`UPDATE conversation SET needs_attention_reason=NULL WHERE id=${cv}`;
+    assert.equal((await db`SELECT needs_attention_reason FROM conversation WHERE id=${cv}`)[0]!.needs_attention_reason,'DELIVERY_FAILED');
+    const reviewId=await acknowledge('DELIVERY_FAILED');
+    assert.equal((await db`SELECT review_id FROM message_delivery_failure WHERE message_id=${first.id}`)[0]!.review_id,reviewId);
     assert.equal((await api('POST',path(first.id)+'/retry','agent',{ ...retryBody,version:2 })).json().error,'MESSAGE_NOT_RETRYABLE');
     // Even a corrupted job state must not turn accepted delivery into eligibility.
     await db`UPDATE background_job SET status='DEAD' WHERE id=(SELECT job_id FROM outbound_delivery_job WHERE message_id=${first.id})`;
@@ -140,7 +154,7 @@ test('message delivery observability and recovery preserve acceptance, authoriza
     await db`UPDATE conversation_message SET delivery_state='FAILED' WHERE id=${unknown.id}`;
     assert.equal((await api('POST',path(unknown.id)+'/retry','agent',retryBody)).json().error,'SEND_ACCEPTANCE_NOT_EXCLUDED');
     await db`UPDATE conversation_message SET delivery_state='UNKNOWN' WHERE id=${unknown.id}`;
-    await db`UPDATE conversation SET needs_attention_reason=NULL WHERE id=${cv}`;
+    await acknowledge('SEND_OUTCOME_UNKNOWN');
     await db`UPDATE integration_connection SET status='CONNECTED' WHERE id=${connection}`;
     // PREPARED dispatch cannot be recovered while the call is in flight, or after the lease expires into UNKNOWN.
     const flight = await enqueue(); let release = () => {}; let started = () => {};
@@ -157,7 +171,7 @@ test('message delivery observability and recovery preserve acceptance, authoriza
         assert.equal(rejected.json().error,'MESSAGE_NOT_RETRYABLE');
       });
     } finally { release(); await running; }
-    await db`UPDATE conversation SET needs_attention_reason=NULL WHERE id=${cv}`;
+    await acknowledge('SEND_OUTCOME_UNKNOWN');
     await db`UPDATE integration_connection SET status='CONNECTED' WHERE id=${connection}`;
 
     // Pre-dispatch block has no provider attempt and may recover only after current policy allows it.

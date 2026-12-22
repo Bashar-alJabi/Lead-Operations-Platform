@@ -135,7 +135,11 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
     ajv: { customOptions: { removeAdditional: false } },
   });
   app.addHook('onSend',async(request,reply,payload)=>{
-    if(request.url.startsWith('/api/'))reply.header('Cache-Control','private, no-store');
+    // Retain explicit no-store contracts (including provider callbacks).
+    const policy=String(reply.getHeader('Cache-Control')??'');
+    if(request.url.startsWith('/api/')&&!/(^|,)\s*no-store\s*(,|$)/i.test(policy)){
+      reply.header('Cache-Control','private, no-store');
+    }
     return payload;
   });
   await app.register(cookie);

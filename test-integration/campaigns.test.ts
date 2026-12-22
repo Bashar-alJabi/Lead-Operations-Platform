@@ -79,7 +79,10 @@ test('Campaign configuration, readiness, scope, concurrency, and history on Post
   assert.equal(configured.campaign.conversion_config.type, 'PAYMENT_CONFIRMED');
   assert.deepEqual(new Set(configured.issues), new Set([
     'NO_ELIGIBLE_AGENTS_CONFIGURED', 'SOURCE_BINDING_NOT_READY',
-    'MESSAGING_CONFIGURATION_NOT_READY', 'AI_CONFIGURATION_NOT_READY',
+    'AI_MESSAGING_SENDER_UNAVAILABLE', 'AI_CONFIGURATION_NOT_READY',
+    'AI_PUBLISHED_KNOWLEDGE_REQUIRED', 'AI_CONVERSATION_PROFILE_REQUIRED',
+    'AI_DISCLOSURE_POLICY_REQUIRED', 'AI_HANDOFF_POLICY_REQUIRED',
+    'AI_HANDOFF_TARGET_REQUIRED', 'AI_LANGUAGE_REQUIRED',
   ]));
   assert.equal((await send('POST', `/api/campaigns/${id}/activate`, undefined, managerA)).statusCode, 409);
   assert.equal((await send('PUT', `/api/campaigns/${id}/agents`, { agentId: agentB }, managerA)).statusCode, 400);

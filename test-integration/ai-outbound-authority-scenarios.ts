@@ -96,7 +96,7 @@ export async function verifyAIOutboundAuthority(db: Database, app: FastifyInstan
   // Attempts are queried from actual history across the Lead's conversations, never from model counters.
   // Historical fixtures roll back and cannot leave a send intent or be picked up by a worker.
   const rollback = new Error('Rollback synthetic historical policy fixture');
-  for (const [policy] of [[{ maxAttempts: 1 }, 'MAX_ATTEMPTS'], [{ minIntervalSeconds: 3600 }, 'FREQUENCY_LIMIT']] as const) {
+  for (const policy of [{ maxAttempts: 1 }, { minIntervalSeconds: 3600 }] as const) {
     await db`UPDATE campaign SET messaging_policy=${db.json(policy)},version=version+1 WHERE id=${campaign}`;
     const current = await source(); assert.ok((await inspect(current.id)).allowed);
     await assert.rejects(db.begin(async tx => {
@@ -105,7 +105,12 @@ export async function verifyAIOutboundAuthority(db: Database, app: FastifyInstan
       await tx`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,body,delivery_state)
         SELECT ${historical},connection_id,sender_id,'OUTBOUND','FOLLOW_UP','Synthetic historical attempt','SENT' FROM conversation WHERE id=${cv}`;
       const locked = await lockOutboundAuthority(tx, { kind: 'AI_ADMISSION', proposalId: current.id }, cv);
-      assert.ok((await checkOutboundAuthorityPolicy(tx, locked)).allowed, 'A historical follow-up does not consume an inbound reply');
+      const decision = await checkOutboundAuthorityPolicy(tx, locked);
+      if ('minIntervalSeconds' in policy) {
+        assert.deepEqual(decision, { allowed: false, reason: 'FREQUENCY_LIMIT' });
+      } else {
+        assert.equal(decision.allowed, true, 'A historical follow-up does not spend the inbound reply allowance');
+      }
       throw rollback;
     }), (e: unknown) => e === rollback);
   }
