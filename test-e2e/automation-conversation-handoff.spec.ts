@@ -1,3 +1,6 @@
+import { showConversationHistory } from './fixture-lead.js';
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -11,7 +14,7 @@ test('Manager approves a conversation handoff rule and can take over the waiting
  await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
  await page.getByLabel('Password',{exact:true}).fill(fixture.password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+ await verifyAccountMenu(page);
  const {branchId,id:managerId}=await (await page.request.get('/api/auth/me')).json();
  const campaign=await page.request.post('/api/campaigns',{headers,data:{branchId,name:'Automation conversation handoff',routingMethod:'MANUAL'}});
  expect(campaign.status()).toBe(201);const {id:campaignId}=await campaign.json();
@@ -29,8 +32,7 @@ test('Manager approves a conversation handoff rule and can take over the waiting
  expect((await page.request.put(configPath,{headers,data:{version:config.version,
   definition:{...config.definition,handoffSlaMinutes:1},reason:'Measure the approved Automation handoff'}})).status()).toBe(200);
 
- await page.getByRole('button',{name:'Retry',exact:true}).click();
- await page.getByRole('button',{name:'Automations',exact:true}).click();
+ await visitWorkspace(page,'Automations');
  const panel=page.locator('[data-automation-workspace]'),editor=panel.locator('[data-automation-editor]');
  await panel.getByRole('button',{name:'New automation',exact:true}).first().click();
  await editor.getByLabel('Rule name',{exact:true}).fill('Approved automation handoff');
@@ -58,8 +60,10 @@ test('Manager approves a conversation handoff rule and can take over the waiting
  expect(waiting.state).toBe('WAITING_FOR_HUMAN');expect(waiting.controller_type).toBe('NONE');
  expect((await (await page.request.get(root)).json()).lead.assigned_agent_id).toBeNull();
  await execution.getByRole('button',{name:'Open lead',exact:true}).click();
+ await page.getByRole('tab',{name:'Conversations',exact:true}).click();
  const conversations=page.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
  await conversations.getByRole('button',{name:'View messages',exact:true}).click();
+ await showConversationHistory(page);
  const sla=conversations.locator('[data-handoff-sla]');
  await sla.getByRole('button',{name:'Review response timer',exact:true}).click();
  expect((await (await page.request.get(`/api/conversations/${conversationId}/handoff-sla`)).json()).timer.state).toBe('WAITING');

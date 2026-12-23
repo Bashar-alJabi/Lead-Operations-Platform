@@ -1,3 +1,4 @@
+import { verifyAccountMenu } from './account-menu.js';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -6,13 +7,13 @@ test('Approved customer AI tools configure isolated inheritance and explicit den
   const fixture = JSON.parse(await readFile(resolve('.local/e2e/fixture.json'), 'utf8')) as { password: string };
   const context = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), agentContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), page = await context.newPage(), agent = await agentContext.newPage(), errors: string[] = [], origin = 'http://127.0.0.1:4100';
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && /same key|unique.*key/i.test(m.text())) errors.push(m.text()); });
-  const login = async (p: Page, name: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(name + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(fixture.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await expect(p.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible(); };
+  const login = async (p: Page, name: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(name + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(fixture.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await verifyAccountMenu(p); };
   let defaults = '', branchBefore: { definition: { allowedTools: string[] | null } } | null = null, release: () => void = () => {};
   try {
     await login(page, 'manager'); const manager = await (await page.request.get('/api/auth/me')).json(); defaults = '/api/ai/branches/' + manager.branchId + '/tool-defaults'; branchBefore = await (await page.request.get(defaults)).json();
     const created = await page.request.post('/api/campaigns', { headers: { origin }, data: { name: 'Browser Tool Approval Policy', branchId: manager.branchId, routingMethod: 'MANUAL' } }); expect(created.status()).toBe(201); const c = await created.json(), root = '/api/ai/campaigns/' + c.id + '/tool-policy';
     const held = new Promise<void>(r => { release = r; }); await page.route('**' + root, async route => { if (route.request().method() === 'GET') await held; await route.continue(); });
-    await page.getByRole('button', { name: 'Campaigns', exact: true }).click(); await page.getByRole('button', { name: 'Retry', exact: true }).click(); await page.getByRole('row').filter({ hasText: 'Browser Tool Approval Policy' }).getByRole('button', { name: 'Details', exact: true }).click();
+    await page.getByRole('button', { name: 'Campaigns', exact: true }).click(); await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click(); await page.getByRole('row').filter({ hasText: 'Browser Tool Approval Policy' }).getByRole('button', { name: 'Details', exact: true }).click();
     const panel = page.locator('[data-campaign-ai-tools]'), branch = panel.locator('[data-ai-tools-scope="BRANCH"]'), campaign = panel.locator('[data-ai-tools-scope="CAMPAIGN"]'), effective = panel.locator('[data-ai-tools-effective]');
     await expect(campaign.getByRole('button', { name: 'Save AI tools', exact: true })).toBeDisabled(); release(); await expect(campaign.getByRole('button', { name: 'Save AI tools', exact: true })).toBeEnabled();
     const label = (scope: 'Branch AI tool defaults' | 'Campaign AI tools', field: string) => scope + ' · ' + field;

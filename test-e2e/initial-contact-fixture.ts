@@ -1,3 +1,4 @@
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,type Page} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -14,7 +15,7 @@ export async function configureInitialContact(page:Page, fixture:InitialContactF
  const f=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;testToken:string},origin='http://127.0.0.1:4100',headers={origin},fixtureHeaders={origin,authorization:'Bearer '+f.testToken};
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
- await page.goto('/');await page.getByRole('combobox',{name:'Language'}).selectOption('en');await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');await page.getByLabel('Password',{exact:true}).fill(f.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+ await page.goto('/');await page.getByRole('combobox',{name:'Language'}).selectOption('en');await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');await page.getByLabel('Password',{exact:true}).fill(f.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await verifyAccountMenu(page);
  const me=await(await page.request.get('/api/auth/me')).json(),cr=await page.request.post('/api/campaigns',{headers,data:{branchId:me.branchId,name:fixture.campaignName,routingMethod:'MANUAL'}});expect(cr.status()).toBe(201);const cid=(await cr.json()).id;
  const connections=(await(await page.request.get('/api/messaging/connections',{params:{limit:100}})).json()).items;
  const connectionName=fixture.messagingConnectionName??'Browser Connection';
@@ -39,7 +40,7 @@ export async function configureInitialContact(page:Page, fixture:InitialContactF
  const tr=await page.request.post('/api/messaging/connections/'+mc.id+'/templates',{headers,data:{idempotencyKey:randomUUID(),name:fixture.templateName,language:'en_US',category:'UTILITY',body:disclosure+'. Welcome to this campaign. {{1}}',examples:['Approved campaign price']}});expect(tr.status(),await tr.text()).toBe(201);
  expect((await page.request.post('/__test__/control',{headers:fixtureHeaders,data:{approveTemplates:true}})).status()).toBe(200);expect((await page.request.post('/api/messaging/connections/'+mc.id+'/templates/sync',{headers,data:{}})).status()).toBe(200);
  const tpl=(await(await page.request.get('/api/messaging/campaigns/'+cid+'/templates')).json()).items.find((x:{name:string})=>x.name===fixture.templateName);expect(tpl).toBeTruthy();expect((await page.request.put('/api/messaging/campaigns/'+cid+'/templates/'+tpl.id,{headers,data:{version:tpl.version,bound:true}})).status()).toBe(200);
- await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.getByRole('button',{name:'Retry',exact:true}).click();await page.getByRole('row').filter({hasText:fixture.campaignName}).getByRole('button',{name:'Details',exact:true}).click();
+ await page.getByRole('button',{name:'Campaigns',exact:true}).click();await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();await page.getByRole('row').filter({hasText:fixture.campaignName}).getByRole('button',{name:'Details',exact:true}).click();
  const setup=page.locator('[data-ai-initial-setup]');await setup.getByRole('button',{name:'Review first message setup',exact:true}).click();await setup.getByRole('combobox',{name:'Approved campaign template',exact:true}).selectOption(tpl.id);await setup.getByLabel('Body parameter values (one per line)',{exact:true}).fill('Approved first contact price 100 EUR');await setup.getByLabel('Content approval reason',{exact:true}).fill('Approve exact campaign-specific first message');await setup.getByRole('button',{name:'Approve first message',exact:true}).click();await expect(setup).toContainText('Template and published knowledge match');await expect(setup).toContainText('Approved first contact price 100 EUR');
  const followup=page.locator('[data-ai-followup-message]');
  await followup.getByRole('button',{name:'Review follow-up message setup',exact:true}).click();

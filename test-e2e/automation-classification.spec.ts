@@ -1,3 +1,5 @@
+import { showConversationHistory } from './fixture-lead.js';
+import { visitWorkspace } from './workspace-navigation.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -31,8 +33,7 @@ test('A manager approves scoped lead classification and reviews an AI suggestion
  const definition=emptyAIOperationalConfig();definition.profiles.CLASSIFICATION=(await profile.json()).id;
  expect((await page.request.put(`/api/ai/campaigns/${campaignId}/configuration`,{headers,data:{version:0,definition,reason:'Assign classifier'}})).ok()).toBeTruthy();
 
- await page.getByRole('button',{name:'Retry',exact:true}).click();
- await page.getByRole('button',{name:'Automations',exact:true}).click();
+ await visitWorkspace(page,'Automations');
  const panel=page.locator('[data-automation-workspace]'),editor=panel.locator('[data-automation-editor]');
  await panel.getByRole('button',{name:'New automation',exact:true}).first().click();
  await editor.getByLabel('Rule name',{exact:true}).fill('Approved inquiry classification');
@@ -71,6 +72,7 @@ test('A manager approves scoped lead classification and reviews an AI suggestion
  }
  expect(state).toBe('COMPLETED');
  const {panel:leadConversation}=await showConversation(page,leadId);
+ await showConversationHistory(page);
  await leadConversation.getByRole('button',{name:'Review handoff requests',exact:true}).click();
  const suggestions=page.locator('[data-automation-classifications]');
  await expect(suggestions).toContainText('Enrollment inquiry');

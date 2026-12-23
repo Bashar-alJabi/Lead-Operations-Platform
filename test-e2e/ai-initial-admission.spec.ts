@@ -1,3 +1,5 @@
+import { openFixtureLead } from './fixture-lead.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -11,7 +13,7 @@ test('Initial AI admission retains blocked and admitted intake history, real sco
   const context=await browser.newContext({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}}), secondContext=await browser.newContext({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}});
   const page=await context.newPage(),second=await secondContext.newPage(),errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/same key|unique.*key/i.test(m.text()))errors.push(m.text());});
-  const login=async(p:Page,user:string)=>{await p.goto('/');await p.getByRole('combobox',{name:'Language'}).selectOption('en');await p.getByLabel('Email',{exact:true}).fill(user+'@browser.test');await p.getByLabel('Password',{exact:true}).fill(f.password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await expect(p.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();};
+  const login=async(p:Page,user:string)=>{await p.goto('/');await p.getByRole('combobox',{name:'Language'}).selectOption('en');await p.getByLabel('Email',{exact:true}).fill(user+'@browser.test');await p.getByLabel('Password',{exact:true}).fill(f.password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await verifyAccountMenu(p);};
   try {
     await login(page,'manager');await login(second,'second');const me=await(await page.request.get('/api/auth/me')).json();
     const made=await page.request.post('/api/campaigns',{headers,data:{name:'Browser initial admission',branchId:me.branchId,routingMethod:'MANUAL'}});expect(made.status()).toBe(201);const campaign=(await made.json()).id;
@@ -21,7 +23,7 @@ test('Initial AI admission retains blocked and admitted intake history, real sco
     const create=async(name:string,phone:string)=>{const r=await page.request.post('/api/leads',{headers,data:{branchId:me.branchId,campaignId:campaign,contact:{name,phone}}});expect(r.status(),await r.text()).toBe(201);return(await r.json()).id;};
     const blockedName='Browser initial blocked',blocked=await create(blockedName,'+15556667810');
     const blockedRecord=(await(await page.request.get('/api/leads/'+blocked+'/intake-origin')).json()).origin.initialAI;expect(blockedRecord.state).toBe('BLOCKED');
-    await page.reload();await page.getByRole('row').filter({hasText:blockedName}).getByRole('button',{name:'Details',exact:true}).click();
+    await openFixtureLead(page,blocked,blockedName);
     let panel=page.locator('[data-lead-intake-origin]');await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.locator('[data-initial-ai-admission]')).toContainText('Initial admission blocked');await expect(panel).toContainText('AI_PUBLISHED_KNOWLEDGE_REQUIRED');
     const kr='/api/ai/campaigns/'+campaign+'/knowledge';
     const content={...emptyKnowledge(),sections:{...emptyKnowledge().sections,prices:'Private approved initial knowledge <img src=x onerror="window.__initialXss=1">'}};
@@ -37,7 +39,7 @@ test('Initial AI admission retains blocked and admitted intake history, real sco
     const name='Browser admitted <img src=x onerror="window.__initialXss=1">',lead=await create(name,'+15556667811'),root='/api/leads/'+lead+'/intake-origin';
     const originDto=(await(await page.request.get(root)).json()).origin,dto=originDto.initialAI;expect(dto.state).toBe('ADMITTED');expect(dto.runtimeStarted).toBe(false);expect(dto.sendAuthorized).toBe(false);expect(dto.knowledgeVersion).toBe(1);expect(dto.ownerAvailable).toBe(false);
     expect((await second.request.get(root)).status()).toBe(404);
-    await page.reload();await page.getByRole('row').filter({hasText:name}).getByRole('button',{name:'Details',exact:true}).click();panel=page.locator('[data-lead-intake-origin]');await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();
+    await openFixtureLead(page,lead,name);panel=page.locator('[data-lead-intake-origin]');await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();
     const assessment=panel.locator('[data-initial-ai-admission]');await expect(assessment).toContainText('Initial configuration admitted');await expect(assessment).toContainText('have not started');await expect(assessment).toContainText('branch manager attention');
     expect(await panel.locator('img').count()).toBe(0);expect(await page.evaluate(()=>Object.hasOwn(window,'__initialXss'))).toBe(false);
     expect(await panel.textContent()).not.toContain('Private approved initial knowledge');

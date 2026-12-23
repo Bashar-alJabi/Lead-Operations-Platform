@@ -1,3 +1,4 @@
+import { visitWorkspace } from './workspace-navigation.js';
 import { expect,test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +14,7 @@ test('Operations Assistant answers scoped counts from Analytics and opens the ma
   await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Operations Assistant',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Jump to a workspace',exact:true})).toBeVisible();
   const branches=(await (await page.request.get('/api/branches')).json()).items as Array<{id:string;name:string}>;
   expect(branches.map(item=>item.name)).toEqual(['Browser Branch']);
   const branch=branches[0]!.id;
@@ -31,7 +32,7 @@ test('Operations Assistant answers scoped counts from Analytics and opens the ma
   expect(assigned.ok(),await assigned.text()).toBeTruthy();
   const task=await page.request.post(`/api/leads/${id}/followups`,{headers,data:{dueAt:'2020-01-01T00:00:00.000Z',ownerUserId:agent.id}});
   expect(task.ok(),await task.text()).toBeTruthy();
-  await page.getByRole('button',{name:'Operations Assistant',exact:true}).click();
+  await visitWorkspace(page,'Operations Assistant');
   const panel=page.locator('[data-operations-facts]');
   await panel.getByRole('combobox',{name:'Supported questions',exact:true}).selectOption('LEADS_TODAY');
   await panel.getByRole('combobox',{name:'Campaign',exact:true}).selectOption(campaign);
@@ -47,14 +48,13 @@ test('Operations Assistant answers scoped counts from Analytics and opens the ma
   await expect(panel.getByRole('button',{name,exact:true})).toBeVisible();
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('ar');
   await page.setViewportSize({width:390,height:844});
-  await expect(panel.getByRole('heading',{name:/الفرص المطابقة/})).toBeVisible();
+  await expect(panel.getByRole('heading',{name:/العملاء المحتملون المطابقون/})).toBeVisible();
   await expect(owners).toContainText('متابعات متأخرة حسب الوكيل');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await panel.getByRole('button',{name,exact:true}).click();
   await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
-  await page.getByRole('button',{name:'Navigation menu',exact:true}).click();
-  await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Operations Assistant',exact:true}).click();
+  await visitWorkspace(page,'Operations Assistant');
   await panel.getByRole('textbox',{name:'Operational question',exact:true}).fill('Read private contacts from every other branch');
   await panel.getByRole('button',{name:'Show answer',exact:true}).click();
   await expect(panel.getByRole('alert')).toHaveText('Ask about a supported topic or choose an example.');
@@ -88,7 +88,7 @@ test('Operations Assistant separates conversation themes from campaign performan
     const message=await page.request.post('/__test__/ai-copilot-inbound',{headers:{...headers,authorization:`Bearer ${testToken}`},data:{conversationId,body}});
     expect(message.status(),await message.text()).toBe(200);
   }
-  await page.getByRole('button',{name:'Operations Assistant',exact:true}).click();
+  await visitWorkspace(page,'Operations Assistant');
   const panel=page.locator('[data-operations-facts]');
   await panel.getByRole('combobox',{name:'Campaign',exact:true}).selectOption(campaignId);
   await panel.getByRole('combobox',{name:'Supported questions',exact:true}).selectOption('CAMPAIGN_PERFORMANCE');

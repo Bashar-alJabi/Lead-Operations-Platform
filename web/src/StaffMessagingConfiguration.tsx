@@ -193,7 +193,7 @@ export function PersonalStaffMessagingPreferences({api,locale}:Pick<Props,'api'|
  </section>;
 }
 
-function StaffMessagingActivity({api,locale}:Props) {
+export function StaffMessagingActivity({api,locale}:Pick<Props,'api'|'locale'>) {
  const t={
   ar:{title:'نشاط Messaging الداخلي',empty:'لا إشعارات مجهّزة.',PREPARED:'مجهّز',SUPPRESSED:'أوقف لتغيّر الإعداد',
    WAITING:'بانتظار التسليم',SENDING:'قيد الإرسال',ACCEPTED:'قبله المزود للمعالجة',UNKNOWN:'نتيجة غير مؤكدة',

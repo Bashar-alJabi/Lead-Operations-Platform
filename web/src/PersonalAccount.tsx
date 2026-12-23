@@ -1,13 +1,14 @@
 import {useEffect,useState,type ChangeEvent,type FormEvent,type ReactNode} from 'react';
 import type {NotificationApi,NotificationLocale} from './NotificationCenter.js';
-import {EmailPreferences} from './EmailNotificationSettings.js';
+import {EmailNotificationOutbox} from './EmailNotificationOutbox.js';
+import {EmailPreferences,eventLabel} from './EmailNotificationSettings.js';
 import {FollowUpNotificationPreference} from './FollowUpNotifications.js';
 import {LeadNotificationPreferences} from './LeadNotificationPreferences.js';
 import {OperationalNotificationControls} from './OperationalNotificationControls.js';
 import {SLANotificationPreference} from './SLANotificationPreference.js';
 import {StaffMessagingDestination} from './StaffMessagingDestination.js';
 import {NotificationEmailDestination} from './NotificationEmailDestination.js';
-import {PersonalStaffMessagingPreferences} from './StaffMessagingConfiguration.js';
+import {PersonalStaffMessagingPreferences,StaffMessagingActivity} from './StaffMessagingConfiguration.js';
 import {Icon} from './WorkspaceIcons.js';
 import './personal-account.css';
 
@@ -444,12 +445,16 @@ function AccountNotifications({api,locale,user,onNotificationChanged}:Pick<Props
     <details className="workspace-disclosure" onToggle={event=>setEmail(event.currentTarget.open)}>
       <summary>{{en:'Email',ar:'البريد الإلكتروني',fr:'E-mail'}[locale]}</summary>
       {email&&<><NotificationEmailDestination api={api} locale={locale} onChange={()=>setEmailRevision(n=>n+1)}/>
-        <EmailPreferences key={emailRevision} api={api} locale={locale} user={user}/></>}
+        <EmailPreferences key={emailRevision} api={api} locale={locale} user={user}/>
+        {user.role==='AGENT'&&<EmailNotificationOutbox locale={locale} api={api} userId={user.id} eventLabel={eventLabel} canManage={false}/>}
+      </>}
     </details>
     {user.role!=='SUPER_ADMIN'&&<details className="workspace-disclosure" onToggle={event=>setWhatsApp(event.currentTarget.open)}>
       <summary>{words[locale].whatsapp}</summary>
       {whatsapp&&<><StaffMessagingDestination api={api} locale={locale} onChanged={()=>setDestinationRevision(n=>n+1)}/>
-        <PersonalStaffMessagingPreferences key={destinationRevision} api={api} locale={locale}/></>}
+        <PersonalStaffMessagingPreferences key={destinationRevision} api={api} locale={locale}/>
+        {user.role==='AGENT'&&<StaffMessagingActivity api={api} locale={locale}/>}
+      </>}
     </details>}
   </>;
 }

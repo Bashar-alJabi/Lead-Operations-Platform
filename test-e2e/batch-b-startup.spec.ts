@@ -1,3 +1,4 @@
+import { visitWorkspace } from './workspace-navigation.js';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -23,6 +24,7 @@ test('Lead workspace starts with scoped essentials on a throttled mobile connect
         page.on('request',collect);
         const start = performance.now();
         await page.goto('/');
+        await visitWorkspace(page,'Leads');
         await expect(page.locator('[data-lead-row]').first()).toBeVisible();
         const tableMs = Math.round(performance.now()-start);
         await page.waitForLoadState('networkidle');

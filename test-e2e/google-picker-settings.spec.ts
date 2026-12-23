@@ -1,3 +1,4 @@
+import { visitWorkspace } from './workspace-navigation.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -8,7 +9,7 @@ test('Google Picker prerequisites configure current Manager scope, retain encryp
  const calls=async()=>{const r=await page.request.post('/__test__/google',{headers:{origin,authorization:'Bearer '+fixture.testToken},data:{}});expect(r.status()).toBe(200);return r.json();};const before=await calls();
  await page.goto('/');await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');await page.getByLabel('Password',{exact:true}).fill(fixture.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('.app-shell')).toBeVisible();
  await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Integrations',exact:true}).click();
- await page.getByRole('button',{name:'Google Sheets connections',exact:true}).click();const panel=page.locator('[data-google-setup]');await expect(panel.getByLabel('Google connection scope',{exact:true})).toBeDisabled();
+ await visitWorkspace(page,'Google Sheets connections');const panel=page.locator('[data-google-setup]');await expect(panel.getByLabel('Google connection scope',{exact:true})).toBeDisabled();
  await panel.getByLabel('Google connection name',{exact:true}).fill('Manager Picker prerequisites');await panel.getByLabel('Google OAuth Client ID',{exact:true}).fill('123-picker-browser.apps.googleusercontent.com');await panel.getByLabel('Google Client Secret',{exact:true}).fill('BrowserGoogleSynthetic_PickerClient');await panel.getByLabel('Google configuration reason',{exact:true}).fill('Scoped Manager Picker connection');
  const created=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/api/google/connections'));await panel.getByRole('button',{name:'Save Google connection',exact:true}).click();const c=await created;expect(c.status()).toBe(201);const id=(await c.json()).id,root='/api/google/connections/'+id+'/picker',picker=panel.locator('[data-google-picker-settings]');
  await expect(picker).toContainText('Picker not configured.');await expect(picker).toContainText(origin+'/*');await picker.getByLabel('Google Cloud project number',{exact:true}).fill('123456789012');const key='BrowserSyntheticPickerKey_123456789';await picker.getByLabel('Google Picker API key',{exact:true}).fill(key);const reason='Picker proof <img src=x onerror=alert(1)>';await picker.getByLabel('Google Picker configuration reason',{exact:true}).fill(reason);

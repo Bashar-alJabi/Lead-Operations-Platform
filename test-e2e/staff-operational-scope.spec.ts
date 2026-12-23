@@ -1,3 +1,4 @@
+import { visitWorkspace } from './workspace-navigation.js';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +17,7 @@ test('Super Admin changes staff role and branch from Users and the old staff ses
     await page.getByLabel('Email',{exact:true}).fill('admin@browser.test');
     await page.getByLabel('Password',{exact:true}).fill(password);
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
-    await page.getByRole('button',{name:'Users',exact:true}).click();
+    await visitWorkspace(page,'Users');
     const row=page.getByRole('row').filter({has:page.getByRole('cell',{name:staffEmail,exact:true})});
     await row.getByRole('button',{name:'Role and branch',exact:true}).click();
     const panel=page.locator('[data-staff-operational-scope]');

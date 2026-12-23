@@ -1,3 +1,5 @@
+import { showConversationHistory } from './fixture-lead.js';
+import { visitWorkspace } from './workspace-navigation.js';
 import { expect,test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -31,8 +33,7 @@ test('Manager approves an automation summary and reviews only attributed excerpt
   expect(opened.status(),await opened.text()).toBe(201);
   const {id:conversationId}=await opened.json();
 
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
-  await page.getByRole('button',{name:'Automations',exact:true}).click();
+  await visitWorkspace(page,'Automations');
   const panel=page.locator('[data-automation-workspace]'),editor=panel.locator('[data-automation-editor]');
   await panel.getByRole('button',{name:'New automation',exact:true}).first().click();
   await editor.getByLabel('Rule name',{exact:true}).fill('Approved conversation summary');
@@ -66,6 +67,7 @@ test('Manager approves an automation summary and reviews only attributed excerpt
   }
   expect(summaryState).toBe('COMPLETED');
   const {panel:conversation}=await showConversation(page,leadId);
+  await showConversationHistory(page);
   await conversation.getByRole('button',{name:'Review handoff requests',exact:true}).click();
   const summaries=page.locator('[data-automation-conversation-summaries]');
   await expect(summaries).toContainText('COMPLETED');

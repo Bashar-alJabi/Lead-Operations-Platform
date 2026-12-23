@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test,type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -14,7 +16,7 @@ test('A calculated filter matches the campaign table, persists in a saved view a
     await page.getByLabel('Email',{exact:true}).fill(role+'@browser.test');
     await page.getByLabel('Password',{exact:true}).fill(password);
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+    await verifyAccountMenu(page);
   }
   try{
     await login(manager,'manager');await login(agent,'agent');
@@ -39,21 +41,23 @@ test('A calculated filter matches the campaign table, persists in a saved view a
     expect((await manager.request.post(`/api/leads/${leadId}/assignment`,{headers,data:{version:1,agentId,reason:'Synthetic filter setup'}})).status()).toBe(200);
 
     await agent.reload();
+    await visitWorkspace(agent,'Leads');
     await agent.getByRole('combobox',{name:'Campaign',exact:true}).selectOption(campaignId);
     await agent.getByRole('combobox',{name:'Campaign field',exact:true}).selectOption(fieldId);
     const input=agent.getByRole('spinbutton',{name:'Field value',exact:true});
-    const apply=agent.getByRole('button',{name:'Apply filters',exact:true});
+
     const cell=agent.locator(`[data-lead-row="${leadId}"] td[data-lead-table-field="${fieldId}"]`);
     await input.fill('0');
-    await apply.click();
+
     await expect(cell).toHaveText('0');
+    await agent.getByRole('button',{name:'Saved views',exact:true}).click();
     await agent.locator('.saved-view-editor > summary').click();
     await agent.getByLabel('View name',{exact:true}).fill('Zero human attempts');
     await agent.getByRole('button',{name:'Save view',exact:true}).click();
     const saved=agent.getByRole('button',{name:'Zero human attempts',exact:true});
     await expect(saved).toBeVisible();
     await input.fill('1');
-    await apply.click();
+
     await expect(cell).toHaveCount(0);
     await saved.click();
     await expect(input).toHaveValue('0');

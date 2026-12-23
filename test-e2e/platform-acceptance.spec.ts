@@ -1,3 +1,4 @@
+import { visitWorkspace } from './workspace-navigation.js';
 import {expect,request as requestContext,test,type APIResponse,type Page} from '@playwright/test';
 import {createHmac,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -158,8 +159,9 @@ test('One signed Meta lead proceeds through AI qualification, human handoff, ver
 
   await agent.getByRole('button',{name:'Leads',exact:true}).click();
   await agent.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(leadId);
-  await agent.getByRole('button',{name:'Apply filters',exact:true}).click();
+
   await agent.locator(`[data-lead-row="${leadId}"]`).getByRole('button',{name:'Details',exact:true}).click();
+  await agent.getByRole('tab',{name:'Qualification',exact:true}).click();
   const qualification=agent.locator('[data-lead-qualification]');
   await expect(qualification.locator('[data-qualification-result]')).toContainText('Qualification complete');
   const formQuestion=qualification.locator(`[data-qualification-question="${formQuestionId}"]`);
@@ -169,6 +171,7 @@ test('One signed Meta lead proceeds through AI qualification, human handoff, ver
   const formHistory=qualification.locator('[data-qualification-history] li');
   await expect(formHistory).toContainText('Submitted form');
   await expect(formHistory).toContainText(/^7/);
+  await agent.getByRole('tab',{name:'Conversations',exact:true}).click();
   const thread=agent.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
   await thread.getByRole('button',{name:'View messages',exact:true}).click();
   const humanReply='Staff confirms the next step for your enrollment.';
@@ -193,8 +196,11 @@ test('One signed Meta lead proceeds through AI qualification, human handoff, ver
   expect((await currentPayment()).paymentState).toBeNull();expect((await currentPayment()).enrollmentId).toBeNull();
   await control({paymentPaid:link.id,paymentReceipts:true});
   const confirmed=await currentPayment();expect(confirmed.paymentState).toBe('CONFIRMED');expect(confirmed.enrollmentId).toBeTruthy();
-  await agent.getByRole('button',{name:'Analytics',exact:true}).click();
+  await visitWorkspace(agent,'Analytics');
   const analytics=agent.locator('[data-analytics-workspace]');
+  const cohort=analytics.getByRole('button',{name:'Lead creation cohort',exact:true});
+  await cohort.click();
+  await expect(cohort).toHaveAttribute('aria-pressed','true');
   await analytics.getByLabel('Campaign',{exact:true}).selectOption(fixture.cid);
   await analytics.getByLabel('Financial record mode',{exact:true}).selectOption('TEST');
   await analytics.getByRole('button',{name:'Load analytics',exact:true}).click();

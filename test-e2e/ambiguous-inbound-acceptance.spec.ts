@@ -1,3 +1,4 @@
+import { visitWorkspace } from './workspace-navigation.js';
 import {expect,test,type APIResponse} from '@playwright/test';
 import {createHmac,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -69,7 +70,7 @@ test('A signed incoming message for two open Leads waits for the scoped Manager 
     const notice=inbox.items.find((item:{eventType:string;operational?:{inboundEventId:string}})=>
       item.eventType==='INBOUND_REVIEW_REQUIRED'&&item.operational?.inboundEventId===pending.id);
     expect(notice?.operational.current).toBe(true);
-    await page.getByRole('button',{name:'Notifications',exact:true}).click();
+    await visitWorkspace(page,'Notifications');
     const card=page.locator(`[data-notification="${notice.id}"]`);
     await card.getByRole('button',{name:'Open inbound review',exact:true}).click();
     const review=card.locator('.inbound-review');

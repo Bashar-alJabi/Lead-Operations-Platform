@@ -1,3 +1,4 @@
+import { verifyAccountMenu } from './account-menu.js';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -11,7 +12,7 @@ test('Campaign setup defines conversion from Status and Analytics lists only the
   await page.getByLabel('Email', { exact: true }).fill('manager@browser.test');
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  await verifyAccountMenu(page);
   const { branchId } = await (await page.request.get('/api/auth/me')).json();
   const name = 'Synthetic field conversion campaign';
   const campaign = await page.request.post('/api/campaigns', { headers, data: { branchId, name } });
@@ -31,7 +32,7 @@ test('Campaign setup defines conversion from Status and Analytics lists only the
   } });
   expect(binding.status(), await binding.text()).toBe(200);
   await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
-  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
   await page.getByRole('row').filter({ hasText: name }).getByRole('button', { name: 'Details', exact: true }).click();
   const editor = page.locator('.campaign-form');
   await editor.getByRole('combobox', { name: 'Conversion definition', exact: true }).selectOption('FIELD_VALUE');

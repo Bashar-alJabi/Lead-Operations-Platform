@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test,type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -14,7 +16,7 @@ test('Campaign lead columns show current permitted field values and clear after 
     await page.getByLabel('Email',{exact:true}).fill(name+'@browser.test');
     await page.getByLabel('Password',{exact:true}).fill(password);
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+    await verifyAccountMenu(page);
   }
   try{
     await login(manager,'manager');await login(agent,'agent');
@@ -39,8 +41,9 @@ test('Campaign lead columns show current permitted field values and clear after 
     expect((await manager.request.put(`/api/leads/${leadId}/fields/${fieldId}`,{headers,data:{value:untrusted}})).status()).toBe(200);
 
     await agent.reload();
+    await visitWorkspace(agent,'Leads');
     await agent.getByRole('combobox',{name:'Campaign',exact:true}).selectOption(campaignId);
-    await agent.getByRole('button',{name:'Apply filters',exact:true}).click();
+
     const column=agent.locator(`th[data-lead-table-field="${fieldId}"]`);
     const cell=agent.locator(`[data-lead-row="${leadId}"] td[data-lead-table-field="${fieldId}"]`);
     await expect(column).toHaveText('Table answer');
@@ -50,12 +53,13 @@ test('Campaign lead columns show current permitted field values and clear after 
     const fieldChoice=agent.locator(`[data-campaign-field-column="${fieldId}"]`);
     await agent.locator('.lead-columns > summary').click();
     await expect(fieldChoice).toBeChecked();
+    await agent.getByRole('button',{name:'Saved views',exact:true}).click();
     await agent.locator('.saved-view-editor > summary').click();
     await agent.getByLabel('View name',{exact:true}).fill('Campaign field saved');
     await agent.getByRole('button',{name:'Save view',exact:true}).click();
     await expect(agent.getByRole('button',{name:'Campaign field saved',exact:true})).toBeVisible();
     await fieldChoice.uncheck();
-    await agent.getByRole('button',{name:'Apply filters',exact:true}).click();
+
     await expect(column).toHaveCount(0);
     await agent.getByRole('button',{name:'Campaign field saved',exact:true}).click();
     await expect(cell).toHaveText(untrusted);
@@ -68,6 +72,8 @@ test('Campaign lead columns show current permitted field values and clear after 
     await expect(column).toHaveCount(0);
     await expect(cell).toHaveCount(0);
     await agent.reload();
+    await visitWorkspace(agent,'Leads');
+    await agent.getByRole('button',{name:'Saved views',exact:true}).click();
     await agent.getByRole('button',{name:'Sensitive field filter',exact:true}).click();
     await expect(agent.getByRole('alert')).toContainText('uses a filter field you can no longer access');
     expect(await agent.evaluate(()=>Object.hasOwn(window,'leadTableXss'))).toBe(false);

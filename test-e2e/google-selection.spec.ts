@@ -1,3 +1,4 @@
+import { verifyAccountMenu } from './account-menu.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -27,13 +28,13 @@ test('Google Picker uses a session-bound popup and independent metadata, survive
  await context.route('https://apis.google.com/js/api.js',route=>route.fulfill({status:200,contentType:'application/javascript',body:syntheticSDK}));
  const control=async(metadataFailure=false)=>{const r=await page.request.post('/__test__/google',{headers:{origin,authorization:'Bearer '+fixture.testToken},data:{mode:'GOOD',metadataFailure}});expect(r.status()).toBe(200);return r.json();};
  const before=await control();
- await page.goto('/');await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');await page.getByLabel('Password',{exact:true}).fill(fixture.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+ await page.goto('/');await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');await page.getByLabel('Password',{exact:true}).fill(fixture.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await verifyAccountMenu(page);
  const actor=await (await page.request.get('/api/auth/me')).json();
  const created=await page.request.post('/api/google/connections',{headers:{origin},data:{name:'Browser metadata selection',branchId:actor.branchId,clientId:'123-selection-browser.apps.googleusercontent.com',clientSecret:'BrowserGoogleSynthetic_Selection',reason:'Synthetic Picker journey'}});expect(created.status()).toBe(201);const id=(await created.json()).id,root='/api/google/connections/'+id;
  expect((await page.request.put(root+'/picker',{headers:{origin},data:{version:0,connectionVersion:1,projectNumber:'123456789012',apiKey:'BrowserSyntheticSelectionKey_123',reason:'Synthetic SDK configuration'}})).status()).toBe(200);
  const auth=await page.request.post(root+'/authorize',{headers:{origin},data:{version:1}});expect(auth.status()).toBe(200);const state=new URL((await auth.json()).url).searchParams.get('state')!;
  expect((await page.request.get('/api/google/callback?'+new URLSearchParams({state,code:'BrowserSyntheticSelectionCode'}),{maxRedirects:0})).status()).toBe(302);
- await page.goto('/?google='+id);const workspace=page.locator('[data-google-picker-workspace]');await expect(workspace).toContainText('No verified resources');
+ await page.goto('/?google='+id);await page.locator('.app-shell').getByRole('combobox',{name:'Language',exact:true}).selectOption('en');const workspace=page.locator('[data-google-picker-workspace]');await expect(workspace).toContainText('No verified resources');
  let lost=true;const intents:unknown[]=[];await page.route('**'+root+'/picker/tickets',async route=>{intents.push(route.request().postDataJSON());if(lost){lost=false;const actual=await route.fetch();expect(actual.status()).toBe(200);await route.abort('failed');}else await route.continue();});
  await workspace.getByRole('button',{name:'Prepare Google file selection',exact:true}).click();await expect(workspace.getByRole('button',{name:'Retry the same selection request',exact:true})).toBeVisible();
  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('fr');await workspace.getByRole('button',{name:'Renvoyer la même demande',exact:true}).click();await expect(workspace.locator('[data-google-picker-ticket]')).toContainText('Sélection attendue');expect(intents).toHaveLength(2);expect(intents[1]).toEqual(intents[0]);await page.unroute('**'+root+'/picker/tickets');

@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { expect,request as requestContext,test,type Page } from '@playwright/test';
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -20,14 +22,18 @@ async function completeHumanJourney(manager:Page,agent:Page,leadId:string,campai
  expect(method.status(),await method.text()).toBe(201);
  const {id:methodId}=await method.json();
 
+ await visitWorkspace(agent,'Leads');
  const search=agent.locator('.lead-search-form');
  await search.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(leadId);
- await search.getByRole('button',{name:'Apply filters',exact:true}).click();
+
  await agent.locator(`[data-lead-row="${leadId}"]`).getByRole('button',{name:'Details',exact:true}).click();
+ await agent.getByRole('tab',{name:'Follow-ups',exact:true}).click();
  const task=agent.getByRole('row').filter({hasText:'Human follow-up after signed intake'});
  await task.getByRole('button',{name:'Complete',exact:true}).click();
+ await task.locator('form.follow-up-form').getByRole('button',{name:'Complete',exact:true}).click();
  await expect(task).toContainText('Completed');
 
+ await agent.getByRole('tab',{name:'Payments and enrollment',exact:true}).click();
  const transfers=agent.locator('[data-bank-transfers]');
  await transfers.getByLabel('Transfer method',{exact:true}).selectOption(methodId);
  await transfers.getByLabel('Transfer amount',{exact:true}).fill('19.00');
@@ -52,8 +58,11 @@ async function completeHumanJourney(manager:Page,agent:Page,leadId:string,campai
  await expect(card).toContainText('Payment: CONFIRMED');await expect(card).toContainText('Enrollment:');
  expect((await(await agent.request.get(`${path}/intake-origin`)).json()).origin.initialAI).toBeNull();
 
- await agent.getByRole('button',{name:'Analytics',exact:true}).click();
+ await visitWorkspace(agent,'Analytics');
  const analytics=agent.locator('[data-analytics-workspace]');
+ const cohort=analytics.getByRole('button',{name:'Lead creation cohort',exact:true});
+ await cohort.click();
+ await expect(cohort).toHaveAttribute('aria-pressed','true');
  await analytics.getByLabel('Campaign',{exact:true}).selectOption(campaignId);
  await analytics.getByLabel('Financial record mode',{exact:true}).selectOption('TEST');
  await analytics.getByRole('button',{name:'Load analytics',exact:true}).click();
@@ -71,8 +80,8 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
   await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Webhook sources',exact:true}).click();
+  await verifyAccountMenu(page);
+  await visitWorkspace(page,'Webhook sources');
   const workspace=page.locator('[data-generic-sources]'),form=workspace.locator('form');
   const [branchId]=await form.getByRole('combobox',{name:'Branch',exact:true}).selectOption({label:'Browser Branch'});
   if(!branchId)throw new Error('The signed intake requires the Browser Branch');
@@ -112,7 +121,7 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
   const eligible=await page.request.put(`/api/campaigns/${campaignId}/agents`,{headers:appHeaders,data:{agentId:assignee.id}});
   expect(eligible.status(),await eligible.text()).toBe(200);
   await page.getByRole('button',{name:'Campaigns',exact:true}).click();
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
   await (await campaignRow(page,campaignName)).getByRole('button',{name:'Details',exact:true}).click();
   await page.getByLabel('Enable customer messaging',{exact:true}).check();
   await expect(page.getByLabel('Enable AI assistant',{exact:true})).not.toBeChecked();
@@ -163,11 +172,17 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
   const submission=review.locator(`[data-submission-id="${submissionId}"]`);
   await review.getByRole('button',{name:'Refresh source submissions',exact:true}).click();
   await expect(submission).toContainText('PENDING');
-  for (const step of ['evaluateSource','intakeSource']) {
-    const ran=await page.request.post('/__test__/control',{data:{[step]:true},
-      headers:{origin:'http://127.0.0.1:4100',authorization:'Bearer '+testToken}});
-    expect(ran.ok(),await ran.text()).toBeTruthy();
-  }
+  // One worker step can process a different submission from the shared queue.
+  await expect.poll(async()=>{
+    for (const step of ['evaluateSource','intakeSource']) {
+      const ran=await page.request.post('/__test__/control',{data:{[step]:true},
+        headers:{origin:'http://127.0.0.1:4100',authorization:'Bearer '+testToken}});
+      expect(ran.ok(),await ran.text()).toBeTruthy();
+    }
+    const current=await page.request.get('/api/sources/submissions?campaignId='+campaignId);
+    expect(current.status()).toBe(200);
+    return (await current.json()).items.find((item:{submission_id:string})=>item.submission_id===submissionId)?.state;
+  }).toBe('PROCESSED');
   await review.getByRole('button',{name:'Refresh source submissions',exact:true}).click();
   await expect(submission).toContainText('PROCESSED');
   await expect(submission).not.toContainText(name);
@@ -176,7 +191,7 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
   await page.getByRole('button',{name:'Leads',exact:true}).click();
   const search=page.locator('.lead-search-form');
   await search.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(leadId);
-  await search.getByRole('button',{name:'Apply filters',exact:true}).click();
+
   const lead=page.locator(`[data-lead-row="${leadId}"]`);
   await expect(lead).toContainText(name);
   await expect(lead).toContainText(campaignName);
@@ -191,7 +206,7 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
     await completeHumanJourney(page,agent,leadId,campaignId,branchId);
   } finally { await agent.close(); }
 
-  await page.getByRole('button',{name:'Webhook sources',exact:true}).click();
+  await visitWorkspace(page,'Webhook sources');
   await workspace.getByRole('listitem').filter({hasText:'Synthetic signed webhook'}).getByRole('button',{name:'Open connection',exact:true}).click();
   await changes.getByRole('textbox',{name:'Change reason',exact:true}).fill('Rotate local synthetic secret');
   await detail.getByRole('button',{name:'Issue a new secret and reverify',exact:true}).click();

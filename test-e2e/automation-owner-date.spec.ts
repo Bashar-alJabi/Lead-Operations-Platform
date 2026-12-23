@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -11,7 +13,7 @@ test('Approve a scoped assigned-agent and date rule and see its effect in the br
  await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
  await page.getByLabel('Password',{exact:true}).fill(fixture.password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+ await verifyAccountMenu(page);
  const {branchId}=await(await page.request.get('/api/auth/me')).json();
  const campaign=await page.request.post('/api/campaigns',{headers,
   data:{branchId,name:'Automation owner and date fixture',routingMethod:'ROUND_ROBIN'}});
@@ -22,7 +24,7 @@ test('Approve a scoped assigned-agent and date rule and see its effect in the br
  expect((await page.request.put(root+'/agents',{headers,data:{agentId:agent.id}})).status()).toBe(200);
  expect((await page.request.post(root+'/activate',{headers})).status()).toBe(200);
 
- await page.getByRole('button',{name:'Automations',exact:true}).click();
+ await visitWorkspace(page,'Automations');
  const panel=page.locator('[data-automation-workspace]'),editor=panel.locator('[data-automation-editor]');
  async function approve(name:string,agentLabel:string){
   await panel.getByRole('button',{name:'New automation',exact:true}).click();

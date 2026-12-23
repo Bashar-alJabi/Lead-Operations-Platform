@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -12,7 +14,7 @@ test('A scoped automation requests human review and the manager resolves it from
   await page.getByLabel('Email', { exact: true }).fill('manager@browser.test');
   await page.getByLabel('Password', { exact: true }).fill(fixture.password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  await verifyAccountMenu(page);
   const { branchId } = await (await page.request.get('/api/auth/me')).json();
   const campaign = await page.request.post('/api/campaigns', { headers, data: { branchId, name: 'Synthetic review workflow campaign' } });
   expect(campaign.status(), await campaign.text()).toBe(201);
@@ -20,7 +22,7 @@ test('A scoped automation requests human review and the manager resolves it from
   const activate = await page.request.post('/api/campaigns/' + campaignId + '/activate', { headers });
   expect(activate.status(), await activate.text()).toBe(200);
 
-  await page.getByRole('button', { name: 'Automations', exact: true }).click();
+  await visitWorkspace(page,'Automations');
   const workspace = page.locator('[data-automation-workspace]'), editor = workspace.locator('[data-automation-editor]');
   await workspace.getByRole('button', { name: 'New automation', exact: true }).click();
   await editor.getByLabel('Rule name', { exact: true }).fill('Review the intake');
@@ -46,7 +48,7 @@ test('A scoped automation requests human review and the manager resolves it from
   const publication = await request.post('/__test__/lead-attention', { headers: control });
   expect(publication.ok(), await publication.text()).toBeTruthy();
 
-  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await visitWorkspace(page,'Notifications');
   const notice = page.locator('[data-lead-attention]').filter({ hasText: 'Automation requested human review' });
   await expect(notice).toContainText('Lead still needs review');
   await notice.locator('..').getByRole('button', { name: 'Open Lead', exact: true }).click();
@@ -57,10 +59,11 @@ test('A scoped automation requests human review and the manager resolves it from
   await review.getByLabel('Review resolution note', { exact: true }).fill('Reviewed from the attention center');
   await review.getByRole('button', { name: 'Complete review', exact: true }).click();
   await expect(review.getByRole('status')).toHaveText('Review completed.');
+  await page.getByRole('tab', {name:'Activity',exact:true}).click();
   await expect(page.getByText('Reviewed from the attention center', { exact: true })).toBeVisible();
   const current = await page.request.get('/api/leads/' + leadId + '/automation-review');
   expect((await current.json()).review).toBeNull();
-  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await visitWorkspace(page,'Notifications');
   await expect(notice).toBeVisible();
   await expect(notice).not.toContainText('Lead still needs review');
 });

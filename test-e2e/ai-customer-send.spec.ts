@@ -65,6 +65,7 @@ test('AI replies use signed sources, approved content, durable native queues and
     await page.reload();
     await openFixtureLead(page,lead,leadName); await page.getByRole('tab',{name:'Conversations',exact:true}).click();
     await messages.getByRole('button',{name:'View messages',exact:true}).click(); await showConversationHistory(page);
+    await messages.getByRole('button',{name:'Conversation actions',exact:true}).click();
     const returnPanel=messages.locator('[data-conversation-ai-return]');
     await returnPanel.getByLabel('Reason to return control to AI',{exact:true}).fill('Employee finished the review');
     const resume=returnPanel.getByRole('button',{name:'Return control to AI',exact:true});

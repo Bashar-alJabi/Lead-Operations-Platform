@@ -1,3 +1,4 @@
+import { signOutFromMenu } from './account-menu.js';
 import { expect,test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -90,8 +91,8 @@ test('Super Admin queues a reset link for the registered staff address and the r
   const fresh=await page.request.post('/__test__/identity-delivery',{headers:{...headers,authorization:'Bearer '+testToken}});
   expect(fresh.ok()).toBeTruthy();expect((await fresh.json()).message.to).toBe(uncertainEmail);
 
-  await page.getByRole('button',{name:'Account menu',exact:true}).click();
-  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await signOutFromMenu(page);
+  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
   await page.getByLabel('Email',{exact:true}).fill('admin@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();

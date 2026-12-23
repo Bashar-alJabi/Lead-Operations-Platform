@@ -1,3 +1,5 @@
+import { showConversationHistory } from './fixture-lead.js';
+import { visitWorkspace } from './workspace-navigation.js';
 import {test,expect} from '@playwright/test';
 import {configureInitialContact} from './initial-contact-fixture.js';
 import { readFile } from 'node:fs/promises';
@@ -14,7 +16,7 @@ test('Scoped approval admits initial delivery independently and revocation block
  try{
   const admin=await adminContext.newPage();
   await login(admin,'admin@browser.test',password);
-  await admin.getByRole('button',{name:'Campaigns',exact:true}).click();
+  await visitWorkspace(admin,'Campaigns');
   await (await campaignRow(admin,name)).getByRole('button',{name:'Details',exact:true}).click();
   const panel=admin.locator('[data-campaign-ai-runtime]');
   const origin=async(id:string)=> (await (await page.request.get('/api/leads/'+id+'/intake-origin')).json()).origin.initialAI;
@@ -64,10 +66,11 @@ test('First AI contact uses managed approved template UI, fresh real intake, tru
  expect((await(await page.request.get('/api/leads/'+old+'/intake-origin')).json()).origin.initialAI).toBeNull();
  // The earlier consent Lead shares this Contact/name. Wait for the exact newly created
  // Lead rather than selecting a cached row while the list refresh is still pending.
- await page.getByRole('button',{name:'Leads',exact:true}).click();await page.getByRole('button',{name:'Retry',exact:true}).click();await page.locator('[data-lead-row="'+lead+'"]').getByRole('button',{name:'Details',exact:true}).click();
+ await page.getByRole('button',{name:'Leads',exact:true}).click();await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();await page.locator('[data-lead-row="'+lead+'"]').getByRole('button',{name:'Details',exact:true}).click();
  const panel=page.locator('[data-lead-intake-origin]');await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.locator('[data-initial-ai-runtime]')).toContainText('QUEUED');
  expect((await page.request.post('/__test__/ai-customer-send',{headers:fixtureHeaders,data:{dispatch:true}})).status()).toBe(200);await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.locator('[data-initial-ai-runtime]')).toContainText('SENT');
  const dto=(await(await page.request.get('/api/leads/'+lead+'/intake-origin')).json()).origin.initialAI;expect(dto.runtime.deliveryState).toBe('SENT');expect(dto.liveTransferEnabled).toBe(false);
+ await page.getByRole('tab',{name:'Follow-ups',exact:true}).click();
  const scheduled=page.locator('[data-ai-followup-schedule]');
  await scheduled.getByRole('button',{name:'Review AI follow-ups',exact:true}).click();
  await expect(scheduled.getByRole('listitem')).toContainText('Scheduled');
@@ -93,10 +96,12 @@ test('First AI contact uses managed approved template UI, fresh real intake, tru
  expect((await page.request.post('/__test__/ai-customer-send',{headers:fixtureHeaders,data:{dispatch:true}})).ok()).toBeTruthy();
  const final=await page.request.post('/__test__/ai-followup-process',{headers:fixtureHeaders});
  expect(final.ok(),await final.text()).toBeTruthy();expect((await final.json()).finalized).toBe(true);
- await page.getByRole('button',{name:'Leads',exact:true}).click();await page.getByRole('button',{name:'Retry',exact:true}).click();
+ await page.getByRole('button',{name:'Leads',exact:true}).click();await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
  await page.locator('[data-lead-row="'+completedLead+'"]').getByRole('button',{name:'Details',exact:true}).click();
+ await page.getByRole('tab',{name:'Follow-ups',exact:true}).click();
  await scheduled.getByRole('button',{name:'Review AI follow-ups',exact:true}).click();
  await expect(scheduled.getByRole('listitem')).toContainText('Follow-up cycle completed');
+ await page.getByRole('tab',{name:'Overview',exact:true}).click();
  await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();
  const delayedLead=await create();
  expect((await page.request.post('/__test__/ai-initial-process',{headers:fixtureHeaders})).ok()).toBeTruthy();
@@ -107,11 +112,13 @@ test('First AI contact uses managed approved template UI, fresh real intake, tru
   const action=await page.request.post('/__test__/ai-followup-process',{headers:fixtureHeaders});
   return action.ok() && (await action.json()).queued;
  }).toBe(true);
- await page.getByRole('button',{name:'Leads',exact:true}).click();await page.getByRole('button',{name:'Retry',exact:true}).click();
+ await page.getByRole('button',{name:'Leads',exact:true}).click();await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
  await page.locator('[data-lead-row="'+delayedLead+'"]').getByRole('button',{name:'Details',exact:true}).click();
+ await page.getByRole('tab',{name:'Follow-ups',exact:true}).click();
  await scheduled.getByRole('button',{name:'Review AI follow-ups',exact:true}).click();
  await expect(scheduled.getByRole('listitem')).toContainText('Next policy check');
  await expect(scheduled.getByRole('listitem')).toContainText('Waiting for the minimum sending interval');
+ await page.getByRole('tab',{name:'Overview',exact:true}).click();
  await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();
  await page.getByRole('combobox',{name:'Language'}).selectOption('fr');await expect(panel).toContainText('La mise en file ne prouve pas');await page.getByRole('combobox',{name:'Language'}).selectOption('ar');await page.setViewportSize({width:390,height:844});await expect(panel).toContainText('الإدراج في قائمة الإرسال');await panel.screenshot({path:'.local/e2e/ai-initial-contact-ar.png'});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  // Complete the real dispatch after its policy delay. A later scenario must not consume this send.
@@ -124,6 +131,7 @@ test('First AI contact uses managed approved template UI, fresh real intake, tru
  expect(completed.ok(),await completed.text()).toBeTruthy();
  expect((await completed.json()).finalized).toBe(true);
  await page.getByRole('combobox',{name:'Language'}).selectOption('en');
+ await page.getByRole('tab',{name:'Follow-ups',exact:true}).click();
  await scheduled.getByRole('button',{name:'Review AI follow-ups',exact:true}).click();
  await expect(scheduled.getByRole('listitem')).toContainText('Follow-up cycle completed');
  expect(errors).toEqual([]);
@@ -132,7 +140,7 @@ test('First AI contact uses managed approved template UI, fresh real intake, tru
 test('An approved Automation starts AI follow-up from a delivery receipt and staff takeover cancels the queued send',async({page})=>{
  const {cid,headers,fixtureHeaders,create,errors}=await configureInitialContact(page,{campaignName:'Browser automation AI follow-up',
   templateName:'browser_automation_ai_followup',phone:'+15556667947',customerName:'Browser automation follow-up customer',followupEnabled:false});
- await page.getByRole('button',{name:'Automations',exact:true}).click();
+ await visitWorkspace(page,'Automations');
  const workspace=page.locator('[data-automation-workspace]'),editor=workspace.locator('[data-automation-editor]');
  await workspace.getByRole('button',{name:'New automation',exact:true}).first().click();
  await editor.getByLabel('Rule name',{exact:true}).fill('Approved AI follow-up rule');
@@ -168,6 +176,7 @@ test('An approved Automation starts AI follow-up from a delivery receipt and sta
  const execution=workspace.locator('[data-automation-processing-id]').filter({hasText:'Approved AI follow-up rule'});
  await expect(execution).toContainText('Action applied');
  await execution.getByRole('button',{name:'Open lead',exact:true}).click();
+ await page.getByRole('tab',{name:'Follow-ups',exact:true}).click();
  const schedule=page.locator('[data-ai-followup-schedule]');
  await schedule.getByRole('button',{name:'Review AI follow-ups',exact:true}).click();
  await expect(schedule.getByRole('listitem')).toHaveCount(1);
@@ -212,10 +221,12 @@ test('A completed follow-up sequence starts the configured human response SLA an
  expect((await final.json()).finalized).toBe(true);
  await page.getByRole('button',{name:'Leads',exact:true}).click();
  await page.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(lead);
- await page.getByRole('button',{name:'Apply filters',exact:true}).click();
+
  await page.locator(`[data-lead-row="${lead}"]`).getByRole('button',{name:'Details',exact:true}).click();
+ await page.getByRole('tab',{name:'Conversations',exact:true}).click();
  const conversations=page.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
  await conversations.getByRole('button',{name:'View messages',exact:true}).click();
+ await showConversationHistory(page);
  const timer=conversations.locator('[data-handoff-sla]');
  await timer.getByRole('button',{name:'Review response timer',exact:true}).click();
  await conversations.getByRole('button',{name:'Review handoff requests',exact:true}).click();
@@ -260,7 +271,7 @@ test('A Manager recovers exhausted local initial processing and sees queued work
  expect(await runtime()).toMatchObject({jobState:'DEAD_LETTER',actionState:null,messageId:null,canRequestRecovery:true});
  await page.getByRole('button',{name:'Leads',exact:true}).click();
  await page.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(lead);
- await page.getByRole('button',{name:'Apply filters',exact:true}).click();
+
  await page.locator(`[data-lead-row="${lead}"]`).getByRole('button',{name:'Details',exact:true}).click();
  const panel=page.locator('[data-lead-intake-origin]');
  await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();

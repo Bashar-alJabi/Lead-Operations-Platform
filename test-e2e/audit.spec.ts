@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -11,7 +13,7 @@ test('The audit workspace finds a real scoped administrative event and clears re
     await target.getByLabel('Email', { exact: true }).fill(email);
     await target.getByLabel('Password', { exact: true }).fill(password);
     await target.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(target.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+    await verifyAccountMenu(target);
   }
   await signIn(page, 'manager@browser.test');
   const { branchId } = await (await page.request.get('/api/auth/me')).json();
@@ -19,7 +21,7 @@ test('The audit workspace finds a real scoped administrative event and clears re
     data: { branchId, name: 'Synthetic audit campaign' } });
   expect(created.status(), await created.text()).toBe(201);
   const { id } = await created.json();
-  await page.getByRole('button', { name: 'Audit log', exact: true }).click();
+  await visitWorkspace(page,'Audit log');
   const workspace = page.locator('[data-audit-workspace]');
   await workspace.getByLabel('Action code', { exact: true }).fill('CAMPAIGN_CREATED');
   await workspace.getByLabel('Record ID', { exact: true }).fill(id);

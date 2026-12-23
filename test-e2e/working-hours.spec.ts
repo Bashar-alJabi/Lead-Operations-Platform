@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { test,expect,type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -6,13 +8,13 @@ test('Working hours are configured in-platform with scoped history, routing avai
   const managerContext=await browser.newContext({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}}),agentContext=await browser.newContext({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}}),adminContext=await browser.newContext({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}});
   const page=await managerContext.newPage(),agent=await agentContext.newPage(),admin=await adminContext.newPage(),errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/same key|unique.*key/i.test(m.text()))errors.push(m.text());});
-  const login=async(p:Page,name:string)=>{await p.goto('/');await p.getByRole('combobox',{name:'Language'}).selectOption('en');await p.getByLabel('Email',{exact:true}).fill(name+'@browser.test');await p.getByLabel('Password',{exact:true}).fill(fixture.password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await expect(p.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();};
+  const login=async(p:Page,name:string)=>{await p.goto('/');await p.getByRole('combobox',{name:'Language'}).selectOption('en');await p.getByLabel('Email',{exact:true}).fill(name+'@browser.test');await p.getByLabel('Password',{exact:true}).fill(fixture.password);await p.getByRole('button',{name:'Sign in',exact:true}).click();await verifyAccountMenu(p);};
   try{
     await login(page,'manager');await login(agent,'agent');await login(admin,'admin');
     const me=await(await page.request.get('/api/auth/me')).json(),a=await(await agent.request.get('/api/auth/me')).json(),root='/api/users/'+a.id+'/working-hours';
     expect((await agent.request.put(root,{headers:{origin},data:{version:0,hours:{},reason:'Agent cannot manage hours'}})).status()).toBe(403);
     const prior=await(await page.request.get(root)).json();
-    await page.getByRole('button',{name:'Users',exact:true}).click();const editor=page.locator('[data-working-hours="'+a.id+'"]');
+    await visitWorkspace(page,'Users');const editor=page.locator('[data-working-hours="'+a.id+'"]');
     await page.locator('[data-hours-open="'+a.id+'"]').click();await editor.getByLabel('No weekly hours restriction',{exact:true}).uncheck();
     const reason='Closed hours <img src=x onerror="window.__hoursXss=true">';await editor.getByLabel('Working hours change reason',{exact:true}).fill(reason);await editor.getByRole('button',{name:'Save working hours',exact:true}).click();
     await expect(editor.getByLabel('Working hours change reason',{exact:true})).toHaveValue('');expect((await(await page.request.get(root)).json()).version).toBe(prior.version+1);
@@ -28,7 +30,7 @@ test('Working hours are configured in-platform with scoped history, routing avai
     await page.getByRole('combobox',{name:'Language'}).selectOption('fr');await editor.getByRole('button',{name:'Configurer les horaires',exact:true}).click();await expect(editor).toContainText('fuseau');
     await page.getByRole('combobox',{name:'Language'}).selectOption('ar');await page.setViewportSize({width:390,height:844});await editor.getByRole('button',{name:'إعداد ساعات العمل',exact:true}).click();await expect(editor).toContainText('المنطقة الزمنية');await editor.screenshot({path:'.local/e2e/working-hours-ar.png'});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
     const made=await admin.request.post('/api/branches',{headers:{origin},data:{name:'Hours isolated '+randomUUID(),timezone:'Europe/Paris'}});expect(made.status()).toBe(201);const branch=(await made.json()).id,broot='/api/branches/'+branch+'/working-hours';
-    expect((await page.request.get(broot)).status()).toBe(404);await admin.reload();await admin.getByRole('button',{name:'Branches',exact:true}).click();await admin.locator('[data-hours-open="'+branch+'"] ').click();const b=admin.locator('[data-working-hours="'+branch+'"]');await b.getByLabel('No weekly hours restriction',{exact:true}).uncheck();
+    expect((await page.request.get(broot)).status()).toBe(404);await admin.reload();await visitWorkspace(admin,'Branches');await admin.locator('[data-hours-open="'+branch+'"] ').click();const b=admin.locator('[data-working-hours="'+branch+'"]');await b.getByLabel('No weekly hours restriction',{exact:true}).uncheck();
     const monday=b.getByRole('group',{name:'Monday',exact:true});await monday.getByRole('button',{name:'Add period',exact:true}).click();await b.getByLabel('Monday End (24:00 allowed) 1',{exact:true}).fill('24:00');await b.getByLabel('Working hours change reason',{exact:true}).fill('Scoped overnight boundary setup');await b.getByRole('button',{name:'Save working hours',exact:true}).click();await expect(b.getByLabel('Working hours change reason',{exact:true})).toHaveValue('');expect((await(await admin.request.get(broot)).json()).hours.mon).toEqual([['09:00','24:00']]);
     await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
     const published=await page.request.post('/__test__/lead-attention',{headers:{origin,authorization:'Bearer '+fixture.testToken}});
@@ -41,8 +43,7 @@ test('Working hours are configured in-platform with scoped history, routing avai
     const agentFeed=await agent.request.get(inbox);
     expect(agentFeed.ok(),await agentFeed.text()).toBeTruthy();
     expect((await agentFeed.json()).items.some((item:{id:string})=>item.id===alert.id)).toBe(false);
-    await page.getByRole('button',{name:'Navigation menu',exact:true}).click();
-    await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'Notifications',exact:true}).click();
+    await visitWorkspace(page,'Notifications');
     const notice=page.locator(`[data-notification="${alert.id}"]`);
     await expect(notice).toContainText('Lead still needs review');
     await notice.getByRole('button',{name:'Open Lead',exact:true}).click();

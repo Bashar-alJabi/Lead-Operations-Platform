@@ -12,7 +12,7 @@ for (const threaded of [true,false]) test(threaded?'A verified returning ad crea
   const name=threaded?'Browser Returning Ad Campaign':'Browser Unthreaded Returning Ad Campaign';
   const {branchId,campaignId}=await createCampaign(page,name);
   await page.getByRole('button',{name:'Campaigns',exact:true}).click();
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
   await (await campaignRow(page,name)).getByRole('button',{name:'Details',exact:true}).click();
   const policy=page.locator('[data-ai-behavior-scope="CAMPAIGN"]');
   await policy.getByLabel('Campaign AI behavior · Configure explicitly Returning-contact policy',{exact:true}).check();
@@ -47,7 +47,7 @@ for (const threaded of [true,false]) test(threaded?'A verified returning ad crea
   const search=page.locator('.lead-search-form');
   await search.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(nameOfContact);
   await search.getByRole('combobox',{name:'Source',exact:true}).selectOption('MESSAGING_INBOUND');
-  await search.getByRole('button',{name:'Apply filters',exact:true}).click();
+
   const row=page.locator('[data-lead-row]').filter({hasText:nameOfContact});
   await expect(row).toHaveCount(1);
   const successorId=await row.getAttribute('data-lead-row');
@@ -58,11 +58,12 @@ for (const threaded of [true,false]) test(threaded?'A verified returning ad crea
   await origin.getByRole('button',{name:'Review intake origin',exact:true}).click();
   await expect(origin).toContainText('Created from a returning customer message');
   await expect(origin).toContainText('Routing at intake: MANUAL · NO_ELIGIBLE_AGENT');
+  await page.getByRole('tab',{name:'Conversations',exact:true}).click();
   const panel=page.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
   await panel.getByRole('button',{name:'View messages',exact:true}).click();
   await expect(panel.getByText(returningMessage,{exact:true})).toBeVisible();
   await expect(panel.getByText(oldMessage,{exact:true})).toHaveCount(0);
-  await expect(panel.getByRole('row').filter({hasText:'Browser Intake Sender'})).toContainText('WAITING_FOR_HUMAN');
+  await expect(panel.getByRole('row').filter({hasText:'Browser Intake Sender'})).toContainText('Waiting for staff');
   const originalLead=await (await page.request.get(`/api/leads/${leadId}`)).json();
   expect(originalLead.lead.lifecycle).toBe('CLOSED');
   if(conversationId){
@@ -71,7 +72,7 @@ for (const threaded of [true,false]) test(threaded?'A verified returning ad crea
     await page.getByRole('button',{name:'Back',exact:true}).click();
     await search.getByRole('combobox',{name:'Source',exact:true}).selectOption('');
     const previous=await showConversation(page,leadId);
-    await expect(previous.thread).toContainText('CLOSED');
+    await expect(previous.thread).toContainText('Closed');
     await expect(previous.panel.getByText(oldMessage,{exact:true})).toBeVisible();
   } else {
     const original=await (await page.request.get(`/api/leads/${leadId}/conversations`)).json();

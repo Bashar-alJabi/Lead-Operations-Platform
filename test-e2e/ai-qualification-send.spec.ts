@@ -1,3 +1,5 @@
+import { openFixtureLead,showConversationHistory } from './fixture-lead.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -11,7 +13,7 @@ test('Actual Qualification receipts continue with approved questions and distinc
   const managerContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), agentContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } });
   const manager = await managerContext.newPage(), page = await agentContext.newPage(), errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && /same key|unique.*key/i.test(m.text())) errors.push(m.text()); });
-  const login = async (p: Page, user: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(user + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(f.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await expect(p.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible(); };
+  const login = async (p: Page, user: string) => { await p.goto('/'); await p.getByRole('combobox', { name: 'Language' }).selectOption('en'); await p.getByLabel('Email', { exact: true }).fill(user + '@browser.test'); await p.getByLabel('Password', { exact: true }).fill(f.password); await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await verifyAccountMenu(p); };
   const headers = { origin }, fixtureHeaders = { origin, authorization: 'Bearer ' + f.testToken };
   try {
     await login(manager, 'manager'); await login(page, 'agent');
@@ -48,8 +50,8 @@ test('Actual Qualification receipts continue with approved questions and distinc
     const dispatch = () => manager.request.post('/__test__/ai-customer-send', { headers: fixtureHeaders, data: { dispatch: true } });
     expect((await inbound()).status()).toBe(200); expect((await control({ process: true })).status()).toBe(200);
     expect((await qualify()).status()).toBe(200); expect((await execute()).status()).toBe(200);
-    await page.reload(); await page.getByRole('row').filter({ hasText: leadName }).getByRole('button', { name: 'Details', exact: true }).click();
-    const messages = page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..'); await messages.getByRole('button', { name: 'View messages', exact: true }).click();
+    await openFixtureLead(page,lead,leadName); await page.getByRole('tab',{name:'Conversations',exact:true}).click();
+    const messages = page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..'); await messages.getByRole('button', { name: 'View messages', exact: true }).click(); await showConversationHistory(page);
     const panel = page.locator('[data-ai-customer-history]'), read = () => panel.getByRole('button', { name: 'Review AI executions', exact: true }).click();
     await read(); const entry = panel.locator('[data-ai-customer-execution]').first(), actions = entry.locator('[data-ai-customer-action]');
     await expect(actions).toHaveCount(2); await expect(actions.nth(0)).toContainText('updateQualificationField'); await expect(actions.nth(0)).not.toContainText('QUEUED');
@@ -59,7 +61,7 @@ test('Actual Qualification receipts continue with approved questions and distinc
     expect(history.action.messageId).toBeNull(); expect(history.actions[1].qualificationActionId).toBe(history.action.id);
     expect(history.toolsExecuted).toEqual(['updateQualificationField', 'sendConversationMessage']); expect(history.actions[1].deliveryState).toBe('QUEUED');
     expect((await dispatch()).status()).toBe(200); await read(); await expect(actions.nth(1)).toContainText('SENT');
-    await messages.getByRole('button', { name: 'View messages', exact: true }).click(); await expect(messages.locator('li').filter({ hasText: prompt })).toContainText('SENT');
+    await messages.getByRole('button', { name: 'View messages', exact: true }).click(); await expect(messages.locator('li').filter({ hasText: prompt })).toContainText('AI · Sent ·');
     expect(await messages.locator('img').count()).toBe(0); expect(await page.evaluate(() => Object.hasOwn(window, '__qualificationReplyXss'))).toBe(false);
     await page.getByRole('combobox', { name: 'Language' }).selectOption('fr'); await panel.getByRole('button', { name: 'Consulter les exécutions IA', exact: true }).click(); await expect(actions.nth(1)).toContainText('Une réponse IA autorisée');
     await page.getByRole('combobox', { name: 'Language' }).selectOption('ar'); await page.setViewportSize({ width: 390, height: 844 }); await panel.getByRole('button', { name: 'مراجعة تنفيذ AI', exact: true }).click();

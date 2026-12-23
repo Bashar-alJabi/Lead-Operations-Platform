@@ -1,3 +1,6 @@
+import { notificationPreferences, saveNotificationPreference } from './account-menu.js';
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test,type Page} from '@playwright/test';
 import {createHmac,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -30,8 +33,8 @@ test('A verified inbound alert opens scoped review and becomes historical after 
   await page.getByLabel('Email',{exact:true}).fill(actor+'@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(fixture.password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Notifications',exact:true}).click();
+  await verifyAccountMenu(page);
+  await visitWorkspace(page,'Notifications');
   return page;
  };
  const refresh=(page:Page)=>page.getByRole('button',{name:'Refresh notifications',exact:true}).click();
@@ -57,11 +60,13 @@ test('A verified inbound alert opens scoped review and becomes historical after 
    expect([403,404]).toContain(read.status());
   }
 
+  await notificationPreferences(manager);
   const preferences=manager.locator('[data-operational-notification-controls]');
   const enabled=preferences.getByLabel('Enable in-app alert',{exact:true});
   const save=preferences.getByRole('button',{name:'Save operational preference',exact:true});
-  await enabled.uncheck();await save.click();await expect(card).toHaveCount(0);
-  await enabled.check();await save.click();await expect(card).toBeVisible();
+  await enabled.uncheck();await saveNotificationPreference(manager,save,false);
+  await visitWorkspace(manager,'Notifications');await expect(manager.locator('[data-notification-center]')).toBeVisible();await expect(card).toHaveCount(0);
+  await notificationPreferences(manager);await expect(enabled).not.toBeChecked();await enabled.check();await saveNotificationPreference(manager,save,true);await visitWorkspace(manager,'Notifications');await expect(card).toBeVisible();
 
   await card.getByRole('button',{name:'Open inbound review',exact:true}).click();
   const review=card.locator('.inbound-review');

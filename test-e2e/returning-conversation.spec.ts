@@ -43,10 +43,12 @@ test('Only the current controller closes a conversation and keeps its history vi
     await expect(close).toBeDisabled();
     await panel.getByLabel('Reason for closing the conversation',{exact:true}).fill(reason);
     await close.click();
-    await expect(thread).toContainText('CLOSED');
+    await expect(thread).toContainText('Closed');
+    expect((await (await page.request.get('/api/conversations/'+conversationId)).json()).conversation.state).toBe('CLOSED');
     await expect(close).toHaveCount(0);
     await expect(panel.getByRole('button',{name:'Queue message',exact:true})).toHaveCount(0);
     await expect(panel.getByText(savedMessage,{exact:true})).toBeVisible();
+    await page.getByRole('tab',{name:'Activity',exact:true}).click();
     const activity=page.getByRole('heading',{name:'Activity',exact:true}).locator('..');
     await expect(activity).toContainText('Conversation closed');
     await expect(activity).toContainText(reason);
@@ -64,7 +66,7 @@ test('A signed returning message restores the same conversation for an explicit 
   const name='Browser Returning Customer Policy';
   const {branchId,campaignId}=await createCampaign(page,name);
   await page.getByRole('button',{name:'Campaigns',exact:true}).click();
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
   await (await campaignRow(page,name)).getByRole('button',{name:'Details',exact:true}).click();
   const policy=page.locator('[data-ai-behavior-scope="CAMPAIGN"]');
   const label=(field:string)=>'Campaign AI behavior · '+field;
@@ -93,24 +95,28 @@ test('A signed returning message restores the same conversation for an explicit 
   await expect(panel.getByText(originalMessage,{exact:true})).toBeVisible();
   await panel.getByLabel('Reason for closing the conversation',{exact:true}).fill('Original discussion completed');
   await panel.getByRole('button',{name:'Close conversation',exact:true}).click();
-  await expect(thread).toContainText('CLOSED');
+  await expect(thread).toContainText('Closed');
+  expect((await (await page.request.get('/api/conversations/'+conversationId)).json()).conversation.state).toBe('CLOSED');
   await inbound(returnMessage);
   await page.getByRole('button',{name:'Back',exact:true}).click();
   ({panel,thread}=await showConversation(page,leadId));
   await expect(thread).toHaveCount(1);
-  await expect(thread).toContainText('WAITING_FOR_HUMAN');
+  await expect(thread).toContainText('Waiting for staff');
+  expect((await (await page.request.get('/api/conversations/'+conversationId)).json()).conversation.state).toBe('WAITING_FOR_HUMAN');
   await expect(panel.getByText(originalMessage,{exact:true})).toBeVisible();
   await expect(panel.getByText(returnMessage,{exact:true})).toBeVisible();
   await expect(panel.locator('img')).toHaveCount(0);
   await expect(panel.getByRole('button',{name:'Queue message',exact:true})).toHaveCount(0);
-  await expect(page.getByRole('heading',{name:'Activity',exact:true}).locator('..')).toContainText('Conversation reopened by an incoming message');
   const history=await (await page.request.get(`/api/conversations/${conversationId}/messages`)).json();
   expect(history.items).toHaveLength(2);
   expect(history.items.every((item:{direction:string})=>item.direction==='INBOUND')).toBe(true);
   await panel.getByLabel('Takeover reason',{exact:true}).fill('Staff member reviewed the returning message');
   await panel.getByRole('button',{name:'Take over conversation',exact:true}).click();
-  await expect(thread).toContainText('HUMAN_ACTIVE');
+  await expect(thread).toContainText('Staff active');
+  expect((await (await page.request.get('/api/conversations/'+conversationId)).json()).conversation.state).toBe('HUMAN_ACTIVE');
   await expect(panel.getByRole('button',{name:'Queue message',exact:true})).toBeVisible();
+  await page.getByRole('tab',{name:'Activity',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Activity',exact:true}).locator('..')).toContainText('Conversation reopened by an incoming message');
 });
 
 test('An approved returning policy reopens the existing closed Lead and preserves its conversation',async({page})=>{
@@ -120,7 +126,7 @@ test('An approved returning policy reopens the existing closed Lead and preserve
   const name='Browser Closed Lead Return';
   const {branchId,campaignId}=await createCampaign(page,name);
   await page.getByRole('button',{name:'Campaigns',exact:true}).click();
-  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
   await (await campaignRow(page,name)).getByRole('button',{name:'Details',exact:true}).click();
   const policy=page.locator('[data-ai-behavior-scope="CAMPAIGN"]');
   await policy.getByLabel('Campaign AI behavior · Configure explicitly Returning-contact policy',{exact:true}).check();
@@ -139,7 +145,7 @@ test('An approved returning policy reopens the existing closed Lead and preserve
   const closed=await page.request.post(`/api/leads/${leadId}/lifecycle`,{headers,data:{lifecycle:'CLOSED'}});
   expect(closed.status(),await closed.text()).toBe(200);
   const {panel,thread}=await showConversation(page,leadId);
-  await expect(page.locator('.facts')).toContainText('CLOSED');
+  await expect(page.locator('.facts')).toContainText('Closed');
   const customerText='Customer returns to the previously closed Lead';
   const received=await page.request.post('/__test__/ai-customer-inbound',{
     headers:{...headers,authorization:`Bearer ${testToken}`},data:{conversationId,body:customerText}});
@@ -147,12 +153,14 @@ test('An approved returning policy reopens the existing closed Lead and preserve
   expect((await received.json()).processed).toBe(true);
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await showConversation(page,leadId);
-  await expect(page.locator('.facts')).toContainText('OPEN');
-  await expect(page.getByRole('heading',{name:'Activity',exact:true}).locator('..')).toContainText('Lead reopened by an incoming message');
+  await expect(page.locator('.facts')).toContainText('Open');
   await expect(thread).toHaveCount(1);
-  await expect(thread).toContainText('WAITING_FOR_HUMAN');
+  await expect(thread).toContainText('Waiting for staff');
+  expect((await (await page.request.get('/api/conversations/'+conversationId)).json()).conversation.state).toBe('WAITING_FOR_HUMAN');
   await expect(panel.getByText(customerText,{exact:true})).toBeVisible();
   await expect(panel.getByRole('button',{name:'Queue message',exact:true})).toHaveCount(0);
+  await page.getByRole('tab',{name:'Activity',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Activity',exact:true}).locator('..')).toContainText('Lead reopened by an incoming message');
 });
 
 test('A signed returning message reopens a uniquely matched Lead and creates its first conversation for staff',async({page,request})=>{
@@ -190,9 +198,10 @@ test('A signed returning message reopens a uniquely matched Lead and creates its
   expect(await conversations()).toMatchObject([{state:'WAITING_FOR_HUMAN',controller_type:'NONE'}]);
 
   const {panel,thread}=await showConversation(page,leadId);
-  await expect(page.locator('.facts')).toContainText('OPEN');
-  await expect(page.getByRole('heading',{name:'Activity',exact:true}).locator('..')).toContainText('Lead reopened by an incoming message');
+  await expect(page.locator('.facts')).toContainText('Open');
   await expect(thread).toHaveCount(1);
   await expect(panel.getByText(message,{exact:true})).toBeVisible();
   await expect(panel.getByRole('button',{name:'Queue message',exact:true})).toHaveCount(0);
+  await page.getByRole('tab',{name:'Activity',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Activity',exact:true}).locator('..')).toContainText('Lead reopened by an incoming message');
 });

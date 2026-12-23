@@ -4,8 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {headers,login} from './returning-conversation-fixture.js';
 
 test('External contact requires governance, current control and an outcome without contacting the provider',async({browser})=>{
-  const {password,leadId,conversationId}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {
-    password:string;leadId:string;conversationId:string;
+  const {password,testToken}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {
+    password:string;testToken:string;
   };
   const accounts=[];
   for(const name of ['admin','agent','second','manager','other']){
@@ -15,6 +15,9 @@ test('External contact requires governance, current control and an outcome witho
     accounts.push({context,page});
   }
   const [admin,agent,second,manager,other]=accounts.map(account=>account.page);
+  const fixture=await admin!.request.post('/__test__/external-contact',{headers:{...headers,authorization:'Bearer '+testToken}});
+  expect(fixture.status()).toBe(200);
+  const {leadId,conversationId}=await fixture.json();
   const policy='/api/governance/external-contact';
   const conversation='/api/conversations/'+conversationId;
   const path=conversation+'/external-contact';
@@ -42,8 +45,10 @@ test('External contact requires governance, current control and an outcome witho
     const panel=agent!.locator('.external-contact');
     await panel.locator('summary').click();
     await panel.getByRole('combobox',{name:'Contact outside the platform'}).selectOption('WHATSAPP');
+    const prepared=agent!.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==='POST');
     await panel.getByRole('button',{name:'Prepare contact',exact:true}).click();
-    await expect(panel.getByRole('link',{name:'Open external app'})).toHaveAttribute('href','https://wa.me/15550002222');
+    expect((await prepared).status()).toBe(200);
+    await expect(panel.getByRole('link',{name:'Open external app'})).toHaveAttribute('href','https://wa.me/15550002227');
     const opened=await (await agent!.request.get(path)).json();
     expect(opened.pending.channel).toBe('WHATSAPP');
     const current=(await (await agent!.request.get(conversation)).json()).conversation;
@@ -64,7 +69,7 @@ test('External contact requires governance, current control and an outcome witho
     const phoneAttempt=randomUUID();
     const phone=await agent!.request.post(path,{headers,data:{requestId:phoneAttempt,channel:'PHONE',phoneConsentSource:'Synthetic phone consent confirmed'}});
     expect(phone.status(),await phone.text()).toBe(200);
-    expect((await phone.json()).url).toBe('tel:+15550002222');
+    expect((await phone.json()).url).toBe('tel:+15550002227');
     expect((await manager!.request.put(path,{headers,data:{attemptId:phoneAttempt,outcome:'NOT_CONTACTED'}})).status()).toBe(200);
   }finally{
     const state=await (await admin!.request.get(policy)).json();

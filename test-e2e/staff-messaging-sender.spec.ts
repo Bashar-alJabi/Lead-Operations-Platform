@@ -1,3 +1,6 @@
+import { accountChannel } from './account-menu.js';
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -10,7 +13,7 @@ test('Manager reserves and binds a sender while the Agent sees prepared, accepte
  await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
  await page.getByLabel('Password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await page.getByRole('button',{name:'Messaging setup',exact:true}).click();
+ await visitWorkspace(page,'Messaging setup');
  await page.getByRole('row').filter({hasText:'Browser Staff Connection'}).getByRole('button').click();
  const row=page.getByRole('listitem').filter({hasText:'Browser Staff Sender'});
  await row.getByRole('button',{name:'Reserve for internal notifications',exact:true}).click();
@@ -23,7 +26,7 @@ test('Manager reserves and binds a sender while the Agent sees prepared, accepte
  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('fr');
  await expect(row).toContainText('Expéditeur interne uniquement');
  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
- await page.getByRole('button',{name:'Notifications',exact:true}).click();
+ await visitWorkspace(page,'Notifications');
  await page.getByText('Internal messaging notifications',{exact:true}).click();
  const binding=page.locator('[data-staff-messaging-binding]');
  await binding.getByLabel('Approved sender and template',{exact:true}).selectOption({label:'Browser Staff Sender · browser_staff_notice (en_US)'});
@@ -35,8 +38,10 @@ test('Manager reserves and binds a sender while the Agent sees prepared, accepte
  await expect(binding.getByLabel('Internal template change reason',{exact:true})).toHaveValue('');
  await binding.getByRole('button',{name:'History',exact:true}).click();
  await expect(binding).toContainText('Approve synthetic staff wording');
+ await accountChannel(page,'WhatsApp');
  const preferences=page.locator('[data-staff-messaging-preference]');
  await expect(preferences.getByLabel('Enable event',{exact:true})).toBeDisabled();
+ await visitWorkspace(page,'Notifications');await page.getByText('Internal messaging notifications',{exact:true}).click();
  const context=await browser.newContext({extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()}});
  try {
   const staff=await context.newPage();await staff.goto('/');
@@ -44,12 +49,24 @@ test('Manager reserves and binds a sender while the Agent sees prepared, accepte
   await staff.getByLabel('Email',{exact:true}).fill('agent@browser.test');
   await staff.getByLabel('Password',{exact:true}).fill(password);
   await staff.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(staff.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+  await verifyAccountMenu(staff);
   const actor=await(await staff.request.get('/api/auth/me')).json();
   const headers={origin:'http://127.0.0.1:4100'},phone='+15550074302';
   const base='/api/notification-messaging';
   expect((await page.request.put(`/api/users/${actor.id}/notification-messaging-destination`,{headers,data:{version:0,phone}})).status()).toBe(200);
-  expect((await staff.request.put(base+'/destination',{headers,data:{version:1,phone,enabled:true}})).status()).toBe(200);
+  await accountChannel(staff,'WhatsApp');
+  const owner=staff.locator('[data-staff-messaging-destination]');
+  await owner.getByLabel('Confirm your international phone number',{exact:true}).fill(phone);
+  const sent=staff.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(base+'/destination/verification'));
+  await owner.getByRole('button',{name:'Send a WhatsApp code',exact:true}).click();
+  expect((await sent).status()).toBe(202);
+  const verification=await staff.request.post('/__test__/destination-verification',{
+    headers:{...headers,authorization:'Bearer '+testToken},data:{address:phone},
+  });
+  expect(verification.ok()).toBeTruthy();
+  await owner.getByLabel('Verification code',{exact:true}).fill((await verification.json()).code);
+  await owner.getByRole('button',{name:'Consent to internal notifications',exact:true}).click();
+  await expect(owner).toContainText('Consent recorded');
   expect((await staff.request.put(base+'/preferences/LEAD_ASSIGNED',{headers,data:{version:0,language:'en',enabled:true}})).status()).toBe(200);
   const create=await page.request.post('/api/campaigns',{headers,data:{branchId:actor.branchId,name:'Staff messaging test campaign',routingMethod:'MANUAL'}});
   expect(create.status()).toBe(201);
@@ -80,8 +97,7 @@ test('Manager reserves and binds a sender while the Agent sees prepared, accepte
    headers:control,
   });
   expect(prepared.status(),await prepared.text()).toBe(200);
-  await staff.getByRole('button',{name:'Notifications',exact:true}).click();
-  await staff.getByText('Internal messaging notifications',{exact:true}).click();
+  await expect(staff.locator('[data-staff-messaging-binding]')).toHaveCount(0);
   const activity=staff.locator('[data-staff-messaging-activity]');
   await activity.getByRole('button',{name:'Reload settings',exact:true}).click();
   await expect(activity).toContainText('Prepared');

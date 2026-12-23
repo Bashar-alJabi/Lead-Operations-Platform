@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -14,7 +16,7 @@ test('A typed field criterion controls execution and is masked when field visibi
  await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
  await page.getByLabel('Password',{exact:true}).fill(fixture.password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+ await verifyAccountMenu(page);
  const {branchId}=await(await page.request.get('/api/auth/me')).json();
  const settings={active:true,position:0,requiredStage:'NONE',visibleToAgent:true,editableByAgent:true,visibleToManager:true,
   editableByManager:true,showInTable:false,showInDetails:true,filterable:false,usableByAutomation:true,usableByAi:false};
@@ -30,7 +32,7 @@ test('A typed field criterion controls execution and is masked when field visibi
  }
  const watched=await field('automation_change_marker','Automation change marker','TEXT');
  const condition=await field('automation_review_required','Synthetic review requirement','BOOLEAN');
- await page.getByRole('button',{name:'Automations',exact:true}).click();
+ await visitWorkspace(page,'Automations');
  const panel=page.locator('[data-automation-workspace]'),editor=panel.locator('[data-automation-editor]');
  await panel.getByRole('button',{name:'New automation',exact:true}).first().click();
  await editor.getByLabel('Rule name',{exact:true}).fill('Synthetic field equality rule');

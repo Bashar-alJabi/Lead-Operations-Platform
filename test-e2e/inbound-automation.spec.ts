@@ -1,3 +1,4 @@
+import { visitWorkspace } from './workspace-navigation.js';
 import {expect,test} from '@playwright/test';
 import {createHmac,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -18,7 +19,7 @@ test('Manager approves message and conversation rules and observes each internal
   await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
   await page.getByLabel('Password',{exact:true}).fill(fixture.password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('button',{name:'Automations',exact:true}).click();
+  await visitWorkspace(page,'Automations');
   const panel=page.locator('[data-automation-workspace]'),editor=panel.locator('[data-automation-editor]');
   const origin={origin:'http://127.0.0.1:4100'};
   const {branchId}=await(await page.request.get('/api/auth/me')).json();

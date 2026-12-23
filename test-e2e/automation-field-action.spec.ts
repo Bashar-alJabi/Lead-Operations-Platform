@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -11,7 +13,7 @@ test('Automation sets the approved typed field and retains its actual history af
  await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
  await page.getByLabel('Password',{exact:true}).fill(fixture.password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+ await verifyAccountMenu(page);
  const {branchId}=await(await page.request.get('/api/auth/me')).json();
  const campaign=await page.request.post('/api/campaigns',{headers,data:{branchId,name:'Automation field action fixture'}});
  expect(campaign.status(),await campaign.text()).toBe(201);
@@ -24,7 +26,7 @@ test('Automation sets the approved typed field and retains its actual history af
   visibleToAgent:true,editableByAgent:true,visibleToManager:true,editableByManager:true,showInTable:false,
   showInDetails:true,filterable:false,usableByAutomation:true,usableByAi:false}})).status()).toBe(200);
  expect((await page.request.post(root+'/activate',{headers})).status()).toBe(200);
- await page.getByRole('button',{name:'Automations',exact:true}).click();
+ await visitWorkspace(page,'Automations');
  const panel=page.locator('[data-automation-workspace]'),editor=panel.locator('[data-automation-editor]');
  await panel.getByRole('button',{name:'New automation',exact:true}).click();
  await editor.getByLabel('Rule name',{exact:true}).fill('Set synthetic review flag');
@@ -50,7 +52,8 @@ test('Automation sets the approved typed field and retains its actual history af
  await expect(result).toHaveCount(1);
  await expect(result).toContainText('Action applied');
  await result.getByRole('button',{name:'Open lead',exact:true}).click();
- const fields=page.locator('.lead-fields');
+ await page.getByRole('tab',{name:'Qualification',exact:true}).click();
+ const fields=page.locator('.lead-fields').filter({has:page.getByRole('heading',{name:'Campaign fields',exact:true})});
  await fields.locator('.lead-field').filter({hasText:'Approved automation review'})
   .getByRole('button',{name:'History',exact:true}).click();
  await expect(fields.locator('.timeline li')).toHaveCount(1);

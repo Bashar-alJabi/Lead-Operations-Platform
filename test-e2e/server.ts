@@ -281,13 +281,17 @@ await db`INSERT INTO messaging_sender(organization_id,connection_id,external_sen
 await db`INSERT INTO provider_message_template(connection_id,external_template_id,name,language,status,components)
   VALUES (${staffSenderConnection},'browser_staff_notice','browser_staff_notice','en_US','APPROVED',
     '[{"type":"BODY","text":"<img src=x> You have a staff alert in the platform."}]')`;
-const contact = (await db`INSERT INTO contact (organization_id,name,phone,phone_normalized)
-  VALUES (${org},'Browser Customer','+15550002222','+15550002222') RETURNING id`)[0]!.id;
-await db`INSERT INTO messaging_consent (contact_id,channel,status,source) VALUES (${contact},'WHATSAPP','GRANTED','TEST')`;
-const lead = (await db`INSERT INTO lead (organization_id,branch_id,campaign_id,contact_id,source_kind,assigned_agent_id)
-  VALUES (${org},${branch},${campaign},${contact},'MANUAL',${users.agent!}) RETURNING id`)[0]!.id;
-const cv = (await db`INSERT INTO conversation (lead_id,connection_id,sender_id,channel,participant_ref,controller_type,controller_user_id,state)
-  VALUES (${lead},${connection},${sender},'WHATSAPP','+15550002222','HUMAN',${users.agent!},'HUMAN_ACTIVE') RETURNING id`)[0]!.id;
+async function controlledConversation(name:string,phone:string){
+  const contact = (await db`INSERT INTO contact (organization_id,name,phone,phone_normalized)
+    VALUES (${org},${name},${phone},${phone}) RETURNING id`)[0]!.id;
+  await db`INSERT INTO messaging_consent (contact_id,channel,status,source) VALUES (${contact},'WHATSAPP','GRANTED','TEST')`;
+  const lead = (await db`INSERT INTO lead (organization_id,branch_id,campaign_id,contact_id,source_kind,assigned_agent_id)
+    VALUES (${org},${branch},${campaign},${contact},'MANUAL',${users.agent!}) RETURNING id`)[0]!.id;
+  const cv = (await db`INSERT INTO conversation (lead_id,connection_id,sender_id,channel,participant_ref,controller_type,controller_user_id,state)
+    VALUES (${lead},${connection},${sender},'WHATSAPP',${phone},'HUMAN',${users.agent!},'HUMAN_ACTIVE') RETURNING id`)[0]!.id;
+  return {leadId:lead,conversationId:cv,contact};
+}
+const {leadId:lead,conversationId:cv,contact}=await controlledConversation('Browser Customer','+15550002222');
 const untrusted = '<img src=x onerror="window.__customerXss=true"> Customer content';
 await db`INSERT INTO conversation_message
   (conversation_id,connection_id,sender_id,direction,author_type,body,provider_message_id,delivery_state,received_at)
@@ -568,6 +572,11 @@ app.post<{Body:{phase?:'MATCH'|'EXECUTE';failRuleId?:string;fail?:boolean}}>('/_
  return {processed};
 });
 let attentionSendCalls=0;
+// Keep the unresolved delivery in the shared history fixture intact.
+app.post('/__test__/external-contact',async request=>{
+ if(typeof request.headers.authorization!=='string'||!safeTokenEqual(request.headers.authorization,'Bearer '+testToken))throw new HttpError(403,'TEST_CONTROL_DENIED');
+ return controlledConversation('External contact customer','+15550002227');
+});
 app.post<{Body:{fixture?:boolean;process?:boolean;unknownMessageId?:string;failConversationId?:string;fail?:boolean}}>('/__test__/conversation-notifications',{
  schema:{body:{type:'object',additionalProperties:false,properties:{fixture:{type:'boolean'},process:{type:'boolean'},unknownMessageId:{type:'string',format:'uuid'},failConversationId:{type:'string',format:'uuid'},fail:{type:'boolean'}}}},
 },async request=>{

@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -11,7 +13,7 @@ test('Automation assigns an unowned lead to the approved campaign agent and show
  await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
  await page.getByLabel('Password',{exact:true}).fill(fixture.password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+ await verifyAccountMenu(page);
  const {branchId}=await(await page.request.get('/api/auth/me')).json();
  const campaign=await page.request.post('/api/campaigns',{headers,data:{branchId,name:'Synthetic automation assignment campaign'}});
  expect(campaign.status(),await campaign.text()).toBe(201);
@@ -21,7 +23,7 @@ test('Automation assigns an unowned lead to the approved campaign agent and show
  expect((await page.request.put(root+'/agents',{headers,data:{agentId:agent.id}})).status()).toBe(200);
  expect((await page.request.post(root+'/activate',{headers})).status()).toBe(200);
 
- await page.getByRole('button',{name:'Automations',exact:true}).click();
+ await visitWorkspace(page,'Automations');
  const panel=page.locator('[data-automation-workspace]'),editor=panel.locator('[data-automation-editor]');
  await panel.getByRole('button',{name:'New automation',exact:true}).click();
  await editor.getByLabel('Rule name',{exact:true}).fill('Assign the synthetic lead');
@@ -48,7 +50,9 @@ test('Automation assigns an unowned lead to the approved campaign agent and show
  await expect(result).toHaveCount(1);
  await expect(result).toContainText('Action applied');
  await result.getByRole('button',{name:'Open lead',exact:true}).click();
- const history=page.getByRole('heading',{name:'Assignment history',exact:true}).locator('..');
+ await page.getByRole('tab',{name:'Activity',exact:true}).click();
+ const history = page.locator('details').filter({has: page.locator('summary').filter({hasText:/^Assignment history$/})});
+ await history.locator('summary').click();
  await expect(history).toContainText('Unassigned → Browser agent');
  await expect(history.getByText('Assigned by automation',{exact:true})).toHaveCount(1);
  const {items:assignments}=await(await page.request.get('/api/leads/'+leadId+'/assignments')).json();

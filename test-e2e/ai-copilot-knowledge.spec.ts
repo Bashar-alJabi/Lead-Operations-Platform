@@ -1,3 +1,5 @@
+import { openFixtureLead,showConversationHistory } from './fixture-lead.js';
+import { verifyAccountMenu } from './account-menu.js';
 import { test,expect,type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -8,14 +10,14 @@ test('Human Copilot reads only current Published Campaign Knowledge and safely d
   const fixture=JSON.parse(await readFile(resolve('.local/e2e/fixture.json'),'utf8')) as { password:string;testToken:string },origin='http://127.0.0.1:4100';
   const managerContext=await browser.newContext({ extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } }),manager=await managerContext.newPage(),context=await browser.newContext({ extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } }),page=await context.newPage(),secondContext=await browser.newContext({ extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } }),second=await secondContext.newPage(),errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{ if(m.type()==='error' && /same key|unique.*key/i.test(m.text()))errors.push(m.text()); });
-  const login=async(p:Page,name:string)=>{ await p.goto('/');await p.getByRole('combobox',{ name:'Language' }).selectOption('en');await p.getByLabel('Email',{ exact:true }).fill(name+'@browser.test');await p.getByLabel('Password',{ exact:true }).fill(fixture.password);await p.getByRole('button',{ name:'Sign in',exact:true }).click();await expect(p.getByRole('button',{ name:'Sign out',exact:true })).toBeVisible(); };
+  const login=async(p:Page,name:string)=>{ await p.goto('/');await p.getByRole('combobox',{ name:'Language' }).selectOption('en');await p.getByLabel('Email',{ exact:true }).fill(name+'@browser.test');await p.getByLabel('Password',{ exact:true }).fill(fixture.password);await p.getByRole('button',{ name:'Sign in',exact:true }).click();await verifyAccountMenu(p); };
   try {
     await login(manager,'manager');await login(page,'agent');await login(second,'second');const me=await (await manager.request.get('/api/auth/me')).json(),actor=await (await page.request.get('/api/auth/me')).json();
     const made=await manager.request.post('/api/campaigns',{ headers:{ origin },data:{ name:'Browser Copilot Knowledge',branchId:me.branchId,routingMethod:'MANUAL' } });expect(made.status()).toBe(201);const c=(await made.json()).id,kr='/api/ai/campaigns/'+c+'/knowledge';
     expect((await manager.request.post('/api/campaigns/'+c+'/activate',{ headers:{ origin } })).status()).toBe(200);
     const created=await manager.request.post('/api/leads',{ headers:{ origin },data:{ branchId:me.branchId,campaignId:c,contact:{ name:'Browser Published Knowledge Customer',phone:'+15558765433' } } });expect(created.status()).toBe(201);const lead=(await created.json()).id,version=(await (await manager.request.get('/api/leads/'+lead)).json()).lead.version;
     expect((await manager.request.post('/api/leads/'+lead+'/assignment',{ headers:{ origin },data:{ version,agentId:actor.id,reason:'Authorized knowledge reader' } })).status()).toBe(200);const conversation=await page.request.post('/api/leads/'+lead+'/conversations',{ headers:{ origin } });expect(conversation.status()).toBe(201);const cv=(await conversation.json()).id,root='/api/conversations/'+cv+'/ai-campaign-knowledge';
-    await page.getByRole('button',{ name:'Retry',exact:true }).click();await page.getByRole('row').filter({ hasText:'Browser Published Knowledge Customer' }).getByRole('button',{ name:'Details',exact:true }).click();await page.getByRole('heading',{ name:'Customer conversations',exact:true }).locator('..').getByRole('button',{ name:'View messages',exact:true }).click();const panel=page.locator('[data-copilot-knowledge]');
+    await openFixtureLead(page,lead,'Browser Published Knowledge Customer'); await page.getByRole('tab',{name:'Conversations',exact:true}).click();await page.getByRole('heading',{ name:'Customer conversations',exact:true }).locator('..').getByRole('button',{ name:'View messages',exact:true }).click(); await showConversationHistory(page);const panel=page.locator('[data-copilot-knowledge]');
     const qualification=`/api/ai/campaigns/${c}/qualification`,draftRoot=`/api/conversations/${cv}/copilot-drafts`;
     const question='Which schedule works for you? <img src=x>';
     async function configureQuestion(prompt:string,version:number){

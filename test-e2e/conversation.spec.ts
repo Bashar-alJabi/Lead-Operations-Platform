@@ -25,6 +25,7 @@ async function prepareSessions({browser}:{browser:Browser}) {
 }
 
 async function login(page:Page,name='agent') {
+  await page.setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});
   await page.goto('/'); await page.getByRole('combobox',{ name:'Language' }).selectOption('en');
   await page.getByLabel('Email',{ exact:true }).fill(name+'@browser.test');
   await page.getByLabel('Password',{ exact:true }).fill(fixture.password);
@@ -253,7 +254,6 @@ test('browser uploads scanned audio/video/stickers, preserves captions and sends
 
 test.describe('Templates',()=>{
 test.beforeAll(prepareSessions);
-test.describe.configure({ mode:'serial' });
 test('Manager creates and binds an approved composite text template; Agent sends all static parts and body parameters',async({ page,browser })=> {
   const errors:string[]=[];page.on('pageerror',(error)=>errors.push(error.message));
   await login(page,'manager');
@@ -449,6 +449,7 @@ test('Manager creates and binds an approved composite text template; Agent sends
   expect(errors).toEqual([]);
 });
 
+test.describe.serial('Video approval sample',()=>{
 test('approval sample setup uploads scanned video, reviews provider failure, retries and downloads safely without sending a customer message',async({ page })=> {
   const errors:string[]=[];page.on('pageerror',(error)=>errors.push(error.message));await login(page,'manager');
   await visitWorkspace(page,'Messaging setup');
@@ -477,6 +478,70 @@ test('approval sample setup uploads scanned video, reviews provider failure, ret
   await expect(page.locator('html')).toHaveAttribute('dir','rtl');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.getByRole('heading',{ name:'عينات اعتماد القوالب',exact:true }).scrollIntoViewIfNeeded();await page.screenshot({ path:'.local/e2e/template-sample-ar.png' });
   expect(errors).toEqual([]);
+
+});
+
+test('approved video template uses a ready approval sample and a separate scanned customer file with immutable browser recovery and history',async({ page,browser })=> {
+  const errors:string[]=[];page.on('pageerror',(error)=>errors.push(error.message));expect(managerStorageState).toBeTruthy();
+  await page.context().addCookies(managerStorageState!.cookies);await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');
+  await visitWorkspace(page,'Messaging setup');
+  await page.getByRole('row').filter({ hasText:'Browser Media Connection' }).getByRole('button').click();
+  const setup=page.getByRole('heading',{ name:'Meta templates',exact:true }).locator('..');const name='browser_video_notice';
+  await setup.getByLabel('Template header format',{ exact:true }).selectOption('VIDEO');
+  await expect(setup.getByRole('button',{ name:'Submit template',exact:true })).toBeDisabled();
+  await setup.getByRole('button',{ name:'Refresh approval samples',exact:true }).click();
+  const sampleSelector=setup.getByLabel('Ready approval sample',{ exact:true });
+  await expect(sampleSelector.locator('option')).toHaveCount(2);const sampleId=await sampleSelector.locator('option').nth(1).getAttribute('value');await sampleSelector.selectOption(sampleId!);
+  await setup.getByLabel('Template name',{ exact:true }).fill(name);await setup.getByLabel('BODY text',{ exact:true }).fill('Video for {{1}} <b>literal</b>');
+  await setup.getByLabel('Parameter example 1',{ exact:true }).fill('Approval only');await setup.getByLabel('Static footer (optional)',{ exact:true }).fill('Video closing');
+  await setup.getByRole('button',{ name:'Submit template',exact:true }).click();await expect(setup.getByRole('row').filter({ hasText:name })).toContainText('PENDING');
+  await expect(setup).not.toContainText('browser-private-sample-handle');await control(page,{ approveTemplates:true });await setup.getByRole('button',{ name:'Sync approvals',exact:true }).click();
+  await expect(setup.getByRole('row').filter({ hasText:name })).toContainText('APPROVED');
+  const operational=page.getByRole('heading',{ name:'Test send',exact:true }).locator('..');await operational.getByRole('button',{ name:'Refresh templates',exact:true }).click();
+  await expect(operational.getByLabel('Approved template',{ exact:true }).locator('option').filter({ hasText:name })).toHaveCount(0);
+  await page.getByRole('button',{ name:'Campaigns',exact:true }).click();
+  await (await campaignRow(page,'Browser Media Campaign')).getByRole('button',{ name:'Details',exact:true }).click();
+  await page.getByRole('heading',{ name:'Campaign templates',exact:true }).locator('..').locator('li').filter({ hasText:name }).getByRole('button',{ name:'Allow',exact:true }).click();
+  // Reuse the preceding synthetic Agent session in memory; repeated fixture logins hit the real 10/15min IP quota.
+  // The production auth limiter remains enabled and no storage state is saved to disk or personal profile.
+  expect(agentStorageState).toBeTruthy();const context=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const agent=await context.newPage();agent.on('pageerror',(error)=>errors.push(error.message));
+  try {
+    await agent.goto('/');await agent.getByRole('combobox',{ name:'Language' }).selectOption('en');await verifyAccountMenu(agent);
+    await visitWorkspace(agent,'Leads');await agent.getByRole('row').filter({ hasText:'Browser Media Customer' }).getByRole('button',{ name:'Details',exact:true }).click();
+    await agent.getByRole('tab',{name:'Conversations',exact:true}).click();
+  const panel=agent.getByRole('heading',{ name:'Customer conversations',exact:true }).locator('..');await panel.getByRole('button',{ name:'View messages',exact:true }).click();
+    await panel.getByLabel('Message type',{ exact:true }).selectOption('TEMPLATE');await panel.getByLabel('Template',{ exact:true }).selectOption({ label:name+' · en_US' });
+    await panel.getByLabel('Parameter 1',{ exact:true }).fill('Alice');await expect(panel.getByRole('button',{ name:'Queue message',exact:true })).toBeDisabled();
+    await expect(panel).not.toContainText('Approval only');await expect(panel).not.toContainText('browser-private-sample-handle');
+    expect((await agent.request.get('/api/messaging/template-samples/'+sampleId+'/download')).status()).toBe(403);
+    await panel.getByLabel('Customer template header file',{ exact:true }).setInputFiles(resolve('test-fixtures/media/clip.mp4'));
+    await panel.getByRole('button',{ name:'Upload and scan',exact:true }).click();await expect(panel.getByRole('button',{ name:'Queue message',exact:true })).toBeEnabled();
+    const composer=panel.getByLabel('Message type',{ exact:true }).locator('..').locator('..');
+    const before=await control(agent);const previewDownload=agent.waitForEvent('download');await composer.getByRole('button',{ name:'Download scanned file',exact:true }).click();await previewDownload;
+    expect((await control(agent)).messages).toHaveLength(before.messages.length);
+    await panel.getByRole('button',{ name:'View messages',exact:true }).click();await expect(panel.getByLabel('Parameter 1',{ exact:true })).toHaveValue('Alice');
+    await expect(panel.getByRole('button',{ name:'Queue message',exact:true })).toBeEnabled();
+    await panel.getByRole('button',{ name:'Queue message',exact:true }).click();const body='Video for Alice <b>literal</b>\n\nVideo closing';
+    const message=panel.locator('.conversation-messages li').filter({ has:agent.getByText(body,{ exact:true }) });await expect(message).toContainText('Queued');
+    const rejected=await control(agent,{ process:true,mode:'reject' });expect(rejected.mediaUploads).toBe(before.mediaUploads+1);expect(rejected.providerCalls).toBe(before.providerCalls+1);
+    await panel.getByRole('button',{ name:'View messages',exact:true }).click();await expect(message).toContainText('Staff · Failed ·');
+    expect(rejected.messages.filter((m:{body:string})=>m.body===body)).toEqual([expect.objectContaining({delivery_state:'FAILED'})]);
+    await message.getByRole('button',{ name:'Send details and attempts',exact:true }).click();
+    await message.getByLabel('Reason after fixing the failure',{ exact:true }).fill('Browser video template delivery rejection resolved');
+    await message.getByLabel('I fixed the failure and want to send the same saved content',{ exact:true }).check();
+    await message.getByRole('button',{ name:'Requeue the saved message',exact:true }).click();await expect(message).toContainText('Queued');
+    const sent=await control(agent,{ process:true,mode:'accept' });
+    expect(sent.mediaUploads).toBe(before.mediaUploads+2);expect(sent.providerCalls).toBe(before.providerCalls+2);expect(sent.sampleUploads).toBe(before.sampleUploads);
+    expect(sent.messages.filter((item:{ body:string })=>item.body===body)).toHaveLength(1);
+    await panel.getByRole('button',{ name:'View messages',exact:true }).click();await expect(message).toContainText('Sent');await expect(message.locator('b')).toHaveCount(0);
+    const downloaded=agent.waitForEvent('download');await message.getByRole('button',{ name:'Download scanned file',exact:true }).click();const file=await downloaded;
+    expect(await readFile((await file.path())!)).toEqual(await readFile('test-fixtures/media/clip.mp4'));
+    await agent.setViewportSize({ width:390,height:844 });await agent.getByRole('combobox',{ name:'Language' }).selectOption('ar');
+    await expect(agent.locator('html')).toHaveAttribute('dir','rtl');expect(await agent.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await agent.getByText(body,{ exact:true }).scrollIntoViewIfNeeded();await agent.screenshot({ path:'.local/e2e/media-template-ar.png' });expect(errors).toEqual([]);
+  } finally { await context.close(); }
+
+});
 
 });
 
@@ -528,74 +593,12 @@ test('Quick Reply templates send approved labels, correlate signed customer repl
   } finally { await context.close(); }
 });
 
-test('approved video template uses a ready approval sample and a separate scanned customer file with immutable browser recovery and history',async({ page,browser })=> {
-  const errors:string[]=[];page.on('pageerror',(error)=>errors.push(error.message));expect(managerStorageState).toBeTruthy();
-  await page.context().addCookies(managerStorageState!.cookies);await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');
-  await visitWorkspace(page,'Messaging setup');
-  await page.getByRole('row').filter({ hasText:'Browser Media Connection' }).getByRole('button').click();
-  const setup=page.getByRole('heading',{ name:'Meta templates',exact:true }).locator('..');const name='browser_video_notice';
-  await setup.getByLabel('Template header format',{ exact:true }).selectOption('VIDEO');
-  await expect(setup.getByRole('button',{ name:'Submit template',exact:true })).toBeDisabled();
-  await setup.getByRole('button',{ name:'Refresh approval samples',exact:true }).click();
-  const sampleSelector=setup.getByLabel('Ready approval sample',{ exact:true });
-  await expect(sampleSelector.locator('option')).toHaveCount(2);const sampleId=await sampleSelector.locator('option').nth(1).getAttribute('value');await sampleSelector.selectOption(sampleId!);
-  await setup.getByLabel('Template name',{ exact:true }).fill(name);await setup.getByLabel('BODY text',{ exact:true }).fill('Video for {{1}} <b>literal</b>');
-  await setup.getByLabel('Parameter example 1',{ exact:true }).fill('Approval only');await setup.getByLabel('Static footer (optional)',{ exact:true }).fill('Video closing');
-  await setup.getByRole('button',{ name:'Submit template',exact:true }).click();await expect(setup.getByRole('row').filter({ hasText:name })).toContainText('PENDING');
-  await expect(setup).not.toContainText('browser-private-sample-handle');await control(page,{ approveTemplates:true });await setup.getByRole('button',{ name:'Sync approvals',exact:true }).click();
-  await expect(setup.getByRole('row').filter({ hasText:name })).toContainText('APPROVED');
-  const operational=page.getByRole('heading',{ name:'Test send',exact:true }).locator('..');await operational.getByRole('button',{ name:'Refresh templates',exact:true }).click();
-  await expect(operational.getByLabel('Approved template',{ exact:true }).locator('option').filter({ hasText:name })).toHaveCount(0);
-  await page.getByRole('button',{ name:'Campaigns',exact:true }).click();
-  await (await campaignRow(page,'Browser Media Campaign')).getByRole('button',{ name:'Details',exact:true }).click();
-  await page.getByRole('heading',{ name:'Campaign templates',exact:true }).locator('..').locator('li').filter({ hasText:name }).getByRole('button',{ name:'Allow',exact:true }).click();
-  // Reuse the preceding synthetic Agent session in memory; repeated fixture logins hit the real 10/15min IP quota.
-  // The production auth limiter remains enabled and no storage state is saved to disk or personal profile.
-  expect(agentStorageState).toBeTruthy();const context=await browser.newContext({ storageState:agentStorageState });const agent=await context.newPage();agent.on('pageerror',(error)=>errors.push(error.message));
-  try {
-    await agent.goto('/');await agent.getByRole('combobox',{ name:'Language' }).selectOption('en');await verifyAccountMenu(agent);
-    await visitWorkspace(agent,'Leads');await agent.getByRole('row').filter({ hasText:'Browser Media Customer' }).getByRole('button',{ name:'Details',exact:true }).click();
-    await agent.getByRole('tab',{name:'Conversations',exact:true}).click();
-  const panel=agent.getByRole('heading',{ name:'Customer conversations',exact:true }).locator('..');await panel.getByRole('button',{ name:'View messages',exact:true }).click();
-    await panel.getByLabel('Message type',{ exact:true }).selectOption('TEMPLATE');await panel.getByLabel('Template',{ exact:true }).selectOption({ label:name+' · en_US' });
-    await panel.getByLabel('Parameter 1',{ exact:true }).fill('Alice');await expect(panel.getByRole('button',{ name:'Queue message',exact:true })).toBeDisabled();
-    await expect(panel).not.toContainText('Approval only');await expect(panel).not.toContainText('browser-private-sample-handle');
-    expect((await agent.request.get('/api/messaging/template-samples/'+sampleId+'/download')).status()).toBe(403);
-    await panel.getByLabel('Customer template header file',{ exact:true }).setInputFiles(resolve('test-fixtures/media/clip.mp4'));
-    await panel.getByRole('button',{ name:'Upload and scan',exact:true }).click();await expect(panel.getByRole('button',{ name:'Queue message',exact:true })).toBeEnabled();
-    const composer=panel.getByLabel('Message type',{ exact:true }).locator('..').locator('..');
-    const before=await control(agent);const previewDownload=agent.waitForEvent('download');await composer.getByRole('button',{ name:'Download scanned file',exact:true }).click();await previewDownload;
-    expect((await control(agent)).messages).toHaveLength(before.messages.length);
-    await panel.getByRole('button',{ name:'View messages',exact:true }).click();await expect(panel.getByLabel('Parameter 1',{ exact:true })).toHaveValue('Alice');
-    await expect(panel.getByRole('button',{ name:'Queue message',exact:true })).toBeEnabled();
-    await panel.getByRole('button',{ name:'Queue message',exact:true }).click();const body='Video for Alice <b>literal</b>\n\nVideo closing';
-    const message=panel.locator('.conversation-messages li').filter({ has:agent.getByText(body,{ exact:true }) });await expect(message).toContainText('Queued');
-    const rejected=await control(agent,{ process:true,mode:'reject' });expect(rejected.mediaUploads).toBe(before.mediaUploads+1);expect(rejected.providerCalls).toBe(before.providerCalls+1);
-    await panel.getByRole('button',{ name:'View messages',exact:true }).click();await expect(message).toContainText('FAILED');
-    await message.getByRole('button',{ name:'Send details and attempts',exact:true }).click();
-    await message.getByLabel('Reason after fixing the failure',{ exact:true }).fill('Browser video template delivery rejection resolved');
-    await message.getByLabel('I fixed the failure and want to send the same saved content',{ exact:true }).check();
-    await message.getByRole('button',{ name:'Requeue the saved message',exact:true }).click();await expect(message).toContainText('Queued');
-    const sent=await control(agent,{ process:true,mode:'accept' });
-    expect(sent.mediaUploads).toBe(before.mediaUploads+2);expect(sent.providerCalls).toBe(before.providerCalls+2);expect(sent.sampleUploads).toBe(before.sampleUploads);
-    expect(sent.messages.filter((item:{ body:string })=>item.body===body)).toHaveLength(1);
-    await panel.getByRole('button',{ name:'View messages',exact:true }).click();await expect(message).toContainText('Sent');await expect(message.locator('b')).toHaveCount(0);
-    const downloaded=agent.waitForEvent('download');await message.getByRole('button',{ name:'Download scanned file',exact:true }).click();const file=await downloaded;
-    expect(await readFile((await file.path())!)).toEqual(await readFile('test-fixtures/media/clip.mp4'));
-    await agent.setViewportSize({ width:390,height:844 });await agent.getByRole('combobox',{ name:'Language' }).selectOption('ar');
-    await expect(agent.locator('html')).toHaveAttribute('dir','rtl');expect(await agent.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-    await agent.getByText(body,{ exact:true }).scrollIntoViewIfNeeded();await agent.screenshot({ path:'.local/e2e/media-template-ar.png' });expect(errors).toEqual([]);
-  } finally { await context.close(); }
-
-});
-
 });
 
 test.describe('Meta sources',()=>{
-test.describe.configure({ mode:'serial' });
 test.beforeAll(prepareSessions);
 test('Meta source setup creates encrypted credentials, discovers scoped Pages and Forms, handles failure and preserves safe mobile history',async({ browser })=> {
-  expect(managerStorageState).toBeTruthy();const context=await browser.newContext({ storageState:managerStorageState });const page=await context.newPage();
+  expect(managerStorageState).toBeTruthy();const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await context.newPage();
   const errors:string[]=[];page.on('pageerror',(error)=>errors.push(error.message));
   try {
     await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await verifyAccountMenu(page);
@@ -624,7 +627,7 @@ test('Meta source setup creates encrypted credentials, discovers scoped Pages an
     await expect(setup.getByRole('button',{ name:'Discover Forms',exact:true })).toBeDisabled();
     await setup.getByRole('button',{ name:'Test and discover Pages',exact:true }).click();await expect(row).toContainText('CONNECTED');
     const after=await control(page);expect(after.providerCalls).toBe(before.providerCalls);expect(after.messages).toHaveLength(before.messages.length);expect(after.sourceCatalogCalls).toBe(before.sourceCatalogCalls+4);
-    const agentContext=await browser.newContext({ storageState:agentStorageState });
+    const agentContext=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });
     try { const agent=await agentContext.newPage();await agent.goto('/');await agent.getByRole('combobox',{ name:'Language' }).selectOption('en');
       await verifyAccountMenu(agent);await expect(agent.getByRole('button',{ name:'Meta sources',exact:true })).toHaveCount(0);
       expect((await agent.request.get('/api/sources/meta/connections')).status()).toBe(403);
@@ -651,7 +654,7 @@ test('shared Form grants and campaign bindings enforce explicit scope, conflicts
   await access.getByLabel('Authorized source branch',{ exact:true }).selectOption({ label:'Browser Branch' });
   await access.getByLabel('Source access change reason',{ exact:true }).fill('Browser authorize this Form');await access.getByRole('button',{ name:'Save source access',exact:true }).click();
   await expect(access.getByRole('listitem').filter({ hasText:'Browser Branch' })).toContainText('ACTIVE');
-  const context=await browser.newContext({ storageState:managerStorageState });const manager=await context.newPage();manager.on('pageerror',(error)=>errors.push(error.message));
+  const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const manager=await context.newPage();manager.on('pageerror',(error)=>errors.push(error.message));
   try {
     await manager.goto('/');await manager.getByRole('combobox',{ name:'Language' }).selectOption('en');await manager.getByRole('button',{ name:'Campaigns',exact:true }).click();
     await (await campaignRow(manager,'Browser Intake Campaign')).getByRole('button',{ name:'Details',exact:true }).click();const bindings=manager.locator('.campaign-sources');
@@ -701,7 +704,7 @@ test('shared Form grants and campaign bindings enforce explicit scope, conflicts
     await expect(manager.getByRole('button',{ name:'Activate',exact:true })).toBeDisabled();
     await mapping.getByLabel('Mapping change reason',{ exact:true }).fill('Browser next draft retains published');await mapping.getByRole('button',{ name:'Save mapping draft',exact:true }).click();
     await expect(mapping).toContainText('Mapping status: DRAFT · v3 · Published v2');await expect(mapping).toContainText('Browser publish reviewed mapping');
-    const agent=await browser.newContext({ storageState:agentStorageState });try { const tab=await agent.newPage();expect((await tab.request.get(`/api/sources/campaigns/${fixture.sourceCampaignId}/bindings`)).status()).toBe(403); } finally { await agent.close(); }
+    const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try { const tab=await agent.newPage();expect((await tab.request.get(`/api/sources/campaigns/${fixture.sourceCampaignId}/bindings`)).status()).toBe(403); } finally { await agent.close(); }
     await manager.setViewportSize({ width:390,height:844 });await manager.getByRole('combobox',{ name:'Language' }).selectOption('ar');await expect(manager.locator('html')).toHaveAttribute('dir','rtl');
     await bindings.getByRole('heading',{ name:'ربط مصادر الحملة',exact:true }).scrollIntoViewIfNeeded();expect(await manager.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await manager.screenshot({ path:'.local/e2e/source-binding-ar.png' });
@@ -713,8 +716,9 @@ test('shared Form grants and campaign bindings enforce explicit scope, conflicts
   } finally { await context.close(); }
 });
 
+test.describe.serial('Historical lead and referral',()=>{
 test('source Webhook and retrieval preserve signed replays, source submissions and scoped failure recovery with Arabic mobile history',async({ browser })=> {
-  const context=await browser.newContext({ storageState:adminStorageState });const page=await context.newPage();
+  const context=await browser.newContext({ storageState:adminStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await context.newPage();
   const errors:string[]=[];page.on('pageerror',(error)=>errors.push(error.message));
   try {
     await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await verifyAccountMenu(page);
@@ -768,15 +772,22 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
     await submission.getByRole('button',{ name:'Reprocess source submission',exact:true }).click();await expect(submission).toContainText('PENDING');
     await control(page,{ evaluateSource:true });await review.getByRole('button',{ name:'Refresh source submissions',exact:true }).click();
     await expect(submission).toContainText('VALIDATED');await expect(submission).toContainText('Mapped fields: 1');await expect(submission).toContainText('Mapped Contact fields: 2');
-    // Retire the earlier journey's incomplete setup using its public versioned binding action.
+    // This journey must prove the incomplete-binding block even on a fresh database.
+    const unmapped=await page.request.post('/api/sources/campaigns/'+fixture.sourceCampaignId+'/bindings',{
+      headers,data:{connectionId,formId:form.id,requestId:crypto.randomUUID(),connectionVersion:1,
+        externalCampaignId:'556',externalAdSetId:null,externalAdId:null,active:true,reason:'Verify unmapped source blocks activation'}
+    });
+    expect(unmapped.ok(),await unmapped.text()).toBeTruthy();
+    const unmappedId=(await unmapped.json()).id;
     const previousBindings=(await (await page.request.get(`/api/sources/campaigns/${fixture.sourceCampaignId}/bindings`)).json()).items;
+    expect(previousBindings).toContainEqual(expect.objectContaining({id:unmappedId,active:true}));
     expect((await (await page.request.get(`/api/campaigns/${fixture.sourceCampaignId}/readiness`)).json()).ready).toBe(false);
     for (const old of previousBindings.filter((b:{ id:string;active:boolean })=>b.active && b.id!==runtimeBinding)) {
       const retired=await page.request.put(`/api/sources/campaigns/${fixture.sourceCampaignId}/bindings/${old.id}`,{ headers,data:{ version:old.version,
         connectionVersion:old.current_connection_version,externalCampaignId:old.external_campaign_id,externalAdSetId:old.external_adset_id,externalAdId:old.external_ad_id,
         active:false,reason:'Retire prior browser fixture context' } });expect(retired.ok()).toBeTruthy();
     }
-    await page.getByRole('button',{ name:'Campaigns',exact:true }).click();await (await campaignRow(page,'Browser Intake Campaign')).getByRole('button',{ name:'Details',exact:true }).click();
+    await visitWorkspace(page,'Campaigns');await (await campaignRow(page,'Browser Intake Campaign')).getByRole('button',{ name:'Details',exact:true }).click();
     await expect(page.getByText('Ready to activate',{ exact:true })).toBeVisible();await page.getByRole('button',{ name:'Activate',exact:true }).click();
     await expect(page.getByRole('button',{ name:'Deactivate',exact:true })).toBeEnabled();
     await page.setViewportSize({ width:390,height:844 });await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');
@@ -788,8 +799,8 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
     await expect(webhook).toContainText('Source is ready for an active campaign');
     await submission.getByRole('button',{ name:'Source processing history',exact:true }).click();await expect(review).toContainText('Browser catalog and mapping repaired');
     await expect(review).toContainText('SOURCE_FORM_NOT_FOUND');await expect(review).not.toContainText('15550008888');await expect(review.locator('img')).toHaveCount(0);
-    const manager=await browser.newContext({ storageState:managerStorageState });try { expect((await manager.request.get(`/api/sources/meta/connections/${connectionId}/webhook`)).status()).toBe(404); } finally { await manager.close(); }
-    const agent=await browser.newContext({ storageState:agentStorageState });try { expect((await agent.request.get(`/api/sources/meta/connections/${connectionId}/webhook-events`)).status()).toBe(403); } finally { await agent.close(); }
+    const manager=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try { expect((await manager.request.get(`/api/sources/meta/connections/${connectionId}/webhook`)).status()).toBe(404); } finally { await manager.close(); }
+    const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try { expect((await agent.request.get(`/api/sources/meta/connections/${connectionId}/webhook-events`)).status()).toBe(403); } finally { await agent.close(); }
     await page.setViewportSize({ width:390,height:844 });await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');await expect(page.locator('html')).toHaveAttribute('dir','rtl');
     await webhook.getByRole('heading',{ name:'Webhook المصدر واشتراك Page',exact:true }).scrollIntoViewIfNeeded();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await page.screenshot({ path:'.local/e2e/source-webhook-ar.png' });expect(errors).toEqual([]);
@@ -852,7 +863,7 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
 
 test('source referral picks the proven Campaign over another active thread, preserves safe history and requires explicit review for unknown metadata',async({ browser })=> {
   // Serial prerequisite: Source journey above created and processed the historical Lead.
-  const context=await browser.newContext({ storageState:managerStorageState });const page=await context.newPage();
+  const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await context.newPage();
   const errors:string[]=[];page.on('pageerror',(error)=>errors.push(error.message));
   try {
   await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');
@@ -862,6 +873,7 @@ test('source referral picks the proven Campaign over another active thread, pres
   const attached=known.sourceReferenceEvents.find((event:{ provider_id:string })=>event.provider_id==='wamid.browser-source-KNOWN');
   expect(attached.state).toBe('PROCESSED');expect(attached.lead_id).toBeTruthy();
   await openFixtureLead(page,attached.lead_id,'Historical customer','Browser Intake Campaign');
+  await page.getByRole('tab',{name:'Conversations',exact:true}).click();
   const panel=page.locator('.conversation-panel');
   await panel.getByRole('button',{ name:'View messages',exact:true }).click();
   const message=panel.locator('.conversation-messages > li').filter({ has:page.getByText('Browser source referral KNOWN',{ exact:true }) });
@@ -906,11 +918,12 @@ test('source referral picks the proven Campaign over another active thread, pres
 
 });
 
+});
+
 test.describe('Payment setup and checkout',()=>{
-test.describe.configure({ mode:'serial' });
 test.beforeAll(prepareSessions);
 test('Payment setup encrypts and rotates test keys, verifies authentication only, recovers failure and preserves scoped Arabic history',async({ browser })=> {
-  const context=await browser.newContext({ storageState:managerStorageState });const page=await context.newPage();const errors:string[]=[];
+  const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await context.newPage();const errors:string[]=[];
   page.on('pageerror',(error)=>errors.push(error.message));
   try {
     await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');
@@ -941,7 +954,7 @@ test('Payment setup encrypts and rotates test keys, verifies authentication only
     await panel.getByRole('button',{ name:'Save payment connection',exact:true }).click();await expect(panel.getByLabel('Payment API key',{ exact:true })).toHaveValue('');
     await control(page,{ paymentFailure:false });await panel.getByRole('button',{ name:'Test authentication',exact:true }).click();await expect(row).toContainText('WARNING');
     await expect(panel.getByRole('alert')).toHaveCount(0);expect((await (await page.request.get(`/api/payments/connections/${id}`)).json()).version).toBe(4);
-    const agent=await browser.newContext({ storageState:agentStorageState });try {
+    const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try {
       expect((await agent.request.get('/api/payments/connections')).status()).toBe(403);
       expect((await agent.request.get(`/api/payments/connections/${id}/history`)).status()).toBe(403);
     } finally { await agent.close(); }
@@ -953,9 +966,58 @@ test('Payment setup encrypts and rotates test keys, verifies authentication only
   } finally { await context.close(); }
 });
 
+test('Payment webhook UI prepares an immutable callback, verifies provider configuration and signed delivery separately and retains scoped safe failure/event history',async({ browser })=> {
+  const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await context.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
+  const secret='whsec_'+'BrowserSigningSyntheticOnly'.repeat(3);
+  try {
+    await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await visitWorkspace(page,'Payment setup');
+    const setup=page.locator('.payment-setup');await setup.getByRole('button',{ name:'New payment connection',exact:true }).click();
+    await setup.getByLabel('Payment connection name',{ exact:true }).fill('Browser signed payment <img src=x>');
+    await setup.getByLabel('Payment API key',{ exact:true }).fill('rk_test_'+'BrowserWebhookSyntheticOnly'.repeat(3));
+    await setup.getByRole('button',{ name:'Save payment connection',exact:true }).click();
+    await expect(setup.getByLabel('Payment API key',{ exact:true })).toHaveValue('');
+    const row=setup.getByRole('row').filter({ hasText:'Browser signed payment <img src=x>' });await expect(row).toContainText('NOT_CONFIGURED');
+    const panel=page.locator('.payment-webhooks');await panel.getByLabel('Webhook change reason',{ exact:true }).fill('Browser registers exact snapshot destination');
+    await panel.getByRole('button',{ name:'Prepare payment callback',exact:true }).click();
+    await expect(panel.getByLabel('Payment callback URL',{ exact:true })).toBeVisible();
+    const url=await panel.getByLabel('Payment callback URL',{ exact:true }).inputValue();expect(url).toContain('/api/webhooks/payments/stripe/');
+    await expect(panel).toContainText('This local HTTP URL cannot receive public Stripe deliveries');
+    await panel.getByLabel('Stripe endpoint ID',{ exact:true }).fill('we_BrowserSynthetic123');await panel.getByLabel('Payment signing secret',{ exact:true }).fill(secret);
+    await expect(panel.getByLabel('Payment signing secret',{ exact:true })).toHaveAttribute('type','password');
+    await panel.getByRole('button',{ name:'Save webhook credentials',exact:true }).click();await expect(panel.getByLabel('Payment signing secret',{ exact:true })).toHaveCount(0);
+    await panel.getByRole('button',{ name:'Test payment endpoint',exact:true }).click();
+    await expect(panel.getByText('Provider endpoint verified',{ exact:true }).locator('..')).toContainText('Yes');
+    await expect(panel.getByText('Signed delivery verified',{ exact:true }).locator('..')).toContainText('No');
+    const connection=(await (await page.request.get('/api/payments/connections')).json()).items.find((item:{ name:string })=>item.name==='Browser signed payment <img src=x>');
+    const id=new URL(url).pathname.split('/').at(-1)!;const root='/api/payments/connections/'+connection.id;const w=await page.request.get(root+'/webhooks/'+id);expect((await w.text()).includes(secret)).toBe(false);
+    const payload=JSON.stringify({ id:'evt_BrowserSynthetic123',object:'event',type:'checkout.session.completed',livemode:false,created:1234567890,
+      data:{ object:{ id:'cs_test_BrowserSynthetic123',object:'checkout.session',payment_status:'unpaid',amount_total:1250,currency:'usd',customer_email:'private-browser@example.test' } } });
+    const timestamp=Math.floor(Date.now()/1000);const signature=`t=${timestamp},v1=${createHmac('sha256',secret).update(timestamp+'.').update(payload).digest('hex')}`;
+    const send=(signed=signature)=>page.request.post(new URL(url).pathname,{ data:payload,headers:{ origin:new URL(url).origin,'content-type':'application/json','stripe-signature':signed } });
+    expect((await send('t='+timestamp+',v1='+'0'.repeat(64))).status()).toBe(403);expect((await send()).ok()).toBe(true);expect((await (await send()).json()).duplicate).toBe(true);
+    await panel.getByRole('button',{ name:'Refresh payment webhooks',exact:true }).click();await expect(panel.getByText('Signed delivery verified',{ exact:true }).locator('..')).toContainText('Yes');
+    await expect(panel.locator('.payment-webhook-events')).toContainText('evt_BrowserSynthetic123');await expect(panel.locator('.payment-webhook-events li')).toHaveCount(1);
+    await expect(panel).toContainText('QUEUED');expect(await panel.textContent()).not.toContain('private-browser');
+    const receipt=(await (await page.request.get(root+'/webhook-events')).json());expect(receipt.items).toHaveLength(1);expect(receipt.items[0].attempts).toBe(0);
+    const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try { expect((await agent.request.get(root+'/webhook-events')).status()).toBe(403); }finally{ await agent.close(); }
+    await control(page,{ paymentFailure:true });await panel.getByRole('button',{ name:'Test payment endpoint',exact:true }).click();await expect(panel.getByRole('alert')).toContainText('PAYMENT_PROVIDER_AUTH_FAILED');
+    await expect(panel.getByText('Provider endpoint verified',{ exact:true }).locator('..')).toContainText('No');await expect(panel).toContainText('FAILED');
+    await control(page,{ paymentFailure:false });await panel.getByRole('button',{ name:'Test payment endpoint',exact:true }).click();await expect(panel.getByText('Provider endpoint verified',{ exact:true }).locator('..')).toContainText('Yes');
+    await page.getByRole('combobox',{ name:'Language' }).selectOption('fr');await expect(panel.getByRole('heading',{ name:'Webhooks de paiement',exact:true })).toBeVisible();
+    await page.setViewportSize({ width:390,height:844 });await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');
+    await panel.getByRole('heading',{ name:'Webhooks الدفع',exact:true }).scrollIntoViewIfNeeded();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await page.screenshot({ path:'.local/e2e/payment-webhook-ar.png' });expect(errors).toEqual([]);
+    await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await panel.getByLabel('Webhook change reason',{ exact:true }).fill('Browser reconciled pending payments and disables endpoint');
+    await panel.getByRole('button',{ name:'Disable payment webhook',exact:true }).click();await expect(panel.locator('.payment-webhook-detail')).toContainText('DISABLED');
+    expect((await send()).status()).toBe(409);await expect(panel.locator('.payment-webhook-events')).toContainText('evt_BrowserSynthetic123');
+  }finally{ await control(page,{ paymentFailure:false });await context.close(); }
+});
+
+// These steps rotate and later recover the same connection and payment request.
+test.describe.serial('Shared payment connection',()=>{
 test('Branch Payment Methods support explicit shared accounts, scoped Agent/Campaign availability, immutable history and truthful payment readiness in the browser',async({ browser })=> {
-  const admin=await browser.newContext({ storageState:adminStorageState });const page=await admin.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
-  const manager=await browser.newContext({ storageState:managerStorageState });const agent=await browser.newContext({ storageState:agentStorageState });
+  const admin=await browser.newContext({ storageState:adminStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await admin.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
+  const manager=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });
   try {
     await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');
     const detail=await (await page.request.get('/api/leads/'+fixture.noContactLeadId)).json();const lead=detail.lead;
@@ -1004,7 +1066,7 @@ test('Branch Payment Methods support explicit shared accounts, scoped Agent/Camp
 });
 
 test('Payment provider options show safe country capabilities, fence credential rotation and retain failure/history without Checkout readiness',async({ browser })=> {
-  const context=await browser.newContext({ storageState:adminStorageState });const page=await context.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
+  const context=await browser.newContext({ storageState:adminStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await context.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
   try {
     await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await visitWorkspace(page,'Payment setup');
     const setup=page.locator('.payment-setup');const row=setup.getByRole('row').filter({ hasText:'Browser shared payment' });
@@ -1038,57 +1100,10 @@ test('Payment provider options show safe country capabilities, fence credential 
   } finally { await control(page,{ paymentFailure:false,paymentChargesEnabled:false });await context.close(); }
 });
 
-test('Payment webhook UI prepares an immutable callback, verifies provider configuration and signed delivery separately and retains scoped safe failure/event history',async({ browser })=> {
-  const context=await browser.newContext({ storageState:managerStorageState });const page=await context.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
-  const secret='whsec_'+'BrowserSigningSyntheticOnly'.repeat(3);
-  try {
-    await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await visitWorkspace(page,'Payment setup');
-    const setup=page.locator('.payment-setup');await setup.getByRole('button',{ name:'New payment connection',exact:true }).click();
-    await setup.getByLabel('Payment connection name',{ exact:true }).fill('Browser signed payment <img src=x>');
-    await setup.getByLabel('Payment API key',{ exact:true }).fill('rk_test_'+'BrowserWebhookSyntheticOnly'.repeat(3));
-    await setup.getByRole('button',{ name:'Save payment connection',exact:true }).click();
-    await expect(setup.getByLabel('Payment API key',{ exact:true })).toHaveValue('');
-    const row=setup.getByRole('row').filter({ hasText:'Browser signed payment <img src=x>' });await expect(row).toContainText('NOT_CONFIGURED');
-    const panel=page.locator('.payment-webhooks');await panel.getByLabel('Webhook change reason',{ exact:true }).fill('Browser registers exact snapshot destination');
-    await panel.getByRole('button',{ name:'Prepare payment callback',exact:true }).click();
-    await expect(panel.getByLabel('Payment callback URL',{ exact:true })).toBeVisible();
-    const url=await panel.getByLabel('Payment callback URL',{ exact:true }).inputValue();expect(url).toContain('/api/webhooks/payments/stripe/');
-    await expect(panel).toContainText('This local HTTP URL cannot receive public Stripe deliveries');
-    await panel.getByLabel('Stripe endpoint ID',{ exact:true }).fill('we_BrowserSynthetic123');await panel.getByLabel('Payment signing secret',{ exact:true }).fill(secret);
-    await expect(panel.getByLabel('Payment signing secret',{ exact:true })).toHaveAttribute('type','password');
-    await panel.getByRole('button',{ name:'Save webhook credentials',exact:true }).click();await expect(panel.getByLabel('Payment signing secret',{ exact:true })).toHaveCount(0);
-    await panel.getByRole('button',{ name:'Test payment endpoint',exact:true }).click();
-    await expect(panel.getByText('Provider endpoint verified',{ exact:true }).locator('..')).toContainText('Yes');
-    await expect(panel.getByText('Signed delivery verified',{ exact:true }).locator('..')).toContainText('No');
-    const connection=(await (await page.request.get('/api/payments/connections')).json()).items.find((item:{ name:string })=>item.name==='Browser signed payment <img src=x>');
-    const id=new URL(url).pathname.split('/').at(-1)!;const root='/api/payments/connections/'+connection.id;const w=await page.request.get(root+'/webhooks/'+id);expect((await w.text()).includes(secret)).toBe(false);
-    const payload=JSON.stringify({ id:'evt_BrowserSynthetic123',object:'event',type:'checkout.session.completed',livemode:false,created:1234567890,
-      data:{ object:{ id:'cs_test_BrowserSynthetic123',object:'checkout.session',payment_status:'unpaid',amount_total:1250,currency:'usd',customer_email:'private-browser@example.test' } } });
-    const timestamp=Math.floor(Date.now()/1000);const signature=`t=${timestamp},v1=${createHmac('sha256',secret).update(timestamp+'.').update(payload).digest('hex')}`;
-    const send=(signed=signature)=>page.request.post(new URL(url).pathname,{ data:payload,headers:{ origin:new URL(url).origin,'content-type':'application/json','stripe-signature':signed } });
-    expect((await send('t='+timestamp+',v1='+'0'.repeat(64))).status()).toBe(403);expect((await send()).ok()).toBe(true);expect((await (await send()).json()).duplicate).toBe(true);
-    await panel.getByRole('button',{ name:'Refresh payment webhooks',exact:true }).click();await expect(panel.getByText('Signed delivery verified',{ exact:true }).locator('..')).toContainText('Yes');
-    await expect(panel.locator('.payment-webhook-events')).toContainText('evt_BrowserSynthetic123');await expect(panel.locator('.payment-webhook-events li')).toHaveCount(1);
-    await expect(panel).toContainText('QUEUED');expect(await panel.textContent()).not.toContain('private-browser');
-    const receipt=(await (await page.request.get(root+'/webhook-events')).json());expect(receipt.items).toHaveLength(1);expect(receipt.items[0].attempts).toBe(0);
-    const agent=await browser.newContext({ storageState:agentStorageState });try { expect((await agent.request.get(root+'/webhook-events')).status()).toBe(403); }finally{ await agent.close(); }
-    await control(page,{ paymentFailure:true });await panel.getByRole('button',{ name:'Test payment endpoint',exact:true }).click();await expect(panel.getByRole('alert')).toContainText('PAYMENT_PROVIDER_AUTH_FAILED');
-    await expect(panel.getByText('Provider endpoint verified',{ exact:true }).locator('..')).toContainText('No');await expect(panel).toContainText('FAILED');
-    await control(page,{ paymentFailure:false });await panel.getByRole('button',{ name:'Test payment endpoint',exact:true }).click();await expect(panel.getByText('Provider endpoint verified',{ exact:true }).locator('..')).toContainText('Yes');
-    await page.getByRole('combobox',{ name:'Language' }).selectOption('fr');await expect(panel.getByRole('heading',{ name:'Webhooks de paiement',exact:true })).toBeVisible();
-    await page.setViewportSize({ width:390,height:844 });await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');
-    await panel.getByRole('heading',{ name:'Webhooks الدفع',exact:true }).scrollIntoViewIfNeeded();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-    await page.screenshot({ path:'.local/e2e/payment-webhook-ar.png' });expect(errors).toEqual([]);
-    await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await panel.getByLabel('Webhook change reason',{ exact:true }).fill('Browser reconciled pending payments and disables endpoint');
-    await panel.getByRole('button',{ name:'Disable payment webhook',exact:true }).click();await expect(panel.locator('.payment-webhook-detail')).toContainText('DISABLED');
-    expect((await send()).status()).toBe(409);await expect(panel.locator('.payment-webhook-events')).toContainText('evt_BrowserSynthetic123');
-  }finally{ await control(page,{ paymentFailure:false });await context.close(); }
-});
-
 test('browser saves an exact idempotent payment request with scoped setup and immutable history without claiming a customer link',async({ browser })=> {
   expect(adminStorageState).toBeTruthy();expect(agentStorageState).toBeTruthy();
-  const admin=await browser.newContext({ storageState:adminStorageState });const adminPage=await admin.newPage();
-  const agent=await browser.newContext({ storageState:agentStorageState });const page=await agent.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
+  const admin=await browser.newContext({ storageState:adminStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const adminPage=await admin.newPage();
+  const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await agent.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
   try {
     await adminPage.goto('/');await control(adminPage,{ paymentChargesEnabled:true,paymentFailure:false,assigned:'agent' });
     const origin='http://127.0.0.1:4100';const api=async(path:string,body:object)=> {
@@ -1136,7 +1151,7 @@ test('browser saves an exact idempotent payment request with scoped setup and im
 test('browser issues a safe Checkout link and shows trusted Payment and separate Enrollment; success return and reassignment enforce scope',async({ browser })=> {
   expect(agentStorageState).toBeTruthy();expect(adminStorageState).toBeTruthy();
   const agent=await browser.newContext({ storageState:agentStorageState,permissions:['clipboard-read','clipboard-write'] });const page=await agent.newPage();
-  const admin=await browser.newContext({ storageState:adminStorageState });const adminPage=await admin.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
+  const admin=await browser.newContext({ storageState:adminStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const adminPage=await admin.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
   try {
     await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');
     await openFixtureLead(page,fixture.leadId,'Browser Customer');await page.getByRole('tab',{name:'Payments and enrollment',exact:true}).click();
@@ -1167,8 +1182,8 @@ test('browser issues a safe Checkout link and shows trusted Payment and separate
 });
 
 test('browser authorizes receipt credential repair through scoped setup and retains verification history without a new payment write',async({ browser })=> {
-  const admin=await browser.newContext({ storageState:adminStorageState });const rootPage=await admin.newPage();
-  const agent=await browser.newContext({ storageState:agentStorageState });const page=await agent.newPage();const errors:string[]=[];rootPage.on('pageerror',(e)=>errors.push(e.message));
+  const admin=await browser.newContext({ storageState:adminStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const rootPage=await admin.newPage();
+  const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await agent.newPage();const errors:string[]=[];rootPage.on('pageerror',(e)=>errors.push(e.message));
   try {
     const origin='http://127.0.0.1:4100';const connection=(await (await rootPage.request.get('/api/payments/connections')).json()).items.find((row:{ name:string })=>row.name==='Browser shared payment');
     const options=(await (await page.request.get(`/api/leads/${fixture.leadId}/payment-link-options`)).json()).items.find((row:{ name:string })=>row.name==='Browser request <img src=x>');
@@ -1199,11 +1214,13 @@ test('browser authorizes receipt credential repair through scoped setup and reta
 
 });
 
+});
+
 test.describe('Payment messages',()=>{
 test.beforeAll(prepareSessions);
 test('browser prepares scoped payment messages without overwriting drafts, sends text and approved templates through policy and rejects stale links',async({ browser })=> {
-  const admin=await browser.newContext({ storageState:adminStorageState });const rootPage=await admin.newPage();
-  const agent=await browser.newContext({ storageState:agentStorageState });const page=await agent.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
+  const admin=await browser.newContext({ storageState:adminStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const rootPage=await admin.newPage();
+  const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });const page=await agent.newPage();const errors:string[]=[];page.on('pageerror',(e)=>errors.push(e.message));
   const origin='http://127.0.0.1:4100';const lr='/api/leads/'+fixture.mediaLeadId;const requests=lr+'/payment-link-requests';
   async function rootPost(path:string,data:object) { const r=await rootPage.request.post(path,{ data,headers:{ origin } });expect(r.ok(),await r.text()).toBe(true);return r.json(); }
   async function setDnc(value:boolean) { const c=(await (await rootPage.request.get(lr+'/messaging-consent')).json());
@@ -1274,7 +1291,6 @@ test('browser prepares scoped payment messages without overwriting drafts, sends
 });
 
 test.describe('PayPal',()=>{
-test.describe.configure({ mode:'serial' });
 test.beforeAll(prepareSessions);
 test('browser configures scoped PayPal client credentials, rotates and recovers authentication without claiming payee or payment readiness',async({ browser })=> {
   const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } });const page=await context.newPage();const errors:string[]=[];
@@ -1306,7 +1322,7 @@ test('browser configures scoped PayPal client credentials, rotates and recovers 
     await panel.getByLabel('PayPal Client ID',{ exact:true }).fill('BrowserPayPalRotatedClient_123456');await panel.getByLabel('PayPal Client Secret',{ exact:true }).fill('BrowserPayPalRotatedSecret_123456');
     await panel.getByRole('button',{ name:'Save payment connection',exact:true }).click();await expect(panel.getByLabel('PayPal Client Secret',{ exact:true })).toHaveValue('');
     await control(page,{ paymentFailure:false });await panel.getByRole('button',{ name:'Test authentication',exact:true }).click();await expect(row).toContainText('WARNING');
-    const agent=await browser.newContext({ storageState:agentStorageState });try {
+    const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try {
       expect((await agent.request.get(`/api/payments/connections/${id}`)).status()).toBe(403);expect((await agent.request.get(`/api/payments/connections/${id}/history`)).status()).toBe(403);
     }finally { await agent.close(); }
     await page.getByRole('combobox',{ name:'Language' }).selectOption('fr');await expect(panel).toContainText('Le test OAuth');
@@ -1345,7 +1361,7 @@ test('browser configures expected PayPal beneficiary with immutable history, sta
     await setup.getByLabel('Expected PayPal Merchant ID',{ exact:true }).fill('');await setup.getByRole('button',{ name:'Save payment connection',exact:true }).click();await expect(history.locator('li')).toHaveCount(4);await expect(history).toContainText('No beneficiary configured');
     const detail=await (await page.request.get(path)).json();expect(detail.config.expectedMerchantId).toBeUndefined();expect(detail.capabilities).toEqual({});
     expect(JSON.stringify(await (await page.request.get(path+'/beneficiary-history')).json())).not.toContain('BrowserBeneficiarySecret');
-    const agent=await browser.newContext({ storageState:agentStorageState });try {
+    const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try {
       expect((await agent.request.get(path+'/beneficiary-history')).status()).toBe(403);const denied=await agent.request.put(path,{ headers,data:{ name,provider:'PAYPAL',config:{ mode:'TEST',expectedMerchantId:a },version:4 } });expect(denied.status()).toBe(403);expect((await denied.json()).error).toBe('FORBIDDEN');
     }finally { await agent.close(); }
     await page.getByRole('combobox',{ name:'Language' }).selectOption('fr');await expect(history).toContainText('non vérifié par le fournisseur');
@@ -1385,7 +1401,7 @@ test('browser configures PayPal Webhook ID, verifies RSA receipt and duplicate/f
     await control(page,{ paymentReceipts:true });await panel.getByRole('button',{ name:'Refresh payment webhooks',exact:true }).click();
     await expect(panel.locator('.payment-webhook-events')).toContainText('NEEDS_ATTENTION');await expect(panel.locator('.payment-webhook-events')).toContainText('PAYMENT_RECEIPT_UNMATCHED');
     await expect(panel.getByRole('checkbox',{ name:'Use verified current connection credentials for this receipt',exact:true })).toHaveCount(0);
-    const agent=await browser.newContext({ storageState:agentStorageState });try { expect((await agent.request.get(path)).status()).toBe(403);expect((await agent.request.get(root+'/webhook-events')).status()).toBe(403); }finally{ await agent.close(); }
+    const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try { expect((await agent.request.get(path)).status()).toBe(403);expect((await agent.request.get(root+'/webhook-events')).status()).toBe(403); }finally{ await agent.close(); }
     await control(page,{ paymentFailure:true });await panel.getByRole('button',{ name:'Test payment endpoint',exact:true }).click();await expect(panel.getByRole('alert')).toContainText('PAYMENT_PROVIDER_AUTH_FAILED');
     await expect(panel.getByText('Provider endpoint verified',{ exact:true }).locator('..')).toContainText('No');
     await control(page,{ paymentFailure:false });await panel.getByRole('button',{ name:'Test payment endpoint',exact:true }).click();await expect(panel.getByText('Provider endpoint verified',{ exact:true }).locator('..')).toContainText('Yes');
@@ -1402,6 +1418,8 @@ test('browser configures PayPal Webhook ID, verifies RSA receipt and duplicate/f
 test.describe('PayPal checkout',()=>{
 test.beforeAll(prepareSessions);
 test('browser issues PayPal link, explicitly queues capture and separates acceptance from signed independent confirmation and enrollment',async({ browser })=> {
+  // Allow one real 30-second summary refresh in addition to the checkout journey.
+  test.setTimeout(105_000);
   const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } });const page=await context.newPage();const errors:string[]=[];
   page.on('pageerror',(error)=>errors.push(error.message));
   try {
@@ -1431,7 +1449,20 @@ test('browser issues PayPal link, explicitly queues capture and separates accept
     // A browser return/customer claim supplies no financial authority and cannot enqueue capture.
     await page.goto('/?paymentReturn=success&token='+orderId);expect((await (await page.request.get(requests+'/'+intent.id)).json()).captureState).toBeNull();
     await openFixtureLead(page,fixture.mediaLeadId,'Browser Media Customer');await page.getByRole('tab',{name:'Payments and enrollment',exact:true}).click();
-    await control(page,{ paypalApprove:intent.id,paypalPending:intent.id });await row.getByRole('button',{ name:'Request PayPal capture',exact:true }).click();
+    await expect(row).toContainText('Link issued');
+    await expect(row).not.toContainText('Customer approval received.');
+    await control(page,{ paypalApprove:intent.id,paypalPending:intent.id });
+    const approvalId='WH-'+randomUUID().replaceAll('-','').toUpperCase();
+    const approved=Buffer.from(JSON.stringify({...testPayPalEvent(approvalId),event_type:'CHECKOUT.ORDER.APPROVED',
+      resource_type:'checkout-order',resource:{id:orderId,status:'APPROVED'}}));
+    for(let i=0;i<2;i++)expect((await page.request.post(callback,{data:approved,headers:{...testPayPalHeaders(approved,endpoint),...origin}})).status()).toBe(200);
+    await control(page,{paymentReceipts:true});
+    await expect(row).toContainText('Customer approval received. Review the request before requesting capture.',{timeout:45_000});
+    await panel.getByRole('button',{name:'Refresh payment requests',exact:true}).click();
+    await expect(row).toContainText('Customer approval received. Review the request before requesting capture.');
+    await expect(row).toContainText(intent.id);
+    expect(await (await page.request.get(requests+'/'+intent.id)).json()).toMatchObject({captureState:null,enrollmentId:null});
+    await row.getByRole('button',{ name:'Request PayPal capture',exact:true }).click();
     await expect(row).toContainText('Capture execution status: QUEUED');await control(page,{ paypalCapture:true });await panel.getByRole('button',{ name:'Refresh payment requests',exact:true }).click();
     await expect(row).toContainText('Provider accepted capture');await expect(row.getByRole('link',{ name:'Open payment link',exact:true })).toHaveCount(0);
     await row.getByRole('button',{ name:'PayPal capture attempts',exact:true }).click();await expect(panel.locator('ol')).toContainText('ACKNOWLEDGED');
@@ -1447,11 +1478,18 @@ test('browser issues PayPal link, explicitly queues capture and separates accept
     await visitWorkspace(page,'Payment setup');const setup=page.locator('.payment-setup');
     await setup.getByRole('row').filter({ hasText:'Browser PayPal financial <img literal>' }).getByRole('button',{ name:'Edit payment connection',exact:true }).click();
     const webhookPanel=page.locator('.payment-webhooks');await expect(webhookPanel.locator('.payment-webhook-events')).toContainText('PAYMENT_PROVIDER_AUTH_FAILED');
+    const approvalEvent=webhookPanel.locator('.payment-webhook-events > li').filter({hasText:approvalId});
+    await expect(approvalEvent).toHaveCount(1);
+    await expect(approvalEvent).toContainText('Capture or verification in progress');
+    await expect(approvalEvent).toContainText(fixture.mediaLeadId);
+    await expect(approvalEvent).toContainText(intent.id);
     await webhookPanel.getByLabel('Webhook change reason',{ exact:true }).fill('Explicit read-only PayPal verification recovery');
     await webhookPanel.getByRole('checkbox',{ name:'Use verified current connection credentials for this receipt',exact:true }).check();await control(page,{ paypalReadFailure:false });
     const recoveryResponse=page.waitForResponse((response)=>response.url().includes('/webhook-events/') && response.url().endsWith('/retry') && response.request().method()==='POST');
     await webhookPanel.getByRole('button',{ name:'Retry receipt verification',exact:true }).click();expect((await recoveryResponse).ok()).toBe(true);
     await control(page,{ paymentReceipts:true });
+    await webhookPanel.getByRole('button',{name:'Refresh payment webhooks',exact:true}).click();
+    await expect(approvalEvent).toContainText('Payment confirmed after approval');
     await page.goto('/');await openFixtureLead(page,fixture.mediaLeadId,'Browser Media Customer');await page.getByRole('tab',{name:'Payments and enrollment',exact:true}).click();
     await expect(row).toContainText('Payment confirmed');await expect(row).toContainText('Enrollment confirmed');
     await expect(row.locator('[data-enrollment-evidence]')).toContainText('Signed payment provider event');
@@ -1468,7 +1506,6 @@ test('browser issues PayPal link, explicitly queues capture and separates accept
 });
 
 test.describe('Alma',()=>{
-test.describe.configure({ mode:'serial' });
 test.beforeAll(prepareSessions);
 test('browser configures Alma encrypted key, verifies merchant identity and retains scoped rotation/failure history without financial readiness',async({ browser })=> {
   const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } });const page=await context.newPage();const errors:string[]=[];
@@ -1607,6 +1644,8 @@ test('browser manages Alma unsigned IPN callbacks and unverified history without
 });
 
 test('browser issues Alma with an explicit plan and independently confirms enrollment, reconciles lost ACK without replay and recovers failed reads',async({ browser })=> {
+  // Allow one real 30-second summary refresh in addition to the checkout journey.
+  test.setTimeout(105_000);
   const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } });const page=await context.newPage();const errors:string[]=[];
   page.on('pageerror',(error)=>errors.push(error.message));page.on('console',(message)=>{ if(/Encountered two children|unique.*key/.test(message.text()))errors.push(message.text()); });
   try {
@@ -1638,7 +1677,12 @@ test('browser issues Alma with an explicit plan and independently confirms enrol
     const notify=async(id:string)=>{ const response=await page.request.get(endpoint.callback_url+'?pid=payment_'+id.replaceAll('-',''));expect(response.ok()).toBe(true); };
     expect((await page.request.get(endpoint.callback_url+'?pid=payment_'+normal.replaceAll('-','')+'&paid=true')).status()).toBe(400);await notify(normal);await notify(normal);
     await control(page,{ paymentIndependentReads:true });await panel.getByRole('button',{ name:'Refresh payment requests',exact:true }).click();await expect(normalRow).toContainText('Payment pending');expect((await (await page.request.get(requests+'/'+normal)).json()).enrollmentId).toBeNull();
+    const draftAmount=panel.getByLabel('Payment request amount',{exact:true});
+    await draftAmount.fill('91.25');
+    await expect(normalRow).not.toContainText('Enrollment confirmed');
     await control(page,{ almaCaptured:normal });await expect.poll(async()=>{ await control(page,{ paymentIndependentReads:true });return (await (await page.request.get(requests+'/'+normal)).json()).paymentState; },{ timeout:12000 }).toBe('CONFIRMED');
+    await expect(normalRow).toContainText('Enrollment confirmed',{timeout:45_000});
+    await expect(draftAmount).toHaveValue('91.25');
     await panel.getByRole('button',{ name:'Refresh payment requests',exact:true }).click();await expect(normalRow).toContainText('Enrollment confirmed');await expect(normalRow.getByRole('link',{ name:'Open payment link',exact:true })).toHaveCount(0);
     await expect(normalRow.locator('[data-enrollment-evidence]')).toContainText('Independent payment provider verification');
     const enrollment=(await (await page.request.get(requests+'/'+normal)).json()).enrollmentId;await notify(normal);await control(page,{ paymentIndependentReads:true });expect((await (await page.request.get(requests+'/'+normal)).json()).enrollmentId).toBe(enrollment);
@@ -1779,7 +1823,6 @@ test('Bank Transfer setup, authorized manual approval and signed durable feed ke
 });
 
 test.describe('Campaign AI',()=>{
-test.describe.configure({ mode:'serial' });
 test.beforeAll(prepareSessions);
 test('AI setup configures encrypted scoped credentials, discovers catalog and manages task profiles without claiming inference or assistant activation',async({ browser })=> {
   const context=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } }),foreignContext=await browser.newContext({ extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } });

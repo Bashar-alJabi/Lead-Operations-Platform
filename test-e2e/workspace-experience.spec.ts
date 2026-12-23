@@ -102,6 +102,9 @@ test('V5 shares spacing and Light action contrast across forms, menus and naviga
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('fr');
 
   const nav=page.locator('.sidebar nav');
+  const switcher=page.locator('.workspace-controls .appearance-trigger');
+  if(await switcher.getAttribute('aria-pressed')==='true')await switcher.click();
+  await expect(page.locator('html')).toHaveAttribute('data-appearance','light');
   const leads=nav.getByRole('button',{name:'Opérations',exact:true});
   await leads.click();
   await expect(leads).toHaveCSS('color','rgb(255, 255, 255)');

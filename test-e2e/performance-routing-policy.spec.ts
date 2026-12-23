@@ -1,3 +1,4 @@
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -15,7 +16,7 @@ test('Campaign managers approve a versioned human performance policy with a name
  await page.getByLabel('Email',{exact:true}).fill('manager@browser.test');
  await page.getByLabel('Password',{exact:true}).fill(fixture.password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+ await verifyAccountMenu(page);
  const {branchId}=await(await page.request.get('/api/auth/me')).json();
  const name='Synthetic performance routing campaign';
  await page.getByRole('button',{name:'Campaigns',exact:true}).click();

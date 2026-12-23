@@ -1,3 +1,5 @@
+import { visitWorkspace } from './workspace-navigation.js';
+import { verifyAccountMenu } from './account-menu.js';
 import {expect,test,type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -13,7 +15,7 @@ test('Manual Contact sharing requires an administrator and keeps each Branch’s
     await page.getByLabel('Email',{exact:true}).fill(role+'@browser.test');
     await page.getByLabel('Password',{exact:true}).fill(password);
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+    await verifyAccountMenu(page);
   }
   async function newCampaign(page:Page,branchId:string,name:string){
     const created=await page.request.post('/api/campaigns',{headers,data:{branchId,name,routingMethod:'MANUAL'}});
@@ -23,7 +25,7 @@ test('Manual Contact sharing requires an administrator and keeps each Branch’s
     return id as string;
   }
   async function openContact(page:Page,name:string){
-    await page.getByRole('button',{name:'Contacts',exact:true}).click();
+    await visitWorkspace(page,'Contacts');
     const workspace=page.locator('.contact-workspace');
     await workspace.getByLabel('Search name, phone, or email').fill('Shared contact');
     await workspace.getByRole('button',{name:'Search',exact:true}).click();
@@ -54,14 +56,14 @@ test('Manual Contact sharing requires an administrator and keeps each Branch’s
     expect(queued.status()).toBe(202);
     const {reviewId}=await queued.json();
     const reviewPath=`/api/contact-reviews/${reviewId}/resolve`;
-    await other.getByRole('button',{name:'Match reviews',exact:true}).click();
+    await visitWorkspace(other,'Match reviews');
     const localReview=other.locator('.contact-workspace .panel').filter({has:other.getByRole('heading',{name:missingName,exact:true})});
     await expect(localReview).toContainText('a Super Admin must decide');
     await expect(localReview.getByRole('button',{name:'Link lead to this contact'})).toBeDisabled();
     await expect(localReview).not.toContainText(originalName);
     expect((await other.request.post(reviewPath,{headers,data:{contactId}})).status()).toBe(403);
 
-    await admin.getByRole('button',{name:'Match reviews',exact:true}).click();
+    await visitWorkspace(admin,'Match reviews');
     const adminReview=admin.locator('.contact-workspace .panel').filter({has:admin.getByRole('heading',{name:missingName,exact:true})});
     await adminReview.getByLabel('Candidate contacts').selectOption(contactId);
     const resolution=admin.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname===reviewPath);

@@ -1,3 +1,4 @@
+import { visitWorkspace } from './workspace-navigation.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -41,24 +42,27 @@ test('Saved search and Operations Assistant recheck permissions for current camp
       headers,data:{value:'Unique programme at Atelier du Nord'},
     })).status()).toBe(200);
     await agent.reload();
+    await visitWorkspace(agent,'Leads');
     const search=agent.locator('.lead-search-form');
     const row=agent.locator(`[data-lead-row="${id}"]`);
     await search.getByLabel('Name, phone, email or lead ID',{exact:true}).fill('atelier du nord');
-    await search.getByRole('button',{name:'Apply filters',exact:true}).click();
+
     await expect(row).toContainText('Current field customer');
+    await agent.getByRole('button',{name:'Saved views',exact:true}).click();
     await agent.locator('.saved-view-editor > summary').click();
-    await search.getByLabel('View name',{exact:true}).fill('Venue value search');
-    await search.getByRole('button',{name:'Save view',exact:true}).click();
+    await agent.getByLabel('View name',{exact:true}).fill('Venue value search');
+    await agent.getByRole('button',{name:'Save view',exact:true}).click();
     const saved=agent.locator('.saved-view-controls').getByRole('button',{name:'Venue value search',exact:true});
     await expect(saved).toBeVisible();
     expect((await manager.request.put(visible.url,{headers,data:{...options,requiredStage:'NONE',visibleToAgent:false,version:1}})).status()).toBe(200);
     await saved.click();
     await expect(row).toHaveCount(0);
 
-    await agent.getByRole('button',{name:'Operations Assistant',exact:true}).click();
+    await visitWorkspace(agent,'Operations Assistant');
     const ops=agent.locator('[data-operations-facts]');
     await ops.getByRole('combobox',{name:'Supported questions',exact:true}).selectOption('LEAD_MISSING_DATA');
-    await ops.getByLabel('Lead ID',{exact:true}).fill(id);
+    await ops.getByRole('searchbox',{name:'Find a lead by name or phone',exact:true}).fill('Current field customer');
+    await ops.getByRole('combobox',{name:'Lead',exact:true}).selectOption(id);
     await ops.getByRole('button',{name:'Show answer',exact:true}).click();
     const answer=ops.locator('[data-operations-missing-data]');
     await expect(answer).toContainText('Availability for closing');

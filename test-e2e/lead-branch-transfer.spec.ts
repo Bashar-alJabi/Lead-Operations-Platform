@@ -1,3 +1,5 @@
+import { openFixtureLead } from './fixture-lead.js';
+import { verifyAccountMenu, signOutFromMenu } from './account-menu.js';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -10,10 +12,11 @@ test('Super Admin moves a lead to another branch and reviews its scoped transfer
   await page.goto('/');
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
   async function signIn(email: string) {
+    await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
     await page.getByLabel('Email',{exact:true}).fill(email);
     await page.getByLabel('Password',{exact:true}).fill(password);
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+    await verifyAccountMenu(page);
   }
   await signIn('admin@browser.test');
   const branches = (await (await page.request.get('/api/branches')).json()).items as Array<{id:string;name:string}>;
@@ -55,8 +58,7 @@ test('Super Admin moves a lead to another branch and reviews its scoped transfer
   expect(payment.ok(),await payment.text()).toBeTruthy();
   const pending=await payment.json();
   await page.reload();
-  const row = page.locator(`[data-lead-row="${lead}"]`);
-  await row.getByRole('button',{name:'Details',exact:true}).click();
+  await openFixtureLead(page,lead);
   const panel = page.locator('[data-lead-branch-transfer]');
   await panel.getByRole('combobox',{name:'Destination branch'}).selectOption(destination.id);
   await panel.getByRole('combobox',{name:'Destination campaign'}).selectOption(campaign);
@@ -77,29 +79,34 @@ test('Super Admin moves a lead to another branch and reviews its scoped transfer
   await expect(panel).toContainText(reason);
   await expect(panel.locator('svg')).toHaveCount(0);
   expect((await (await page.request.get(`/api/leads/${lead}`)).json()).lead.branch_id).toBe(destination.id);
+  await page.getByRole('tab',{name:'Payments and enrollment',exact:true}).click();
   const bank=page.locator(`[data-bank-transfer="${pending.id}"]`);
   await expect(bank).toContainText('Original branch history · Browser Branch');
   await expect(bank).toContainText(pending.reference);
+  await page.getByRole('tab',{name:'Conversations',exact:true}).click();
   const conversations=page.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
   await conversations.getByRole('button',{name:'View messages',exact:true}).click();
   await expect(conversations).toContainText(message);
   await expect(conversations).toContainText('Original branch history · read-only');
   await expect(conversations.locator('img')).toHaveCount(0);
+  await page.getByRole('tab',{name:'Overview',exact:true}).click();
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('ar');
   await page.setViewportSize({width:390,height:844});
   await expect(panel.getByRole('heading',{name:'سجل النقل',exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
-  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await signOutFromMenu(page);
   await signIn('manager@browser.test');
   expect((await page.request.get(`/api/leads/${lead}`)).status()).toBe(404);
   await expect(page.getByRole('heading',{name:'Browser branch transfer lead',exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await signOutFromMenu(page);
   await signIn('other@browser.test');
   await expect(page.getByRole('heading',{name:'Browser branch transfer lead',exact:true})).toHaveCount(0);
-  await row.getByRole('button',{name:'Details',exact:true}).click();
+  await openFixtureLead(page,lead);
   await expect(panel).toHaveCount(0);
+  await page.getByRole('tab',{name:'Payments and enrollment',exact:true}).click();
   await expect(bank).toHaveCount(0);
+  await page.getByRole('tab',{name:'Conversations',exact:true}).click();
   await expect(conversations.getByRole('button',{name:'View messages',exact:true})).toHaveCount(0);
   expect((await page.request.get('/api/conversations/'+conversation+'/messages')).status()).toBe(404);
   expect((await page.request.get(`/api/leads/${lead}/branch-transfers`)).status()).toBe(403);
