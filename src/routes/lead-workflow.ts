@@ -6,6 +6,7 @@ import type { Database } from '../db.js';
 import { HttpError, principalFromRequest, requireLead, requireRole, type Principal } from '../security.js';
 import { decodeCursor, encodeCursor, timestampPage } from '../pagination.js';
 import { financialActivityVisible, leadActivityBoundary } from '../lead-activity.js';
+import { changeLeadLifecycle, closureImpact } from '../lead-lifecycle.js';
 import { effectiveFollowUpTimezone, followUpLocalTimeProperties, resolveFollowUpTime, type FollowUpTimeInput } from '../follow-up-time.js';
 import { followUpBuckets, followUpPermissions, followUpPriorities, followUpStatuses, followUpTerminalDetail,
   isManualFollowUp, listAssignedFollowUpLeads, listFollowUpWorkspace, type FollowUpQueueQuery } from '../follow-up-workspace.js';
@@ -169,18 +170,16 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
       await tx`SELECT id FROM campaign WHERE id=${lead.campaign_id} FOR SHARE`;
       const session = await currentPaymentSession(tx, actor, request);
       if (!session) throw new HttpError(403, 'LEAD_LIFECYCLE_ACCESS_REVOKED');
-      try {
-        const [result] = await tx`SELECT apply_lead_lifecycle(${lead.id},${request.body.lifecycle},${actor.id},${session},NULL) AS lifecycle`;
-        return { lifecycle: result!.lifecycle };
-      } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'P0001') {
-          if (error.message === 'LEAD_NOT_FOUND') throw new HttpError(404, error.message);
-          if (error.message === 'FIELD_REQUIRED') throw new HttpError(409, error.message);
-          if (error.message === 'LEAD_LIFECYCLE_ACCESS_REVOKED') throw new HttpError(403, error.message);
-        }
-        throw error;
-      }
+      return { lifecycle: await changeLeadLifecycle(tx, lead.id, request.body.lifecycle, actor.id, session) };
     });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/leads/:id/closure-impact', { schema: { params: leadParam } }, async (request, reply) => {
+    const actor = await principalFromRequest(request, db);
+    requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
+    reply.header('Cache-Control', 'no-store');
+    await requireLead(db, actor, request.params.id);
+    return closureImpact(db, request.params.id);
   });
 
   app.get<{ Params: { id: string } }>('/api/leads/:id/automation-review', {

@@ -3,6 +3,7 @@ import type { Database } from '../db.js';
 import { HttpError, principalFromRequest, requireRole, type Principal } from '../security.js';
 import { activeConversations, candidateLeads, hasSourceReferenceContext, processInboundEvent, providerUserPattern } from '../messaging/inbound-events.js';
 import { parseMetaSourceReference, type SourceReference } from '../messaging/source-reference.js';
+import { currentPaymentSession } from '../payments/access.js';
 import { publicAttachment } from './messaging-attachments.js';
 
 const connectionParams = { type: 'object', additionalProperties: false, required: ['id'],
@@ -20,9 +21,11 @@ async function managedConnection(db: Database, actor: Principal, id: string) {
   return connection;
 }
 
-function targets(leads: readonly Record<string, unknown>[], conversations: readonly Record<string, unknown>[]) {
-  return { leads: leads.map((lead) => ({ id: lead.id, branchId: lead.branch_id, campaignName: lead.campaign_name,
-      branchName: lead.branch_name, contactName: lead.contact_name })),
+function targets(leads: readonly Record<string, unknown>[], conversations: readonly Record<string, unknown>[],
+  ended: readonly Record<string, unknown>[]) {
+  const describe = (lead: Record<string, unknown>) => ({ id: lead.id, branchId: lead.branch_id, campaignName: lead.campaign_name,
+    branchName: lead.branch_name, contactName: lead.contact_name });
+  return { leads: leads.map(describe), endedLeads: ended.map(lead => ({ ...describe(lead), lifecycle: lead.lifecycle })),
     conversations: conversations.map((cv) => ({ id: cv.id, leadId: cv.lead_id, state: cv.state,
       contactName: cv.contact_name, campaignName: cv.campaign_name, branchName: cv.branch_name })) };
 }
@@ -79,6 +82,8 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
         const conversations = (await activeConversations(tx,{ sender_id:event.sender_id,connection_id:connection.id,
           participant_ref:event.participant_ref },knownReference ? sourceReference : null))
           .filter((cv)=>actor.role==='SUPER_ADMIN' || cv.branch_id===actor.branchId);
+        const ended = (await candidateLeads(tx, { sender_id: event.sender_id, participant_ref: event.participant_ref },
+          knownReference ? sourceReference : null, true)).filter((lead) => actor.role === 'SUPER_ADMIN' || lead.branch_id === actor.branchId);
         return { event: { id: event.id, eventKind: event.event_kind, state: event.state, failureCode: event.failure_code,
           reviewNote: event.review_note, senderId: event.sender_id,
           participantLast4: event.participant_ref?.slice(-4) ?? null,
@@ -88,7 +93,7 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
           sourceReference,sourceReferenceInvalid,
           receivedAt: event.received_at,
           leadId: event.lead_id, conversationId: event.conversation_id },
-          ...targets(leads, conversations) };
+          ...targets(leads, conversations, ended) };
       });
     });
 
@@ -108,15 +113,16 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
         const target = { sender_id: event.sender_id as string | null, connection_id: connection.id as string,
           participant_ref: request.body.phone };
         const visible = (row: { branch_id?: string }) => actor.role === 'SUPER_ADMIN' || row.branch_id === actor.branchId;
-        return targets((await candidateLeads(tx, target)).filter(visible), (await activeConversations(tx, target)).filter(visible));
+        return targets((await candidateLeads(tx, target)).filter(visible), (await activeConversations(tx, target)).filter(visible),
+          (await candidateLeads(tx, target, null, true)).filter(visible));
       });
     });
 
-  app.post<{ Params: { id: string; eventId: string }; Body: { leadId?: string; conversationId?: string;
+  app.post<{ Params: { id: string; eventId: string }; Body: { leadId?: string; conversationId?: string; reopen?: boolean;
     participant?: { phone: string; reason: string } } }>(
     '/api/messaging/connections/:id/inbound-review/:eventId/resolve', { schema: { params: eventParams,
       body: { type: 'object', additionalProperties: false, properties: {
-        leadId: { type: 'string', format: 'uuid' }, conversationId: { type: 'string', format: 'uuid' },
+        leadId: { type: 'string', format: 'uuid' }, conversationId: { type: 'string', format: 'uuid' }, reopen: { type: 'boolean' },
         participant: { type: 'object', additionalProperties: false, required: ['phone','reason'], properties: {
           phone: { type: 'string', pattern: '^\\+[1-9][0-9]{7,14}$' }, reason: { type: 'string', minLength: 3, maxLength: 500 } } },
       } } } }, async (request, reply) => {
@@ -124,14 +130,21 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
       await managedConnection(db, actor, request.params.id);
       if (Boolean(request.body.leadId) === Boolean(request.body.conversationId))
         throw new HttpError(400, 'INBOUND_TARGET_REQUIRED');
+      const reopen = request.body.reopen === true;
+      if (reopen && !request.body.leadId) throw new HttpError(400, 'INBOUND_TARGET_REQUIRED');
       const result = await db.begin(async (tx) => {
         const event = (await tx`SELECT id FROM integration_event e WHERE id = ${request.params.eventId}
           AND connection_id = ${request.params.id} AND event_kind = 'INBOUND_MESSAGE'
           AND (${actor.role==='SUPER_ADMIN'} OR (e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'
             AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))`)[0];
         if (!event) throw new HttpError(404, 'INBOUND_EVENT_NOT_FOUND');
-        return processInboundEvent(tx, event.id, { actor,
+        const reopenSession = reopen ? await currentPaymentSession(tx, actor, request) : undefined;
+        if (reopen && !reopenSession) throw new HttpError(403, 'LEAD_LIFECYCLE_ACCESS_REVOKED');
+        const attached = await processInboundEvent(tx, event.id, { actor, reopenSession: reopenSession || undefined,
           leadId: request.body.leadId, conversationId: request.body.conversationId, participant: request.body.participant });
+        // A Lead is never left reopened by a message that could not be attached to it.
+        if (reopen && attached.state !== 'PROCESSED') throw new HttpError(409, attached.reason ?? 'INBOUND_TARGET_REQUIRED');
+        return attached;
       });
       if (result.state !== 'PROCESSED') reply.code(409);
       return result;

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { currentPaymentSession } from '../payments/access.js';
+import { recheckedOnHumanSend } from '../messaging/attention.js';
 import { HttpError, principalFromRequest, requireRole, type Principal } from '../security.js';
 
 type Channel='WHATSAPP'|'PHONE';
@@ -88,7 +89,8 @@ export function registerExternalContactRoutes(app:FastifyInstance,db:Database,ac
       if(!(channel==='WHATSAPP'?settings.whatsapp:settings.phone))throw new HttpError(403,'EXTERNAL_CONTACT_DISABLED');
       if(lead.lifecycle!=='OPEN'||conversation.state!=='HUMAN_ACTIVE'||conversation.controller_type!=='HUMAN'||conversation.controller_user_id!==actor.id)
         throw new HttpError(409,'EXTERNAL_CONTACT_REQUIRES_HUMAN_CONTROL');
-      if(conversation.needs_attention_reason)throw new HttpError(409,'EXTERNAL_CONTACT_REVIEW_REQUIRED');
+      // The number is compared with the customer record below, and this contact uses no platform template or sender.
+      if(conversation.needs_attention_reason&&!recheckedOnHumanSend(conversation.needs_attention_reason))throw new HttpError(409,'EXTERNAL_CONTACT_REVIEW_REQUIRED');
       const [contact]=await tx`SELECT phone_normalized FROM contact WHERE id=${lead.contact_id}
         AND organization_id=${actor.organizationId} FOR SHARE`;
       const phone=String(contact?.phone_normalized??'');

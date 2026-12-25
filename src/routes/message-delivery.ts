@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, type Principal } from '../security.js';
+import { recheckedOnHumanSend } from '../messaging/attention.js';
 import { messageRecoveryBlock, recoverOutboundMessage, type RecoveryFacts } from '../messaging/message-recovery.js';
 import { resolveConfiguredSender } from '../messaging/sender-resolution.js';
 
@@ -49,7 +50,7 @@ export function registerMessageDeliveryRoutes(app: FastifyInstance, db: Database
       const block = (cv.archived ? 'CONVERSATION_ARCHIVED' : null) ?? messageRecoveryBlock(row as RecoveryFacts, actor.id)
         ?? (cv.state === 'CLOSED' || cv.predates_closure ? 'CONVERSATION_CLOSED' : null)
         ?? (cv.controller_type !== 'HUMAN' || cv.controller_user_id !== actor.id ? 'HUMAN_CONTROLLER_REQUIRED' : null)
-        ?? cv.needs_attention_reason;
+        ?? (recheckedOnHumanSend(cv.needs_attention_reason) ? null : cv.needs_attention_reason);
       const selection = !cv.archived && row.delivery_state === 'QUEUED' && row.job_status === 'QUEUED'
         ? await resolveConfiguredSender(tx, {organizationId: actor.organizationId, branchId: cv.branch_id,
           campaignId: cv.campaign_id, pinnedSenderId: cv.sender_id}) : null;

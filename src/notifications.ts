@@ -19,6 +19,12 @@ export const notificationDefaults = {
  en:{title:'Human follow-up requested — {{campaign}}',body:'The conversation needs human follow-up. Open the lead to review the details.',owner:'Unassigned'},
  fr:{title:'Suivi humain demandé — {{campaign}}',body:'La conversation nécessite un suivi humain. Ouvrez le prospect pour consulter les détails.',owner:'Non attribué'},
 } as const;
+// A stopped campaign that received requests is not a connection fault, so the general connection wording would mislead.
+export const waitingRequestsWording:Record<NotificationLanguage,{title:string;body:string;owner:string}>={
+ ar:{...notificationDefaults.ar,title:'طلبات تنتظر استئناف الحملة',body:'وصلت طلبات أثناء توقف حملة. حُفظت دون إنشاء عميل محتمل أو أي تواصل. راجعها، ثم تابع معالجتها بعد استئناف الحملة.'},
+ en:{...notificationDefaults.en,title:'Requests are waiting for a stopped campaign',body:'Requests arrived while a campaign was stopped. They were kept without creating a lead or contacting anyone. Review them, then continue them once the campaign is active again.'},
+ fr:{...notificationDefaults.fr,title:'Demandes en attente d’une campagne arrêtée',body:'Des demandes sont arrivées pendant l’arrêt d’une campagne. Elles sont conservées sans créer de prospect ni contacter personne. Examinez-les, puis poursuivez leur traitement après la reprise.'},
+};
 export const notificationDefaultsByEvent:Record<NotificationEventType,Record<NotificationLanguage,{title:string;body:string;owner:string}>>={
  INBOUND_REVIEW_REQUIRED:{
   ar:{...notificationDefaults.ar,title:'رسالة واردة تحتاج مراجعة',body:'راجع الرسالة الواردة وحدد وجهتها بعد التحقق من التطابق.'},

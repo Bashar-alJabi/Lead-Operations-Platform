@@ -43,6 +43,43 @@ export function registerSourceReviewRoutes(app:FastifyInstance,db:Database):void
     return { items:items.map(({cursor_at,...item})=>item),nextCursor:rows.length>limit
       ? encodeCursor({ timestamp:last!.cursor_at,id:last!.submission_id }) : null,processingAvailable:true };
   });
+  // Requests that arrived while the campaign was stopped. They wait untouched until an authorized person continues them.
+  const waiting=(sql:Database,actor:Principal,campaignId:string)=>sql`FROM source_processing p JOIN source_submission s ON s.id=p.submission_id
+    JOIN integration_connection c ON c.id=p.connection_id WHERE ${scope(sql,actor)} AND p.campaign_id=${campaignId} AND s.lead_id IS NULL
+      AND p.state='NEEDS_ATTENTION' AND p.error_code='SOURCE_CAMPAIGN_INACTIVE'`;
+  app.get<{ Querystring:{ campaignId:string } }>(root+'/waiting',{
+    schema:{ querystring:{ type:'object',additionalProperties:false,required:['campaignId'],properties:{ campaignId:uuid } } } },async(request)=> {
+    const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');
+    const [row]=await db`SELECT count(*)::int AS total,min(s.created_at) AS oldest ${waiting(db,actor,request.query.campaignId)}`;
+    return { total:row!.total,oldest:row!.oldest };
+  });
+  app.post<{ Body:{ campaignId:string;reason:string } }>(root+'/continue-waiting',{
+    schema:{ body:{ type:'object',additionalProperties:false,required:['campaignId','reason'],properties:{ campaignId:uuid,reason:{ type:'string',minLength:1,maxLength:500 } } } },
+    config:{ rateLimit:{ max:20,timeWindow:'15 minutes' } } },async(request)=> {
+    const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');
+    const reason=request.body.reason.trim();if (!reason) throw new HttpError(400,'SOURCE_CHANGE_REASON_REQUIRED');
+    const campaignId=request.body.campaignId;
+    return db.begin(async(tx)=> {
+      const sql=tx as unknown as Database;
+      // Same order as intake: Connections, then the Campaign, then the requests. A second click finds nothing left to move.
+      await tx`SELECT id FROM integration_connection WHERE id IN (SELECT p.connection_id ${waiting(sql,actor,campaignId)}) ORDER BY id FOR UPDATE`;
+      const [campaign]=await tx`SELECT status,branch_id FROM campaign WHERE id=${campaignId} AND organization_id=${actor.organizationId}
+        AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${actor.branchId}) FOR SHARE`;
+      if (!campaign) throw new HttpError(404,'CAMPAIGN_NOT_FOUND');
+      const session=await requireSourceSession(tx,actor,request);
+      if (campaign.status!=='ACTIVE') throw new HttpError(409,'SOURCE_CAMPAIGN_INACTIVE');
+      const moved=await tx`UPDATE source_processing target SET state='PENDING',error_code=NULL,codes='[]'::jsonb,version=target.version+1,
+        actor_user_id=${actor.id},generic_reprocess_session_id=CASE WHEN picked.source_kind='GENERIC_SOURCE' THEN ${session}::uuid END,
+        reason=${reason},updated_at=now()
+        FROM (SELECT p.submission_id,s.source_kind ${waiting(sql,actor,campaignId)} ORDER BY s.created_at,s.id LIMIT 200 FOR UPDATE OF p) picked
+        WHERE target.submission_id=picked.submission_id RETURNING target.submission_id,target.version`;
+      for (const row of moved) await tx`INSERT INTO audit_log (organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
+        VALUES (${actor.organizationId},${campaign.branch_id},${actor.id},'SOURCE_REPROCESS_REQUESTED','SOURCE_SUBMISSION',${row.submission_id},
+          ${tx.json({ previousVersion:row.version-1,reason,campaignResumed:true })})`;
+      const [left]=await tx`SELECT count(*)::int AS total ${waiting(sql,actor,campaignId)}`;
+      return { continued:moved.length,remaining:left!.total };
+    });
+  });
   async function matchingContext(sql:Database,actor:Principal,id:string) {
     const row=await accessible(sql,actor,id);
     if (row.lead_id) throw new HttpError(409,'SOURCE_SUBMISSION_ALREADY_PROCESSED');

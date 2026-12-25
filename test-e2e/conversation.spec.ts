@@ -761,9 +761,9 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
     await notification.getByRole('button',{ name:'Source retrieval attempts',exact:true }).click();await expect(notification).toContainText('#2');await expect(notification.getByRole('button',{ name:'Retry source retrieval',exact:true })).toHaveCount(0);
     const replay=await control(page,{ sourceNotification:connectionId,retrieveSource:true });expect(replay.sourceRetrievalCalls).toBe(2);expect(replay.sourceSubmissions).toBe(1);
     const review=setup.locator('.source-submissions');await review.getByRole('button',{ name:'Refresh source submissions',exact:true }).click();
-    const submission=review.locator('[data-submission-id]');await expect(submission).toHaveCount(1);await expect(submission).toContainText('PENDING');
+    const submission=review.locator('[data-submission-id]');await expect(submission).toHaveCount(1);await expect(submission).toHaveAttribute('data-state','PENDING');
     await control(page,{ evaluateSource:true });await review.getByRole('button',{ name:'Refresh source submissions',exact:true }).click();
-    await expect(submission).toContainText('SOURCE_FORM_NOT_FOUND');await expect(submission.getByRole('button',{ name:'Reprocess source submission',exact:true })).toBeDisabled();
+    await expect(submission).toHaveAttribute('data-reason','SOURCE_FORM_NOT_FOUND');await expect(submission).toContainText(reasonText('SOURCE_FORM_NOT_FOUND','en'));await expect(submission.getByRole('button',{ name:'Reprocess source submission',exact:true })).toBeDisabled();
     await setup.getByRole('button',{ name:'Discover Forms',exact:true }).click();
     await expect(setup.getByLabel('Select Form',{ exact:true }).locator('option')).toHaveCount(2);
     const resources=await page.request.get(`/api/sources/meta/connections/${connectionId}/resources?kind=FORM`);const form=(await resources.json()).items[0];
@@ -779,9 +779,9 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
       { sourceKey:'full_name',kind:'CONTACT_NAME',transform:'TEXT',optionMap:[] },{ sourceKey:'phone',kind:'CONTACT_PHONE',transform:'TEXT',optionMap:[] },
       { sourceKey:'interest',kind:'LEAD_FIELD',fieldId:score.id,transform:'NUMBER',optionMap:[] }] } });expect(mapped.ok()).toBeTruthy();
     await submission.getByLabel('Source reprocess reason',{ exact:true }).fill('Browser catalog and mapping repaired');
-    await submission.getByRole('button',{ name:'Reprocess source submission',exact:true }).click();await expect(submission).toContainText('PENDING');
+    await submission.getByRole('button',{ name:'Reprocess source submission',exact:true }).click();await expect(submission).toHaveAttribute('data-state','PENDING');
     await control(page,{ evaluateSource:true });await review.getByRole('button',{ name:'Refresh source submissions',exact:true }).click();
-    await expect(submission).toContainText('VALIDATED');await expect(submission).toContainText('Mapped fields: 1');await expect(submission).toContainText('Mapped Contact fields: 2');
+    await expect(submission).toHaveAttribute('data-state','VALIDATED');await expect(submission).toContainText('Mapped fields: 1');await expect(submission).toContainText('Mapped Contact fields: 2');
     // This journey must prove the incomplete-binding block even on a fresh database.
     const unmapped=await page.request.post('/api/sources/campaigns/'+fixture.sourceCampaignId+'/bindings',{
       headers,data:{connectionId,formId:form.id,requestId:crypto.randomUUID(),connectionVersion:1,
@@ -805,10 +805,10 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await page.setViewportSize({ width:1280,height:900 });
     await visitWorkspace(page,'Meta sources');await setup.getByRole('row').filter({ hasText:'Browser Webhook Source' }).getByRole('button',{ name:'Select source',exact:true }).click();
-    await expect(submission).toContainText('VALIDATED');await webhook.getByRole('button',{ name:'Refresh Webhook status',exact:true }).click();
+    await expect(submission).toHaveAttribute('data-state','VALIDATED');await webhook.getByRole('button',{ name:'Refresh Webhook status',exact:true }).click();
     await expect(webhook).toContainText('Source is ready for an active campaign');
     await submission.getByRole('button',{ name:'Source processing history',exact:true }).click();await expect(review).toContainText('Browser catalog and mapping repaired');
-    await expect(review).toContainText('SOURCE_FORM_NOT_FOUND');await expect(review).not.toContainText('15550008888');await expect(review.locator('img')).toHaveCount(0);
+    await expect(review).toContainText(reasonText('SOURCE_FORM_NOT_FOUND','en'));await expect(review).not.toContainText('SOURCE_FORM_NOT_FOUND');await expect(review).not.toContainText('15550008888');await expect(review.locator('img')).toHaveCount(0);
     const manager=await browser.newContext({ storageState:managerStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try { expect((await manager.request.get(`/api/sources/meta/connections/${connectionId}/webhook`)).status()).toBe(404); } finally { await manager.close(); }
     const agent=await browser.newContext({ storageState:agentStorageState,extraHTTPHeaders:{'x-e2e-rate-scope':randomUUID()} });try { expect((await agent.request.get(`/api/sources/meta/connections/${connectionId}/webhook-events`)).status()).toBe(403); } finally { await agent.close(); }
     await page.setViewportSize({ width:390,height:844 });await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');await expect(page.locator('html')).toHaveAttribute('dir','rtl');
@@ -819,7 +819,7 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);expect(errors).toEqual([]);
     await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await page.setViewportSize({ width:1280,height:900 });
     await control(page,{ prepareSourceMatchFixture:true,intakeSource:true });await review.getByRole('button',{ name:'Refresh source submissions',exact:true }).click();
-    await expect(submission).toContainText('CONTACT_AMBIGUOUS');await expect(submission).not.toContainText('PROCESSED');
+    await expect(submission).toHaveAttribute('data-reason','CONTACT_AMBIGUOUS');await expect(submission).toHaveAttribute('data-state','NEEDS_ATTENTION');await expect(submission).not.toContainText('CONTACT_AMBIGUOUS');
     await submission.getByRole('button',{ name:'Review Contact match',exact:true }).click();const matching=review.locator('.source-contact-review');
     await expect(matching.getByLabel('Matching Contact',{ exact:true }).locator('option')).toHaveCount(3);
     await expect(matching.getByRole('button',{ name:'Confirm match and create Lead',exact:true })).toBeDisabled();
@@ -829,7 +829,7 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
     await page.setViewportSize({ width:390,height:844 });await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');
     await matching.evaluate((element)=>element.scrollIntoView({ block:'start' }));await page.screenshot({ path:'.local/e2e/source-match-review-ar.png' });
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-    await matching.getByRole('button',{ name:'اعتماد المطابقة وإنشاء Lead',exact:true }).click();await expect(submission).toContainText('PROCESSED');
+    await matching.getByRole('button',{ name:'اعتماد المطابقة وإنشاء Lead',exact:true }).click();await expect(submission).toHaveAttribute('data-state','PROCESSED');
     await expect(submission.getByRole('button',{ name:'إعادة معالجة المصدر',exact:true })).toHaveCount(0);
     const submissionId=await submission.getAttribute('data-submission-id');
     const processed=(await (await page.request.get('/api/sources/submissions?connectionId='+connectionId)).json()).items.find((r:{ submission_id:string })=>r.submission_id===submissionId);

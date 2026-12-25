@@ -656,9 +656,13 @@ test('Messaging setup encrypts credentials, scopes connections, and discovers se
   assert.equal(timeBlocked.statusCode, 409, timeBlocked.body);
   assert.equal(timeBlocked.json().error, 'OUTSIDE_SENDING_WINDOW');
   assert.equal((await send('PUT', branchPolicyPath, { version: 4, sendingWindow: null }, managerA)).statusCode, 200);
-  await db`UPDATE campaign SET status = 'INACTIVE' WHERE id = ${campaignId}`;
-  assert.equal((await send('POST', messagePath,
-    { body: 'Inactive', idempotencyKey: 'send-intent-006' }, managerA)).json().error, 'MESSAGING_NOT_ACTIVE');
+  // Stopping a campaign does not silence staff. A campaign that never started, or one with messaging off, still does.
+  for (const [status, enabled] of [['DRAFT', true], ['INACTIVE', false], ['ACTIVE', false]] as const) {
+    await db`UPDATE campaign SET status = ${status}, messaging_config = ${db.json({ enabled })} WHERE id = ${campaignId}`;
+    assert.equal((await send('POST', messagePath,
+      { body: 'Inactive', idempotencyKey: 'send-intent-006' }, managerA)).json().error, 'MESSAGING_NOT_ACTIVE');
+  }
+  await db`UPDATE campaign SET messaging_config = '{"enabled":true}'::jsonb WHERE id = ${campaignId}`;
   await db`UPDATE campaign SET status = 'ACTIVE' WHERE id = ${campaignId}`;
   assert.equal((await send('PUT', consentPath, { version: 4, status: 'REVOKED', doNotContact: true,
     evidence: 'Opt-out', source: 'ADMIN' }, admin)).statusCode, 200);

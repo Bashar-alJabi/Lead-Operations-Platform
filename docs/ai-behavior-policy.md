@@ -13,7 +13,7 @@
 - `formality`: نص إرشادات رسمية حتى1000 حرف؛`null` وراثة،و`""` تجاوز صريح فارغ.
 - `disclosure`: `FIRST_AI_MESSAGE` أو`EVERY_AI_MESSAGE` ونص معتمد حتى2000 حرف. لاHIDE_AI أوtext فارغة. إعداد النص يحتاج مراجعة المسؤول وفق سياسة المؤسسة القانونية والتشغيلية؛ المنصة لا تدعي اعتمادًا قانونيًا آليًا.
 - `handoff`: السماح بالتواصل الأولي دونAgent،نص انتقالي معتمد اختياري،وعدد سوء الفهم الاختياري قبل التحويل. لاعددBusiness مفترض. عند غياب limit،trigger مثبت لسوء الفهم المتكرر يبقى سببًا للتحويل. النص الانتقالي إعداد؛ليس Message مرسلة.
-- `returningContact`: قاعدة خاصة بالحملة،تختار للمحادثة المغلقة معLead مفتوحة `REVIEW` أو`REOPEN_EXISTING`،ولـLead المغلقة `REVIEW` أو`REOPEN_EXISTING` أو`CREATE_NEW`.
+- `returningContact`: قاعدة خاصة بالحملة،تختار للمحادثة المغلقة معLead مفتوحة `REVIEW` أو`REOPEN_EXISTING`،ولـLead المغلقة `REVIEW` أو`REOPEN_EXISTING` أو`CREATE_NEW`. تعمل `REOPEN_EXISTING` أيضًا في حملة `INACTIVE` لأنها تخدم عميلًا قائمًا، وتحتاج `CREATE_NEW` إلى حملة `ACTIVE`.
 
 Formality/disclosure/handoff يمكنها وراثة Branch defaults؛Campaign override غيرnull تتجاوز القسم كاملًا،ولاdeep merge غامضة. Returning-contact لا تُورث منBranch،وتُرفض native/API علىBranch scope. Tone/brand guidance الموجودة في operational configuration تُستعمل كما هي بلاdefinition مكررة. Effective preview تعرضcurrent versions/source/mandatory triggers ضمنcanonical hash؛لاDraft Knowledge أوبيانات حملة أخرى.
 

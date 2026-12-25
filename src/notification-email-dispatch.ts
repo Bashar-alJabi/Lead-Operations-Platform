@@ -3,7 +3,7 @@ import { isIsolatedTestDatabase, type Database } from './db.js';
 import { openSecret } from './credentials.js';
 import { sendNotificationSmtp, type EmailSettings, type NotificationSmtpSend } from './identity-email.js';
 import { requireIsolatedSmtpTestAdapter } from './smtp-destination.js';
-import { notificationDefaultsByEvent, renderNotification, type NotificationEventType, type NotificationLanguage } from './notifications.js';
+import { notificationDefaultsByEvent, waitingRequestsWording, renderNotification, type NotificationEventType, type NotificationLanguage } from './notifications.js';
 import { liveOrNonFinancialNotification } from './payments/visibility.js';
 
 // The envelope must contain one bare address. Reject display names, address lists and control characters.
@@ -64,9 +64,10 @@ async function prepareEmail(db: Database): Promise<DispatchPayload | boolean> {
         return true;
       }
       const [row] = await tx`SELECT COALESCE(destination.address,u.email) AS email,c.config,s.ciphertext,s.nonce,s.auth_tag,s.key_version,e.event_type,
-          e.organization_id,e.branch_id,e.campaign_id,campaign.name AS campaign_name,owner.name AS owner_name
+          e.organization_id,e.branch_id,e.campaign_id,waiting.campaign_id IS NOT NULL AS waiting_requests,campaign.name AS campaign_name,owner.name AS owner_name
         FROM notification_email_outbox o JOIN notification_event e ON e.id=o.event_id
         LEFT JOIN lead l ON l.id=e.lead_id LEFT JOIN campaign ON campaign.id=e.campaign_id
+        LEFT JOIN operational_notification_source waiting ON waiting.id=e.operational_source_id
         JOIN user_account u ON u.id=o.user_id JOIN integration_connection c ON c.id=${connectionId}
         LEFT JOIN notification_email_destination destination ON destination.user_id=u.id
         JOIN connection_secret s ON s.connection_id=c.id
@@ -90,7 +91,8 @@ async function prepareEmail(db: Database): Promise<DispatchPayload | boolean> {
       const [attempt] = await tx`INSERT INTO notification_email_attempt(outbox_id) VALUES(${id})
         RETURNING language,template_scope,template_version`;
       const language = attempt!.language as NotificationLanguage;
-      const fallback = notificationDefaultsByEvent[row.event_type as NotificationEventType][language];
+      const fallback = row.waiting_requests ? waitingRequestsWording[language]
+        : notificationDefaultsByEvent[row.event_type as NotificationEventType][language];
       let wording = fallback;
       if (attempt!.template_scope !== 'DEFAULT') {
         const resourceId = { CAMPAIGN: row.campaign_id, BRANCH: row.branch_id, GLOBAL: row.organization_id }[

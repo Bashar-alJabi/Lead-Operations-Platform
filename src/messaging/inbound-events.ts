@@ -1,4 +1,5 @@
 import type postgres from 'postgres';
+import { changeLeadLifecycle } from '../lead-lifecycle.js';
 import type { Database } from '../db.js';
 import { HttpError, type Principal } from '../security.js';
 import { MediaError, parseInboundMedia } from '../media/validation.js';
@@ -24,7 +25,7 @@ async function attention(tx: postgres.TransactionSql, id: string, reason: string
 }
 
 export async function candidateLeads(tx: postgres.TransactionSql,
-  event: { sender_id: string | null; participant_ref: string | null }, reference: SourceReference|null = null) {
+  event: { sender_id: string | null; participant_ref: string | null }, reference: SourceReference|null = null, ended = false) {
   if (!event.sender_id || !event.participant_ref) return [];
   return tx`SELECT l.id, l.branch_id, l.campaign_id, l.assigned_agent_id, l.lifecycle,
       c.name AS contact_name, ca.name AS campaign_name, b.name AS branch_name
@@ -32,7 +33,7 @@ export async function candidateLeads(tx: postgres.TransactionSql,
     JOIN campaign ca ON ca.id = l.campaign_id JOIN branch b ON b.id = l.branch_id
     JOIN messaging_sender s ON s.id = ${event.sender_id}
     JOIN integration_connection ic ON ic.id = s.connection_id
-    WHERE l.organization_id = ic.organization_id AND l.lifecycle = 'OPEN'
+    WHERE l.organization_id = ic.organization_id AND (l.lifecycle = 'OPEN') = ${!ended}
       AND (ic.branch_id IS NULL OR ic.branch_id = l.branch_id)
       AND c.phone_normalized = ${event.participant_ref}
       AND (${reference === null} OR (${reference?.namespace ?? null}='META_AD' AND EXISTS
@@ -74,13 +75,13 @@ export async function hasSourceReferenceContext(tx: postgres.TransactionSql, con
 }
 
 function closedConversations(tx: postgres.TransactionSql, event: EventRow & { sender_id: string; participant_ref: string }, reference: SourceReference|null) {
-  return tx`SELECT cv.id,cv.lead_id FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id
+  return tx`SELECT cv.id,cv.lead_id,l.lifecycle FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id
     JOIN integration_connection ic ON ic.id=cv.connection_id AND ic.organization_id=l.organization_id
     WHERE (cv.connection_id,cv.sender_id,cv.participant_ref)=(${event.connection_id},${event.sender_id},${event.participant_ref})
       AND cv.channel='WHATSAPP' AND cv.state='CLOSED' AND (ic.branch_id IS NULL OR ic.branch_id=l.branch_id)
       AND (${reference===null} OR (${reference?.namespace??null}='META_AD' AND EXISTS(SELECT 1
         FROM messaging_meta_ad_context(l.organization_id,${reference?.externalId??null}) ref WHERE ref.campaign_id=l.campaign_id)))
-    LIMIT 2`;
+    ORDER BY l.lifecycle='OPEN' DESC LIMIT 2`;
 }
 
 const e164 = /^\+[1-9]\d{7,14}$/;
@@ -125,7 +126,9 @@ async function rememberParticipant(tx: postgres.TransactionSql, event: EventRow 
 }
 
 export type InboundDecision = { actor: Principal; leadId?: string; conversationId?: string;
-  participant?: { phone: string; reason: string } };
+  participant?: { phone: string; reason: string };
+  // The reviewer's session, when the chosen Lead has ended and must be reopened in the same step.
+  reopenSession?: string };
 export async function processInboundEvent(tx: postgres.TransactionSql, eventId: string,
   decision?: InboundDecision): Promise<{
     state: string; reason?: string; leadId?: string; conversationId?: string; messageId?: string; existing?: boolean;
@@ -214,6 +217,13 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
       AND organization_id=${sender.organization_id} AND role=${decision.actor.role}
       AND (role='SUPER_ADMIN' OR (role='MANAGER' AND branch_id=${decision.actor.branchId})) FOR SHARE`)[0];
     if (!currentActor) throw new HttpError(403,'INBOUND_REVIEW_ACCESS_DENIED');
+    if (decision.reopenSession) {
+      const [ended]=await tx`SELECT l.id FROM lead l JOIN contact c ON c.id=l.contact_id WHERE l.id=${leadId}
+        AND l.organization_id=${sender.organization_id} AND (${sender.branch_id}::uuid IS NULL OR l.branch_id=${sender.branch_id})
+        AND c.phone_normalized=${event.participant_ref} FOR UPDATE OF l`;
+      if (!ended) throw new HttpError(404,'LEAD_NOT_FOUND');
+      await changeLeadLifecycle(tx,ended.id,'OPEN',decision.actor.id,decision.reopenSession);
+    }
   }
   if (quickReply) {
     const prior=(await tx`SELECT prior.id,prior.provider_message_id,prior.template_snapshot,
@@ -267,7 +277,9 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
     if (active.length === 1) { conversationId = active[0]!.id; leadId = active[0]!.lead_id; }
     else {
       const leads = await candidateLeads(tx, event, sourceReference);
-      const closed=await closedConversations(tx,event,sourceReference);
+      const threads=await closedConversations(tx,event,sourceReference);
+      // The only open Lead is where the customer belongs: threads of Leads that have ended do not compete with it.
+      const closed=leads.length===1 ? threads.filter(row=>row.lifecycle==='OPEN') : threads;
       if(closed.length>1)return attention(tx,event.id,'MULTIPLE_RETURNING_CONVERSATIONS');
       if(leads.length>1)return attention(tx,event.id,'MULTIPLE_ACTIVE_LEADS');
       if(closed[0] && leads.some(lead=>lead.id!==closed[0]!.lead_id))
@@ -410,7 +422,10 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
     WHERE connection_id = ${event.connection_id} AND provider_message_id = ${message.id}`)[0];
   if (existing && existing.conversation_id !== conversationId)
     throw new HttpError(409, 'INBOUND_MESSAGE_ALREADY_ATTACHED');
-  await tx`UPDATE operational_conversation SET last_message_at = GREATEST(coalesce(last_message_at, ${timestamp}), ${timestamp}) WHERE id=${conversationId}`;
+  // The customer writing again reopens the reply window, so a message that needed a template no longer holds the conversation.
+  await tx`UPDATE operational_conversation SET last_message_at = GREATEST(coalesce(last_message_at, ${timestamp}), ${timestamp}),
+    needs_attention_reason = CASE WHEN controller_type <> 'AI' THEN NULLIF(needs_attention_reason,'TEMPLATE_REQUIRED') ELSE needs_attention_reason END
+    WHERE id=${conversationId}`;
   await tx`UPDATE integration_event SET state = 'PROCESSED', failure_code = NULL,
     lead_id = ${leadId}, conversation_id = ${conversationId}, resolved_by = ${decision?.actor.id ?? null},
     resolved_at = now() WHERE id = ${event.id}`;

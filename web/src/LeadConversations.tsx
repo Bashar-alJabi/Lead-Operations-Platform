@@ -30,7 +30,7 @@ const extensionMime:Record<string,string>={ jpg:'image/jpeg',jpeg:'image/jpeg',p
 type Conversation = { id: string; sender_id: string; sender_name: string; participant_ref: string;
   sender_capabilities: { media?: string[];mediaRules?:Partial<Record<MediaKind,MediaRule>> };
   controller_type: string; controller_user_id: string | null; controller_name: string | null; state: string; version: number;
-  needs_attention_reason: string | null; started_at: string; ai_control_enabled?:boolean;
+  needs_attention_reason: string | null; attention_blocks_reply?: boolean; started_at: string; ai_control_enabled?:boolean;
   archived?:boolean; origin_branch?:string|null; origin_campaign?:string|null };
 type Consent = { status: 'GRANTED'|'REVOKED'|'UNKNOWN'; do_not_contact: boolean; evidence: string | null;
   source: string | null; updated_at: string | null; version: number; editable: boolean;unavailable_reason?:string|null };
@@ -199,6 +199,13 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     void loadConsent().catch((failure) => setError(String(failure)));
     return ()=>{active=false;messageRevision.current++;};
   }, [leadId]);
+  // Closing or reopening the lead ends or resumes its conversations, so the open thread is read again.
+  const shownLifecycle=useRef(lifecycle);
+  useEffect(() => {
+    if(shownLifecycle.current===lifecycle)return;
+    shownLifecycle.current=lifecycle;
+    void load().then(()=>selectedRef.current ? loadMessages(selectedRef.current) : undefined).catch(failure=>setError(String(failure)));
+  }, [lifecycle]);
   async function open() {
     setBusy(true); setError('');
     try { const result = await api<{ id: string }>(`/api/leads/${leadId}/conversations`, { method: 'POST' });
@@ -305,7 +312,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     }
   },[selectedId,mediaKinds.join(',')]);
   const canCompose = !archived && selected?.controller_type === 'HUMAN' && selected.controller_user_id === actorId
-    && selected.state === 'HUMAN_ACTIVE' && !selected.needs_attention_reason && lifecycle === 'OPEN';
+    && selected.state === 'HUMAN_ACTIVE' && !selected.attention_blocks_reply && lifecycle === 'OPEN';
   const reviewable = !archived && selected && ['SEND_OUTCOME_UNKNOWN','DELIVERY_FAILED','TEMPLATE_CHANGED']
     .includes(selected.needs_attention_reason ?? '') && role !== 'AGENT';
   async function acknowledgeAttention() {
@@ -385,7 +392,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       {archived ? <p>{archiveLabel} · {selected?.origin_branch} / {selected?.origin_campaign}</p> :
         <ConversationNotificationDelivery key={'notice-'+selectedId} conversationId={selectedId} locale={locale} api={api} role={role}/>}
       {reviewable && <div className="panel"><h5>{locale === 'ar' ? 'مراجعة سبب المنع' : locale === 'fr' ? 'Examen du blocage' : 'Review attention'}</h5>
-        <p>{selected.needs_attention_reason} · {locale === 'ar' ? 'تحقق من حالة الرسالة لدى المزود قبل الإقرار. لا يعيد هذا الإجراء إرسالها ولا يغير سجل التسليم.' :
+        <p>{attentionReasonLabel(selected.needs_attention_reason ?? '',locale)} · {locale === 'ar' ? 'تحقق من حالة الرسالة لدى المزود قبل الإقرار. لا يعيد هذا الإجراء إرسالها ولا يغير سجل التسليم.' :
           locale === 'fr' ? 'Vérifiez le résultat chez le fournisseur. Cette action ne renvoie pas le message et ne change pas son historique.' :
             'Check the provider outcome first. This action neither resends the message nor changes its delivery record.'}</p>
         <label>{locale === 'ar' ? 'ملاحظة المراجعة' : locale === 'fr' ? 'Note de vérification' : 'Review note'}
@@ -398,7 +405,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           onClick={() => void acknowledgeAttention()}>{locale === 'ar' ? 'حفظ المراجعة' : locale === 'fr' ? 'Enregistrer' : 'Record review'}</button>
       </div>}
       {role !== 'AGENT' && attentionReviews.length > 0 && <div className="panel"><h5>{locale === 'ar' ? 'سجل المراجعات' : locale === 'fr' ? 'Historique des examens' : 'Review history'}</h5>
-        <ul>{attentionReviews.map((review) => <li key={review.id}>{review.previous_reason} · {review.reviewer_name} · {new Date(review.created_at).toLocaleString(locale)}
+        <ul>{attentionReviews.map((review) => <li key={review.id}>{attentionReasonLabel(review.previous_reason,locale)} · {review.reviewer_name} · {new Date(review.created_at).toLocaleString(locale)}
           <p>{review.review_note}</p></li>)}</ul>
         {reviewBefore && <button className="secondary" disabled={busy}
           onClick={() => void loadAttentionReviews(selectedId, reviewBefore).catch((failure) => setError(String(failure)))}>{t.more}</button>}
@@ -537,7 +544,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           onClick={() => selectedId && void loadTemplates(selectedId, templateAfter).catch((failure) => setError(String(failure)))}>{t.more}</button>}
         <button disabled={busy || (sendMode === 'TEXT' ? !draft.trim() : sendMode === 'ATTACHMENT' ? !uploadedAttachment
           : !templateId || missingTemplateParameter) || lifecycle !== 'OPEN' || selected?.state !== 'HUMAN_ACTIVE'
-          || Boolean(selected.needs_attention_reason)}>{t.send}</button>
+          || Boolean(selected.attention_blocks_reply)}>{t.send}</button>
       </form>}<p className="conversation-footnote">{t.queued} {t.sendBlocked}</p>
       </div>
       {!archived&&contextOpen&&<aside className="conversation-context" aria-label={locale==='ar'?'المساعد وسجل المحادثة':locale==='fr'?'Copilote et historique':'Copilot and conversation history'}>

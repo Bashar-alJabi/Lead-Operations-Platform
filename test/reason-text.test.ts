@@ -15,6 +15,8 @@ test('every reason the server can store for a message, a provider notice or a he
     ...codes('src/messaging/outbound-policy.ts', /allowed: ?false as const, ?reason: ?'([A-Z_]+)'/g),
     ...codes('src/messaging/policy.ts', /reason: ?'([A-Z_]+)'/g), ...codes('src/messaging/sender-resolution.ts', /reason: ?'([A-Z_]+)'/g),
     ...codes('src/sources/webhook.ts', /'(SOURCE_(?:ITEM_INVALID|FIELD_UNSUPPORTED|PAGE_UNKNOWN|IDENTITY_CONFLICT))'/g), 'SOURCE_PROCESSING_FAILED',
+    ...codes('src/sources/evaluation.ts', /fail\(\s*'([A-Z_]+)'/g), ...codes('src/sources/evaluation.ts', /\? '(SOURCE_BINDING_UNMATCHED)' : 'SOURCE_BINDING_AMBIGUOUS'/g),
+    ...codes('src/sources/intake.ts', /failure ?= ?'([A-Z_]+)'/g),
   ].filter((code) => !['SHARED_FALLBACK', 'BRANCH_DEFAULT', 'CAMPAIGN_OVERRIDE', 'PINNED'].includes(code))); // successful choices
   assert.ok(stored.size > 60, String(stored.size));
   assert.deepEqual([...stored].filter((code) => !reasons[code]).sort(), []);

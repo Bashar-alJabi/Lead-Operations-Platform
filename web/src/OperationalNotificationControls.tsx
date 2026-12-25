@@ -8,9 +8,9 @@ export const operationalEventLabels={
  fr:{INBOUND_REVIEW_REQUIRED:'Révision entrante',INTEGRATION_ALERT:'Alerte d’intégration',SYSTEM_ALERT:'Alerte système'},
 };
 export const operationalConditionLabels={
- ar:{UNRESOLVED:'رسالة تحتاج مراجعة',ERROR:'خطأ في الاتصال',WARNING:'تحذير في الاتصال',DISCONNECTED:'الاتصال منقطع',AUTH_EXPIRED:'انتهت صلاحية المصادقة',LEAD_NOTIFICATION_FAILED:'تعذّر تجهيز تنبيه عميل محتمل',BANK_SETTLEMENT_CONFLICT:'تسوية مصرفية متعارضة تستدعي المراجعة'},
- en:{UNRESOLVED:'Message needs review',ERROR:'Connection error',WARNING:'Connection warning',DISCONNECTED:'Disconnected',AUTH_EXPIRED:'Authorization expired',LEAD_NOTIFICATION_FAILED:'Lead alert preparation failed',BANK_SETTLEMENT_CONFLICT:'Conflicting bank settlement needs review'},
- fr:{UNRESOLVED:'Message à examiner',ERROR:'Erreur de connexion',WARNING:'Avertissement de connexion',DISCONNECTED:'Connexion interrompue',AUTH_EXPIRED:'Autorisation expirée',LEAD_NOTIFICATION_FAILED:'Échec de la préparation d’une alerte prospect',BANK_SETTLEMENT_CONFLICT:'Règlement bancaire contradictoire à examiner'},
+ ar:{CAMPAIGN_REQUESTS_WAITING:'طلبات وصلت أثناء توقف الحملة',UNRESOLVED:'رسالة تحتاج مراجعة',ERROR:'خطأ في الاتصال',WARNING:'تحذير في الاتصال',DISCONNECTED:'الاتصال منقطع',AUTH_EXPIRED:'انتهت صلاحية المصادقة',LEAD_NOTIFICATION_FAILED:'تعذّر تجهيز تنبيه عميل محتمل',BANK_SETTLEMENT_CONFLICT:'تسوية مصرفية متعارضة تستدعي المراجعة'},
+ en:{CAMPAIGN_REQUESTS_WAITING:'Requests arrived while the campaign was stopped',UNRESOLVED:'Message needs review',ERROR:'Connection error',WARNING:'Connection warning',DISCONNECTED:'Disconnected',AUTH_EXPIRED:'Authorization expired',LEAD_NOTIFICATION_FAILED:'Lead alert preparation failed',BANK_SETTLEMENT_CONFLICT:'Conflicting bank settlement needs review'},
+ fr:{CAMPAIGN_REQUESTS_WAITING:'Demandes reçues pendant l’arrêt de la campagne',UNRESOLVED:'Message à examiner',ERROR:'Erreur de connexion',WARNING:'Avertissement de connexion',DISCONNECTED:'Connexion interrompue',AUTH_EXPIRED:'Autorisation expirée',LEAD_NOTIFICATION_FAILED:'Échec de la préparation d’une alerte prospect',BANK_SETTLEMENT_CONFLICT:'Règlement bancaire contradictoire à examiner'},
 };
 const words={
  ar:{title:'تفضيلات التنبيهات التشغيلية',event:'نوع التنبيه التشغيلي',enable:'تفعيل التنبيه داخل المنصة',save:'حفظ التفضيل التشغيلي',failures:'التنبيهات التشغيلية المتعثرة',retry:'إعادة تجهيز التنبيه التشغيلي',reload:'تحديث التنبيهات المتعثرة'},

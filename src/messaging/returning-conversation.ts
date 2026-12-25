@@ -7,7 +7,7 @@ type ReturningContext = { eventId: string; conversationId: string; leadId: strin
 // The caller holds the inbound identity, connection, Lead and Conversation locks.
 export async function reopenReturningConversation(tx: postgres.TransactionSql, context: ReturningContext) {
   const {eventId,conversationId,leadId,organizationId,branchId,campaignId,senderId,connectionId}=context;
-  const [proof]=await tx`SELECT b.active AND ca.status='ACTIVE' AND ca.messaging_config->>'enabled'='true' AS campaign_ready,
+  const [proof]=await tx`SELECT b.active AND ca.status IN ('ACTIVE','INACTIVE') AND ca.messaging_config->>'enabled'='true' AS campaign_ready,
       cv.controller_type='NONE' AS released,
       ct.phone_normalized IS NOT DISTINCT FROM cv.participant_ref AS participant_matches,
       a.event_id IS NOT NULL AND a.payload_sha256=encode(sha256(convert_to(e.payload::text,'UTF8')),'hex') AS authenticated,

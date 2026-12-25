@@ -226,7 +226,7 @@ test('signed source references resolve proven campaign context without guessing,
     await tx`INSERT INTO messaging_returning_lead_intake(event_id,prior_conversation_id) VALUES(${newIntake.id},${previousConversation})`;
   }),/RETURNING_LEAD_INTAKE_EFFECT_REQUIRED/);
   assert.equal((await db`SELECT count(*)::int n FROM lead WHERE contact_id=${returningContact}`)[0]!.n,1);
-  assert.equal((await db`SELECT state FROM conversation WHERE id=${previousConversation}`)[0]!.state,'HUMAN_ACTIVE');
+  assert.equal((await db`SELECT state FROM conversation WHERE id=${previousConversation}`)[0]!.state,'CLOSED');
   assert.deepEqual((await Promise.all([processOneInboundEvent(db),processOneInboundEvent(db)])).sort(),[false,true]);
   const created=await eventRow(newIntake.id);
   assert.equal(created.state,'PROCESSED');

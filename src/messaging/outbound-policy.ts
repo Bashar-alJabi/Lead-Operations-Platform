@@ -1,5 +1,6 @@
 import type postgres from 'postgres';
 import { HttpError, type Principal } from '../security.js';
+import { recheckedOnHumanSend } from './attention.js';
 import { evaluateSend, type SendAuthor } from './policy.js';
 import { resolveConfiguredSender } from './sender-resolution.js';
 
@@ -97,7 +98,9 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
   deferTemporalPolicy = false) {
   const { scope, conversation } = locked;
   if (!scope.contact_id) return { allowed: false as const, reason: 'CONTACT_REQUIRED' };
-  if (!scope.branch_active || scope.campaign_status !== 'ACTIVE' || scope.messaging_config?.enabled !== true)
+  // Stopping a campaign ends its automated contact. Staff keep answering the customers it already brought.
+  const campaignOpen = scope.campaign_status === 'ACTIVE' || (author === 'HUMAN' && scope.campaign_status === 'INACTIVE');
+  if (!scope.branch_active || !campaignOpen || scope.messaging_config?.enabled !== true)
     return { allowed: false as const, reason: 'MESSAGING_NOT_ACTIVE' };
   if (scope.lifecycle !== 'OPEN') return { allowed: false as const, reason: 'LEAD_NOT_OPEN' };
   if (conversation.channel !== 'WHATSAPP') return { allowed: false as const, reason: 'CHANNEL_NOT_SUPPORTED' };
@@ -108,7 +111,8 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
       WHERE m.id = ${excludeMessageId} AND cv.id = ${conversation.id}`;
     if (delivery?.predates_closure) return { allowed: false as const, reason: 'CONVERSATION_CLOSED' };
   }
-  if (conversation.needs_attention_reason && !(author==='HANDOFF_NOTICE' && conversation.needs_attention_reason==='AI_HUMAN_HANDOFF_REQUESTED' && 'notice' in locked)) return { allowed: false as const, reason: conversation.needs_attention_reason as string };
+  const recheck = author === 'HUMAN' && recheckedOnHumanSend(conversation.needs_attention_reason);
+  if (conversation.needs_attention_reason && !recheck && !(author==='HANDOFF_NOTICE' && conversation.needs_attention_reason==='AI_HUMAN_HANDOFF_REQUESTED' && 'notice' in locked)) return { allowed: false as const, reason: conversation.needs_attention_reason as string };
   if (!scope.phone_normalized || scope.phone_normalized !== conversation.participant_ref) {
     await tx`UPDATE operational_conversation SET needs_attention_reason = 'PARTICIPANT_CHANGED' WHERE id = ${conversation.id}`;
     return { allowed: false as const, reason: 'PARTICIPANT_CHANGED' };
@@ -173,6 +177,11 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
       if (next?.instant) return {allowed:false as const,reason,retryAt:next.instant as Date};
     }
     return {allowed:false as const,reason};
+  }
+  if (recheck) {
+    // Everything the reason was about has just been checked and is in order. A failed delivery still waiting for review returns here.
+    const [cleared] = await tx`UPDATE operational_conversation SET needs_attention_reason = NULL WHERE id = ${conversation.id} RETURNING needs_attention_reason`;
+    if (cleared!.needs_attention_reason) return { allowed: false as const, reason: cleared!.needs_attention_reason as string };
   }
   return { allowed: true as const, sender: resolved.sender, provider: connection.provider as string,
     recipient: conversation.participant_ref as string };

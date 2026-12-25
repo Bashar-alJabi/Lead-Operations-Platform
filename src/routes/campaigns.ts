@@ -339,7 +339,11 @@ export function registerCampaignRoutes(app: FastifyInstance, db: Database): void
     return db.begin(async (tx) => {
       const campaign = await managedCampaign(tx, actor, request.params.id, true);
       if (campaign.version !== request.body.version) throw new HttpError(409, 'CAMPAIGN_VERSION_CONFLICT');
-      if (campaign.status === 'ACTIVE') throw new HttpError(409, 'DEACTIVATE_CAMPAIGN_BEFORE_EDIT');
+      // The name, follow-up time zone and conversion definition never change who is contacted or how, so they need no stop.
+      if (campaign.status === 'ACTIVE' && (request.body.sourceKind !== campaign.source_kind || request.body.routingMethod !== campaign.routing_method
+        || request.body.messagingEnabled !== (campaign.messaging_config?.enabled === true) || request.body.aiEnabled !== (campaign.ai_config?.enabled === true)
+        || (request.body.paymentWorkflow ?? campaign.payment_workflow) !== campaign.payment_workflow))
+        throw new HttpError(409, 'DEACTIVATE_CAMPAIGN_BEFORE_EDIT');
       if (!request.body.name.trim()) throw new HttpError(400, 'INVALID_CAMPAIGN_NAME');
       const followUpTimezone=request.body.followUpTimezone===undefined ? campaign.follow_up_timezone : request.body.followUpTimezone;
       if (followUpTimezone!==null && request.body.followUpTimezone!==undefined) {

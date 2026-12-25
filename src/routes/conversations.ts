@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireLead, requireRole, type Principal } from '../security.js';
+import { answeredByHumanControl, recheckedOnHumanSend } from '../messaging/attention.js';
 import { resolveConfiguredSender } from '../messaging/sender-resolution.js';
 import { decodeCursor, timestampPage } from '../pagination.js';
 import { metaMediaCapabilities } from '../media/meta-outbound.js';
@@ -9,7 +10,9 @@ import { currentPaymentSession } from '../payments/access.js';
 import { assertExternalContactFinished, registerExternalContactRoutes } from './external-contact.js';
 
 function withMediaRules(row:Record<string,unknown>) {
-  const { sender_provider,...conversation }=row;
+  const { sender_provider,...rest }=row;
+  const reason=rest.needs_attention_reason as string|null;
+  const conversation={...rest,attention_blocks_reply:reason!==null&&!recheckedOnHumanSend(reason)};
   if (sender_provider!=='META_WHATSAPP_CLOUD') return conversation;
   const capabilities=row.sender_capabilities as { media?:string[] };
   const profile=metaMediaCapabilities();
@@ -21,9 +24,9 @@ const idParam = { type: 'object', additionalProperties: false, required: ['id'],
   properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const senderAttentionReason = 'MESSAGING_SENDER_REVIEW_REQUIRED';
 
+// Opening again also proves that a single active conversation is left.
 function recheckableAttention(reason: string | null): boolean {
-  return Boolean(reason?.startsWith('PINNED_') || reason === 'PARTICIPANT_CHANGED'
-    || reason === 'CONNECTION_SENDER_MISMATCH');
+  return recheckedOnHumanSend(reason) || reason === 'AMBIGUOUS_ACTIVE_CONVERSATIONS';
 }
 
 async function lockConversationLead(tx:postgres.TransactionSql,actor:Principal,conversationId:string){
@@ -254,11 +257,14 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
         if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'CONVERSATION_ACCESS_REVOKED');
         if (cv.state === 'CLOSED') throw new HttpError(409, 'CONVERSATION_CLOSED');
         if (cv.version !== request.body.version) throw new HttpError(409, 'CONVERSATION_VERSION_CONFLICT');
-        if (cv.controller_type === 'HUMAN' && cv.controller_user_id === actor.id
-          && cv.state === 'HUMAN_ACTIVE') return { state: cv.state, version: cv.version, existing: true };
-        const attention = ['NO_HUMAN_CONTROLLER','AI_PROCESSING_NOT_READY','AI_CUSTOMER_CONTEXT_TOO_LARGE','AI_QUEUE_BACKPRESSURE','AI_HUMAN_HANDOFF_REQUESTED','AI_CUSTOMER_SEND_BLOCKED',
-          'AI_FOLLOWUP_EXHAUSTED','AI_RUNTIME_APPROVAL_REVOKED'].includes(cv.needs_attention_reason)
-          ? null : cv.needs_attention_reason;
+        const attention = answeredByHumanControl(cv.needs_attention_reason) ? null : cv.needs_attention_reason;
+        if (cv.controller_type === 'HUMAN' && cv.controller_user_id === actor.id && cv.state === 'HUMAN_ACTIVE') {
+          // Already held by this person. Only a leftover reason from before the handover is cleared.
+          if (attention === cv.needs_attention_reason) return { state: cv.state, version: cv.version, existing: true };
+          const kept = (await tx`UPDATE operational_conversation SET needs_attention_reason = ${attention}, version = version + 1
+            WHERE id = ${cv.id} RETURNING version`)[0]!;
+          return { state: cv.state, version: kept.version, existing: true };
+        }
         const changed = (await tx`UPDATE operational_conversation SET controller_type = 'HUMAN',
           controller_user_id = ${actor.id}, state = 'HUMAN_ACTIVE',
           needs_attention_reason = ${attention}, version = version + 1

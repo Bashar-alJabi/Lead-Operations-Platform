@@ -43,7 +43,7 @@ export async function acceptGenericSourceEvent(tx:postgres.TransactionSql,c:{id:
   // Connection serializes source publications. A shared Campaign lock fences deactivation and field setup changes.
   await tx`SELECT k.id FROM source_campaign_binding b JOIN campaign k ON k.id=b.campaign_id
     WHERE b.connection_id=${c.id} AND b.active FOR SHARE OF k`;
-  const context=await tx<IntakeContext[]>`SELECT * FROM generic_source_intake_context(${c.id})`;
+  const context=await tx<IntakeContext[]>`SELECT * FROM generic_source_receipt_context(${c.id})`;
   const target=context[0];
   if (context.length!==1 || !target) throw new HttpError(409,'SOURCE_WEBHOOK_INTAKE_NOT_READY');
   const allow=new Set(target.questions.map(question=>question.key));

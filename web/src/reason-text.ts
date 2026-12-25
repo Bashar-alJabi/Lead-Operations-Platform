@@ -22,6 +22,9 @@ export const reasons: Record<string, readonly [string, string, string]> = {
   // The platform's own sending rules stopped the message before it left.
   CONTACT_REQUIRED: ['لا توجد جهة اتصال مرتبطة بهذا العميل المحتمل.', 'This lead has no linked contact.', 'Ce prospect n’a pas de contact lié.'],
   MESSAGING_NOT_ACTIVE: ['الرسائل غير مفعلة للحملة أو الفرع حاليًا. يراجع المدير إعداد الحملة.', 'Messaging is not active for this campaign or branch. A manager reviews the campaign setup.', 'La messagerie n’est pas active pour cette campagne ou agence. Un responsable vérifie la configuration.'],
+  FIELD_REQUIRED: ['أكمل الحقول المطلوبة لهذا العميل أولًا، ثم أعد المحاولة.', 'Complete the required fields of this lead first, then try again.', 'Complétez d’abord les champs obligatoires de ce prospect, puis réessayez.'],
+  EXTERNAL_CONTACT_OUTCOME_REQUIRED: ['يوجد تواصل خارجي لم تُسجَّل نتيجته. سجّلها أولًا.', 'An external contact has no recorded outcome. Record it first.', 'Un contact externe n’a pas de résultat enregistré. Enregistrez-le d’abord.'],
+  LEAD_LIFECYCLE_ACCESS_REVOKED: ['انتهت جلستك أو تغيّرت صلاحيتك. سجّل الدخول ثم أعد المحاولة.', 'Your session ended or your access changed. Sign in and try again.', 'Votre session a pris fin ou vos droits ont changé. Reconnectez-vous puis réessayez.'],
   LEAD_NOT_OPEN: ['العميل المحتمل غير مفتوح. أعد فتحه قبل المراسلة.', 'The lead is not open. Reopen it before messaging.', 'Le prospect n’est pas ouvert. Rouvrez-le avant d’écrire.'],
   CHANNEL_NOT_SUPPORTED: ['هذه القناة لا تدعم الإرسال من المنصة.', 'The platform cannot send through this channel.', 'La plateforme ne peut pas envoyer par ce canal.'],
   CONVERSATION_CLOSED: ['المحادثة مغلقة. أعد فتحها قبل المراسلة.', 'The conversation is closed. Reopen it before messaging.', 'La conversation est fermée. Rouvrez-la avant d’écrire.'],
@@ -49,6 +52,13 @@ export const reasons: Record<string, readonly [string, string, string]> = {
   TEMPLATE_NOT_SUPPORTED: ['رقم الإرسال لا يدعم القوالب.', 'The sender number does not support templates.', 'Le numéro d’envoi ne prend pas en charge les modèles.'],
   TEXT_NOT_SUPPORTED: ['رقم الإرسال لا يدعم الرسائل النصية بعد. يختبره المدير.', 'The sender number does not support text messages yet. A manager tests it.', 'Le numéro d’envoi ne prend pas encore en charge les messages texte. Un responsable le teste.'],
   NO_SENDER: ['لا يوجد رقم إرسال لهذا الفرع. يحدده المدير.', 'This branch has no sender number. A manager selects one.', 'Cette agence n’a pas de numéro d’envoi. Un responsable en choisit un.'],
+  AI_INITIAL_CONTACT_BLOCKED: ['لم تُرسل رسالة الترحيب التلقائية. استلم المحادثة لتتابع بنفسك.', 'The automatic first message was not sent. Take over the conversation to continue.', 'Le premier message automatique n’a pas été envoyé. Reprenez la conversation pour continuer.'],
+  AI_CUSTOMER_SEND_BLOCKED: ['لم تُرسل رسالة المساعد التلقائية. استلم المحادثة لتتابع بنفسك.', 'The assistant’s message was not sent. Take over the conversation to continue.', 'Le message de l’assistant n’a pas été envoyé. Reprenez la conversation pour continuer.'],
+  AI_PROCESSING_NOT_READY: ['لم يستطع المساعد التلقائي متابعة الرد. استلم المحادثة.', 'The assistant could not continue. Take over the conversation.', 'L’assistant n’a pas pu continuer. Reprenez la conversation.'],
+  AI_CUSTOMER_CONTEXT_TOO_LARGE: ['المحادثة أطول مما يعالجه المساعد التلقائي. استلم المحادثة.', 'The conversation is too long for the assistant. Take it over.', 'La conversation est trop longue pour l’assistant. Reprenez-la.'],
+  AI_QUEUE_BACKPRESSURE: ['المساعد التلقائي مشغول ولم يعالج الرسالة. استلم المحادثة.', 'The assistant is busy and did not handle the message. Take over the conversation.', 'L’assistant est saturé et n’a pas traité le message. Reprenez la conversation.'],
+  AI_HUMAN_HANDOFF_REQUESTED: ['طُلب رد من موظف. استلم المحادثة لترد على العميل.', 'A person was asked to reply. Take over the conversation to answer the customer.', 'Une réponse humaine est demandée. Reprenez la conversation pour répondre au client.'],
+  AI_FOLLOWUP_EXHAUSTED: ['انتهت المتابعات التلقائية دون رد. استلم المحادثة وقرر الخطوة التالية.', 'Automatic follow-ups ended without a reply. Take over and decide the next step.', 'Les relances automatiques sont terminées sans réponse. Reprenez la conversation et décidez de la suite.'],
   PINNED_SENDER_MISSING: ['رقم إرسال هذه المحادثة لم يعد متاحًا. يراجع المدير الإعداد.', 'This conversation’s sender number is no longer available. A manager reviews the setup.', 'Le numéro d’envoi de cette conversation n’est plus disponible. Un responsable vérifie la configuration.'],
   PINNED_SENDER_MISMATCH: ['رقم إرسال هذه المحادثة تغيّر. يراجع المدير الإعداد.', 'This conversation’s sender number changed. A manager reviews the setup.', 'Le numéro d’envoi de cette conversation a changé. Un responsable vérifie la configuration.'],
   CONFIGURED_SENDER_MISSING: ['رقم الإرسال المحدد للحملة غير متاح. يراجع المدير الإعداد.', 'The campaign’s sender number is not available. A manager reviews the setup.', 'Le numéro d’envoi de la campagne n’est pas disponible. Un responsable vérifie la configuration.'],
@@ -134,6 +144,41 @@ export const reasons: Record<string, readonly [string, string, string]> = {
   SOURCE_IDENTITY_CONFLICT: ['رقم العميل المحتمل محفوظ مسبقًا بنموذج مختلف. لم يتغير السجل المحفوظ.', 'This lead number is already stored under another form. The stored record did not change.', 'Ce numéro de prospect existe déjà avec un autre formulaire. L’enregistrement n’a pas changé.'],
   SOURCE_ITEM_INVALID: ['إشعار ناقص أو غير مقروء. ابحث عن العميل لدى المصدر.', 'An incomplete or unreadable notification. Look for the lead at the source.', 'Notification incomplète ou illisible. Recherchez le prospect à la source.'],
   SOURCE_FIELD_UNSUPPORTED: ['نوع إشعار لا تستخدمه المنصة.', 'A notice type the platform does not use.', 'Type d’avis non utilisé par la plateforme.'],
+  // A request reached the platform but did not become a lead yet.
+  SOURCE_CAMPAIGN_INACTIVE: ['وصل الطلب والحملة متوقفة. لم يُنشأ عميل محتمل ولم يُرسل شيء. تابع المعالجة بعد استئناف الحملة.', 'The request arrived while the campaign was stopped. No lead was created and nothing was sent. Continue it once the campaign is active.', 'La demande est arrivée pendant l’arrêt de la campagne. Aucun prospect créé, rien envoyé. Poursuivez après la reprise.'],
+  SOURCE_CAMPAIGN_FLOW_NOT_READY: ['إعداد الحملة ناقص، فلا يمكن إنشاء عميل محتمل. أكمل ما يظهر في جاهزية الحملة ثم أعد المعالجة.', 'The campaign setup is incomplete, so no lead can be created. Complete its readiness items, then process again.', 'La configuration de la campagne est incomplète. Complétez les points de préparation, puis relancez.'],
+  SOURCE_CAMPAIGN_NOT_FOUND: ['الحملة المرتبطة بهذا النموذج غير موجودة. راجع ربط المصدر.', 'The campaign linked to this form does not exist. Review the source link.', 'La campagne liée à ce formulaire est introuvable. Vérifiez la liaison.'],
+  SOURCE_CAMPAIGN_KIND_MISMATCH: ['نوع مصدر الحملة لا يطابق هذا الطلب. راجع إعداد مصدر الحملة.', 'The campaign expects a different kind of source. Review its source setting.', 'La campagne attend un autre type de source. Vérifiez ce réglage.'],
+  SOURCE_BRANCH_INACTIVE: ['الفرع معطّل. ينتظر الطلب تفعيل الفرع من المسؤول العام.', 'The branch is disabled. The request waits until a Super Admin enables it.', 'L’agence est désactivée. La demande attend sa réactivation par un super administrateur.'],
+  SOURCE_CONNECTION_NOT_AVAILABLE: ['اتصال المصدر غير متاح الآن. أصلح الاتصال ثم أعد المعالجة.', 'The source connection is not available now. Repair it, then process again.', 'La connexion source est indisponible. Réparez-la, puis relancez.'],
+  SOURCE_RESOURCE_NOT_AVAILABLE: ['الصفحة أو النموذج غير متاح لدى المصدر. حدّث اكتشاف المصدر.', 'The Page or form is not available at the source. Refresh source discovery.', 'La Page ou le formulaire est indisponible. Actualisez la découverte.'],
+  SOURCE_RESOURCE_ACCESS_REQUIRED: ['فرع الحملة غير مخوّل باستخدام هذا النموذج. يمنح المسؤول العام الصلاحية.', 'The campaign branch may not use this form. A Super Admin grants access.', 'L’agence n’a pas accès à ce formulaire. Un super administrateur l’accorde.'],
+  SOURCE_FORM_NOT_FOUND: ['النموذج غير مكتشف بعد. حدّث اكتشاف المصدر ثم أعد المعالجة.', 'This form is not discovered yet. Refresh source discovery, then process again.', 'Ce formulaire n’est pas encore découvert. Actualisez, puis relancez.'],
+  SOURCE_BINDING_UNMATCHED: ['لا توجد حملة مرتبطة بهذا النموذج. اربط النموذج بحملة ثم أعد المعالجة.', 'No campaign is linked to this form. Link it, then process again.', 'Aucune campagne n’est liée à ce formulaire. Liez-le, puis relancez.'],
+  SOURCE_BINDING_AMBIGUOUS: ['أكثر من حملة تطابق هذا الطلب. عدّل الربط ليبقى تطابق واحد.', 'More than one campaign matches this request. Adjust the links so only one matches.', 'Plusieurs campagnes correspondent. Ajustez les liaisons pour n’en garder qu’une.'],
+  SOURCE_CONFIGURATION_CHANGED: ['تغيّر إعداد المصدر بعد وصول الطلب. راجع الإعداد الحالي ثم أعد المعالجة لاعتماده.', 'The source setup changed after the request arrived. Review it, then process again to approve it.', 'La configuration a changé après l’arrivée. Vérifiez-la, puis relancez pour l’approuver.'],
+  SOURCE_WEBHOOK_INTAKE_NOT_READY: ['ربط المصدر أو ربط الحقول غير مكتمل. أكمله ثم أعد المعالجة.', 'The source link or its field mapping is incomplete. Complete it, then process again.', 'La liaison ou la correspondance des champs est incomplète. Complétez-la, puis relancez.'],
+  SOURCE_MAPPING_NOT_PUBLISHED: ['ربط الحقول غير منشور. انشره ثم أعد المعالجة.', 'The field mapping is not published. Publish it, then process again.', 'La correspondance des champs n’est pas publiée. Publiez-la, puis relancez.'],
+  SOURCE_MAPPING_CATALOG_CHANGED: ['تغيّرت أسئلة النموذج بعد نشر ربط الحقول. راجع الربط وانشره من جديد.', 'The form questions changed after the mapping was published. Review and publish it again.', 'Les questions ont changé depuis la publication. Vérifiez et republiez la correspondance.'],
+  SOURCE_MAPPING_TARGET_CHANGED: ['تغيّر حقل مستخدم في ربط الحقول. راجع الربط وانشره من جديد.', 'A field used by the mapping changed. Review the mapping and publish it again.', 'Un champ utilisé a changé. Vérifiez et republiez la correspondance.'],
+  SOURCE_MAPPING_REQUIRED_FIELD_UNMAPPED: ['حقل مطلوب لإنشاء العميل المحتمل غير مربوط. أضفه إلى ربط الحقول.', 'A field required to create the lead is not mapped. Add it to the mapping.', 'Un champ obligatoire n’est pas associé. Ajoutez-le à la correspondance.'],
+  SOURCE_MAPPING_VALUE_INVALID: ['قيمة وصلت من المصدر لا تناسب الحقل. راجع ربط الحقول أو سجّل العميل يدويًا.', 'A received value does not fit its field. Review the mapping or add the lead by hand.', 'Une valeur reçue ne convient pas au champ. Vérifiez la correspondance ou saisissez le prospect.'],
+  SOURCE_REQUIRED_VALUE_MISSING: ['قيمة مطلوبة لم تصل من المصدر.', 'A required value did not arrive from the source.', 'Une valeur obligatoire n’est pas parvenue de la source.'],
+  SOURCE_QUESTION_UNMAPPED: ['سؤال في النموذج غير مربوط بأي حقل. لا يمنع ذلك إنشاء العميل المحتمل.', 'A form question is not mapped to a field. This does not prevent lead creation.', 'Une question n’est associée à aucun champ. Cela n’empêche pas la création.'],
+  SOURCE_MAPPING_BOOLEAN_INVALID: ['قيمة نعم أو لا غير مفهومة.', 'A yes or no value was not understood.', 'Une valeur oui ou non n’a pas été comprise.'],
+  SOURCE_MAPPING_NUMBER_INVALID: ['القيمة ليست رقمًا صالحًا.', 'The value is not a valid number.', 'La valeur n’est pas un nombre valide.'],
+  SOURCE_MAPPING_OPTION_INVALID: ['خيار وصل من المصدر غير مربوط بخيار في الحقل.', 'A received option is not mapped to a field option.', 'Une option reçue n’est associée à aucune option du champ.'],
+  SOURCE_MAPPING_OPTION_NOT_ALLOWED: ['ربط الخيارات لا يناسب نوع هذا الحقل.', 'Option mapping does not fit this field type.', 'La correspondance d’options ne convient pas à ce type de champ.'],
+  SOURCE_MAPPING_SCALAR_REQUIRED: ['وصلت عدة قيم لحقل يقبل قيمة واحدة.', 'Several values arrived for a field that takes one.', 'Plusieurs valeurs reçues pour un champ à valeur unique.'],
+  SOURCE_MAPPING_DUPLICATE_INPUT: ['وصل السؤال نفسه أكثر من مرة.', 'The same question arrived more than once.', 'La même question est arrivée plusieurs fois.'],
+  SOURCE_MAPPING_VALUE_VALIDATION_REQUIRED: ['القيمة لا تحقق شروط الحقل.', 'The value does not meet the field rules.', 'La valeur ne respecte pas les règles du champ.'],
+  SOURCE_QUESTION_KEY_MISSING: ['سؤال وصل دون معرّف، ولا يمكن ربطه.', 'A question arrived without an identifier, so it cannot be mapped.', 'Une question est arrivée sans identifiant et ne peut être associée.'],
+  SOURCE_EVALUATED: ['تحققت المنصة من البيانات.', 'The platform checked the data.', 'La plateforme a vérifié les données.'],
+  SOURCE_INTAKE_EXECUTED: ['نُفذت خطوة إنشاء العميل المحتمل.', 'The lead creation step ran.', 'L’étape de création du prospect a été exécutée.'],
+  SOURCE_CONTEXT_CONFLICT: ['بيانات الإشعار لا تطابق بيانات العميل لدى المصدر. راجعه عند المصدر.', 'The notification does not match the lead at the source. Check it there.', 'La notification ne correspond pas au prospect à la source. Vérifiez-le.'],
+  SOURCE_RESPONSE_INVALID: ['رد المصدر غير مكتمل أو غير مقروء. أعد المعالجة، ثم راجع المصدر إن تكرر.', 'The source answer was incomplete or unreadable. Process again, then check the source.', 'La réponse de la source est incomplète ou illisible. Relancez, puis vérifiez la source.'],
+  SOURCE_LEAD_CREATION_PENDING: ['البيانات سليمة وإنشاء العميل المحتمل جارٍ.', 'The data is valid and the lead is being created.', 'Les données sont valides et le prospect est en cours de création.'],
+  CONTACT_AMBIGUOUS: ['أكثر من جهة اتصال تطابق هذه البيانات. اختر المطابقة الصحيحة.', 'More than one contact matches this data. Choose the right one.', 'Plusieurs contacts correspondent. Choisissez le bon.'],
   SOURCE_PROCESSING_FAILED: ['تعذرت معالجة هذا السجل عدة مرات. أعد المعالجة بعد إصلاح السبب.', 'Processing this record failed several times. Process it again after fixing the cause.', 'Le traitement de cet enregistrement a échoué plusieurs fois. Relancez-le après correction.'],
 };
 const index = { ar: 0, en: 1, fr: 2 } as const;
@@ -142,8 +187,9 @@ const unknownReason = {
   en: (code: string) => `Unclassified reason. Quote code ${code} when asking for help.`,
   fr: (code: string) => `Motif non classé. Indiquez le code ${code} pour obtenir de l’aide.`,
 };
+// A PINNED_ code is the same problem on the sender number a conversation is tied to.
+const find = (code: string) => reasons[code] ?? reasons[code.replace(/^PINNED_/, '')];
+export const reasonKnown = (code: string): boolean => find(code) !== undefined;
 export function reasonText(code: string, locale: ReasonLocale): string {
-  // The same problem on the sender number a conversation is tied to.
-  const entry = reasons[code] ?? reasons[code.replace(/^PINNED_/, '')];
-  return entry?.[index[locale]] ?? unknownReason[locale](code);
+  return find(code)?.[index[locale]] ?? unknownReason[locale](code);
 }

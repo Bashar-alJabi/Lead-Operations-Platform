@@ -171,7 +171,7 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
   const review=sources.locator('.source-submissions');
   const submission=review.locator(`[data-submission-id="${submissionId}"]`);
   await review.getByRole('button',{name:'Refresh source submissions',exact:true}).click();
-  await expect(submission).toContainText('PENDING');
+  await expect(submission).toHaveAttribute('data-state','PENDING');
   // One worker step can process a different submission from the shared queue.
   await expect.poll(async()=>{
     for (const step of ['evaluateSource','intakeSource']) {
@@ -184,7 +184,7 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
     return (await current.json()).items.find((item:{submission_id:string})=>item.submission_id===submissionId)?.state;
   }).toBe('PROCESSED');
   await review.getByRole('button',{name:'Refresh source submissions',exact:true}).click();
-  await expect(submission).toContainText('PROCESSED');
+  await expect(submission).toHaveAttribute('data-state','PROCESSED');
   await expect(submission).not.toContainText(name);
   const result=await page.request.get('/api/sources/submissions?campaignId='+campaignId);
   const leadId=(await result.json()).items.find((item:{submission_id:string})=>item.submission_id===submissionId).lead_id;
@@ -205,6 +205,53 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
     await login(agent,'agent@browser.test',password);
     await completeHumanJourney(page,agent,leadId,campaignId,branchId);
   } finally { await agent.close(); }
+
+  // A stopped campaign keeps a new request untouched. The manager continues it once the campaign runs again.
+  await page.getByRole('button',{name:'Campaigns',exact:true}).click();
+  await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();
+  await (await campaignRow(page,campaignName)).getByRole('button',{name:'Details',exact:true}).click();
+  await expect(page.getByText('Staff keep answering current customers, and new requests are kept for review.')).toBeVisible();
+  await page.getByRole('button',{name:'Deactivate',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Activate',exact:true})).toBeVisible();
+  const lateId=randomUUID(),late=JSON.stringify({eventId:lateId,fields:{name:'Synthetic late prospect',email:lateId+'@browser.test'}});
+  const lateAt=String(Math.floor(Date.now()/1000));
+  const lateSignature=createHmac('sha256',Buffer.from(firstSecret,'hex'))
+    .update(`lead-operations.generic-source:intake:v1\n${connectionId}\n${lateAt}\n`).update(late).digest('hex');
+  const lateSender=await requestContext.newContext({baseURL:'http://127.0.0.1:4100'});
+  let lateSubmission:string;
+  try {
+    const kept=await lateSender.post(endpoint,{data:late,headers:{'content-type':'application/json','x-source-timestamp':lateAt,'x-source-signature':'v1='+lateSignature}});
+    expect(kept.status(),await kept.text()).toBe(202);
+    lateSubmission=(await kept.json()).id;
+  } finally { await lateSender.dispose(); }
+  const lateState=async()=>{
+    for (const step of ['evaluateSource','intakeSource']) {
+      const ran=await page.request.post('/__test__/control',{data:{[step]:true},headers:{origin:'http://127.0.0.1:4100',authorization:'Bearer '+testToken}});
+      expect(ran.ok(),await ran.text()).toBeTruthy();
+    }
+    return (await (await page.request.get('/api/sources/submissions?campaignId='+campaignId)).json()).items
+      .find((item:{submission_id:string})=>item.submission_id===lateSubmission);
+  };
+  await expect.poll(async()=>(await lateState())?.state).toBe('NEEDS_ATTENTION');
+  expect((await lateState()).lead_id).toBeNull();
+  const refreshCampaign=async()=>{
+    await page.getByRole('button',{name:'Back to campaigns',exact:true}).click();
+    await (await campaignRow(page,campaignName)).getByRole('button',{name:'Details',exact:true}).click();
+  };
+  await refreshCampaign();
+  const waiting=page.locator('[data-waiting-requests]');
+  await expect(waiting).toContainText('Waiting for review: 1');
+  await expect(waiting.getByRole('button')).toHaveCount(0);
+  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('ar');
+  await waiting.scrollIntoViewIfNeeded();await page.screenshot({path:'.local/e2e/campaign-waiting-ar.png'});
+  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');
+  await page.getByRole('button',{name:'Activate',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Deactivate',exact:true})).toBeVisible();
+  await waiting.getByRole('textbox',{name:'Reason for continuing',exact:true}).fill('Campaign runs again');
+  await waiting.getByRole('button',{name:'Continue these requests',exact:true}).click();
+  await expect(waiting).toContainText('Processing started for 1 · Remaining: 0');
+  await expect.poll(async()=>(await lateState())?.state).toBe('PROCESSED');
+  expect((await lateState()).lead_id).toBeTruthy();
 
   await visitWorkspace(page,'Webhook sources');
   await workspace.getByRole('listitem').filter({hasText:'Synthetic signed webhook'}).getByRole('button',{name:'Open connection',exact:true}).click();
