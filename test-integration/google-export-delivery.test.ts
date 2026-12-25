@@ -88,7 +88,9 @@ async function deliveryFixture(t:import('node:test').TestContext,extra=0){
 test('Google export delivery commits one actual attempt before HTTP, treats ACK as pending, independently verifies typed pages and isolates private history',async t=>{
  const f=await deliveryFixture(t,60),{api}=f;const replay=await api('POST',f.root+'/delivery',f.intent);assert.equal(replay.statusCode,202,replay.body);assert.equal(replay.json().id,f.id);
  assert.equal((await api('POST',f.root+'/delivery',{...f.intent,confirmed:false})).statusCode,400);assert.equal((await api('GET',f.root+'/delivery',undefined,'admin')).statusCode,404);
- await Promise.all([f.work(),f.work()]);let state=(await api('GET',f.root+'/delivery')).json();assert.equal(state.delivery.state,'VERIFYING');assert.equal(state.delivery.verifiedRows,0);assert.equal(f.stats().writes,1);
+ // Another worker looks for work exactly while the first one is about to write.
+ let overlapping:boolean|undefined;f.onPreflight(async()=>{overlapping=await f.work();});await f.work();f.onPreflight(async()=>{});assert.equal(overlapping,false);
+ let state=(await api('GET',f.root+'/delivery')).json();assert.equal(state.delivery.state,'VERIFYING');assert.equal(state.delivery.verifiedRows,0);assert.equal(f.stats().writes,1);
  for(let i=0;i<4;i++)await f.work();state=(await api('GET',f.root+'/delivery')).json();assert.equal(state.delivery.state,'DONE');assert.equal(state.delivery.verifiedRows,63);assert.equal(f.stats().writes,1);assert.equal(f.stats().reads,3);
  assert.equal((await api('POST',f.root+'/delivery/reconcile',{version:state.delivery.version,reason:'Cannot replay completion'})).statusCode,409);
  const exposed=JSON.stringify(state);for(const secret of ['SyntheticExportAccess','SyntheticExportRefresh','SYNTHETIC HIDDEN',f.long])assert.ok(!exposed.includes(secret));

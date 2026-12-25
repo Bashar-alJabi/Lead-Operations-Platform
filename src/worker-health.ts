@@ -1,6 +1,6 @@
 import type {Database} from './db.js';
 
-const expected = [
+export const expectedWorkers = [
   'ai-worker',
   'automation-worker',
   'export-worker',
@@ -21,7 +21,7 @@ const expected = [
   'source-retrieval-worker.historyTick',
   'source-retrieval-worker.historyImportTick',
 ] as const;
-type Worker = typeof expected[number];
+type Worker = typeof expectedWorkers[number];
 const pulses = new WeakMap<Database,Map<Worker,{at:number;successful:boolean}>>();
 
 export async function recordWorkerPulse(db:Database,name:Worker,successful:boolean) {
@@ -49,7 +49,7 @@ export async function workerHealth(db:Database,thresholdSeconds=300) {
   const queues=await db<{name:string;seconds:number}[]>`
     SELECT name,floor(extract(epoch FROM now()-due))::float8 AS seconds
     FROM operation_queue_due WHERE due<=now() ORDER BY seconds DESC`;
-  const missing=expected.filter(name=>!pulses.some(row=>row.name===name));
+  const missing=expectedWorkers.filter(name=>!pulses.some(row=>row.name===name));
   const failed=pulses.filter(row=>!row.successful).map(row=>row.name);
   const stale=pulses.filter(row=>row.stale).map(row=>row.name);
   const overdue=queues.filter(row=>row.seconds>=thresholdSeconds);

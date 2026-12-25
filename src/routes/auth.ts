@@ -10,6 +10,7 @@ import { registerStaffOperationalScopeRoutes } from './staff-operational-scope.j
 import { changeStaffStatus, previewStaffDeactivation, type WorkPlan } from '../staff-deactivation.js';
 import { accountPresentation, registerPersonalAccountRoutes } from './personal-account.js';
 import type { MediaScanner } from '../media/scanner.js';
+import {openSignIn,signInFailed,signInSucceeded,signInUndecided} from '../sign-in-throttle.js';
 import {authenticatorCodeSchema,authenticatorRequired,issueAuthenticatorGrant,verifyAuthenticator} from '../authenticator.js';
 import {lockAuthenticatorPolicy,registerAuthenticatorRoutes} from './authenticator.js';
 
@@ -74,30 +75,45 @@ export function registerAuthRoutes(app: FastifyInstance, db: Database, mediaScan
     });
 
   app.post<{ Body: { email: string; password: string; authenticatorCode?:string } }>('/api/auth/login', {
-    config: { rateLimit: { max: 10, timeWindow: '15 minutes' } },
+    // A whole office may sign in from one address. Wrong attempts are slowed down much earlier, in sign-in-throttle.
+    config: { rateLimit: { max: 60, timeWindow: '15 minutes' } },
     schema: { body: { type: 'object', additionalProperties: false, required: ['email','password'], properties: {
       email: { type: 'string', maxLength: 320 }, password: { type: 'string', maxLength: 256 }, authenticatorCode:authenticatorCodeSchema,
     } } },
   }, async (request, reply) => {
-    const rows = await db`SELECT id,organization_id,password_hash,active,credential_state,operational_scope_version
-      FROM user_account WHERE email_normalized=${request.body.email.trim().toLowerCase()} LIMIT 1`;
-    const user = rows[0];
-    const hash = user?.active && user.credential_state === 'READY' ? user.password_hash as string | null : null;
-    if (!await verifyLoginPassword(hash, request.body.password) || !user) throw new HttpError(401, 'INVALID_CREDENTIALS');
-    const token = newToken();
-    await db.begin(async tx => {
-      await lockAuthenticatorPolicy(tx,user.organization_id);
-      const [current] = await tx`SELECT id,role,organization_id,branch_id FROM user_account WHERE id=${user.id} AND active AND credential_state='READY'
-        AND password_hash=${user.password_hash} AND operational_scope_version=${user.operational_scope_version} FOR UPDATE`;
-      if (!current) throw new HttpError(401,'INVALID_CREDENTIALS');
-      const recovery=await verifyAuthenticator(tx,current.id,request.body.authenticatorCode,
-        await authenticatorRequired(tx,current.organization_id,current.role));
-      if(recovery)await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id)
-        VALUES(${current.organization_id},${current.branch_id},${current.id},'AUTHENTICATOR_RECOVERY_CODE_USED','USER',${current.id})`;
-      const device = request.headers['user-agent']?.replace(/[\x00-\x1f\x7f]/g,'').slice(0,200) || null;
-      await tx`INSERT INTO user_session(user_id,token_hash,expires_at,device_label)
-        VALUES(${current.id},${sha256(token)},now()+interval '12 hours',${device})`;
-    });
+    const email = request.body.email.trim().toLowerCase();
+    const signIn = async () => {
+      const rows = await db`SELECT id,organization_id,password_hash,active,credential_state,operational_scope_version
+        FROM user_account WHERE email_normalized=${email} LIMIT 1`;
+      const user = rows[0];
+      const hash = user?.active && user.credential_state === 'READY' ? user.password_hash as string | null : null;
+      if (!await verifyLoginPassword(hash, request.body.password) || !user) throw new HttpError(401, 'INVALID_CREDENTIALS');
+      const token = newToken();
+      await db.begin(async tx => {
+        await lockAuthenticatorPolicy(tx,user.organization_id);
+        const [current] = await tx`SELECT id,role,organization_id,branch_id FROM user_account WHERE id=${user.id} AND active AND credential_state='READY'
+          AND password_hash=${user.password_hash} AND operational_scope_version=${user.operational_scope_version} FOR UPDATE`;
+        if (!current) throw new HttpError(401,'INVALID_CREDENTIALS');
+        const recovery=await verifyAuthenticator(tx,current.id,request.body.authenticatorCode,
+          await authenticatorRequired(tx,current.organization_id,current.role));
+        if(recovery)await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id)
+          VALUES(${current.organization_id},${current.branch_id},${current.id},'AUTHENTICATOR_RECOVERY_CODE_USED','USER',${current.id})`;
+        const device = request.headers['user-agent']?.replace(/[\x00-\x1f\x7f]/g,'').slice(0,200) || null;
+        await tx`INSERT INTO user_session(user_id,token_hash,expires_at,device_label)
+          VALUES(${current.id},${sha256(token)},now()+interval '12 hours',${device})`;
+      });
+      return token;
+    };
+    const { attempt, wait } = await openSignIn(db, email, request.ip);
+    if (wait) throw new HttpError(429, 'SIGN_IN_DELAYED', 'SIGN_IN_DELAYED', wait);
+    let token: string;
+    try { token = await signIn(); }
+    catch (error) {
+      if (error instanceof HttpError && ['INVALID_CREDENTIALS','INVALID_AUTHENTICATOR_CODE'].includes(error.code)) await signInFailed(db, attempt);
+      else await signInUndecided(db, attempt).catch(() => undefined);
+      throw error;
+    }
+    await signInSucceeded(db, attempt);
     setSessionCookie(reply, token);
     return { ok: true };
   });

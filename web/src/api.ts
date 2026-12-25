@@ -17,18 +17,18 @@ function currentLocale() {
   return language === 'ar' || language === 'fr' ? language : 'en';
 }
 
-function rateMessage(retryAfter:number|null) {
+function rateMessage(retryAfter:number|null, code:string) {
   const locale = currentLocale();
   const text = rateNotice[locale];
   const wait = retryAfter === null ? text.wait :
     text.after(new Intl.NumberFormat(locale, { style:'unit', unit:'second', unitDisplay:'long' }).format(retryAfter));
-  return `${text.heading} ${wait}`;
+  return `${code === 'SIGN_IN_DELAYED' ? errorText(429, code, locale) : text.heading} ${wait}`;
 }
 
 /** A refused request. `code` is for decisions in the interface; the message is the sentence a person reads. */
 export class ApiError extends Error {
   constructor(readonly status:number, readonly code:string, readonly retryAfter:number|null = null, readonly detail = '', requestId = '') {
-    super(status === 429 && (retryAfter !== null || !errorKnown(code)) ? rateMessage(retryAfter)
+    super(status === 429 && (retryAfter !== null || !errorKnown(code)) ? rateMessage(retryAfter, code)
       : errorText(status, code, currentLocale(), detail, requestId));
   }
 

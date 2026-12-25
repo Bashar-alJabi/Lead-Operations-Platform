@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { parseInboundMedia, validateMedia, MediaError } from '../src/media/validation.js';
 import { metaMessagingMediaAdapter } from '../src/media/meta-provider.js';
@@ -71,7 +72,7 @@ test('Meta media retrieval binds phone identity, bounds bytes and never forwards
     error instanceof MediaError && error.retryable && !error.message.includes('secrets'));
 });
 test('private storage adapters preserve byte content, restrict keys and bound downloads', async (t) => {
-  const root = await mkdtemp(resolve('.local/storage-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'lop-storage-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const storage = localMediaStorage(root); const key = `${randomUUID()}-${hash}`;
   await Promise.all([storage.put(key, pdf), storage.put(key, pdf)]);

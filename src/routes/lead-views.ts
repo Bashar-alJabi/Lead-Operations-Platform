@@ -1,4 +1,4 @@
-import {leadFilterFieldAccess,operationalFilterProperties,prepareLeadFilter,type LeadFilter} from '../lead-query.js';
+import {leadFilterFieldAccess,operationalFilterProperties,prepareFieldFilter,type LeadFilter} from '../lead-query.js';
 import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
@@ -53,7 +53,7 @@ async function validateView(db: postgres.TransactionSql, actor: Principal, input
     if (!campaign[0]) throw new HttpError(404, 'CAMPAIGN_NOT_FOUND');
     if (input.scope === 'BRANCH' && campaign[0].branch_id !== branchId) throw new HttpError(400, 'VIEW_BRANCH_FILTER_CONFLICT');
   }
-  if (filter.fieldId && (await prepareLeadFilter(db,actor,filter)).emptyScope) {
+  if (filter.fieldId && (await prepareFieldFilter(db,actor,filter)).emptyScope) {
     throw new HttpError(404, 'FIELD_NOT_FOUND');
   }
   if (input.fieldColumns?.length && filter.campaignId) {

@@ -1,18 +1,22 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Algorithm, hash, verify } from '@node-rs/argon2';
 import type { FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
 import { isIsolatedTestDatabase, type Database } from './db.js';
 import { sessionCookie } from './config.js';
+import { rememberSession } from './client-address.js';
+import { sha256 } from './hash.js';
+
+export { sha256 };
 
 export type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
 export type Principal = { id: string; organizationId: string; branchId: string | null; role: Role; name: string; email: string; testFinancialVisibility?: true };
 
 export class HttpError extends Error {
-  constructor(public statusCode: number, public code: string, message = code) { super(message); }
+  /** `retryAfter` is a number of seconds, sent as the Retry-After header. */
+  constructor(public statusCode: number, public code: string, message = code, public retryAfter?: number) { super(message); }
 }
 
-export function sha256(value: string): Buffer { return createHash('sha256').update(value).digest(); }
 export function newToken(): string { return randomBytes(32).toString('base64url'); }
 export function safeTokenEqual(left: string, right: string): boolean {
   const a = sha256(left);
@@ -24,14 +28,22 @@ const passwordOptions = { algorithm: Algorithm.Argon2id, memoryCost: 65536, time
 // Matches passwordOptions. The input was randomly generated and discarded.
 const dummyLoginHash = '$argon2id$v=19$m=65536,t=3,p=1$RRGmGo75ZpvRdQ3ytSgf1g$voHlsoWEyDKFFELrHyOkBBTDLLdGqdTRjkSA+OUPsNo';
 const passwordWorkLimit = 4;
+const passwordQueueLimit = 16;
 let passwordWorkInFlight = 0;
+const passwordQueue: (() => void)[] = [];
 
 async function runPasswordWork<T>(operation: () => Promise<T>): Promise<T> {
   // Each operation uses 64 MiB. Share admission across login, reset and other password operations.
-  if (passwordWorkInFlight >= passwordWorkLimit) throw new HttpError(429, 'RATE_LIMITED');
-  passwordWorkInFlight += 1;
+  // A team signing in at the same minute waits a moment in a short line. Beyond it, refuse at once instead of piling up memory.
+  if (passwordWorkInFlight >= passwordWorkLimit) {
+    if (passwordQueue.length >= passwordQueueLimit) throw new HttpError(429, 'RATE_LIMITED', 'RATE_LIMITED', 5);
+    await new Promise<void>((resolve) => { passwordQueue.push(resolve); });
+  } else passwordWorkInFlight += 1;
   try { return await operation(); }
-  finally { passwordWorkInFlight -= 1; }
+  finally {
+    const next = passwordQueue.shift();
+    if (next) next(); else passwordWorkInFlight -= 1;
+  }
 }
 
 export async function passwordHash(password: string): Promise<string> {
@@ -56,6 +68,7 @@ export async function principalFromRequest(request: FastifyRequest, db: Database
       AND s.expires_at > now() AND u.active = true LIMIT 1`;
   const user = rows[0];
   if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+  rememberSession(token, user.id);
   return { id: user.id, organizationId: user.organization_id, branchId: user.branch_id,
     role: user.role, name: user.name, email: user.email,
     ...(isIsolatedTestDatabase(db) ? { testFinancialVisibility: true } : {}) };

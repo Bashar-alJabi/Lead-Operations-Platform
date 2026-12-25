@@ -23,6 +23,7 @@ import rateLimit from '@fastify/rate-limit';
 import type { Database } from './db.js';
 import { HttpError } from './security.js';
 import { sessionCookie } from './config.js';
+import { requestLimitKey, trustedProxy } from './client-address.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerOperationsRoutes } from './routes/operations.js';
 import { registerIdentityEmailRoutes } from './routes/identity-email.js';
@@ -126,13 +127,15 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
   mediaStorage?: MediaStorage;
   mediaScanner?: MediaScanner;
   globalRateLimitMax?: number;
+  /** Same meaning as TRUSTED_PROXY. */
+  trustedProxy?: string;
   rateLimitKeyGenerator?:(request:FastifyRequest)=>string } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger === false ? false : { stream: options.logStream,
     serializers: {
       req: (request) => ({ method: request.method, route: request.routeOptions?.url }),
       err: (error) => ({ ...safeErrorDiagnostics(error), type: 'Error', message: 'Details omitted', stack: '' }),
     } },
-    logController: new SafeRequestLogController(), bodyLimit: 1024 * 1024,
+    logController: new SafeRequestLogController(), bodyLimit: 1024 * 1024, trustProxy: trustedProxy(options.trustedProxy),
     ajv: { customOptions: { removeAdditional: false } },
   });
   app.addHook('onSend',async(request,reply,payload)=>{
@@ -146,7 +149,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
   await app.register(cookie);
   await app.register(helmet);
   await app.register(rateLimit, { max: options.globalRateLimitMax ?? 120, timeWindow: '1 minute',
-    ...(options.rateLimitKeyGenerator ? { keyGenerator:options.rateLimitKeyGenerator } : {}) });
+    keyGenerator: options.rateLimitKeyGenerator ?? requestLimitKey });
 
   app.addHook('onRequest', async (request) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
@@ -157,6 +160,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof HttpError) {
+      if (error.retryAfter) reply.header('Retry-After', String(error.retryAfter));
       reply.code(error.statusCode).send({ error: error.code, message: error.message });
       return;
     }
@@ -178,6 +182,13 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
     if (error instanceof Error && 'code' in error && ['22P05','22021'].includes(String(error.code))) {
       request.log.warn({ code: String(error.code), route: request.routeOptions.url }, 'request text not storable');
       reply.code(400).send({ error: 'INVALID_REQUEST' });
+      return;
+    }
+    // The database stopped work that took too long, or did not get a row another person was changing. Nothing was saved.
+    const interrupted = error instanceof Error && 'code' in error ? { 57014: 'TIME_LIMIT_REACHED', '55P03': 'TEMPORARILY_BUSY' }[String(error.code)] : undefined;
+    if (interrupted) {
+      request.log.warn({ ...safeErrorDiagnostics(error), route: request.routeOptions.url, statusCode: 503 }, 'request interrupted');
+      reply.code(503).send({ error: interrupted });
       return;
     }
     request.log.error({ ...safeErrorDiagnostics(error), route: request.routeOptions.url, statusCode: 500 }, 'request failed');

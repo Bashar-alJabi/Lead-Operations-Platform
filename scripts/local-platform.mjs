@@ -160,6 +160,7 @@ function scopedConfig() {
   if (!existsSync(file)) throw new Error(`Missing ${file}. See the local setup in docs/runbook.md.`);
   const developmentKey = resolve(stateDir,'encryption-key');
   const config = preview ? readJson(file) : {databaseUrl:readFileSync(file,'utf8').trim(),
+    keyVersion:process.env.CREDENTIAL_KEY_VERSION,previousKeys:process.env.CREDENTIAL_PREVIOUS_KEYS,
     encryptionKey:process.env.CREDENTIAL_ENCRYPTION_KEY ||
       (existsSync(developmentKey) ? readFileSync(developmentKey,'utf8').trim() : undefined)};
   scopedDatabaseUrl(config.databaseUrl,preview,ports.db);
@@ -208,6 +209,9 @@ function apiEnv(config) {
     ...(preview && {LOP_SELECTED_PREVIEW_DB_PORT:String(ports.db)}),
     MEDIA_STORAGE_BACKEND:'local',MEDIA_LOCAL_ROOT:resolve(preview ? '.local/preview/media' : '.local/media'),
     ...(config.encryptionKey && {CREDENTIAL_ENCRYPTION_KEY:config.encryptionKey}),
+    // Set after a key was replaced (docs/operations.md). Preview keeps them in its own config.json.
+    ...(config.keyVersion && {CREDENTIAL_KEY_VERSION:String(config.keyVersion)}),
+    ...(config.previousKeys && {CREDENTIAL_PREVIOUS_KEYS:config.previousKeys}),
     ...(!preview && {CLAMAV_HOST:'127.0.0.1',CLAMAV_PORT:'3310'}),
     ...(!preview && config.bootstrapToken && {BOOTSTRAP_TOKEN:config.bootstrapToken})};
 }
@@ -386,7 +390,7 @@ async function supervise() {
   if (existsSync(stopSignal(supervisorId))) { save({...state,status:'stopped'}); return; }
   const children=['api','web'].map(service=>fork(resolve('scripts/local-platform-runtime.mjs'),[service,name],{
     execArgv:['--import','tsx'],stdio:['ignore','inherit','inherit','ipc'],env:service==='api'?process.env:
-      Object.fromEntries(Object.entries(process.env).filter(([key])=>!['DATABASE_URL','BOOTSTRAP_TOKEN','CREDENTIAL_ENCRYPTION_KEY'].includes(key))),
+      Object.fromEntries(Object.entries(process.env).filter(([key])=>!['DATABASE_URL','BOOTSTRAP_TOKEN','CREDENTIAL_ENCRYPTION_KEY','CREDENTIAL_PREVIOUS_KEYS'].includes(key))),
   }));
   let stopping=false;
   async function stop() {

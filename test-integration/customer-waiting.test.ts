@@ -120,6 +120,27 @@ test('the reply queue lists the longest wait first and the dashboard counts exac
   assert.equal(plain.items[0].id, three);
 });
 
+// Nobody may answer a customer who refused contact. Left in the list, the oldest wait would always be somebody nobody can help.
+test('a customer who refused contact leaves the reply queue, and comes back when they write again', { timeout: 60000 }, async (t) => {
+  const f = await fixture(t); const [one, two] = f.lines.map((line) => line.lead) as [string, string];
+  const waiting = async (who = 'agent') => { const page = await f.ok('GET', '/api/leads?humanQueue=REPLY&sort=WAITING&page=1', who); const board = await f.ok('GET', '/api/dashboard', who);
+    assert.equal(Number(board.counts.awaitingReply), page.total); return (page.items as { id: string }[]).map((row) => row.id).filter((id) => id === one || id === two); };
+  await f.say(0, 'When does it start?'); await f.say(1, 'What does it cost?'); assert.deepEqual((await waiting()).sort(), [one, two].sort());
+  await f.say(0, 'STOP'); assert.deepEqual(await waiting(), [two]); await f.say(0, 'stop'); assert.deepEqual(await waiting(), [two], 'repeating the request asks for nothing new');
+  await f.say(0, 'I changed my mind, please call me'); assert.deepEqual((await waiting()).sort(), [one, two].sort());
+  // Both messages wait to be processed: the change of mind counts although the refusal was recorded after it was written.
+  const [line] = await f.db`SELECT participant_ref FROM conversation WHERE id=${f.lines[0]!.cv}`; const from = String(line!.participant_ref).slice(1); const at = Math.floor(Date.now() / 1000);
+  await f.db`UPDATE messaging_consent SET status='GRANTED',do_not_contact=false WHERE contact_id=${f.lines[0]!.contact}`;
+  await f.hook([f.change({ messages: [{ ...f.text({ from }), timestamp: String(at - 5), text: { body: 'STOP' } }, { ...f.text({ from }), timestamp: String(at - 3), text: { body: 'Sorry, please call me' } }] })]);
+  await f.drain(); assert.deepEqual((await waiting()).sort(), [one, two].sort());
+  // A refusal the manager records has the same effect. A later change to its wording does not hide a newer message.
+  const path = `/api/leads/${two}/messaging-consent`; const refusal = { status: 'REVOKED', doNotContact: true, source: 'Phone call' };
+  let version = (await f.ok('GET', path, 'manager')).version as number;
+  version = (await f.ok('PUT', path, 'manager', { ...refusal, version, evidence: 'Asked on the phone not to be contacted' })).version; assert.deepEqual(await waiting('manager'), [one]);
+  await f.say(1, 'One more question'); assert.deepEqual((await waiting('manager')).sort(), [one, two].sort());
+  await f.ok('PUT', path, 'manager', { ...refusal, version, evidence: 'Asked on the phone at noon not to be contacted' }); assert.deepEqual((await waiting('manager')).sort(), [one, two].sort());
+});
+
 test('messages nobody could match are on the dashboard of the people who can match them', { timeout: 60000 }, async (t) => {
   const f = await fixture(t); const review = async (who: string) => (await f.ok('GET', '/api/dashboard', who)).inboundReview as { connectionId: string; waiting: string; waitingSince: string }[];
   assert.deepEqual(await review('manager'), []);

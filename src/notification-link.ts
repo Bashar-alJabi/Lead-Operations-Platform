@@ -1,4 +1,4 @@
-import { sealOpaque, openOpaque } from './credentials.js';
+import { credentialKeys, sealOpaque, openOpaque } from './credentials.js';
 
 const linkLifetime = 7 * 24 * 60 * 60 * 1000;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -32,10 +32,17 @@ export function notificationLinkEvent(token: string, userId: string, now = Date.
   try {
     const packed = Buffer.from(token, 'base64url');
     if (packed.toString('base64url') !== token) return null;
-    const value = openOpaque(context(userId), {
-      nonce: packed.subarray(0, 12), authTag: packed.subarray(12, 28), ciphertext: packed.subarray(28), keyVersion: 1,
-    });
-    const [eventId, expiry] = value.split(':');
-    return eventId && expiry && uuid.test(eventId) && Number(expiry) > now ? eventId : null;
+    // The link has no room for a version, and one sent before the key changed must still open.
+    for (const keyVersion of credentialKeys().keys()) {
+      let value: string;
+      try {
+        value = openOpaque(context(userId), {
+          nonce: packed.subarray(0, 12), authTag: packed.subarray(12, 28), ciphertext: packed.subarray(28), keyVersion,
+        });
+      } catch { continue; }
+      const [eventId, expiry] = value.split(':');
+      return eventId && expiry && uuid.test(eventId) && Number(expiry) > now ? eventId : null;
+    }
+    return null;
   } catch { return null; }
 }

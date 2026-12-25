@@ -55,7 +55,7 @@ export async function messagingFixture(t: TestContext) {
     lines.push({ phone, external, sender, contact, lead, cv });
   }
   let ip = 0; const address = () => `127.0.${Math.floor(++ip / 200)}.${ip % 200 + 1}`;
-  const api = (method: 'GET'|'POST', path: string, name?: string, payload?: object) => app.inject({ method, url: path, payload, remoteAddress: address(),
+  const api = (method: 'GET'|'POST'|'PUT', path: string, name?: string, payload?: object) => app.inject({ method, url: path, payload, remoteAddress: address(),
     headers: { origin: process.env.APP_ORIGIN!, ...(name ? { cookie: users[name]!.cookie } : {}) } });
   const post = (raw: string, signature = sign(raw)) => app.inject({ method: 'POST',
     url: `/api/webhooks/messaging/meta/${connection}`, payload: raw, remoteAddress: address(),

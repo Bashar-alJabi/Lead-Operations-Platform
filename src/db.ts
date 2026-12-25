@@ -5,8 +5,11 @@ export type Database = ReturnType<typeof postgres>;
 const isolatedTestDatabases = new WeakSet<Database>();
 
 export function createDatabase(url = requiredEnv('DATABASE_URL')): Database {
+  // The connections of one process at most. docs/operations.md has the budget for the server and its workers together.
+  const max = Number(process.env.DB_POOL_SIZE || 10);
+  if (!Number.isInteger(max) || max < 3 || max > 100) throw new Error('DB_POOL_SIZE must be a whole number from 3 to 100');
   const db = postgres(url, {
-    max: Number(process.env.DB_POOL_SIZE ?? 10),
+    max,
     idle_timeout: 20,
     connect_timeout: 10,
     prepare: true,

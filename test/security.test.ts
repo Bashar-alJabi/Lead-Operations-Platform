@@ -18,9 +18,10 @@ test('Argon2id password hash verifies only the matching password', async () => {
 
 test('Credential KDF work has a shared bounded budget and releases it after completion', async () => {
   const password = 'Synthetic budget test password';
-  const requests = Array.from({ length: 4 }, () => verifyLoginPassword(null, password));
+  // Four at a time, sixteen in line. The next one is refused at once, before it uses any memory.
+  const requests = Array.from({ length: 20 }, () => verifyLoginPassword(null, password));
   await assert.rejects(passwordHash(password), { statusCode: 429, code: 'RATE_LIMITED' });
-  assert.deepEqual(await Promise.all(requests), [false, false, false, false]);
+  assert.deepEqual(await Promise.all(requests), Array(20).fill(false));
   assert.equal(await passwordVerify(await passwordHash(password), password), true);
 });
 

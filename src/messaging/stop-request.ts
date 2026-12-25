@@ -211,12 +211,13 @@ export async function applyStopRequest(tx: postgres.TransactionSql, input: { org
   const current = await lockConsent(tx, contactId);
   const everything = signal.scope === 'ALL';
   const known = refusesContact(current) || (!everything && current.marketing_status === 'REVOKED');
-  if (!known) {
+  // A repeated clear request changes nothing, but it stays on record as one: nobody has to answer it.
+  if (!known || (clear && everything)) {
     const [request] = await tx`INSERT INTO messaging_stop_request (contact_id, event_id, conversation_id, message_id, certainty, decision, decided_at)
       VALUES (${contactId}, ${input.eventId}, ${input.conversationId}, ${input.messageId}, ${signal.certainty},
         ${clear ? everything ? 'STOP_ALL' : 'STOP_MARKETING' : null}, CASE WHEN ${clear} THEN clock_timestamp() END)
       ON CONFLICT DO NOTHING RETURNING id`;
-    if (request && clear) await writeConsent(tx, { contactId, organizationId: input.organizationId, branchId: input.branchId, actorId: null,
+    if (request && clear && !known) await writeConsent(tx, { contactId, organizationId: input.organizationId, branchId: input.branchId, actorId: null,
       origin: 'CUSTOMER_MESSAGE', stopRequestId: request.id, next: refusal(current, signal.scope, input.body, input.branchId) });
   }
   if (input.conversationId && (everything || !clear)) await pauseAutomation(tx, { ...input, conversationId: input.conversationId, clear: clear || known });

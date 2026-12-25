@@ -1,5 +1,6 @@
 import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
+import postgres from 'postgres';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {createDatabase} from '../src/db.js';
 import {buildApp} from '../src/app.js';
@@ -316,6 +317,17 @@ test('Analytics aggregates a larger cohort on the server while lead and grouping
  assert.equal(secondGroup.statusCode,200,secondGroup.body);
  assert.deepEqual(secondGroup.json().items.map((item:{id:string;leads:string})=>[item.id,item.leads]),[['MANUAL','2']]);
  assert.equal(secondGroup.json().nextAfter,null);
+});
+
+// PostgreSQL would switch to one stored plan at the sixth request of a connection. That plan made reports 8 to 20 times slower.
+test('lists and reports are planned for the values asked for, however often a connection has answered them',{timeout:60000},async t=>{
+ const {users}=await fixture(t);const db=postgres(url!,{max:1,onnotice(){}}),app=await buildApp(db,{logger:false,globalRateLimitMax:10000});t.after(async()=>{await app.close();await db.end();});
+ const paths=['/api/analytics/overview','/api/analytics/leads','/api/analytics/agents','/api/dashboard','/api/leads?q=analytics'];
+ for(let n=0;n<7;n++)for(const path of paths)assert.equal((await app.inject({method:'GET',url:path,headers:{cookie:users.manager!.cookie}})).statusCode,200,path);
+ const plans=await db`SELECT statement,generic_plans::int AS stored,custom_plans::int AS own FROM pg_prepared_statements WHERE statement LIKE '%l.lifecycle%' AND statement LIKE '%l.assigned_agent_id%' AND statement NOT LIKE '%pg_prepared_statements%'`;
+ assert.ok(plans.filter(row=>row.own>=7).length>=paths.length,JSON.stringify(plans.map(row=>[row.own,row.stored])));
+ assert.deepEqual(plans.filter(row=>row.stored>0).map(row=>row.statement.slice(0,80)),[]);
+ assert.equal((await db`SHOW plan_cache_mode`)[0]!.plan_cache_mode,'auto','the choice ends with the request');
 });
 
 test('Achievement follow-ups use completion time and actual human authors within the currently authorized scope',async t=>{

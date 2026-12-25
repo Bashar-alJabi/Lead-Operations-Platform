@@ -3,6 +3,7 @@
 //
 //   node scripts/test-isolated.mjs [--jobs 6] [name ...]          integration files (all, or those containing a name)
 //   node scripts/test-isolated.mjs --browser [playwright args]    browser scenarios on one private database
+//   node scripts/test-isolated.mjs --schema-map                   writes docs/schema from the migrations
 //
 // Compiled files in dist/ are used, so build first (the npm scripts do).
 import EmbeddedPostgres from 'embedded-postgres';
@@ -17,6 +18,7 @@ import {join,resolve} from 'node:path';
 const args=process.argv.slice(2);
 const browser=args[0]==='--browser';
 if(browser)args.shift();
+const schemaMap=args[0]==='--schema-map';
 const jobsAt=args.indexOf('--jobs');
 const jobs=jobsAt<0?Math.min(6,Math.max(1,Math.floor(availableParallelism()/3))):Number(args.splice(jobsAt,2)[1]);
 if(!Number.isInteger(jobs)||jobs<1||jobs>16)throw Error('--jobs must be 1..16');
@@ -28,7 +30,7 @@ mkdirSync(".local",{recursive:true}); // Media and import tests keep their priva
 const user='lead_operations_test',password='isolated-test-only',database='lead_operations_test';
 const url=port=>`postgres://${user}:${password}@127.0.0.1:${port}/${database}`;
 const freePort=()=>new Promise((done,fail)=>{const s=createServer();s.on('error',fail);s.listen(0,'127.0.0.1',()=>{const {port}=s.address();s.close(()=>done(port));});});
-const inherited=/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|SYSTEMDRIVE|PROGRAMFILES|PROGRAMFILES\(X86\)|LANG|CI|E2E_BROWSER_CHANNEL|PLAYWRIGHT_BROWSERS_PATH)$/i;
+const inherited=/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|SYSTEMDRIVE|PROGRAMFILES|PROGRAMFILES\(X86\)|LANG|CI|TEST_CLAMAV_PORT|E2E_BROWSER_CHANNEL|PLAYWRIGHT_BROWSERS_PATH)$/i;
 const cleanEnv=port=>({...Object.fromEntries(Object.entries(process.env).filter(([k])=>inherited.test(k))),
   NODE_ENV:'test',DATABASE_URL:url(port),TEST_DATABASE_URL:url(port),E2E_RESET_TEST_DATABASE:'1'});
 const run=(argv,env,log)=>new Promise(done=>{const child=spawn(process.execPath,argv,{env,windowsHide:true});
@@ -87,6 +89,8 @@ const base=await template();
 let failed=0;
 if(browser){
   failed=await withDatabase(base,'browser',port=>run(['node_modules/@playwright/test/cli.js','test',...args],cleanEnv(port)))?1:0;
+}else if(schemaMap){
+  failed=await withDatabase(base,'map',port=>run(['dist/scripts/schema-map.js'],cleanEnv(port)))?1:0;
 }else{
   const files=readdirSync('dist/test-integration').filter(f=>f.endsWith('.test.js')&&(!args.length||args.some(a=>f.includes(a))))
     .map(name=>({name,size:statSync(join('dist/test-integration',name)).size})).sort((a,b)=>b.size-a.size);

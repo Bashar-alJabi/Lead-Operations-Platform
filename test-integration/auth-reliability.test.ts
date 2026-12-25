@@ -15,7 +15,6 @@ test('Public identity endpoints enforce local rate limits and do not trust unver
  t.after(async()=>{try{await app.close();}finally{await db.end();}});
  const requests=[
   {path:'/api/setup/bootstrap',limit:5,expected:403,body:{name:'Synthetic',organizationName:'Synthetic',email:'synthetic@example.test',token:'A'.repeat(32),password:'Synthetic password xyz!'}},
-  {path:'/api/auth/login',limit:10,expected:401,body:{email:'absent-'+randomBytes(8).toString('hex')+'@example.test',password:'Synthetic password xyz!'}},
   {path:'/api/auth/forgot',limit:5,expected:202,body:{email:'absent-'+randomBytes(8).toString('hex')+'@example.test'}},
   {path:'/api/auth/reset',limit:10,expected:400,body:{token:'B'.repeat(32),password:'Synthetic password xyz!'}},
   {path:'/api/auth/invitations/accept',limit:10,expected:400,body:{token:'C'.repeat(32),password:'Synthetic password xyz!'}},
@@ -33,11 +32,12 @@ test('Public identity endpoints enforce local rate limits and do not trust unver
 });
 
 test('Login denials use comparable work across synthetic account states', async t => {
- const db=createDatabase(url),app=await buildApp(db,{logger:false,rateLimitKeyGenerator:request=>String(request.headers['x-fixture-sample'])});
+ // Every sample comes from its own computer behind a trusted proxy, so the growing wait does not shape the timing.
+ const db=createDatabase(url),app=await buildApp(db,{logger:false,trustedProxy:'127.0.0.1'});
  t.after(async()=>{try{await app.close();}finally{await db.end();}});
  const address=await app.listen({host:'127.0.0.1',port:0});
  const login=(email:string,password:string,sample:string)=>fetch(`${address}/api/auth/login`,{
-  method:'POST',headers:{'content-type':'application/json','x-fixture-sample':sample},body:JSON.stringify({email,password}),
+  method:'POST',headers:{'content-type':'application/json','x-forwarded-for':`198.51.100.${sample}`},body:JSON.stringify({email,password}),
  });
  const [org]=await db`INSERT INTO organization(name) VALUES('Synthetic login timing') RETURNING id`;
  const password='Synthetic valid password 123!';
@@ -54,7 +54,7 @@ test('Login denials use comparable work across synthetic account states', async 
   for(let offset=0;offset<cases.length;offset++){
    const [kind, email]=cases[(offset+sample)%cases.length]!;
    const start=performance.now();
-   const response=await login(email,'Synthetic wrong password',String(sample));
+   const response=await login(email,'Synthetic wrong password',String(sample+1));
    const body=await response.json();
    const elapsed=performance.now()-start;
    assert.equal(response.status,401,JSON.stringify(body));
@@ -70,7 +70,7 @@ test('Login denials use comparable work across synthetic account states', async 
  }));
  t.diagnostic(`Synthetic HTTP loopback timing, nine samples per class: ${JSON.stringify(stats)}`);
  for(const [kind,result] of Object.entries(stats))assert.ok(result.medianMs>stats.ready!.medianMs/2,kind);
- const valid=await login(addresses.ready,password,'valid');
+ const valid=await login(addresses.ready,password,'200');
  assert.equal(valid.status,200,await valid.text());
  assert.ok(valid.headers.get('set-cookie'));
 });

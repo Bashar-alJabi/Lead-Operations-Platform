@@ -11,7 +11,11 @@
     "web:build": "vite build --config web/vite.config.ts",
     "web:typecheck": "tsc -p web/tsconfig.json",
     "start": "node dist/src/server.js",
+    "start:all": "node dist/scripts/run-services.js",
+    "start:workers": "node dist/scripts/run-services.js --workers",
     "health:operations": "node dist/scripts/operation-health.js",
+    "credentials:check": "node dist/scripts/credential-keys.js check",
+    "credentials:reseal": "node dist/scripts/credential-keys.js reseal",
     "release:records": "node dist/scripts/release-held-records.js",
     "worker:imports": "node dist/src/import-worker.js",
     "worker:google": "node dist/src/google-capture-worker.js",
@@ -37,6 +41,8 @@
     "test:e2e:isolated": "npm run build && npm run web:build && node scripts/test-isolated.mjs --browser",
     "benchmark:messaging": "npm run build && node dist/scripts/benchmark-messaging.js",
     "db:migrate": "npm run build && node dist/scripts/migrate.js",
+    "db:map": "npm run build && node scripts/test-isolated.mjs --schema-map",
+    "storage:report": "node dist/scripts/storage-report.js",
     "db:local": "npm run build && node dist/scripts/local-postgres.js"
   },
   "dependencies": {
