@@ -1,0 +1,10 @@
+// Independent Claude Review evidence. Tries to reply in eleven blocked situations.
+// Findings: CLAUDE-039, 041. Tested revision: b43b29d. Archived copy with safety changes; read evidence/README.md first.
+import './review-guard.mjs';
+import {open,close,G} from './uix.mjs';import {readFileSync} from 'node:fs';
+const cases=readFileSync('../out/ui/cases.txt','utf8').split('\n').filter(l=>l.startsWith('{')).map(JSON.parse);
+const users=G.B.flatMap(b=>[...b.a.map(a=>({...a,b}))]);
+async function run(c){const a=users.find(u=>u.name===c.agent);if(!a)return c.kind+' no user '+c.agent;const p=await open(a);await p.locator('aside button').filter({hasText:'العملاء المحتملون'}).first().click();const q=p.getByLabel('بحث بالاسم أو الهاتف',{exact:false}).first();await q.fill(c.lead);await q.press('Enter');await p.waitForTimeout(900);await p.locator('main button',{hasText:'التفاصيل'}).first().click();await p.waitForTimeout(500);await p.locator('main button',{hasText:'فتح المحادثة'}).first().click();await p.waitForTimeout(1200);
+ const row=(await p.locator('main table tbody').first().innerText().catch(()=>'')).replace(/\s+/g,' ');const send=p.locator('main button',{hasText:'وضع الرسالة في قائمة الإرسال'}).first();const box=p.getByLabel('نص الرسالة',{exact:false}).first();const vis=await box.isVisible().catch(()=>false);let after='';if(vis){const dis=await box.isDisabled();if(!dis){await box.fill('Hello');if(!await send.isDisabled()){await send.click();await p.waitForTimeout(1200);after=(await p.locator('[role=alert]:visible,.error:visible').allInnerTexts()).join(' // ');}else after='send button disabled';}else after='box disabled';}
+ await p.screenshot({path:'../out/ui/case-'+c.kind+'.png',fullPage:true});const alerts=(await p.locator('[role=alert]:visible,.error:visible,[role=status]:visible').allInnerTexts()).join(' // ').slice(0,300);return [c.kind,'row: '+row.slice(0,160),'composer '+vis,'after send: '+after,'alerts: '+alerts,'http '+p.bad.join(';')].join('\n   ');}
+for(const r of await Promise.all(cases.map(c=>run(c).catch(e=>c.kind+' FAIL '+String(e).slice(0,250)))))console.log(r);await close();

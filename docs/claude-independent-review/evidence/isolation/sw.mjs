@@ -1,0 +1,5 @@
+// Independent Claude Review evidence. Summarises the sweep: answers that contained data, routes never reached.
+// Findings: no finding (held). Tested revision: b43b29d. Archived copy with safety changes; read evidence/README.md first.
+import './review-guard.mjs';
+import fs from 'node:fs';const cov=new Set(),un=new Set();for(const t of ['p1','p2','s2']){const f='../out/sweep-'+t+'.json';if(!fs.existsSync(f)){console.log(t,'missing');continue;}const j=JSON.parse(fs.readFileSync(f));j.covered.forEach(x=>cov.add(x));j.uncovered.forEach(x=>un.add(x));const n=j.flags.filter(x=>!/^\{"items":\[\],"next\w+":null\}$/.test(x.body));console.log(t,'flags',j.flags.length,'with content',n.length);const g={};for(const x of n){const k=[x.route,x.table,x.role,x.code??200].join(' | ');(g[k]??=[0,x.body])[0]++;}for(const [k,v] of Object.entries(g).slice(0,40))console.log('  ',k,v[0],v[1].slice(0,170));}
+console.log('covered union',cov.size,'never hit',[...un].filter(x=>!cov.has(x)).length);console.log([...un].filter(x=>!cov.has(x)).join(' '));

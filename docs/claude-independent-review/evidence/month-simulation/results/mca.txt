@@ -1,0 +1,26 @@
+# Console output recovered word for word from the review session (2026-12-24 20:12 UTC). Not run again.
+-- with p as (select cv.connection_id,cv.sender_id,cv.participant_ref,count(*)::int n,count(*) filter (where l.li => 1
+{"several":113,"several_but_max_one_open_lead":104,"several_open":9}
+-- select l.lifecycle,cv.state,count(*)::int n from operational_conversation cv join lead l on l.id=cv.lead_id gr => 10
+{"lifecycle":"ARCHIVED","state":"HUMAN_ACTIVE","n":117}
+{"lifecycle":"ARCHIVED","state":"AI_HANDOFF_REQUIRED","n":8}
+{"lifecycle":"CLOSED","state":"HUMAN_ACTIVE","n":653}
+{"lifecycle":"CLOSED","state":"AI_HANDOFF_REQUIRED","n":62}
+{"lifecycle":"CLOSED","state":"WAITING_FOR_HUMAN","n":18}
+{"lifecycle":"CLOSED","state":"AI_WAITING_FOR_LEAD","n":3}
+{"lifecycle":"OPEN","state":"HUMAN_ACTIVE","n":922}
+{"lifecycle":"OPEN","state":"AI_HANDOFF_REQUIRED","n":74}
+{"lifecycle":"OPEN","state":"WAITING_FOR_HUMAN","n":21}
+{"lifecycle":"OPEN","state":"AI_WAITING_FOR_LEAD","n":4}
+-- select failure_code,state,count(*)::int n from integration_event where event_kind='INBOUND_MESSAGE' group by 1 => 6
+{"failure_code":null,"state":"PROCESSED","n":13557}
+{"failure_code":"MULTIPLE_ACTIVE_CONVERSATIONS","state":"NEEDS_ATTENTION","n":20}
+{"failure_code":"TRANSFERRED_CONVERSATION","state":"NEEDS_ATTENTION","n":18}
+{"failure_code":"NO_UNIQUE_LEAD","state":"NEEDS_ATTENTION","n":13}
+{"failure_code":"CLOSED_LEAD_REQUIRES_REVIEW","state":"NEEDS_ATTENTION","n":9}
+{"failure_code":"ARCHIVED_LEAD_REQUIRES_REVIEW","state":"NEEDS_ATTENTION","n":1}
+-- select action,count(*)::int n,min(detail::text) d from audit_log where action like 'INBOUND%' group by 1 => 2
+{"action":"INBOUND_MESSAGE_ATTACHED","n":13557,"d":"{\"eventId\": \"00009210-e21b-4d6d-a99f-63849293f26d\", \"conversationId\": \"bf4b1f3c-7559-4e00-8e5a-41254b82a8fb\", \"sourceEvidence\": null, \"resolutionBasis\": \"MANUAL_REVIEW\", \"sourceReference\": null}"}
+{"action":"INBOUND_CONVERSATION_OPENED","n":799,"d":"{\"leadId\": \"0053f563-f674-42b6-bd86-8fdb3d8b03d8\", \"eventId\": \"5c643bca-5dda-46d1-9ce4-c6a148c52411\"}"}
+events via audit 0
+messages from customers with several live conversations 2075 | exactly one open lead 844 | no open lead 102 | several open leads 1129

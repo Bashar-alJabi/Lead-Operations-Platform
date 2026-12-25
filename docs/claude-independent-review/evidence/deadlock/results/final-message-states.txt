@@ -1,0 +1,8 @@
+# Console output recovered word for word from the review session (2026-12-24 17:26 UTC). Not run again.
+# First lines: deadlocks per run and the statement that PostgreSQL stopped. Then the state of every reply, and conversations that need attention.
+before 18       8 STATEMENT:  SELECT s.id, s.conn       3 STATEMENT:  SELECT version       7 STATEMENT:  UPDATE messaging_sender 
+after 0 
+before [{"e":null,"s":"SENT","n":340},{"e":null,"s":"QUEUED","n":41},{"e":"SEND_OUTCOME_UNKNOWN","s":"UNKNOWN","n":6},{"e":"SEND_OUTCOME_UNKNOWN","s":"FAILED","n":4}]
+before [{"r":null,"n":994},{"r":"SEND_OUTCOME_UNKNOWN","n":6}]
+after [{"e":null,"s":"SENT","n":407}]
+after [{"r":null,"n":1000}]

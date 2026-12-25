@@ -1,0 +1,51 @@
+
+## outage: agent tried to write, connection then repaired
+during outage | 409 PINNED_CONNECTION_NOT_READY
+manager alert list | []
+other conversation nobody touched during the outage | ACCEPTED
+conversation touched during the outage | HUMAN_ACTIVE/PINNED_CONNECTION_NOT_READY 409 PINNED_CONNECTION_NOT_READY
+after customer writes again | HUMAN_ACTIVE/PINNED_CONNECTION_NOT_READY 409 PINNED_CONNECTION_NOT_READY
+agent Take over | 200 HUMAN_ACTIVE/PINNED_CONNECTION_NOT_READY 409 PINNED_CONNECTION_NOT_READY
+agent presses Open conversation | 200 HUMAN_ACTIVE/free ACCEPTED
+
+## message waited past 24 hours, failed on the way out
+accepted | ACCEPTED
+message | [{"s":"FAILED","e":"TEMPLATE_REQUIRED"}]
+after failure | state HUMAN_ACTIVE/TEMPLATE_REQUIRED agent send 409 TEMPLATE_REQUIRED
+  customer writes again | PROCESSED agent send 409 TEMPLATE_REQUIRED HUMAN_ACTIVE/TEMPLATE_REQUIRED
+  agent Take over | 200 HUMAN_ACTIVE/TEMPLATE_REQUIRED send 409 TEMPLATE_REQUIRED
+  agent Open conversation | 200  HUMAN_ACTIVE/TEMPLATE_REQUIRED send 409 TEMPLATE_REQUIRED
+  manager Take over | 200 HUMAN_ACTIVE/TEMPLATE_REQUIRED send 409 TEMPLATE_REQUIRED
+  manager acknowledges through the API (not on screen) | 400 HUMAN_ACTIVE/TEMPLATE_REQUIRED send 409 TEMPLATE_REQUIRED manager send 409 TEMPLATE_REQUIRED
+  agent Close | 200  CLOSED/TEMPLATE_REQUIRED
+  Open after close | 201 {"id":"2f8209fc-4f71-467c-94ef-607f8bccc42c","senderId":"424e945a-bc18-44f0-a532-187417868667","connectionId":"1e815aa2-427b-42e0-84fa-19adc4248649","state":"HUMAN_ACTIVE","existing":false}
+  send in the new conversation before the customer writes | 409 TEMPLATE_REQUIRED
+  after the customer writes | PROCESSED  {"id":"2f8209fc-4f71-467c-94ef-607f8bccc42c","state":"HUMAN_ACTIVE","r":null} ACCEPTED
+
+## first AI contact blocked, consent then recorded
+blocked | state HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED agent send 409 AI_INITIAL_CONTACT_BLOCKED
+  customer writes again | PROCESSED agent send 409 AI_INITIAL_CONTACT_BLOCKED HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED
+  agent Take over | 200 HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED send 409 AI_INITIAL_CONTACT_BLOCKED
+  agent Open conversation | 200  HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED send 409 AI_INITIAL_CONTACT_BLOCKED
+  manager Take over | 200 HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED send 409 AI_INITIAL_CONTACT_BLOCKED
+  manager acknowledges through the API (not on screen) | 400 HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED send 409 AI_INITIAL_CONTACT_BLOCKED manager send 409 AI_INITIAL_CONTACT_BLOCKED
+  agent Close | 200  CLOSED/AI_INITIAL_CONTACT_BLOCKED
+  Open after close | 201 {"id":"23fd69f9-07d8-40b7-a8cd-c3bccc5c5beb","senderId":"424e945a-bc18-44f0-a532-187417868667","connectionId":"1e815aa2-427b-42e0-84fa-19adc4248649","state":"HUMAN_ACTIVE","existing":false}
+  send in the new conversation before the customer writes | 409 TEMPLATE_REQUIRED
+  after the customer writes | PROCESSED  {"id":"23fd69f9-07d8-40b7-a8cd-c3bccc5c5beb","state":"HUMAN_ACTIVE","r":null} ACCEPTED
+
+## unassigned then assigned again
+unassign | 200 WAITING_FOR_HUMAN/LEAD_UNASSIGNED
+assign to another agent | 200 WAITING_FOR_HUMAN/LEAD_UNASSIGNED
+new agent send | 409 LEAD_UNASSIGNED
+after reassignment | state WAITING_FOR_HUMAN/LEAD_UNASSIGNED agent send 409 LEAD_UNASSIGNED
+  customer writes again | PROCESSED agent send 409 LEAD_UNASSIGNED WAITING_FOR_HUMAN/LEAD_UNASSIGNED
+  agent Take over | 200 HUMAN_ACTIVE/LEAD_UNASSIGNED send 409 LEAD_UNASSIGNED
+  agent Open conversation | 200  HUMAN_ACTIVE/LEAD_UNASSIGNED send 409 LEAD_UNASSIGNED
+  manager Take over | 200 HUMAN_ACTIVE/LEAD_UNASSIGNED send 409 LEAD_UNASSIGNED
+
+## manual reply outside sending hours
+policy now | {"version":9,"sendingWindow":null,"effectiveSendingWindow":null,"maxAttempts":null,"minIntervalSeconds":null,"timezone":"Europe/Paris","branchTimezone":"Europe/Paris","consentRequired":true}
+set hours | 22:51 00:51 200 {"version":10}
+agent answers a customer who just wrote, outside hours | 409 OUTSIDE_SENDING_WINDOW
+message received outside hours | HUMAN_ACTIVE/free

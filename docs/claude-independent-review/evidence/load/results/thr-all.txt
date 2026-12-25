@@ -1,0 +1,33 @@
+port 53864
+== 100k
+SUPER_ADMIN /api/analytics/overview 200 2219/2079 
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 200 971/971 
+SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 200 1398/1378 
+SUPER_ADMIN /api/leads?limit=30&attention=YES 200 262/260 
+SUPER_ADMIN /api/dashboard 200 247/222 
+MANAGER /api/analytics/overview 200 499/375 
+MANAGER /api/analytics/overview?calendarPeriod=MONTH 200 204/198 
+MANAGER /api/leads?limit=30&q=zzzzqq 200 181/167 
+MANAGER /api/leads?limit=30&attention=YES 200 38/36 
+MANAGER /api/dashboard 200 70/45 
+AGENT /api/analytics/overview 200 95/10 
+AGENT /api/analytics/overview?calendarPeriod=MONTH 200 13/11 
+AGENT /api/leads?limit=30&q=zzzzqq 200 11/7 
+AGENT /api/leads?limit=30&attention=YES 200 5/3 
+AGENT /api/dashboard 200 29/11 
+== 250k
+SUPER_ADMIN /api/analytics/overview 500 6314/8750 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 500 8138/8157 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 500 8020/8019 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/leads?limit=30&attention=YES 200 5224/5445 
+SUPER_ADMIN /api/dashboard 200 3166/3051 
+MANAGER /api/analytics/overview 200 7319/6662 
+MANAGER /api/analytics/overview?calendarPeriod=MONTH 200 2837/2872 
+MANAGER /api/leads?limit=30&q=zzzzqq 200 3378/3218 
+MANAGER /api/leads?limit=30&attention=YES 200 843/858 
+MANAGER /api/dashboard 200 846/596 
+AGENT /api/analytics/overview 200 548/80 
+AGENT /api/analytics/overview?calendarPeriod=MONTH 200 71/66 
+AGENT /api/leads?limit=30&q=zzzzqq 200 108/60 
+AGENT /api/leads?limit=30&attention=YES 200 28/27 
+AGENT /api/dashboard 200 140/69 

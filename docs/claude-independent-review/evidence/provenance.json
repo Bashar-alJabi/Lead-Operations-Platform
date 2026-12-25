@@ -1,0 +1,1429 @@
+{
+ "testedRevision": "b43b29d0b2eab0115e861c515fc0906cf7ecfaee",
+ "note": "Hashes are the first 16 hex characters of SHA-256. originalSha256 is the text before archiving, archivedSha256 the file in this folder.",
+ "files": [
+  {
+   "file": "harness/pgx.mjs",
+   "origin": "original script file",
+   "originalSha256": "b1af16efd652ebfc",
+   "archivedSha256": "04015f719c398329",
+   "changes": [
+    "deletes limited to the workspace",
+    "configurable pg_ctl",
+    "guard"
+   ]
+  },
+  {
+   "file": "harness/base.mjs",
+   "origin": "original script file",
+   "originalSha256": "03c3aa2aaae37d4a",
+   "archivedSha256": "f78b12df9372cb53",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "harness/world.mjs",
+   "origin": "original script file",
+   "originalSha256": "37ee113fb436395c",
+   "archivedSha256": "4eb527faa5f830ba",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "harness/stub.mjs",
+   "origin": "original script file",
+   "originalSha256": "f07e6f877d09eac8",
+   "archivedSha256": "d60233959dfa3467",
+   "changes": []
+  },
+  {
+   "file": "harness/mktemplate.mjs",
+   "origin": "original script file",
+   "originalSha256": "4fd364bf0f2e9d48",
+   "archivedSha256": "39ae90120c5aa21a",
+   "changes": [
+    "deletes limited to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "harness/repro-par.mjs",
+   "origin": "original script file",
+   "originalSha256": "98feb7877cbda3d8",
+   "archivedSha256": "f694a28427a885e0",
+   "changes": [
+    "deletes limited to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "harness/q.mjs",
+   "origin": "original script file",
+   "originalSha256": "ab7d7490c42c4fab",
+   "archivedSha256": "b6a3b9fc1378f436",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "deadlock/dl.mjs",
+   "origin": "original script file",
+   "originalSha256": "cd87293b9455232a",
+   "archivedSha256": "42fa01b96657fbf6",
+   "changes": [
+    "deletes limited to the workspace",
+    "short environment list",
+    "guard"
+   ]
+  },
+  {
+   "file": "deadlock/soak-seed.mjs",
+   "origin": "original script file",
+   "originalSha256": "f410954bd30e449a",
+   "archivedSha256": "036dc7bbab4f2e2c",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "deadlock/failq.mjs",
+   "origin": "original script file",
+   "originalSha256": "ff419eac6ca4b1aa",
+   "archivedSha256": "480898e8e469c683",
+   "changes": [
+    "configurable pg_ctl",
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/repro-make.mjs",
+   "origin": "original script file",
+   "originalSha256": "ea294064aea758e1",
+   "archivedSha256": "2e42738fab73f7be",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/repro-bsuid-make.mjs",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "7d1cff14c759a1be",
+   "archivedSha256": "d064aeb521a6c17b",
+   "changes": [
+    "module form",
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/repro2-make.mjs",
+   "origin": "original script file",
+   "originalSha256": "fe6bd715eebe4003",
+   "archivedSha256": "a484383d1c972df5",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/repro3-make.mjs",
+   "origin": "original script file",
+   "originalSha256": "3d6d962ed610becf",
+   "archivedSha256": "531e655622e334e0",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/repro4-make.mjs",
+   "origin": "original script file",
+   "originalSha256": "fc63e51771f376bf",
+   "archivedSha256": "1c80e64d362b1013",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/repro5-make.mjs",
+   "origin": "original script file",
+   "originalSha256": "5ce0930b3c709d83",
+   "archivedSha256": "bcf4ff8119271e70",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/repro6-make.mjs",
+   "origin": "original script file",
+   "originalSha256": "39cb635839bc8e17",
+   "archivedSha256": "21c99d20a7d3d05e",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/repro7-make.mjs",
+   "origin": "original script file",
+   "originalSha256": "4e8df0e2ac521cb8",
+   "archivedSha256": "3fcbed1389874d71",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/repro8-make.mjs",
+   "origin": "original script file",
+   "originalSha256": "ed3f78996dbcabee",
+   "archivedSha256": "5fc5bb5b8e28787b",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "findings-repro/poison.mjs",
+   "origin": "original script file",
+   "originalSha256": "c8045a29358475f3",
+   "archivedSha256": "ec5195fcfed62941",
+   "changes": [
+    "short environment list",
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz1.mjs",
+   "origin": "original script file",
+   "originalSha256": "ced04cca11f02d09",
+   "archivedSha256": "2606fff75a8ba352",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz2.mjs",
+   "origin": "original script file",
+   "originalSha256": "e5764a58878d1081",
+   "archivedSha256": "0b1c921c72041491",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz3.mjs",
+   "origin": "original script file",
+   "originalSha256": "ea201710981e3278",
+   "archivedSha256": "62295b330858e798",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz4.mjs",
+   "origin": "original script file",
+   "originalSha256": "da75dbb21606c1aa",
+   "archivedSha256": "21dc9e95cce24e3c",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz5.mjs",
+   "origin": "original script file",
+   "originalSha256": "e030cfcdafcf6c4d",
+   "archivedSha256": "c4bbe7534cdec234",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz6.mjs",
+   "origin": "original script file",
+   "originalSha256": "d0889bbc6dddc7ad",
+   "archivedSha256": "afd12276d7314abd",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz7.mjs",
+   "origin": "original script file",
+   "originalSha256": "4a8688da1c9d04ef",
+   "archivedSha256": "a3aef40e4d40c4d6",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz8.mjs",
+   "origin": "original script file",
+   "originalSha256": "c758c56af6a9b5f7",
+   "archivedSha256": "17766ef3c2ba49dc",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz8b.mjs",
+   "origin": "original script file",
+   "originalSha256": "758ec5b08956d10e",
+   "archivedSha256": "95e5689b4769a828",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "business-lifecycle/biz9.mjs",
+   "origin": "original script file",
+   "originalSha256": "aef9653a7f2917b2",
+   "archivedSha256": "1f96a3072393350d",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "analytics-finance/an.mjs",
+   "origin": "original script file",
+   "originalSha256": "3cb22bb58017e616",
+   "archivedSha256": "c3126bb1c9fdb9b2",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "analytics-finance/dst.mjs",
+   "origin": "original script file",
+   "originalSha256": "a08df6b0eb312cf5",
+   "archivedSha256": "97ccd838e52679c6",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "month-simulation/month.mjs",
+   "origin": "original script file",
+   "originalSha256": "5af00ccad79eed4d",
+   "archivedSha256": "cf0b7d2797fe741a",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "month-simulation/month-events.mjs",
+   "origin": "original script file",
+   "originalSha256": "0c73ce065dd5bb2a",
+   "archivedSha256": "e7a6b16686cb8a51",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "month-simulation/mc-1.mjs",
+   "origin": "original script file",
+   "originalSha256": "4ca8a8a8ad11abb4",
+   "archivedSha256": "dfbbaf290578b952",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "month-simulation/mc-2.mjs",
+   "origin": "original script file",
+   "originalSha256": "49a68ac3b3dc1419",
+   "archivedSha256": "2b3604fc98b9d2bf",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "month-simulation/mc-3.mjs",
+   "origin": "original script file",
+   "originalSha256": "c067874afc8eaa0a",
+   "archivedSha256": "1ffd1acca75441bb",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "month-simulation/mc-4.mjs",
+   "origin": "original script file",
+   "originalSha256": "a04c38145e727b0a",
+   "archivedSha256": "db5f19517d544cb7",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "month-simulation/mled.mjs",
+   "origin": "original script file",
+   "originalSha256": "590d3b27c7c4d4dc",
+   "archivedSha256": "65c33df85f7f327d",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "month-simulation/mca.mjs",
+   "origin": "original script file",
+   "originalSha256": "aa1b2eded0cd0966",
+   "archivedSha256": "3b58f667fdf87c66",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "month-simulation/dashq.mjs",
+   "origin": "original script file",
+   "originalSha256": "c2629595de68269b",
+   "archivedSha256": "0c4d0f7f6222d001",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "isolation/sweep.mjs",
+   "origin": "original script file",
+   "originalSha256": "d0ffa12730977233",
+   "archivedSha256": "af235908310cfa21",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "isolation/sw.mjs",
+   "origin": "original script file",
+   "originalSha256": "3dce61d0efdebc47",
+   "archivedSha256": "623498a97377aa58",
+   "changes": [
+    "reads from the out folder",
+    "guard"
+   ]
+  },
+  {
+   "file": "load/load-pg.mjs",
+   "origin": "original script file",
+   "originalSha256": "dbd595b09f818a98",
+   "archivedSha256": "47b2093738ad3a68",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "load/load-seed.mjs",
+   "origin": "original script file",
+   "originalSha256": "5ede27cb6c951905",
+   "archivedSha256": "683780cecb8b3da5",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "load/load-api.mjs",
+   "origin": "original script file",
+   "originalSha256": "b7b84156600080e5",
+   "archivedSha256": "81a5727932e9768b",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "load/load-run.mjs",
+   "origin": "original script file",
+   "originalSha256": "981232f5a11e1927",
+   "archivedSha256": "8283d295b2e83ed5",
+   "changes": [
+    "machine path removed",
+    "database must belong to the workspace",
+    "workspace passed to child",
+    "guard"
+   ]
+  },
+  {
+   "file": "load/load-top.mjs",
+   "origin": "original script file",
+   "originalSha256": "a5e30917e7fed233",
+   "archivedSha256": "64297e5852d0156e",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "load/load-fixsess.mjs",
+   "origin": "original script file",
+   "originalSha256": "5295b130ca14a68c",
+   "archivedSha256": "c462b26a3774c5bd",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "load/f2.mjs",
+   "origin": "original script file",
+   "originalSha256": "763af4195d912dfc",
+   "archivedSha256": "1133b5a2974de004",
+   "changes": [
+    "database must belong to the workspace",
+    "workspace passed to child",
+    "guard"
+   ]
+  },
+  {
+   "file": "load/thr.sh",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "2a8098cc62c6f6b8",
+   "archivedSha256": "738b279883b2a858",
+   "changes": [
+    "workspace check"
+   ]
+  },
+  {
+   "file": "load/search1m.mjs",
+   "origin": "original script file",
+   "originalSha256": "34f8da02b3d89d57",
+   "archivedSha256": "5529f0dcf6306dbd",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "load/msgbench.mjs",
+   "origin": "original script file",
+   "originalSha256": "c0f84b80fa474fed",
+   "archivedSha256": "9bdce6df583837b5",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "load/perf.mjs",
+   "origin": "original script file",
+   "originalSha256": "d60319053d55d8b0",
+   "archivedSha256": "6951632d61e1e343",
+   "changes": [
+    "deletes limited to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "endurance-recovery/soak.mjs",
+   "origin": "original script file",
+   "originalSha256": "0e7911180c02ec41",
+   "archivedSha256": "0db7fd2a1f987969",
+   "changes": [
+    "deletes limited to the workspace",
+    "short environment list",
+    "guard"
+   ]
+  },
+  {
+   "file": "endurance-recovery/stack.mjs",
+   "origin": "original script file",
+   "originalSha256": "21418778b457c17b",
+   "archivedSha256": "8e0450b9721946fc",
+   "changes": [
+    "deletes limited to the workspace",
+    "configurable pg_ctl",
+    "guard"
+   ]
+  },
+  {
+   "file": "endurance-recovery/leak.mjs",
+   "origin": "original script file",
+   "originalSha256": "e47608505cfb9168",
+   "archivedSha256": "ad235aeb394bfb2d",
+   "changes": [
+    "deletes limited to the workspace",
+    "short environment list",
+    "guard"
+   ]
+  },
+  {
+   "file": "endurance-recovery/leakin.mjs",
+   "origin": "original script file",
+   "originalSha256": "08cafdba2959a445",
+   "archivedSha256": "2070cd4a2ee13378",
+   "changes": [
+    "configurable pg_ctl",
+    "guard"
+   ]
+  },
+  {
+   "file": "mutation/mut2.mjs",
+   "origin": "original script file",
+   "originalSha256": "e772a72bba745fb9",
+   "archivedSha256": "72d06368347d7d3d",
+   "changes": [
+    "deletes limited to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "mutation/mut3.mjs",
+   "origin": "original script file",
+   "originalSha256": "162a157f30ef657a",
+   "archivedSha256": "aa14fd32750de907",
+   "changes": [
+    "deletes limited to the workspace",
+    "guard",
+    "stops when no test file is named"
+   ]
+  },
+  {
+   "file": "browser/ui-server.mjs",
+   "origin": "original script file",
+   "originalSha256": "9cb2c9ab7e7cd31d",
+   "archivedSha256": "222932aa05653472",
+   "changes": [
+    "database must belong to the workspace",
+    "machine path removed",
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/uix.mjs",
+   "origin": "original script file",
+   "originalSha256": "2c8914d723bcf2d0",
+   "archivedSha256": "52111b896e1a8c55",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui2.mjs",
+   "origin": "original script file",
+   "originalSha256": "c522078983021b94",
+   "archivedSha256": "023baf936e316df6",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui3.mjs",
+   "origin": "original script file",
+   "originalSha256": "f3b3bc5aa79506a3",
+   "archivedSha256": "257cc2c4018d9e6d",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui4.mjs",
+   "origin": "original script file",
+   "originalSha256": "fb539920c1c5f139",
+   "archivedSha256": "5827ce100b8b850a",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui5-cases.mjs",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "29f412d6032c3a04",
+   "archivedSha256": "4aa88cb04b4c2119",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui5.mjs",
+   "origin": "original script file",
+   "originalSha256": "879806e11e64121f",
+   "archivedSha256": "f5289087613e1a30",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui6.mjs",
+   "origin": "original script file",
+   "originalSha256": "dd5e73beefc599ac",
+   "archivedSha256": "5b3a507e7796b02b",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui7-cases.mjs",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "db13ca4188418703",
+   "archivedSha256": "dded45d2321d5f4f",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui7.mjs",
+   "origin": "original script file",
+   "originalSha256": "ec60d7e31ae6dff2",
+   "archivedSha256": "d3d6a79b0b88cbf0",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui8.mjs",
+   "origin": "original script file",
+   "originalSha256": "d6109bcdcc408078",
+   "archivedSha256": "12f70635b6eac4b0",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui10.mjs",
+   "origin": "original script file",
+   "originalSha256": "65c6192d256a9ed1",
+   "archivedSha256": "04c1eecc64a31cb4",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui11.mjs",
+   "origin": "original script file",
+   "originalSha256": "8c05b8a22e10ba31",
+   "archivedSha256": "105c8a510f058794",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/ui14.mjs",
+   "origin": "original script file",
+   "originalSha256": "501571c656330c3b",
+   "archivedSha256": "b65f873576fb5700",
+   "changes": [
+    "database must belong to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/e2e.mjs",
+   "origin": "original script file",
+   "originalSha256": "02a859f5a22681f9",
+   "archivedSha256": "19592777818580e2",
+   "changes": [
+    "deletes limited to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "browser/zz-review.spec.ts",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "10806e65bdc9920e",
+   "archivedSha256": "7fb6f8b81f904c6e",
+   "changes": []
+  },
+  {
+   "file": "browser/zz-session.spec.ts",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "ac027ad59474662f",
+   "archivedSha256": "f9c4ff275db5b6c3",
+   "changes": []
+  },
+  {
+   "file": "suite-runs/shard-run.mjs",
+   "origin": "original script file",
+   "originalSha256": "e87123ed6d38b218",
+   "archivedSha256": "00ed6ef076bf4e60",
+   "changes": [
+    "guard"
+   ]
+  },
+  {
+   "file": "suite-runs/one.mjs",
+   "origin": "original script file",
+   "originalSha256": "d9d987382f99d173",
+   "archivedSha256": "89c6baae4bb50751",
+   "changes": [
+    "deletes limited to the workspace",
+    "guard"
+   ]
+  },
+  {
+   "file": "deadlock/results/dl-before.txt",
+   "origin": "original output file",
+   "originalSha256": "df08613b3a129c8d",
+   "archivedSha256": "df08613b3a129c8d",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "deadlock/results/dl-after.txt",
+   "origin": "original output file",
+   "originalSha256": "2bc1ab2a99c3b565",
+   "archivedSha256": "2bc1ab2a99c3b565",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "deadlock/results/final-message-states.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "7ac4c8480190313c",
+   "archivedSha256": "658ba1f6f9a888dd",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "deadlock/results/database-deadlocks-excerpt.txt",
+   "origin": "extract of the original database log",
+   "originalSha256": "920a6d51d91fee5b",
+   "archivedSha256": "d4e38fb3d46e7354",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro-warning.txt",
+   "origin": "original output file",
+   "originalSha256": "29460d39141f1e20",
+   "archivedSha256": "29460d39141f1e20",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro-intake.txt",
+   "origin": "original output file",
+   "originalSha256": "85efafdc2c4fb85c",
+   "archivedSha256": "85efafdc2c4fb85c",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro2-outage.txt",
+   "origin": "original output file",
+   "originalSha256": "abcb1e7dd42eee4c",
+   "archivedSha256": "abcb1e7dd42eee4c",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro3-consent.txt",
+   "origin": "original output file",
+   "originalSha256": "a0ec3890d2f0ac3d",
+   "archivedSha256": "a0ec3890d2f0ac3d",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro4-approval.txt",
+   "origin": "original output file",
+   "originalSha256": "0e7fcd1528efb0ef",
+   "archivedSha256": "0e7fcd1528efb0ef",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro5-webhook.txt",
+   "origin": "original output file",
+   "originalSha256": "21c13b76174e1d9a",
+   "archivedSha256": "21c13b76174e1d9a",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro7-race.txt",
+   "origin": "original output file",
+   "originalSha256": "3fb5e68bed9327f3",
+   "archivedSha256": "34fba41684b021d5",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro8-limit.txt",
+   "origin": "original output file",
+   "originalSha256": "23145487cbb11cba",
+   "archivedSha256": "23145487cbb11cba",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro-bsuid.txt",
+   "origin": "original output file",
+   "originalSha256": "15b9404d129026cb",
+   "archivedSha256": "15b9404d129026cb",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/repro6-pay.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "b583a06edf437634",
+   "archivedSha256": "f2295d3ab0b18f75",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "findings-repro/results/poison.txt",
+   "origin": "original output file",
+   "originalSha256": "70ada266d395d7e6",
+   "archivedSha256": "70ada266d395d7e6",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz1.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "76520e9e60d2dd08",
+   "archivedSha256": "ba53a84f97f56807",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz2.txt",
+   "origin": "original output file",
+   "originalSha256": "435d114291c64ec1",
+   "archivedSha256": "435d114291c64ec1",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz4.txt",
+   "origin": "original output file",
+   "originalSha256": "f446f1b5a43e7b14",
+   "archivedSha256": "6b4f9e6c596c86aa",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz7.txt",
+   "origin": "original output file",
+   "originalSha256": "6c91932a43e222ca",
+   "archivedSha256": "6c91932a43e222ca",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz8.txt",
+   "origin": "original output file",
+   "originalSha256": "8c730b75e93c6c8f",
+   "archivedSha256": "76ad42689b04d272",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz8b.txt",
+   "origin": "original output file",
+   "originalSha256": "6d8e9e90795549fb",
+   "archivedSha256": "6d8e9e90795549fb",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz9.txt",
+   "origin": "original output file",
+   "originalSha256": "acf238e9bb88ff12",
+   "archivedSha256": "acf238e9bb88ff12",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz3.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "2d3a98a0c50392ef",
+   "archivedSha256": "00cad85c6c198676",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz5.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "f1c9f9042580e85c",
+   "archivedSha256": "92f8e69f2f6cb2e1",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "business-lifecycle/results/biz6.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "31b45b5f4b8505c2",
+   "archivedSha256": "131c0cc263908d3f",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "analytics-finance/results/an.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "ec638b80ad5d40e4",
+   "archivedSha256": "76b5462522f97b15",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "analytics-finance/results/dst.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "eea3002c0fa6ac93",
+   "archivedSha256": "812289a4fc4f6445",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/month.txt",
+   "origin": "original output file",
+   "originalSha256": "c6e6cadfd49fbdc9",
+   "archivedSha256": "c6e6cadfd49fbdc9",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/month-days.json",
+   "origin": "original output file",
+   "originalSha256": "d1bd53da21b5245b",
+   "archivedSha256": "271ddd2f6dff2d95",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/mc-1.txt",
+   "origin": "original output file",
+   "originalSha256": "2e38fe1d5b0764fd",
+   "archivedSha256": "2e38fe1d5b0764fd",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/mc-2.txt",
+   "origin": "original output file",
+   "originalSha256": "c6b2bcd7bba41293",
+   "archivedSha256": "c6b2bcd7bba41293",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/mc-3.txt",
+   "origin": "original output file",
+   "originalSha256": "eef4f970d27ebdf5",
+   "archivedSha256": "eef4f970d27ebdf5",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/mc-4.txt",
+   "origin": "original output file",
+   "originalSha256": "76971419358beccb",
+   "archivedSha256": "76971419358beccb",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/first-comparison-superseded.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "5e25c198440a719c",
+   "archivedSha256": "61d4356d25657cdb",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/mled.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "b478c1d783242af3",
+   "archivedSha256": "bf7bf220997c2b5f",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/dashq.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "01c7c00d5757174a",
+   "archivedSha256": "dce71635c6da7155",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "month-simulation/results/mca.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "6925a8f069622410",
+   "archivedSha256": "094a1d9a1300db45",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "isolation/results/sweep-p1.txt",
+   "origin": "original output file",
+   "originalSha256": "79b13b03df9da2c9",
+   "archivedSha256": "79b13b03df9da2c9",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "isolation/results/sweep-p2.txt",
+   "origin": "original output file",
+   "originalSha256": "1b642143d206f776",
+   "archivedSha256": "1b642143d206f776",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "isolation/results/sweep-s2.txt",
+   "origin": "original output file",
+   "originalSha256": "27c636bbeff1088f",
+   "archivedSha256": "27c636bbeff1088f",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "isolation/results/sweep-summary.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "5cdfc4e591a3a743",
+   "archivedSha256": "f5fe3dbf8c51349a",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "load/results/load-results.txt",
+   "origin": "original output file",
+   "originalSha256": "68ee4e3f428f0806",
+   "archivedSha256": "68ee4e3f428f0806",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "load/results/load-seed.txt",
+   "origin": "original output file",
+   "originalSha256": "743067092ec2e0bc",
+   "archivedSha256": "743067092ec2e0bc",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "load/results/thr-seed.txt",
+   "origin": "original output file",
+   "originalSha256": "0b0fc28a1e087c56",
+   "archivedSha256": "0b0fc28a1e087c56",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "load/results/thr-all.txt",
+   "origin": "original output file",
+   "originalSha256": "533e9dae34525575",
+   "archivedSha256": "533e9dae34525575",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "load/results/search1m.txt",
+   "origin": "original output file",
+   "originalSha256": "4f1410909e06ebaf",
+   "archivedSha256": "4f1410909e06ebaf",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "load/results/msgbench.txt",
+   "origin": "original output file",
+   "originalSha256": "bcae5a7cb945f095",
+   "archivedSha256": "3de93511b7b4ff64",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "load/results/filters1m.txt",
+   "origin": "original output file",
+   "originalSha256": "0553067cfcc777bd",
+   "archivedSha256": "4fc451658d9e8085",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "load/results/settings-comparison.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "3b6b214b0b763528",
+   "archivedSha256": "619a0c6ace0e7279",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "endurance-recovery/results/soak.txt",
+   "origin": "original output file",
+   "originalSha256": "6a0bad7fba5c6b8a",
+   "archivedSha256": "6a0bad7fba5c6b8a",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "endurance-recovery/results/stack.txt",
+   "origin": "original output file",
+   "originalSha256": "fa8aed747e0d3abb",
+   "archivedSha256": "e22672fed3d825f0",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "endurance-recovery/results/leak.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "d27cd5063375b01c",
+   "archivedSha256": "3c0ff13eed5d538f",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "endurance-recovery/results/leakin.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "aef37bb5f950f882",
+   "archivedSha256": "261ec0707a7cfa99",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "mutation/results/mutation-results.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "d84f16bea210e923",
+   "archivedSha256": "e5fb7bc8a1649888",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/session.jsonl",
+   "origin": "original output file",
+   "originalSha256": "543697c910b00646",
+   "archivedSha256": "543697c910b00646",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/visual-first-walk.jsonl",
+   "origin": "original output file",
+   "originalSha256": "0311fe9a528d719e",
+   "archivedSha256": "0311fe9a528d719e",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/visual-dark-walk.jsonl",
+   "origin": "original output file",
+   "originalSha256": "275f762f9da2613c",
+   "archivedSha256": "275f762f9da2613c",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/reply-cases.txt",
+   "origin": "original output file",
+   "originalSha256": "38cf1319796fe619",
+   "archivedSha256": "38cf1319796fe619",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/screens-admin.txt",
+   "origin": "original output file",
+   "originalSha256": "e0727f3ca6734813",
+   "archivedSha256": "78303e090ff8f8e9",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/screens-manager.txt",
+   "origin": "original output file",
+   "originalSha256": "5261d9c6c58ddf67",
+   "archivedSha256": "3090bb11295deb5c",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/screens-agent.txt",
+   "origin": "original output file",
+   "originalSha256": "aa57f58f4320b55b",
+   "archivedSha256": "cc203b56bae34346",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/lead-page-manager.txt",
+   "origin": "original output file",
+   "originalSha256": "1e1972c2263522f5",
+   "archivedSha256": "d52f2c6627d639ca",
+   "changes": [
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/reply-attempts.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "95455e3e4f8d16b9",
+   "archivedSha256": "0c69a6a0c5c71e11",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/workflow-steps.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "630c1b92f167a1a3",
+   "archivedSha256": "f819fc5b7111e4de",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/figures-on-screen.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "9e4fb702a8b3d60e",
+   "archivedSha256": "f6fc99593eb31db0",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/campaign-edit-and-waiting-order.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "f3719ce01f0a7922",
+   "archivedSha256": "166fc9bd710b5849",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "browser/results/session-ended.png",
+   "origin": "original screenshot",
+   "originalSha256": "cb90bcf61b9e0fef",
+   "archivedSha256": "cb90bcf61b9e0fef",
+   "changes": []
+  },
+  {
+   "file": "browser/results/reply-while-campaign-stopped.png",
+   "origin": "original screenshot",
+   "originalSha256": "ec034fd073fdd0c5",
+   "archivedSha256": "ec034fd073fdd0c5",
+   "changes": []
+  },
+  {
+   "file": "browser/results/waiting-list-without-waiting-time.png",
+   "origin": "original screenshot",
+   "originalSha256": "037718a1ba9248fd",
+   "archivedSha256": "037718a1ba9248fd",
+   "changes": []
+  },
+  {
+   "file": "suite-runs/results/integration-files.txt",
+   "origin": "made from the original int-summary.json",
+   "originalSha256": "351469951d2df4fa",
+   "archivedSha256": "2cb821d2f16485aa",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "suite-runs/results/integration-files-run-singly.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "80042d454aff1133",
+   "archivedSha256": "5d10ad55873d8814",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  },
+  {
+   "file": "suite-runs/results/browser-scenarios.txt",
+   "origin": "recovered from the session transcript",
+   "originalSha256": "a13919fd75edde43",
+   "archivedSha256": "a3de48b13628858d",
+   "changes": [
+    "heading added",
+    "machine paths shortened where present"
+   ]
+  }
+ ]
+}

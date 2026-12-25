@@ -1,0 +1,45 @@
+# Console output recovered word for word from the review session (2026-12-24 20:00 UTC). Not run again.
+# "manager actions per manager per weekday" divides by 4 managers and 30 weekdays; lead entry counts Super Admin entries too, so the reports use 10.7 instead of 12.7.
+# "payment requests in ledger 319 confirmed 0" is a wrong field name of mine; the next lines give the correct 213.
+leads: ledger 2701 database 2701 missing 0 other phone 0
+sample pay {"id":"d8387d72-5eff-405e-b9ef-0e17bf9c8353","reference":"BT-D8387D725EFF405EB9EF0E17BF9C8353","amount":"743.58","currency":"EUR","mode":"LIVE","st":"CONFIRMED","t":1795549632044,"paidAt":1795862832044,"at":1796039281593,"agentAt":"c5a2afb2-ffe5-41bf-b0c4-8fb7addf8510","brAt":"a4af9a55-4d
+payment requests in ledger 319 confirmed 0
+database requests 319 confirmed 213 enrollments 213
+requests that differ 0
+confirmed 213 credited now to somebody other than the owner on the payment day 7 of them transferred to a branch 4 no owner recorded 0
+open leads whose last message is from the customer
+  nothing blocks it 486 over 24h 431 median days 7.2
+  do not contact 97 over 24h 49 median days 1.0
+  consent missing 52 over 24h 44 median days 6.3
+  campaign INACTIVE 39 over 24h 38 median days 13.3
+  AI_INITIAL_CONTACT_BLOCKED 31 over 24h 27 median days 7.0
+  NO_HUMAN_CONTROLLER 20 over 24h 20 median days 4.2
+  PINNED_CONNECTION_NOT_READY 13 over 24h 13 median days 24.3
+  TEMPLATE_REQUIRED 7 over 24h 7 median days 22.2
+  LEAD_UNASSIGNED 1 over 24h 1 median days 22.3
+  AI_HUMAN_HANDOFF_REQUESTED 1 over 24h 0 median days 0.2
+manager actions per manager per weekday
+  match message to lead 3062 25.5
+  clear blocked AI message 2575 21.5
+  record consent 2292 19.1
+  close or archive lead 1712 14.3
+  enter lead 1520 12.7
+  reopen lead 594 5.0
+  record stop 407 3.4
+  confirm transfer 213 1.8
+  assign batch 131 1.1
+  repair connection 1 0.0
+  clear uncertain message 1 0.0
+AI first contact [{"state":"BLOCKED","error_code":"CONSENT_REQUIRED","n":172},{"state":"APPLIED","error_code":null,"n":20},{"state":"BLOCKED","error_code":"DO_NOT_CONTACT","n":1}]
+blocked conversations
+  AI_INITIAL_CONTACT_BLOCKED AI 143 customer had written 26 avg days since last message 8.2
+  PINNED_CONNECTION_NOT_READY HUMAN 76 customer had written 76 avg days since last message 24.3
+  NO_HUMAN_CONTROLLER NONE 34 customer had written 34 avg days since last message 12.4
+  AI_INITIAL_CONTACT_BLOCKED HUMAN 25 customer had written 25 avg days since last message 22.0
+  TEMPLATE_REQUIRED HUMAN 16 customer had written 16 avg days since last message 20.5
+  LEAD_UNASSIGNED NONE 2 customer had written 2 avg days since last message 24.2
+  AI_INITIAL_CONTACT_BLOCKED NONE 2 customer had written 2 avg days since last message 30.3
+  AI_HUMAN_HANDOFF_REQUESTED NONE 1 customer had written 1 avg days since last message 0.2
+  AI_PROCESSING_NOT_READY AI 1 customer had written 1 avg days since last message 3.3
+  LEAD_UNASSIGNED HUMAN 1 customer had written 1 avg days since last message 22.3
+response time on leads taken over from a colleague {"leads":91,"inherited":33,"counted_hours":"216.9","since_received_lead_hours":"24.0"}

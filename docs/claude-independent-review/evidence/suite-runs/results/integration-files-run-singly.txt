@@ -1,0 +1,16 @@
+# Final lines of one.mjs from the review session. Not run again.
+# ai-customer-handoff was stopped by my 90-second limit (exit null). ai-customer-handoff-lease is my copy of it with a longer lease; it passed.
+agent-restrictions.test.js exit 0 16135 ms
+ai-connections.test.js exit 0 20931 ms
+ai-customer-handoff-lease.test.js exit 0 159251 ms
+ai-customer-handoff.test.js exit null 100044 ms
+ai-local-action-worker.test.js exit 0 1327 ms
+audit.test.js exit 0 17449 ms
+batch-a-authorization.test.js exit 0 8867 ms
+batch-b-foundations.test.js exit 0 10812 ms
+conversation-notifications.test.js exit 0 69710 ms
+dashboard.test.js exit 0 20567 ms
+google-export-preparation.test.js exit 0 110246 ms
+messaging-events.test.js exit 0 23558 ms
+operational-notifications.test.js exit 0 62995 ms
+payment-methods.test.js exit 0 18306 ms

@@ -1,0 +1,16 @@
+// Independent Claude Review evidence. Figures on screen against the data the page received.
+// Findings: no finding (held). Tested revision: b43b29d. Archived copy with safety changes; read evidence/README.md first.
+import './review-guard.mjs';
+import {open,close,G} from './uix.mjs';
+// displayed figures against the exact answer the page received, for every role, language, mode and view
+const norm=s=>s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
+const nums=s=>(norm(s).match(/\d[\d,.\u00a0\u202f]*/g)??[]).map(x=>x.trim().replace(/[.,\s]+$/,''));
+const want=(v,loc)=>{const n=Number(v);return new Set([v,n.toLocaleString('en-US'),n.toLocaleString('fr-FR'),n.toLocaleString('en-US',{minimumFractionDigits:2}),String(n),n.toFixed(2),n.toLocaleString('fr-FR',{minimumFractionDigits:2})].map(x=>x.replace(/[\s\u00a0\u202f]/g,'')));};
+const has=(all,v)=>{const w=want(v);return all.some(x=>w.has(x.replace(/[\s\u00a0\u202f]/g,'')));};
+async function one(u,loc,agent){const p=await open(u,{locale:loc});const got={};p.on('response',async r=>{const x=new URL(r.url());if(x.pathname.startsWith('/api/analytics')&&r.status()===200)got[x.pathname.split('/').pop()+' '+(x.searchParams.get('by')??'')]={q:x.search,b:await r.json().catch(()=>null)};});const res=[];
+ const name=agent?{ar:'أدائي',en:'My performance',fr:'Mes performances'}[loc]:{ar:'التحليلات',en:'Analytics',fr:'Analyses'}[loc];await p.locator('aside button').filter({hasText:name}).first().click().catch(async()=>{await p.locator('aside nav button').nth(agent?3:u.role==='MANAGER'?6:3).click();});await p.waitForTimeout(1800);
+ const check=async view=>{const t=nums(await p.locator('main').innerText());let n=0;const miss=[];const walk=(o,path)=>{if(o==null)return;if(Array.isArray(o))return o.forEach((x,i)=>walk(x,path+'['+i+']'));if(typeof o==='object')return Object.entries(o).forEach(([k,v])=>walk(v,path+'.'+k));if((typeof o==='string'&&/^\d+(\.\d+)?$/.test(o))||typeof o==='number'){n++;if(!has(t,String(o)))miss.push(path+'='+o);}};for(const [k,v] of Object.entries(got)){walk(v.b,k);}res.push(u.name+' '+loc+' '+view+' | requests '+Object.entries(got).map(([k,v])=>k+decodeURIComponent(v.q).slice(0,150)).join(' ; ').slice(0,420)+' | figures '+n+' not on screen '+miss.length+' '+miss.slice(0,9).join(', '));};
+ if(!agent){await check('default');for(const k in got)delete got[k];}
+ const other=p.locator('main button').filter({hasText:{ar:'تاريخ الإنجاز',en:/achievement/i,fr:/réalisation|date d/i}[loc]}).first();if(await other.count()){await other.click().catch(()=>{});await p.waitForTimeout(1500);}for(const s of await p.locator('main summary:visible,main button:visible').filter({hasText:/بيانات الرسم|chart data|données du graph/i}).all())await s.click().catch(()=>{});await p.waitForTimeout(500);if(Object.keys(got).length||agent){await check('achievement');const m=p.locator('main select').last();res.push('   selects '+(await p.locator('main select').count()));}
+ return res.join('\n');}
+const A=G.B[0].a[2],M=G.B[3].m;for(const r of await Promise.all([[A,'ar',1],[M,'ar',0],[M,'en',0],[G.admin,'ar',0],[G.admin,'fr',0]].map(x=>one(...x).catch(e=>x[0].name+' '+String(e).slice(0,300)))))console.log(r+'\n');await close();

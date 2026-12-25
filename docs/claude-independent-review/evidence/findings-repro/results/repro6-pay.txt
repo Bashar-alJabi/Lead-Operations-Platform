@@ -1,0 +1,13 @@
+# Console output recovered word for word from the review session (2026-12-24 16:10 UTC). Not run again.
+# This is the complete run that ended with exit 0. A later run failed on its last line because my added query named a column that does not exist; the archived script has a corrected query.
+repro6-pay.js exit 0
+# REPRO dispatch ACCEPTED
+# REPRO A failed while still open {"payments":0,"enroll":0,"jobs":"RETRY:1"}
+# REPRO A then 5 events at once, paid {"payments":1,"enroll":1,"jobs":"PROCESSED:5 RETRY:1"}
+# REPRO A late expired and failed after payment {"payments":1,"enroll":1,"jobs":"PROCESSED:7 RETRY:1"}
+# REPRO same event id x6 200d 200d 200d 200d 200d 200
+# REPRO A after duplicates {"payments":1,"enroll":1,"jobs":"PROCESSED:8 RETRY:1"}
+# REPRO B second paid link, same lead {"payments":1,"enroll":2,"jobs":"PROCESSED:2"} total payments 2
+# REPRO C expired unpaid {"payments":1,"enroll":2,"jobs":"PROCESSED:1"}
+# REPRO C paid evidence after expired {"payments":1,"enroll":3,"jobs":"PROCESSED:2"}
+# REPRO unsigned 403

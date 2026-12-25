@@ -1,0 +1,14 @@
+# Console output recovered word for word from the review session (2026-12-24 16:52 UTC). Not run again.
+# One million leads: do two PostgreSQL settings explain the slow reports? They do not.
+?jit=off&work_mem=64MB SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 200 5315/4856 
+default SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 200 7060/6762 
+?jit=off SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 200 7103/6767 
+?jit=off&work_mem=64MB SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 500 8010/8014 {"error":"INTERNAL_ERROR"}
+default SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 500 8007/8013 {"error":"INTERNAL_ERROR"}
+?jit=off SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 500 8006/8010 {"error":"INTERNAL_ERROR"}
+?jit=off&work_mem=64MB SUPER_ADMIN /api/leads?limit=30&attention=YES 200 2718/2886 
+default SUPER_ADMIN /api/leads?limit=30&attention=YES 200 2892/2820 
+?jit=off SUPER_ADMIN /api/leads?limit=30&attention=YES 200 2893/2809 
+?jit=off&work_mem=64MB SUPER_ADMIN /api/dashboard 200 2389/2348 
+?jit=off SUPER_ADMIN /api/dashboard 200 2758/2679 
+default SUPER_ADMIN /api/dashboard 200 2785/2705

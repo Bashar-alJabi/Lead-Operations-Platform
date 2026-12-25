@@ -1,0 +1,47 @@
+# Console output recovered word for word from the review session (2026-12-24 19:34 UTC; 2026-12-24 19:35 UTC). Not run again.
+# The first run stopped at the note request because my request had the wrong field name. The second run is complete; only its last part was printed.
+# --- run at 2026-12-24 19:34 UTC
+I1 same form x3 | {"contacts":1,"leads":3,"owners":["P0","P1","P2"]}
+I1 agent sees other leads of the customer? | ["relatedLeads","nextRelatedCursor"]
+I1 manager contact page | 200 ["contact","leads","nextLeadCursor"] leads 3
+I2 other branch manager adds same phone | 202 {"reviewId":"38674014-a24a-4193-bedd-93cfdc19832e","status":"NEEDS_ATTENTION"}
+I2 review list for that manager | 200 1 {"id":"38674014-a24a-4193-bedd-93cfdc19832e","branchId":"505bafed-b7af-4f6b-b31b-390de4bbecca","campaignId":"ff5b0684-41b2-4161-a145-aed8cefcfef1","contact":{"name":"Sara","phone":"+15552000001"},"candidates":[],"restrictedCandidates":true,"createdAt":"2026-12-24T19:34:29.147Z"}
+I2 manager resolves | 403 {"error":"CONTACT_REVIEW_REQUIRES_ADMIN","message":"CONTACT_REVIEW_REQUIRES_ADMIN"}
+I2 super admin resolves | 200 {"id":"f00121e3-edba-4d73-82dd-72798d0e80bf","status":"PROCESSED"}
+I5 phone of one, email of another | 202 {"reviewId":"9bbbe6fa-a5b4-42d3-84e2-f027492a1ef6","status":"NEEDS_ATTENTION"}
+I7 six at once | [201,201,201,201,201,201] contacts 1
+S1 distribution (P3 capacity 2) | ["P0:13","P1:13","P2:13","P3:2"]
+S5 manual assign above capacity | 200
+S3 vacation hours set | 200
+S3 vacation hours set | 200
+S3 vacation hours set | 200
+S3 vacation hours set | 200
+S2 lead at night | {"owner":"none","attention":"NO_ELIGIBLE_AGENT"}
+S2 manager notified | ["LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_REASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREA
+S2 after agents return, still unassigned | 5
+S2 bulk assignment | 200 {"results":[{"id":"f4b62368-3885-40ea-8729-3236a622152d","status":"UPDATED","version":2},{"id":"01aa6bde-9330-46e8-a7fc-e972db6964d6","status":"UPDATED","version":2},{"id":"521203ce-920f-42b7-b45c-104
+S6 two managers at once | ["409 LEAD_VERSION_CONFLICT","200 ok"]
+C2 change routing while active | {"error":"DEACTIVATE_CAMPAIGN_BEFORE_EDIT","message":"DEACTIVATE_CAMPAIGN_BEFORE_EDIT"}
+C1 deactivate | 200
+C1 new lead while stopped | {"error":"ACTIVE_CAMPAIGN_NOT_FOUND","message":"ACTIVE_CAMPAIGN_NOT_FOUND"}
+C1 old lead: note | 400 follow-up 201 reassign 200
+Error: unexpected 400 {"error":"INVALID_REQUEST"}
+    at w.must (<workspace>/repo/world.mjs:13:74)
+    at <workspace>/repo/biz1.mjs:24:1
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+
+# --- run at 2026-12-24 19:35 UTC
+S2 bulk assignment | 200 {"results":[{"id":"aad89532-6855-4456-9795-5c977a47c65b","status":"UPDATED","version":2},{"id":"a4335396-88b0-44be-ad27-4e6f88cec6b3","status":"UPDATED","version":2},{"id":"2a204597-3563-45c4-9f83-3fe
+S6 two managers at once | ["409 LEAD_VERSION_CONFLICT","200 ok"]
+C2 change routing while active | {"error":"DEACTIVATE_CAMPAIGN_BEFORE_EDIT","message":"DEACTIVATE_CAMPAIGN_BEFORE_EDIT"}
+C1 deactivate | 200
+C1 new lead while stopped | {"error":"ACTIVE_CAMPAIGN_NOT_FOUND","message":"ACTIVE_CAMPAIGN_NOT_FOUND"}
+C1 old lead: note | 201 follow-up 201 reassign 200
+agent records consent | 403
+C1 old lead: start chat while stopped | 201 {"id":"3b38af53-6e75-437f-9a19-bbfbb6d4b9e0","senderId":"9a563beb-caa4-455d-9a64-448651c0c02f","connectionId":"bd7c770a-ed65-490c-bc01-11dbf7953498","state":"HUMAN_ACTIVE","existing":false}
+C3 remove agent with open leads | 200 his leads stay 16
+S4 preview | 200 {"scopeVersion":0,"counts":{"leads":16,"followups":0,"conversations":0},"agents":[{"id":"5c74854b-12a6-4815-98cd-cfdfea8ce4c0","name":"P2"},{"id":"8cf54cf8-d23b-460c-801a-e2b5c90225b8","name":"P3"},{"id":"a3ae1bab-a390-4b11-a98a-a3ffa4c16652","name":"P0"}],"nextAfter":null}
+S4 leaves with automatic redistribution | 200 {"ok":true,"reassigned":0,"review":16}
+S4 open leads now | ["none:16/16","P0:13/0","P2:14/0","P3:3/0"]
+S4 access of leaver | 401

@@ -1,0 +1,31 @@
+TAP version 13
+# REPRO one normal message 200 {"received":1,"created":1} stored 1
+# REPRO normal + one without phone number 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO phone present and from_user_id also present 200 {"received":1,"created":1} stored 1
+# REPRO status played only 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO normal message + status played 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO status without recipient_id 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO user_preferences field 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO system message (number change) 200 {"received":1,"created":1} stored 1
+# REPRO NUL character in text 500 {"error":"INTERNAL_ERROR"} stored 0
+# REPRO normal + NUL character 500 {"error":"INTERNAL_ERROR"} stored 0
+# REPRO lone surrogate in text 500 {"error":"INTERNAL_ERROR"} stored 0
+# REPRO 101 messages 400 {"error":"WEBHOOK_PAYLOAD_TOO_LARGE","message":"WEBHOOK_PAYLOAD_TOO_LARGE"} stored 0
+# REPRO 100 messages 200 {"received":100,"created":100} stored 100
+# REPRO body over 1 MB 413 {"error":"REQUEST_TOO_LARGE"} stored 0
+# REPRO states [{"state":"NEEDS_ATTENTION","failure_code":"INBOUND_PROCESSING_NOT_READY","n":95},{"state":"PROCESSED","failure_code":null,"n":7},{"state":"NEEDS_ATTENTION","failure_code":"INBOUND_CONTENT_UNSUPPORTED","n":1}]
+# Subtest: Authenticated customer inbound has immutable autonomous blocked provenance, scoped history, current-version fences, duplicate protection and atomic Audit without inference or mutations
+ok 1 - Authenticated customer inbound has immutable autonomous blocked provenance, scoped history, current-version fences, duplicate protection and atomic Audit without inference or mutations
+  ---
+  duration_ms: 2902.8215
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3241.9438

@@ -1,0 +1,26 @@
+# The last step (T5) failed because my script inserted a wrong value type. poison.txt in findings-repro is the corrected version of that step.
+pg start 0
+T1 alive 16 of 16 dead [] ready 200 pulses {"n":19,"ok":19,"fresh":19} conns {"n":20,"idle":20}
+T2 idle 40s total MB 930 was 1086 cpu s used 0.7 conns {"n":19,"idle":19} xact/s sample
+T2 per process {"handoff-sla-worker":{"ws":46,"priv":24,"cpu":0.1,"h":173},"ai-worker":{"ws":51,"priv":59,"cpu":0.4,"h":184},"export-worker":{"ws":48,"priv":58,"cpu":0.2,"h":174},"identity-worker":{"ws":55,"priv":62,"cpu":0.2,"h":207},"payment-worker":{"ws":51,"priv":59,"cpu":0.2,"h":174},"server":{"ws":89,"priv":127,"cpu":1.3,"h":245},"google-capture-worker":{"ws":48,"priv":57,"cpu":0.2,"h":174},"notification-email-worker":{"ws":56,"priv":63,"cpu":0.1,"h":208},"media-worker":{"ws":55,"priv":32,"cpu":0.3,"h":182},"source-retrieval-worker":{"ws":51,"priv":60,"cpu":0.2,"h":187},"import-worker":{"ws":57,"priv":66,"cpu":0.3,"h":184},"notification-worker":{"ws":49,"priv":59,"cpu":0.2,"h":175},"google-export-worker":{"ws":48,"priv":57,"cpu":0.1,"h":174},"messaging-worker":{"ws":56,"priv":64,"cpu":0.2,"h":174},"automation-worker":{"ws":46,"priv":25,"cpu":0.1,"h":173},"messaging-events-worker":{"ws":49,"priv":58,"cpu":0.2,"h":174}}
+T2 idle transactions per second 24.3
+pg immediate stop 0
+T3 db down: ready 500 alive 16
+T3b db down 15s: alive 16 dead [] err lines {"server":0,"ai-worker":9,"automation-worker":9,"export-worker":9,"google-capture-worker":9,"google-export-worker":9,"handoff-sla-worker":9,"identity-worker":9,"import-worker":9,"media-worker":9,"messaging-events-worker":9,"messaging-worker":9,"notification-email-worker":9,"notification-worker":9,"payment-worker":9,"source-retrieval-worker":14}
+pg start 0
+T4 ready again after ms 1425 200
+T4 pulses {"n":19,"ok":19,"fresh":18} alive 16 dead []
+HARNESS PostgresError: invalid input syntax for type bigint: "x"
+    at ErrorResponse (<workspace>/repo/node_modules/postgres/src/connection.js:815:30)
+    at handle (<workspace>/repo/node_modules/postgres/src/connection.js:489:6)
+    at Socket.data (<workspace>/repo/node_modules/postgres/src/connection.js:324:9)
+    at Socket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at Readable.push (node:internal/streams/readable:436:5)
+    at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+    at cachedError (<workspace>/repo/node_modules/postgres/src/query.js:170:23)
+    at new Query (<workspace>/repo/node_modules/postgres/src/query.js:36:24)
+    at sql (<workspace>/repo/node_modules/postgres/src/index.js:112:11)
+    at <workspace>/repo/stack.mjs:33:11
+pg stop 0

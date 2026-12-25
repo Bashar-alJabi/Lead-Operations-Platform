@@ -1,0 +1,10 @@
+// Independent Claude Review evidence. Dashboard cards against customers who are really waiting.
+// Findings: CLAUDE-042. Tested revision: b43b29d. Archived copy with safety changes; read evidence/README.md first.
+import {ownUrl} from './review-guard.mjs';
+import {readFileSync} from 'node:fs';import {randomBytes} from 'node:crypto';import postgres from 'postgres';process.env.APP_ORIGIN='http://127.0.0.1:5173';process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');process.env.NODE_ENV='test';const url=ownUrl(readFileSync('../out/month-url.txt','utf8').trim());process.env.DATABASE_URL=url;
+const {createDatabase}=await import('./dist/src/db.js');const {buildApp}=await import('./dist/src/app.js');const adb=createDatabase(url),db=postgres(url,{max:1,onnotice(){}});const app=await buildApp(adb,{logger:false,globalRateLimitMax:1e9});const G=JSON.parse(readFileSync('../out/month-ledger.json','utf8'));
+const get=async(u,p)=>(await app.inject({method:'GET',url:p,headers:{cookie:'lop_session='+u.t,origin:process.env.APP_ORIGIN}})).json();
+const real=async(a)=>(await db`SELECT count(*)::int n FROM (SELECT DISTINCT ON (cv.lead_id) cv.lead_id,m.direction d FROM operational_conversation cv JOIN conversation_message m ON m.conversation_id=cv.id JOIN lead l ON l.id=cv.lead_id WHERE l.lifecycle='OPEN' AND l.assigned_agent_id=${a.id} ORDER BY cv.lead_id,m.created_at DESC,m.id DESC) x WHERE d='INBOUND'`)[0].n;
+for(const b of G.B.slice(0,2))for(const a of b.a.slice(0,3)){const d=await get(a,'/api/dashboard');console.log(a.name,'card awaitingReply',d.counts.awaitingReply,'handoffs',d.counts.handoffs,'| customers really waiting for this agent',await real(a),'| overdue',d.counts.overdue,'active',d.counts.active,Object.keys(d).join(','));}
+const m=await get(G.B[0].m,'/api/dashboard');console.log('manager',JSON.stringify(m.counts));console.log('admin',JSON.stringify((await get(G.admin,'/api/dashboard')).counts));
+await app.close();await adb.end();await db.end();process.exit(0);

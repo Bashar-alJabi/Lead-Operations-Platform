@@ -1,0 +1,6 @@
+
+## employee leaves while the campaign is stopped, manager then hands out the leads
+leaves | 200 {"ok":true,"reassigned":0,"review":2} leads 2
+manager hands them to one colleague | 200 {"results":[{"id":"84f6e57e-e477-425a-b93b-95e23e4f5068","status":"UPDATED","version":3},{"id":"1a70b393-7e2a-43e8-ad90-5b0a720d6a48","status":"UPDATED","version":3}]}
+customer writes | PROCESSED conversation {"state":"WAITING_FOR_HUMAN","ct":"NONE","r":"LEAD_UNASSIGNED"} follow-up [{"status":"OPEN","owner":"P1"}] new agent answers LEAD_UNASSIGNED
+customer writes | PROCESSED conversation {"state":"WAITING_FOR_HUMAN","ct":"NONE","r":"LEAD_UNASSIGNED"} follow-up [{"status":"OPEN","owner":"P1"}] new agent answers LEAD_UNASSIGNED

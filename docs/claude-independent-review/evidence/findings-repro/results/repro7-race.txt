@@ -1,0 +1,29 @@
+# Limit: in the rounds "send vs reassign" the send itself was refused with 404 and the provider was never called.
+# Those 14 rounds therefore prove nothing about a message accepted during a reassignment. Use repro2-outage.txt, part D, for that.
+# "reads during revoke" was refused for another reason (lead access), so it is no evidence about a revocation race either.
+TAP version 13
+# REPRO 12 assignments, same version {"200":1,"409:LEAD_VERSION_CONFLICT":11} version + 1
+# REPRO send vs reassign 404 CONVERSATION_NOT_FOUND 200 
+# REPRO send vs reassign 404 CONVERSATION_NOT_FOUND 200 
+# REPRO rounds 14 provider calls after a completed reassignment 0 total calls 0
+# REPRO 10 sends same key {"200":9,"202":1} rows 1
+# REPRO reads during revoke {"403:LEAD_ACCESS_REVOKED":20}
+# REPRO after revoke 401 401
+# REPRO deactivated user 401
+# REPRO assign to deactivated agent {"error":"AGENT_NOT_ELIGIBLE","message":"AGENT_NOT_ELIGIBLE"}
+# REPRO assign to other-branch manager {"error":"AGENT_NOT_ELIGIBLE","message":"AGENT_NOT_ELIGIBLE"}
+# Subtest: message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+ok 1 - message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+  ---
+  duration_ms: 3021.9373
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3370.3774

@@ -1,0 +1,26 @@
+TAP version 13
+# REPRO A outage, present: provider calls 1 [["QUEUED",null,4],["UNKNOWN","PROVIDER_SEND_OUTCOME_UNKNOWN",1]] {"status":"WARNING","last_error_code":"PROVIDER_SEND_OUTCOME_UNKNOWN"}
+# REPRO B outage, if WARNING stayed usable: provider calls 5 [["UNKNOWN","PROVIDER_SEND_OUTCOME_UNKNOWN",5]]
+# REPRO C enqueue 202
+# REPRO C crash after dispatch {"delivery_state":"UNKNOWN","last_error_code":"SEND_OUTCOME_UNKNOWN"} {"status":"CONNECTED","last_error_code":null}
+# REPRO D consent revoked while queued enqueue 202 provider calls 0 {"delivery_state":"FAILED","last_error_code":"DO_NOT_CONTACT"}
+# REPRO D do-not-contact while queued enqueue 202 provider calls 0 {"delivery_state":"FAILED","last_error_code":"DO_NOT_CONTACT"}
+# REPRO D lead reassigned while queued enqueue 202 provider calls 0 {"delivery_state":"FAILED","last_error_code":"AUTHOR_NO_LONGER_AUTHORIZED"}
+# REPRO D author deactivated while queued enqueue 202 provider calls 0 {"delivery_state":"FAILED","last_error_code":"AUTHOR_NO_LONGER_AUTHORIZED"}
+# REPRO E revoke during provider call took ms 0 enqueue 202
+# REPRO F six workers one sender: accepted 16 sent 16 peak parallel sends 1 ms 4007 [["FAILED","AUTHOR_NO_LONGER_AUTHORIZED",2],["FAILED","DO_NOT_CONTACT",2],["SENT",null,17],["UNKNOWN","PROVIDER_SEND_OUTCOME_UNKNOWN",5],["UNKNOWN","SEND_OUTCOME_UNKNOWN",1]]
+# Subtest: message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+ok 1 - message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+  ---
+  duration_ms: 7902.6006
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8230.1713

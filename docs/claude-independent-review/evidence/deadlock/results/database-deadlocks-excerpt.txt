@@ -1,0 +1,50 @@
+# PostgreSQL's own report of the first 3 of 18 deadlocks in the "before" run. The full log is not archived.
+2026-12-24 20:24:00.893 +03 [11536] ERROR:  deadlock detected
+2026-12-24 20:24:00.893 +03 [11536] DETAIL:  Process 11536 waits for ShareLock on transaction 3421; blocked by process 27924.
+	Process 27924 waits for ShareLock on transaction 3423; blocked by process 11536.
+	Process 11536: SELECT s.id, s.connection_id, s.active, s.operator_enabled,
+	      ic.organization_id, ic.branch_id, ic.status AS connection_status
+	    FROM messaging_sender s JOIN integration_connection ic ON ic.id = s.connection_id
+	    WHERE s.id = $1 AND s.connection_id = $2 FOR SHARE OF s,ic
+	Process 27924: UPDATE messaging_sender SET last_provider_error_code = NULL
+	        WHERE id = $1
+2026-12-24 20:24:00.893 +03 [11536] HINT:  See server log for query details.
+2026-12-24 20:24:00.893 +03 [11536] CONTEXT:  while locking tuple (1,23) in relation "integration_connection"
+2026-12-24 20:24:00.893 +03 [11536] STATEMENT:  SELECT s.id, s.connection_id, s.active, s.operator_enabled,
+	      ic.organization_id, ic.branch_id, ic.status AS connection_status
+	    FROM messaging_sender s JOIN integration_connection ic ON ic.id = s.connection_id
+	    WHERE s.id = $1 AND s.connection_id = $2 FOR SHARE OF s,ic
+
+2026-12-24 20:24:05.018 +03 [11536] ERROR:  deadlock detected
+2026-12-24 20:24:05.018 +03 [11536] DETAIL:  Process 11536 waits for RowShareLock on tuple (1,27) of relation 17015 of database 16384; blocked by process 28628.
+	Process 28628 waits for ShareLock on transaction 3853; blocked by process 27924.
+	Process 27924 waits for ShareLock on transaction 3855; blocked by process 11536.
+	Process 11536: SELECT s.id, s.connection_id, s.active, s.operator_enabled,
+	      ic.organization_id, ic.branch_id, ic.status AS connection_status
+	    FROM messaging_sender s JOIN integration_connection ic ON ic.id = s.connection_id
+	    WHERE s.id = $1 AND s.connection_id = $2 FOR SHARE OF s,ic
+	Process 28628: SELECT version FROM integration_connection
+	          WHERE id = $1 FOR NO KEY UPDATE
+	Process 27924: UPDATE messaging_sender SET last_provider_error_code = NULL
+	        WHERE id = $1
+2026-12-24 20:24:05.018 +03 [11536] HINT:  See server log for query details.
+2026-12-24 20:24:05.018 +03 [11536] STATEMENT:  SELECT s.id, s.connection_id, s.active, s.operator_enabled,
+	      ic.organization_id, ic.branch_id, ic.status AS connection_status
+	    FROM messaging_sender s JOIN integration_connection ic ON ic.id = s.connection_id
+	    WHERE s.id = $1 AND s.connection_id = $2 FOR SHARE OF s,ic
+
+2026-12-24 20:24:10.920 +03 [27924] ERROR:  deadlock detected
+2026-12-24 20:24:10.920 +03 [27924] DETAIL:  Process 27924 waits for ShareLock on transaction 4359; blocked by process 11536.
+	Process 11536 waits for ShareLock on transaction 4357; blocked by process 27924.
+	Process 27924: UPDATE messaging_sender SET last_provider_error_code = NULL
+	        WHERE id = $1
+	Process 11536: SELECT s.id, s.connection_id, s.active, s.operator_enabled,
+	      ic.organization_id, ic.branch_id, ic.status AS connection_status
+	    FROM messaging_sender s JOIN integration_connection ic ON ic.id = s.connection_id
+	    WHERE s.id = $1 AND s.connection_id = $2 FOR SHARE OF s,ic
+2026-12-24 20:24:10.920 +03 [27924] HINT:  See server log for query details.
+2026-12-24 20:24:10.920 +03 [27924] CONTEXT:  while locking tuple (0,20) in relation "messaging_sender"
+2026-12-24 20:24:10.920 +03 [27924] STATEMENT:  UPDATE messaging_sender SET last_provider_error_code = NULL
+	        WHERE id = $1
+
+All deadlock times: 20:24:00.893, 20:24:05.018, 20:24:10.920, 20:24:14.913, 20:24:36.948, 20:24:38.087, 20:24:42.941, 20:24:42.941, 20:24:43.948, 20:24:44.949, 20:24:46.087, 20:25:12.976, 20:25:14.114, 20:25:18.976, 20:25:20.114, 20:25:28.990, 20:25:30.137, 20:25:49.013

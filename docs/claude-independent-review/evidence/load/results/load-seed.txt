@@ -1,0 +1,29 @@
+seeded 10001 at 0s
+size 197 MB took 3s
+integration_event 80032 50 MB | conversation_message 40016 31 MB | audit_log 30013 13 MB | message_delivery_event 60024 12 MB | lead_activity 40012 10112 kB | lead_field_value 40008 9688 kB | field_value_history 40008 9632 kB | lead 10002 8416 kB | outbound_send_attempt 20008 6840 kB | contact 10002 6816 kB | background_job 20008 4552 kB | conversation 5002 3648 kB
+seeded 60001 at 25s
+seeded 100000 at 45s
+size 1704 MB took 59s
+integration_event 800024 498 MB | conversation_message 400000 311 MB | audit_log 300661 143 MB | message_delivery_event 600000 119 MB | lead_activity 400712 98 MB | lead_field_value 400000 95 MB | field_value_history 400000 93 MB | lead 100000 81 MB | outbound_send_attempt 200000 63 MB | contact 100000 63 MB | background_job 200000 45 MB | conversation 50000 34 MB
+seeded 150000 at 27s
+seeded 200000 at 52s
+seeded 250000 at 80s
+seeded 300000 at 105s
+seeded 350000 at 134s
+seeded 400000 at 165s
+seeded 450000 at 200s
+seeded 500000 at 235s
+size 8400 MB took 255s
+integration_event 4000111 2474 MB | conversation_message 2000288 1548 MB | audit_log 1501309 708 MB | message_delivery_event 2999996 610 MB | lead_activity 2001492 491 MB | lead_field_value 2000000 474 MB | field_value_history 2000000 460 MB | lead 500000 410 MB | outbound_send_attempt 1000000 324 MB | contact 500000 317 MB | background_job 1000000 218 MB | conversation 250000 166 MB
+seeded 550000 at 42s
+seeded 600000 at 79s
+seeded 650000 at 119s
+seeded 700000 at 185s
+seeded 750000 at 259s
+seeded 800000 at 335s
+seeded 850000 at 412s
+seeded 900000 at 493s
+seeded 950000 at 584s
+seeded 1000000 at 677s
+size 16 GB took 707s
+integration_event 7999580 4948 MB | conversation_message 3999654 3088 MB | audit_log 3001786 1398 MB | message_delivery_event 6000048 1219 MB | lead_activity 4003062 980 MB | lead_field_value 4000050 941 MB | field_value_history 3999961 921 MB | lead 1000000 797 MB | outbound_send_attempt 1999993 647 MB | contact 1000000 635 MB | background_job 1999988 435 MB | conversation 500000 332 MB

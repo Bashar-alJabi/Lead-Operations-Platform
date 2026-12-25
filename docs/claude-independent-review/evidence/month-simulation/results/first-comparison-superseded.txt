@@ -1,0 +1,34 @@
+# Console output recovered word for word from the review session (2026-12-24 19:54 UTC). Not run again.
+# SUPERSEDED. The 84 differences came from my reference: it did not model the approved rule on protected payments after a branch transfer.
+# The corrected check is mc-1 to mc-4, with no difference. Kept so that the correction can be followed.
+loaded {
+  leads: 2701,
+  followups: 947,
+  conversations: 1882,
+  messages: 21292,
+  payments: 213,
+  protected: 4
+}
+overview { calls: 513, checks: 17751, mismatches: 25, ms: 9812 }
+drill-down lists 192 mismatches 31
+groups and authors 71 mismatches 37
+achievements 1260 mismatches 81
+lists and dashboard 101 mismatches 84
+filter "not paid" { analytics: '2504', leadsList: 2504, plainMeaning: 2500 }
+no follow-up { all: '2548', onlyOpenLeads: 1508 } unassigned { analytics: '10', dashboard: '6' } overdue leads incl closed { all: '149', open: 71 }
+month confirmations: organisation (UTC) 99 sum of branches (local) 99
+TOTAL checks 19375 mismatches 84
+{"where":"Admin  leads.paid","platform":"197","expected":"201"}
+{"where":"Admin  leads.enrolled","platform":"197","expected":"201"}
+{"where":"Admin  conversion.converted","platform":"197","expected":"201"}
+{"where":"Admin  conversion.rate","platform":"7.29","expected":"7.44"}
+{"where":"Admin attention=YES leads.paid","platform":"26","expected":"27"}
+{"where":"Admin attention=YES leads.enrolled","platform":"26","expected":"27"}
+{"where":"Admin attention=YES conversion.converted","platform":"26","expected":"27"}
+{"where":"Admin attention=YES conversion.rate","platform":"8.50","expected":"8.82"}
+{"where":"Admin attention=YES revenue","platform":[["EUR","LIVE","25557.45","23"],["USD","LIVE","1351.30","3"]],"expected":[["EUR","LIVE","26179.53","24"],["USD","LIVE","1351.30","3"]]}
+{"where":"Admin attention=YES payments","platform":[["LIVE|CONFIRMED","26"]],"expected":[["LIVE|CONFIRMED","27"]]}
+{"where":"Admin attention=YES enrollment_records","platform":"26","expected":"27"}
+{"where":"Admin  leads.paid","platform":"197","expected":"201"}
+{"where":"Admin  leads.enrolled","platform":"197","expected":"201"}
+{"where":"Admin  conversion.converted","platform":"197","expected":"201"}

@@ -1,0 +1,22 @@
+TAP version 13
+REPRO phone only 200 {"received":1,"created":1} stored 1
+REPRO username user without phone 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 1
+REPRO mixed batch 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 1
+REPRO played status 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"}
+REPRO delivered+played batch 400 stored 1
+REPRO connection shows failure? {"status":"CONNECTED","last_failure_at":null,"last_error_code":null}
+# Subtest: durable messaging events roll back partial changes, bound failures, enforce recovery scope and run independently of sends
+ok 1 - durable messaging events roll back partial changes, bound failures, enforce recovery scope and run independently of sends
+  ---
+  duration_ms: 12285.6744
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12301.9552

@@ -1,0 +1,21 @@
+
+## setting while campaign is active
+set | 200 {"version":1,"runtimeImplemented":false}
+
+## customer returns to a closed lead, setting on
+close | 200 {"lifecycle":"CLOSED"} {"lifecycle":"CLOSED","state":"HUMAN_ACTIVE","ct":"HUMAN","r":null}
+returns | PROCESSED  {"lifecycle":"OPEN","state":"WAITING_FOR_HUMAN","ct":"NONE","r":"NO_HUMAN_CONTROLLER"}
+agent reply | {"error":"NO_HUMAN_CONTROLLER","message":"NO_HUMAN_CONTROLLER"}
+take over | 200 {"id":"ee6990f4-40a9-46bd-85a3-cef13508702e","deliveryState":"QUEUED","existing":false}
+
+## customer returns to a closed conversation of an open lead, setting on
+returns | 200 PROCESSED  {"lifecycle":"OPEN","state":"WAITING_FOR_HUMAN","ct":"NONE","r":"NO_HUMAN_CONTROLLER"}
+
+## same without the setting
+returns | NEEDS_ATTENTION CLOSED_LEAD_REQUIRES_REVIEW {"lifecycle":"CLOSED","state":"HUMAN_ACTIVE","ct":"HUMAN","r":null}
+
+## one customer, two open conversations
+second conversation opened | 201
+plain message | NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS
+answer that quotes our message | 202 SENT PROCESSED  true
+after closing the second lead | 200 NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS

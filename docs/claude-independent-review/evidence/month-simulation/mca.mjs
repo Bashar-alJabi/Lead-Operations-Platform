@@ -1,0 +1,10 @@
+// Independent Claude Review evidence. How many messages needed a manager although only one lead was open.
+// Findings: CLAUDE-040. Tested revision: b43b29d. Archived copy with safety changes; read evidence/README.md first.
+import {ownUrl} from './review-guard.mjs';
+import postgres from 'postgres';import {readFileSync} from 'node:fs';const db=postgres(ownUrl(readFileSync('../out/month-url.txt','utf8').trim()),{max:1});
+// messages that needed a manager because the customer had several conversations: how many leads were really open at that moment?
+const ev=await db`SELECT e.id,e.received_at t,e.connection_id c,e.sender_id s,e.participant_ref p FROM integration_event e WHERE e.event_kind='INBOUND_MESSAGE' AND EXISTS(SELECT 1 FROM audit_log a WHERE a.action LIKE 'INBOUND%REV%' AND a.target_id=e.id::text)`.catch(e=>{console.log(e.message);return [];});console.log('events via audit',ev.length);
+const cv=await db`SELECT cv.lead_id l,cv.connection_id c,cv.sender_id s,cv.participant_ref p,cv.started_at a,cv.closed_at z FROM operational_conversation cv`;const lc=await db`SELECT lead_id l,created_at t,detail->>'to' x FROM lead_activity WHERE event_type='LIFECYCLE_CHANGED' ORDER BY created_at`;
+const L=new Map();for(const r of lc){let a=L.get(r.l);if(!a)L.set(r.l,a=[]);a.push(r);}const at=(l,t)=>{let s='OPEN';for(const r of L.get(l)??[])if(r.t<=t)s=r.x;return s;};const K=new Map();for(const c of cv){const k=c.c+c.s+c.p;let a=K.get(k);if(!a)K.set(k,a=[]);a.push(c);}
+const all=await db`SELECT e.received_at t,e.connection_id c,e.sender_id s,e.participant_ref p FROM integration_event e WHERE e.event_kind='INBOUND_MESSAGE'`;let multi=0,one=0,none=0,more=0;for(const e of all){const a=(K.get(e.c+e.s+e.p)??[]).filter(c=>c.a<=e.t&&(!c.z||c.z>e.t));if(a.length<2)continue;multi++;const o=a.filter(c=>at(c.l,e.t)==='OPEN').length;if(o===0)none++;else if(o===1)one++;else more++;}
+console.log('messages from customers with several live conversations',multi,'| exactly one open lead',one,'| no open lead',none,'| several open leads',more);await db.end();

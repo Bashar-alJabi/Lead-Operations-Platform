@@ -1,0 +1,19 @@
+# The last part used a wrong route of mine and was refused with 404. biz8b.txt is the corrected run of that part.
+
+## direct reassignment (control case)
+assign | 200 {"state":"HUMAN_ACTIVE","ct":"HUMAN","r":null} [{"status":"OPEN","owner":"P0"}] send 202
+
+## unassign, then assign
+old owner | P4 new P0
+unassign | 200 {"state":"WAITING_FOR_HUMAN","ct":"NONE","r":"LEAD_UNASSIGNED"} [{"status":"OPEN","owner":null}]
+assign | 200 {"state":"WAITING_FOR_HUMAN","ct":"NONE","r":"LEAD_UNASSIGNED"} [{"status":"OPEN","owner":"P0"}]
+new agent sees follow-ups on the lead | 200 1
+new agent dashboard counts | {"total":"2","active":"2","overdue":"0","dueToday":"2","handoffs":"0","newToday":"2","unassigned":"0","enrollments":"0","awaitingReply":"0","pendingPayment":"0","confirmedPayments":"0","integrationAlerts":null,"monthlyEnrollments":"0","monthlyConfirmedPayments":"0"}
+after it becomes overdue: agent | {"total":"2","active":"2","overdue":"1","dueToday":"1","handoffs":"0","newToday":"2","unassigned":"0","enrollments":"0","awaitingReply":"0","pendingPayment":"0","confirmedPayments":"0","integrationAlerts":null,"monthlyEnrollments":"0","monthlyConfirmedPayments":"0"}
+manager | {"total":"2","active":"2","overdue":"1","dueToday":"1","handoffs":"0","newToday":"2","unassigned":"0","enrollments":"0","awaitingReply":"0","pendingPayment":"0","confirmedPayments":"0","integrationAlerts":"0","monthlyEnrollments":"0","monthlyConfirmedPayments":"0"}
+new agent completes it | 200 {"version":4,"status":"COMPLETED"}
+new agent notifications | ["LEAD_ASSIGNED","LEAD_REASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_REASSIGNED","LEAD_CREATED","LEAD_ASSIGNED"]
+
+## employee leaves, campaign paused, manager then hands out the leads
+pause | 404 Not Found
+preview | 404 {"message":"Route GET:/api/users/ab98bfea-283b-46e1-ac12-5495d8a88f59/deactivation-preview not found","error":"Not Found","statusCode":404}

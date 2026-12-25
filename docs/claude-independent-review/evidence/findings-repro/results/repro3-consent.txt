@@ -1,0 +1,26 @@
+TAP version 13
+# REPRO not shared: manager revoke 200 {"version":2,"unchanged":false}
+# REPRO not shared: manager re-grant 200 {"version":3,"unchanged":false}
+# REPRO agent revoke 403 {"error":"FORBIDDEN","message":"FORBIDDEN"}
+# REPRO shared: branch A manager revoke 403 {"error":"CONTACT_SHARED_ACROSS_BRANCHES","message":"CONTACT_SHARED_ACROSS_BRANCHES"}
+# REPRO shared: branch A manager do-not-contact 403 {"error":"CONTACT_SHARED_ACROSS_BRANCHES","message":"CONTACT_SHARED_ACROSS_BRANCHES"}
+# REPRO shared: branch B manager revoke 403 {"error":"CONTACT_SHARED_ACROSS_BRANCHES","message":"CONTACT_SHARED_ACROSS_BRANCHES"}
+# REPRO shared: branch B manager reads 200 {"contact_id":"1213036e-6318-447a-80e7-8e3894300dcd","status":"GRANTED","do_not_contact":false,"evidence":"Signed form, branch A internal note","source":"Customer asked","updated_at":"2026-12-24T16:02:03.297Z","version":3,"editable":false}
+# REPRO after refused revoke, new message accepted 202
+# REPRO shared: admin revoke 200 {"version":4,"unchanged":false}
+# REPRO provider calls after admin revoke 0
+# Subtest: message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+ok 1 - message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+  ---
+  duration_ms: 2167.1106
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2484.5829

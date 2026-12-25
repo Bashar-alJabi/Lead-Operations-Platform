@@ -1,0 +1,12 @@
+-- with x as (select distinct on (kind) * from (select case when k.status<>'ACTIVE' then 'PAUSED' when cv.needs_a => 11
+{"kind":"AI_HUMAN_HANDOFF_REQUESTED","lead":"dbd80108-522f-48e1-81c1-c2755b365655","agent":"Dubai 3","branch":"Dubai"}
+{"kind":"AI_INITIAL_CONTACT_BLOCKED","lead":"009a92aa-be93-4a58-87fe-963466f686f2","agent":"Dubai 6","branch":"Dubai"}
+{"kind":"FREE","lead":"00da8c07-cc02-4de0-8d15-7909dc431e55","agent":"Dubai 4","branch":"Dubai"}
+{"kind":"LEAD_UNASSIGNED","lead":"39470449-3b23-4535-a97b-6776bcb61209","agent":"Dubai 1","branch":"Dubai"}
+{"kind":"NO_HUMAN_CONTROLLER","lead":"0b4d9595-5991-4101-87f3-26dba89b8ee4","agent":"Paris 1","branch":"Paris"}
+{"kind":"NOCONSENT","lead":"0053f563-f674-42b6-bd86-8fdb3d8b03d8","agent":"Dubai 1","branch":"Dubai"}
+{"kind":"OLD24H","lead":"00499aef-e110-4f81-ada6-b44ce27a3810","agent":"Paris 3","branch":"Paris"}
+{"kind":"PAUSED","lead":"09be5680-0c3a-40a2-bf55-c2db65ae2d98","agent":"New York 5","branch":"New York"}
+{"kind":"PINNED_CONNECTION_NOT_READY","lead":"011a2c55-da96-4a6e-a541-b64fbefe3bbe","agent":"Istanbul 5","branch":"Istanbul"}
+{"kind":"STOP","lead":"01949544-224b-406d-990c-968f073882dd","agent":"Dubai 1","branch":"Dubai"}
+{"kind":"TEMPLATE_REQUIRED","lead":"05e563fb-e9ef-427d-b98b-854e5ca14223","agent":"Istanbul 2","branch":"Istanbul"}

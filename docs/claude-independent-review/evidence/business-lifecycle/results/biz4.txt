@@ -1,0 +1,26 @@
+# Lines F9, F10 and S4 show my first helper, not the product: it dated a payment a moment before its request, so two payments were rightly not counted.
+# biz5.txt, line F9, is the correct result. The archived scripts contain the corrected helper and now print "2 1", "USD 70.00" and "5 paid".
+F1 agent asks, agent confirms | 403 manager confirms 200 {"paid":1,"enrolled":1} lead OPEN
+   same proof again | BANK_REQUEST_ALREADY_CONFIRMED
+   agent told | ["ENROLLMENT_CONFIRMED","PAYMENT_CONFIRMED"]
+F2 before reassignment: agent | 1 paid 500.00EUR other 0 paid 0 manager 1 paid 500.00EUR
+   after reassignment: agent | 0 paid 0 other 1 paid 500.00EUR manager 1 paid 500.00EUR
+F3 transfer after payment | 200 
+   month result now: source manager | 0 paid 0 destination manager 0 paid 0 super admin all 1 paid 500.00EUR admin Paris 1 paid 500.00EUR admin Dubai 0 paid 0
+   destination manager sees payments? | 0 asks again 201
+F4 pays after reassignment and after the lead was closed | 200 {"paid":1,"enrolled":1} CLOSED
+F5 transfer while request pending | {"error":"LEAD_TRANSFER_PAYMENT_REVIEW","message":"LEAD_TRANSFER_PAYMENT_REVIEW"}
+F6 second open request for the same lead | 201 
+   both paid | 200 {"paid":2,"enrolled":2}
+F7 bank received 995 after fees | {"error":"BANK_CONFIRMATION_MISMATCH","message":"BANK_CONFIRMATION_MISMATCH"}
+   new request for 995, true bank date | 202  {"paid":0,"enrolled":0}
+   super admin tries | 202 {"paid":0,"enrolled":0}
+   what is shown | ["BANK_SETTLEMENT_PREDATES_REQUEST","BANK_SETTLEMENT_PREDATES_REQUEST"]
+F8 customer paid yesterday, request recorded today | 202 {"paid":0,"enrolled":0}
+   close as unpaid | 400 INVALID_REQUEST
+F9 TEST money separate | 2 0 agent sees test request 0
+F10 currencies | ["EUR 1300.00"]
+F11 campaign ended, customer pays | 200 new request in ended campaign allowed
+S4 leaver with active campaign: owned | 5 {"ok":true,"reassigned":5,"review":0} before leaving result 4 paid 1700.00EUR
+A3 average response per agent (hours) | ["D0 0.02","D1 144.00"]
+   new agent own page (hours) | 144.00

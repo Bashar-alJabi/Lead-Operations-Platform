@@ -1,0 +1,91 @@
+## 10k users=10 think=5000ms 18s | req 40 = 2/s | p50 10 p95 68 p99 170 max 170 ms | errors 0 | API cpu 0.00 cores rss 185 MB | PG cpu 0.02 cores | db conns 5 active avg 0.0 lockwait avg 0.0
+   indicator 8/170/170(7) · search phone 40/40/40(2) · list 10/18/18(6) · detail 9/36/36(4) · fields 11/40/40(4) · followups 23/46/46(4) · finance 16/66/66(4) · activity 14/68/68(4) · note write 10/10/10(1) · search text 26/26/26(1) · dashboard 52/52/52(2) · conversation 10/10/10(1)
+## 10k users=50 think=5000ms 19s | req 218 = 12/s | p50 6 p95 22 p99 43 max 134 ms | errors 0 | API cpu 0.02 cores rss 100 MB | PG cpu 0.05 cores | db conns 6 active avg 0.0 lockwait avg 0.0
+   fields 6/11/11(25) · detail 7/14/20(25) · finance 6/11/38(25) · followups 6/14/19(25) · activity 6/11/17(25) · list 7/20/31(31) · indicator 4/7/13(22) · conversation 4/11/11(15) · note write 5/7/7(7) · search text 13/134/134(5) · search phone 14/29/29(7) · dashboard 40/45/45(6)
+## 10k users=200 think=5000ms 19s | req 310 = 17/s | p50 5 p95 10 p99 16 max 18 ms | errors 0 | API cpu 0.02 cores rss 117 MB | PG cpu 0.04 cores | db conns 6 active avg 0.0 lockwait avg 0.0
+   dashboard 15/18/18(9) · indicator 4/6/6(14) · conversation 3/5/5(10) · note write 5/7/8(24) · fields 5/7/8(38) · finance 5/8/8(38) · detail 5/8/9(38) · followups 5/8/8(38) · activity 5/8/8(38) · list 6/10/13(53) · search phone 12/16/16(7) · search text 10/12/12(3)
+## 10k users=500 think=5000ms 19s | req 438 = 23/s | p50 5 p95 25 p99 43 max 186 ms | errors 0 | API cpu 0.03 cores rss 124 MB | PG cpu 0.07 cores | db conns 10 active avg 0.1 lockwait avg 0.0
+   detail 5/10/37(52) · followups 5/18/49(52) · fields 5/13/43(52) · list 6/11/24(61) · activity 6/23/45(52) · finance 6/18/51(52) · conversation 3/12/17(32) · search text 13/29/29(12) · indicator 4/6/7(38) · dashboard 18/40/40(11) · search phone 26/34/34(12) · note write 3/6/6(11) · analytics 186/186/186(1)
+## 10k-max users=20 think=0ms 10s | req 22983 = 2295/s | p50 15 p95 28 p99 41 max 322 ms | errors 0 | API cpu 1.19 cores rss 311 MB | PG cpu 4.45 cores | db conns 10 active avg 4.8 lockwait avg 0.0
+   note write 14/23/35(665) · conversation 13/24/36(872) · list 15/26/33(3118) · fields 14/24/32(2978) · finance 16/26/34(2978) · followups 15/26/33(2978) · search phone 24/58/292(515) · activity 15/25/33(2978) · indicator 13/23/28(1829) · detail 15/25/32(2978) · search text 22/44/233(469) · dashboard 29/46/59(613) · analytics 68/298/298(12)
+   top: 8.0s total, mean 14.8ms x543: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 5.2s total, mean 10.5ms x490: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 2.4s total, mean 0.7ms x3269: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 0.8s total, mean 1.3ms x627: WITH  cope_clock AS (
+        SELECT  tatement_time tamp() AS now, COALESCE((SELECT timezone FROM branch
+          WHERE id=$1 AND organization_id=$2), $3) AS timezone
+  
+   top: 0.7s total, mean 0.2ms x2760: SELECT a.id,CASE WHEN a.id>=COALESCE($1::bigint,$2) THEN a.actor_u er_id END AS actor_u er_id,
+          a.event_type,CASE WHEN a.id>=COALESCE($3::bigint,$4) OR a.event_t
+   top: 0.7s total, mean 0.2ms x2760: SELECT id,CASE WHEN id>=COALESCE($1::bigint,$2) THEN actor_u er_id END AS actor_u er_id,
+        event_type,CASE WHEN id>=COALESCE($3::bigint,$4) OR event_type=$5 THEN de
+## 100k users=10 think=5000ms 17s | req 40 = 2/s | p50 12 p95 357 p99 365 max 365 ms | errors 0 | API cpu 0.01 cores rss 187 MB | PG cpu 0.07 cores | db conns 6 active avg 0.1 lockwait avg 0.0
+   note write 59/59/59(2) · conversation 25/25/25(2) · dashboard 99/99/99(1) · search phone 34/34/34(2) · indicator 6/16/16(4) · list 8/8/8(2) · fields 9/59/59(5) · finance 14/68/68(5) · followups 16/70/70(5) · activity 10/79/79(5) · detail 9/85/85(5) · search text 365/365/365(2)
+## 100k users=50 think=5000ms 19s | req 247 = 13/s | p50 7 p95 19 p99 45 max 83 ms | errors 0 | API cpu 0.03 cores rss 99 MB | PG cpu 0.05 cores | db conns 10 active avg 0.1 lockwait avg 0.0
+   list 7/16/25(36) · search text 15/19/19(8) · finance 7/17/45(33) · activity 7/27/41(33) · followups 7/18/43(33) · fields 7/17/37(33) · detail 7/15/18(33) · note write 5/11/11(7) · search phone 24/24/24(2) · dashboard 41/83/83(6) · conversation 3/18/18(9) · indicator 5/8/8(14)
+## 100k users=200 think=5000ms 19s | req 876 = 47/s | p50 5 p95 13 p99 34 max 487 ms | errors 0 | API cpu 0.06 cores rss 139 MB | PG cpu 0.16 cores | db conns 10 active avg 0.1 lockwait avg 0.0
+   note write 3/6/7(28) · list 5/12/34(115) · followups 5/9/10(113) · finance 5/9/10(113) · detail 5/9/11(113) · activity 5/9/10(113) · fields 5/9/9(113) · indicator 3/7/10(72) · conversation 4/11/14(32) · search phone 13/209/209(20) · search text 13/183/183(18) · dashboard 16/42/53(25) · analytics 487/487/487(1)
+## 100k users=500 think=5000ms 19s | req 2319 = 120/s | p50 4 p95 11 p99 26 max 567 ms | errors 0 | API cpu 0.10 cores rss 179 MB | PG cpu 0.34 cores | db conns 10 active avg 0.5 lockwait avg 0.0
+   dashboard 14/29/58(69) · fields 4/7/10(300) · finance 4/7/10(300) · followups 4/7/10(300) · detail 4/7/11(300) · activity 4/8/10(300) · conversation 2/6/6(86) · list 4/7/8(306) · note write 3/5/28(69) · search text 9/192/209(52) · indicator 2/5/6(193) · search phone 9/207/211(42) · analytics 567/567/567(2)
+## 100k-max users=20 think=0ms 10s | req 21105 = 2095/s | p50 16 p95 29 p99 43 max 2523 ms | errors 0 | API cpu 1.17 cores rss 319 MB | PG cpu 5.54 cores | db conns 10 active avg 4.8 lockwait avg 0.0
+   list 16/24/32(2729) · indicator 14/21/27(1600) · fields 15/23/31(2787) · finance 16/25/33(2787) · followups 16/25/32(2787) · detail 15/24/32(2787) · search text 25/45/310(463) · activity 16/24/33(2787) · conversation 14/24/37(716) · dashboard 31/71/201(535) · note write 15/23/31(674) · search phone 28/48/348(447) · analytics 579/702/702(6)
+   top: 14.7s total, mean 28.7ms x513: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 12.7s total, mean 23.4ms x543: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 4.6s total, mean 507.1ms x9: WITH reporting_ cope AS MATERIALIZED (
+  SELECT l.id,l.organization_id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l. ource_kind,l.created_at,l.
+   top: 2.5s total, mean 4.0ms x632: WITH  cope_clock AS (
+        SELECT  tatement_time tamp() AS now, COALESCE((SELECT timezone FROM branch
+          WHERE id=$1 AND organization_id=$2), $3) AS timezone
+  
+   top: 1.9s total, mean 0.6ms x3188: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 1.0s total, mean 260.0ms x4: WITH  cope_clock AS (
+        SELECT  tatement_time tamp() AS now, COALESCE((SELECT timezone FROM branch
+          WHERE id=$1 AND organization_id=$2), $3) AS timezone
+  
+## 500k users=10 think=5000ms 16s | req 41 = 3/s | p50 12 p95 72 p99 87 max 87 ms | errors 0 | API cpu 0.01 cores rss 186 MB | PG cpu 0.04 cores | db conns 5 active avg 0.0 lockwait avg 0.0
+   list 11/83/83(6) · conversation 18/18/18(2) · indicator 12/14/14(5) · detail 16/47/47(5) · fields 12/44/44(5) · activity 16/61/61(5) · followups 9/64/64(5) · finance 11/66/66(5) · search phone 72/72/72(1) · dashboard 87/87/87(1) · search text 46/46/46(1)
+## 500k users=50 think=5000ms 18s | req 250 = 14/s | p50 6 p95 27 p99 63 max 518 ms | errors 0 | API cpu 0.02 cores rss 99 MB | PG cpu 0.08 cores | db conns 7 active avg 0.1 lockwait avg 0.0
+   fields 5/12/13(35) · finance 5/10/19(35) · followups 5/20/21(35) · detail 6/13/23(35) · activity 5/10/30(35) · indicator 5/8/8(13) · conversation 6/14/14(14) · list 6/31/39(34) · dashboard 63/63/63(2) · note write 7/32/32(6) · search text 65/518/518(4) · search phone 48/48/48(2)
+## 500k users=200 think=5000ms 19s | req 947 = 49/s | p50 4 p95 24 p99 46 max 1049 ms | errors 0 | API cpu 0.05 cores rss 103 MB | PG cpu 0.32 cores | db conns 10 active avg 0.2 lockwait avg 0.0
+   fields 4/7/18(125) · activity 5/8/24(125) · followups 4/8/18(125) · finance 4/8/22(125) · list 4/9/12(122) · detail 5/8/15(125) · note write 3/5/5(27) · indicator 3/5/6(65) · search text 24/72/72(15) · search phone 33/1047/1049(25) · conversation 3/10/22(39) · dashboard 24/52/55(29)
+## 500k users=500 think=5000ms 20s | req 2358 = 118/s | p50 4 p95 19 p99 37 max 3042 ms | errors 0 | API cpu 0.11 cores rss 117 MB | PG cpu 1.05 cores | db conns 10 active avg 1.1 lockwait avg 0.0
+   indicator 2/4/6(194) · followups 4/7/8(312) · activity 4/7/8(312) · finance 4/7/8(312) · fields 4/6/8(312) · detail 4/7/8(312) · list 4/6/7(288) · conversation 1/4/6(90) · note write 3/5/6(71) · search phone 29/1307/1404(40) · dashboard 19/299/447(64) · search text 27/903/960(49) · analytics 3042/3042/3042(2)
+## 500k-max users=20 think=0ms 12s | req 16904 = 1412/s | p50 17 p95 38 p99 64 max 8588 ms | errors 1 | API cpu 0.89 cores rss 308 MB | PG cpu 6.26 cores | db conns 10 active avg 6.0 lockwait avg 0.0
+   indicator 15/24/30(1313) · fields 16/25/33(2203) · note write 15/23/29(555) · list 17/26/40(2265) · followups 17/26/33(2203) · finance 18/27/35(2203) · activity 17/26/34(2203) · detail 17/25/32(2203) · conversation 15/27/39(598) · dashboard 36/60/399(452) · search phone 50/77/1345(351) · search text 46/74/1123(353) · analytics 8588/8588/8588(2)
+   BAD {"analytics 500 {\"error\":\"INTERNAL_ERROR\"}":1}
+   top: 25.1s total, mean 59.9ms x419: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 22.5s total, mean 53.4ms x422: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 9.3s total, mean 3101.8ms x3: WITH reporting_ cope AS MATERIALIZED (
+  SELECT l.id,l.organization_id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l. ource_kind,l.created_at,l.
+   top: 8.3s total, mean 15.1ms x548: WITH  cope_clock AS (
+        SELECT  tatement_time tamp() AS now, COALESCE((SELECT timezone FROM branch
+          WHERE id=$1 AND organization_id=$2), $3) AS timezone
+  
+   top: 1.5s total, mean 0.6ms x2715: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 0.8s total, mean 0.7ms x1020: SELECT l.id,cv.id cv,c.phone_normalized p FROM lead l JOIN contact c ON c.id=l.contact_id LEFT JOIN conver ation cv ON cv.lead_id=l.id WHERE ($1 OR l.a igned_agent_id=$2)
+## 1M users=10 think=5000ms 18s | req 44 = 2/s | p50 18 p95 166 p99 490 max 490 ms | errors 0 | API cpu 0.01 cores rss 180 MB | PG cpu 0.03 cores | db conns 10 active avg 0.0 lockwait avg 0.0
+   conversation 99/99/99(2) · list 10/490/490(7) · fields 38/159/159(6) · detail 34/166/166(6) · followups 45/159/159(6) · finance 57/159/159(6) · activity 49/169/169(6) · note write 10/12/12(3) · indicator 16/16/16(2)
+## 1M users=50 think=5000ms 18s | req 229 = 12/s | p50 8 p95 75 p99 268 max 286 ms | errors 0 | API cpu 0.03 cores rss 105 MB | PG cpu 0.12 cores | db conns 10 active avg 0.1 lockwait avg 0.0
+   list 7/31/33(30) · indicator 5/16/16(13) · fields 6/14/14(31) · detail 9/18/21(31) · finance 7/20/22(31) · followups 7/13/28(31) · activity 8/15/34(31) · search text 163/268/268(5) · note write 6/9/9(8) · dashboard 75/159/159(9) · conversation 10/14/14(7) · search phone 286/286/286(2)
+## 1M users=200 think=5000ms 22s | req 908 = 41/s | p50 6 p95 337 p99 606 max 8299 ms | errors 1 | API cpu 0.04 cores rss 146 MB | PG cpu 0.58 cores | db conns 10 active avg 1.7 lockwait avg 0.0
+   list 5/113/359(125) · indicator 2/17/487(82) · fields 5/106/373(113) · finance 5/104/463(113) · followups 5/104/536(113) · activity 9/258/461(113) · detail 10/432/537(113) · conversation 6/194/509(37) · dashboard 125/606/803(28) · search text 232/1755/2393(24) · search phone 209/842/842(14) · note write 5/133/274(32) · analytics 8299/8299/8299(1)
+   BAD {"analytics 500 {\"error\":\"INTERNAL_ERROR\"}":1}
+## 1M users=500 think=5000ms 20s | req 2283 = 115/s | p50 4 p95 47 p99 113 max 8194 ms | errors 2 | API cpu 0.12 cores rss 114 MB | PG cpu 2.51 cores | db conns 10 active avg 2.7 lockwait avg 0.0
+   conversation 2/15/41(86) · fields 4/14/37(290) · followups 5/19/28(290) · list 4/9/17(320) · finance 4/16/26(290) · activity 5/20/31(290) · detail 5/20/30(290) · dashboard 41/913/1791(65) · search phone 81/148/3378(46) · indicator 2/8/16(190) · note write 3/12/18(70) · search text 65/1156/1814(53) · analytics 8142/8194/8194(3)
+   BAD {"analytics 500 {\"error\":\"INTERNAL_ERROR\"}":2}
+## 1M-max users=20 think=0ms 16s | req 12914 = 796/s | p50 20 p95 54 p99 103 max 8129 ms | errors 2 | API cpu 0.53 cores rss 233 MB | PG cpu 5.63 cores | db conns 10 active avg 5.4 lockwait avg 0.0
+   fields 19/33/46(1694) · list 20/36/51(1731) · followups 20/35/49(1694) · finance 21/36/49(1694) · activity 20/35/48(1694) · detail 19/33/48(1694) · note write 18/32/48(389) · indicator 17/32/45(997) · conversation 18/34/49(454) · search phone 83/146/2936(277) · search text 75/117/238(286) · dashboard 46/74/116(309) · analytics 8129/8129/8129(1)
+   BAD {"analytics 500 {\"error\":\"INTERNAL_ERROR\"}":1,"search phone 500 {\"error\":\"INTERNAL_ERROR\"}":1}
+   top: 41.0s total, mean 111.3ms x368: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 39.6s total, mean 117.2ms x338: SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l.ver ion,l. ource_kind,l.need _attention_rea on,l.created_at,l.created_at::text AS cur 
+   top: 18.5s total, mean 45.1ms x411: WITH  cope_clock AS (
+        SELECT  tatement_time tamp() AS now, COALESCE((SELECT timezone FROM branch
+          WHERE id=$1 AND organization_id=$2), $3) AS timezone
+  
+   top: 7.5s total, mean 7480.9ms x1: WITH reporting_ cope AS MATERIALIZED (
+  SELECT l.id,l.organization_id,l.branch_id,l.campaign_id,l.contact_id,l.a igned_agent_id,l.lifecycle,l. ource_kind,l.created_at,l.
+   top: 2.3s total, mean 0.6ms x4256: SELECT id FROM lead_activity WHERE lead_id=$1 AND event_type=$2
+    ORDER BY created_at DESC,id DESC LIMIT $3
+   top: 2.1s total, mean 0.3ms x6402: SELECT l.id, l.branch_id, l.campaign_id, l.contact_id, l.a igned_agent_id, l.lifecycle, l.ver ion,
+      l. ource_kind, l.need _attention_rea on, l.created_at, l.updated_
+ALLDONE

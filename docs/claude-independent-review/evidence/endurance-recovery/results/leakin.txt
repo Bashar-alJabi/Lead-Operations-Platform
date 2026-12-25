@@ -1,0 +1,11 @@
+# Console output recovered word for word from the review session (2026-12-24 17:27 UTC). Not run again.
+start heap 7.8 rss 54
+processed 500 heap 8.4 rss 84 2s
+processed 1000 heap 8.4 rss 111 4s
+processed 1500 heap 8.4 rss 112 6s
+processed 2000 heap 7.3 rss 112 7s
+processed 2500 heap 7.3 rss 112 9s
+processed 3000 heap 7.3 rss 113 11s
+processed 3500 heap 7.3 rss 112 12s
+processed 4000 heap 7.3 rss 112 14s
+[{"state":"PROCESSED","f":null,"n":4000}]

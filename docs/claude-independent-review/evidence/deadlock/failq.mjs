@@ -1,0 +1,6 @@
+// Independent Claude Review evidence. Reads the final message states of both deadlock databases.
+// Findings: CLAUDE-036. Tested revision: b43b29d. Archived copy with safety changes; read evidence/README.md first.
+import {PG_CTL} from './review-guard.mjs';
+import {spawnSync} from 'node:child_process';import {readFileSync} from 'node:fs';import {resolve} from 'node:path';import postgres from 'postgres';const bin=PG_CTL;
+for(const t of ['before','after']){const d=resolve('../pg/dl-'+t);const port=readFileSync(d+'/postgresql.conf','utf8').match(/\nport=(\d+)/g).pop().trim().slice(5);spawnSync(bin,['start','-w','-D',d,'-l',resolve('../out/failq-'+t+'.log')],{stdio:'ignore',windowsHide:true});
+const db=postgres(`postgres://lead_operations_test:x@127.0.0.1:${port}/lead_operations_test`,{max:1,onnotice(){}});console.log(t,JSON.stringify(await db`SELECT last_error_code e,delivery_state s,count(*)::int n FROM conversation_message WHERE body='soak answer' GROUP BY 1,2 ORDER BY 3 DESC`));console.log(t,JSON.stringify(await db`SELECT needs_attention_reason r,count(*)::int n FROM conversation GROUP BY 1`));await db.end();spawnSync(bin,['stop','-m','fast','-D',d],{stdio:'ignore',windowsHide:true});}

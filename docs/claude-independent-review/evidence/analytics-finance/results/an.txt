@@ -1,0 +1,19 @@
+# Console output recovered word for word from the review session (2026-12-24 19:31 UTC). Not run again.
+ledger {
+  leads: 900,
+  contacts: 734,
+  followups: 1374,
+  conversations: 718,
+  messages: 2883,
+  payments: 492,
+  confirmed: 318
+}
+overview { calls: 355, checks: 12297, mismatches: 0, ms: 3645 }
+drill-down lists 256 mismatches 0
+groups and authors 52 mismatches 0
+achievements 910 mismatches 0
+lists and dashboard 76 mismatches 0
+filter "not paid" { analytics: '720', leadsList: 695, plainMeaning: 695 }
+no follow-up { all: '491', onlyOpenLeads: 290 } unassigned { analytics: '126', dashboard: '81' } overdue leads incl closed { all: '249', open: 145 }
+month confirmations: organisation (UTC) 167 sum of branches (local) 167
+TOTAL checks 13591 mismatches 0

@@ -1,0 +1,34 @@
+# Rerun from this archive, 2026-12-25, 45 s of load per side (the original used 100 s).
+== before (dist)
+start total 350 MB handles 601 server 215/249 msg 73/176 events 62/176 ai undefined/undefined cpu 2s | req 32 p50 448 p95 489 p99 492 | in 30 replies 0 | {"conns":3,"queued":0,"received":0,"unknown":0,"mb":"63","pulses":2}
+end total 329 MB handles 1981 server 166/1620 msg 74/185 events 89/176 ai undefined/undefined cpu 7s | req 1672 p50 9 p95 24 p99 880 | in 1396 replies 172 | {"conns":12,"queued":18,"received":0,"unknown":0,"mb":"69","pulses":2}
+statuses {"webhook ok":1396,"reply ok":188,"staff ok":136,"reply 409 {\"error\":\"TEMPLATE_REQUIRED\",\"message\":\"TEMPLATE_REQUIRED\"}":4}
+drained total 335 MB handles 615 server 165/254 msg 75/185 events 95/176 ai undefined/undefined cpu 7s | req 16 p50 10 p95 12 p99 12 | in 1396 replies 188 | {"conns":2,"queued":0,"received":0,"unknown":1,"mb":"70","pulses":2}
+growth per process MB {"server":"215->165","messaging-events-worker":"62->95","messaging-worker":"73->75"}
+stderr lines {"server":0,"messaging-events-worker":0,"messaging-worker":1} dead []
+messages [{"direction":"INBOUND","s":"RECEIVED","n":1396},{"direction":"OUTBOUND","s":"SENT","n":187},{"direction":"OUTBOUND","s":"UNKNOWN","n":1}]
+duplicate provider ids 0 connections [{"status":"CONNECTED","n":8}]
+largest tables integration_event 17396/118 11MB, conversation_message 9643/14 7MB, audit_log 7900/0 3MB, message_delivery_event 12000/0 2MB, lead_activity 8000/0 2MB, lead_field_value 8000/0 2MB
+graceful stop {"server":"18ms code 0","messaging-events-worker":"14ms code 0","messaging-worker":"14ms code 0"}
+attempts [{"state":"ACKNOWLEDGED","n":187},{"state":"UNKNOWN","n":1}] events [{"state":"PROCESSED","failure_code":null,"n":1724}]
+deadlocks 8 victim=send 1 pg stop 0
+
+== after (dist-fix)
+start total 351 MB handles 601 server 216/249 msg 73/176 events 62/176 ai undefined/undefined cpu 2s | req 32 p50 454 p95 500 p99 503 | in 30 replies 0 | {"conns":3,"queued":0,"received":0,"unknown":0,"mb":"63","pulses":2}
+end total 324 MB handles 2037 server 168/1676 msg 75/185 events 81/176 ai undefined/undefined cpu 7s | req 1750 p50 7 p95 14 p99 41 | in 1466 replies 172 | {"conns":12,"queued":12,"received":0,"unknown":0,"mb":"70","pulses":2}
+statuses {"webhook ok":1466,"reply ok":187,"staff ok":144,"reply 409 {\"error\":\"TEMPLATE_REQUIRED\",\"message\":\"TEMPLATE_REQUIRED\"}":5}
+drained total 322 MB handles 615 server 154/254 msg 73/185 events 95/176 ai undefined/undefined cpu 8s | req 15 p50 6 p95 7 p99 7 | in 1466 replies 187 | {"conns":2,"queued":0,"received":0,"unknown":0,"mb":"71","pulses":2}
+growth per process MB {"server":"216->154","messaging-events-worker":"62->95","messaging-worker":"73->73"}
+stderr lines {"server":0,"messaging-events-worker":0,"messaging-worker":0} dead []
+messages [{"direction":"INBOUND","s":"RECEIVED","n":1466},{"direction":"OUTBOUND","s":"SENT","n":187}]
+duplicate provider ids 0 connections [{"status":"CONNECTED","n":8}]
+largest tables integration_event 17466/122 11MB, conversation_message 9713/0 7MB, audit_log 7972/0 3MB, message_delivery_event 12000/0 2MB, lead_activity 8000/0 2MB, lead_field_value 8000/0 2MB
+graceful stop {"server":"15ms code 0","messaging-events-worker":"14ms code 0","messaging-worker":"15ms code 0"}
+attempts [{"state":"ACKNOWLEDGED","n":187}] events [{"state":"PROCESSED","failure_code":null,"n":1794}]
+deadlocks 0 victim=send 0 pg stop 0
+
+== failq.mjs
+before [{"e":null,"s":"SENT","n":187},{"e":"SEND_OUTCOME_UNKNOWN","s":"UNKNOWN","n":1}]
+before [{"r":null,"n":999},{"r":"SEND_OUTCOME_UNKNOWN","n":1}]
+after [{"e":null,"s":"SENT","n":187}]
+after [{"r":null,"n":1000}]

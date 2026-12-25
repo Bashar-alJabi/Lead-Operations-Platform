@@ -1,0 +1,271 @@
+# Rerun from this archive, 2026-12-25.
+== biz1
+I1 same form x3 | {"contacts":1,"leads":3,"owners":["P2","P3","P0"]}
+I1 agent sees other leads of the customer? | ["relatedLeads","nextRelatedCursor"]
+I1 related leads the agent sees | 0
+I1 manager contact page | 200 ["contact","leads","nextLeadCursor"] leads 3
+I2 other branch manager adds same phone | 202 {"reviewId":"d27a292f-db93-43f4-b11c-70083f19887e","status":"NEEDS_ATTENTION"}
+I2 review list for that manager | 200 1 {"id":"d27a292f-db93-43f4-b11c-70083f19887e","branchId":"4f32592d-de7d-4418-b92a-fc376518b0a9","campaignId":"848d594e-3e9f-4802-b3da-ad5b880691f5","contact":{"name":"Sara","phone":"+15552000001"},"candidates":[],"restrictedCandidates":true,"createdAt":"2026-12-24T21:04:55.487Z"}
+I2 manager resolves | 403 {"error":"CONTACT_REVIEW_REQUIRES_ADMIN","message":"CONTACT_REVIEW_REQUIRES_ADMIN"}
+I2 super admin resolves | 200 {"id":"d013306c-c08a-431b-b117-cda7097fc943","status":"PROCESSED"}
+I5 phone of one, email of another | 202 {"reviewId":"f8918e19-1118-4e26-8772-a4b06e48ae4f","status":"NEEDS_ATTENTION"}
+I7 six at once | [201,201,201,201,201,201] contacts 1
+S1 distribution (P3 capacity 2) | ["P0:13","P1:13","P2:13","P3:2"]
+S5 manual assign above capacity | 200
+S3 vacation hours set | 200
+S3 vacation hours set | 200
+S3 vacation hours set | 200
+S3 vacation hours set | 200
+S2 lead at night | {"owner":"none","attention":"NO_ELIGIBLE_AGENT"}
+S2 manager notified | ["LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_CREATED","LEAD_NEEDS_ATTENTION","LEAD_REASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_CREATED"]
+S2 after agents return, still unassigned | 5
+S2 bulk assignment | 200 {"results":[{"id":"a6d9ac5e-6310-4fff-b1ab-8ec0b2664ca9","status":"UPDATED","version":2},{"id":"13780ed9-1357-4325-bbbf-fcba4f196cbb","status":"UPDATED","version":2},{"id":"f9bf69e8-3b78-4f04-81b1-ed7
+S6 two managers at once | ["409 LEAD_VERSION_CONFLICT","200 ok"]
+C2 change routing while active | {"error":"DEACTIVATE_CAMPAIGN_BEFORE_EDIT","message":"DEACTIVATE_CAMPAIGN_BEFORE_EDIT"}
+C1 deactivate | 200
+C1 new lead while stopped | {"error":"ACTIVE_CAMPAIGN_NOT_FOUND","message":"ACTIVE_CAMPAIGN_NOT_FOUND"}
+C1 old lead: note | 201 follow-up 201 reassign 200
+agent records consent | 403
+C1 old lead: start chat while stopped | 201 {"id":"f9a256fc-b5d4-419c-a228-79ed29557acc","senderId":"bd6ecd18-a7f5-416c-9a18-d6ee28478ea6","connectionId":"a3111b12-d125-49d6-ad3e-440670f88359","state":"HUMAN_ACTIVE","existing":false}
+C3 remove agent with open leads | 200 his leads stay 16
+S4 preview | 200 {"scopeVersion":0,"counts":{"leads":16,"followups":0,"conversations":0},"agents":[{"id":"12b1c225-5664-4c28-9ef0-eab153e64067","name":"P2"},{"id":"39333812-7c0c-4e78-96c0-100e915f95dc","name":"P3"},{"id":"72bc055d-b7dc-4c8d-9a43-b211e015e8e8","name":"P0"}],"nextAfter":null}
+S4 leaves with automatic redistribution | 200 {"ok":true,"reassigned":0,"review":16}
+S4 open leads now | ["none:16/16","P0:13/0","P2:14/0","P3:3/0"]
+S4 access of leaver | 401
+
+== biz2
+M0 first message to a customer who never wrote | 409 TEMPLATE_REQUIRED
+   delivery | undefined
+M1 customer writes first, no consent recorded | PROCESSED  {"state":"HUMAN_ACTIVE","att":null}
+   agent notified | ["LEAD_CREATED","LEAD_ASSIGNED"]
+   takeover | 200 reply without recorded consent 409 CONSENT_REQUIRED
+   delivery | undefined
+M2 three messages in a row | {"stored":3,"alerts":"?"}
+   state | {"state":"HUMAN_ACTIVE","ctl":"P1","att":null}
+M3 reply 25 hours later | 409 TEMPLATE_REQUIRED
+   delivery | undefined {"state":"HUMAN_ACTIVE","ctl":"P1","att":null}
+M5 customer with two open leads, no chat yet | NEEDS_ATTENTION MULTIPLE_ACTIVE_LEADS
+   who is told: manager | ["INBOUND_REVIEW_REQUIRED","LEAD_CREATED"] agent ["LEAD_CREATED","LEAD_ASSIGNED"]
+   manager review list | 200 1
+   manager picks a lead | 200 {"state":"PROCESSED","leadId":"7b4caf6a-f04f-4df6-8847-9a3ea0efdeb1","conversationId":"2522e05e-86eb-4810-adde-441e5cd7a4f6","messageId":"0c974811-8854-4d50-8127-2dadd44bf414","existing":false}
+   next message goes to | PROCESSED same lead
+M6 unknown number writes | NEEDS_ATTENTION NO_UNIQUE_LEAD leads created 0
+   in review | ["NO_UNIQUE_LEAD"]
+M4 provider outcome unknown | {"body":"Price is 500","s":"UNKNOWN","e":"PROVIDER_SEND_OUTCOME_UNKNOWN"} {"state":"HUMAN_ACTIVE","ctl":"P2","att":"SEND_OUTCOME_UNKNOWN"}
+   agent can continue? | 409 SEND_OUTCOME_UNKNOWN
+   agent acknowledges | 403 FORBIDDEN
+   after reassignment, warning | {"state":"HUMAN_ACTIVE","ctl":"P0","att":"SEND_OUTCOME_UNKNOWN"} reviews 0
+   new agent sends | 409 SEND_OUTCOME_UNKNOWN
+   what the new agent sees | 200 []
+M7 provider refuses | {"body":"Bad","s":"FAILED","e":"PROVIDER_SEND_REJECTED"} {"state":"HUMAN_ACTIVE","ctl":"P1","att":null}
+   after reassignment | {"state":"HUMAN_ACTIVE","ctl":"P0","att":null} unreviewed failures left 0
+M8 customer writes STOP | {"state":"HUMAN_ACTIVE","ctl":"P0","att":null} consent {"s":"GRANTED","d":false}
+   agent can still send | 202 
+   agent records stop | 403 manager records stop 200
+   then send | DO_NOT_CONTACT
+S7 reassign during chat | {"state":"HUMAN_ACTIVE","ctl":"P0","att":null} follow-up owner P0 old agent 404 new agent told ["LEAD_REASSIGNED","LEAD_CREATED"]
+   then unassigned | {"state":"WAITING_FOR_HUMAN","ctl":"none","att":"LEAD_UNASSIGNED"}
+   customer writes while nobody owns it | PROCESSED {"state":"WAITING_FOR_HUMAN","ctl":"none","att":"LEAD_UNASSIGNED"} manager told ["CONVERSATION_NEEDS_ATTENTION","LEAD_NEEDS_ATTENTION","LEAD_REASSIGNED"]
+M9 manager takes over; owner stays | P1 agent sends 409 HUMAN_CONTROLLER_REQUIRED
+   reassigned while manager controls | {"state":"HUMAN_ACTIVE","ctl":"manager","att":null}
+L1 agent closes lead | 400 INVALID_REQUEST
+   manager closes | {"lifecycle":"CLOSED"}
+L2 customer returns to a closed lead | NEEDS_ATTENTION CLOSED_LEAD_REQUIRES_REVIEW lead CLOSED
+   reopen then resolve | 200 {"state":"PROCESSED","leadId":"3b41775b-de99-4746-84b4-0d9610fe5fed","conversationId":"12eab44f-8633-49f5-b7d0-dce8d69cc42e","messageId":"67eeb9cb-7213-4f89-a4c2-97188d0018cc","existing":false}
+    | {"state":"HUMAN_ACTIVE","ctl":"P0","att":null}
+I4 phone changed during chat | 200  {"state":"HUMAN_ACTIVE","ctl":"P2","att":null}
+   send in old chat | 409 PARTICIPANT_CHANGED
+   customer writes from new number | NEEDS_ATTENTION PINNED_SENDER_MISMATCH false
+
+== biz3
+before: delivered | [{"s":"SENT","n":6}] connection CONNECTED
+queued | 202
+queued | 202
+queued | 202
+queued | 202
+after ONE timeout: connection | {"status":"WARNING","last_error_code":"PROVIDER_SEND_OUTCOME_UNKNOWN"}
+messages other agents had queued | [{"s":"QUEUED","e":null,"n":4}]
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+customer message still received | PROCESSED
+manager alerts | ["CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","INTEGRATION_ALERT"]
+admin alerts | ["CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","INTEGRATION_ALERT"]
+agent alerts | ["CONVERSATION_NEEDS_ATTENTION"]
+manager dashboard integration alerts | 1
+manager reviews the uncertain message | 200 connection now WARNING others can send PINNED_CONNECTION_NOT_READY
+three days later, nothing done | WARNING [{"s":"QUEUED","e":null,"n":4}]
+manager presses Test connection | 502 {"error":"MESSAGING_CONNECTION_TEST_FAILED","message":"MESSAGING_CONNECTION_TEST_FAILED"}
+status | ERROR send PINNED_CONNECTION_NOT_READY
+test message needs | 400 {"error":"INVALID_REQUEST"}
+
+== biz4
+F1 agent asks, agent confirms | 403 manager confirms 200 {"paid":1,"enrolled":1} lead OPEN
+   same proof again | BANK_REQUEST_ALREADY_CONFIRMED
+   agent told | ["ENROLLMENT_CONFIRMED","PAYMENT_CONFIRMED"]
+F2 before reassignment: agent | 1 paid 500.00EUR other 0 paid 0 manager 1 paid 500.00EUR
+   after reassignment: agent | 0 paid 0 other 1 paid 500.00EUR manager 1 paid 500.00EUR
+F3 transfer after payment | 200 
+   month result now: source manager | 0 paid 0 destination manager 0 paid 0 super admin all 1 paid 500.00EUR admin Paris 1 paid 500.00EUR admin Dubai 0 paid 0
+   destination manager sees payments? | 0 asks again 201
+F4 pays after reassignment and after the lead was closed | 200 {"paid":1,"enrolled":1} CLOSED
+F5 transfer while request pending | {"error":"LEAD_TRANSFER_PAYMENT_REVIEW","message":"LEAD_TRANSFER_PAYMENT_REVIEW"}
+F6 second open request for the same lead | 201 
+   both paid | 200 {"paid":2,"enrolled":2}
+F7 bank received 995 after fees | {"error":"BANK_CONFIRMATION_MISMATCH","message":"BANK_CONFIRMATION_MISMATCH"}
+   new request for 995, true bank date | 202  {"paid":0,"enrolled":0}
+   super admin tries | 202 {"paid":0,"enrolled":0}
+   what is shown | ["BANK_SETTLEMENT_PREDATES_REQUEST","BANK_SETTLEMENT_PREDATES_REQUEST"]
+F8 customer paid yesterday, request recorded today | 202 {"paid":0,"enrolled":0}
+   close as unpaid | 400 INVALID_REQUEST
+F9 TEST money separate | 2 1 agent sees test request 0
+F10 currencies | ["EUR 1300.00","USD 70.00"]
+F11 campaign ended, customer pays | 200 new request in ended campaign allowed
+S4 leaver with active campaign: owned | 5 {"ok":true,"reassigned":5,"review":0} before leaving result 5 paid 1700.00EUR+70.00USD
+A3 average response per agent (hours) | ["D0 0.02","D1 144.00"]
+   new agent own page (hours) | 144.00
+
+== biz5
+F9 live | 1 ["EUR30.30","USD70.00"] test 1 ["EUR50.00"] all null ["LIVEEUR30.30","TESTEUR50.00","LIVEUSD70.00"] enrollments live 3
+F8 statement shows only the date (00:00) | 202 {"state":null,"review":["requires_financial_review"]}
+   same transaction, invented later time | 200 1
+L1 agent sets CLOSED | 403
+L1 agent sets OPEN | 403
+L1 agent sets ARCHIVED | 403
+L1 agent sets OPEN | 403
+L3 closed lead keeps open follow-up | OPEN
+   agent dashboard overdue | 1 next tasks 1
+   follow-up page overdue | 200 1
+I4 new number writes while old chat open | PINNED_SENDER_MISMATCH
+   agent closes old chat | 200
+   writes again | PROCESSED null
+   manager resolves first message | 200 {"state":"PROCESSED","leadId":"a493e727-f303-4528-a000-1eb4c238bba9","conversationId":"425814b4-042a-4b7a-bb6b-c01bfe406213","messageId":"46784fee-79bc-46b3-b1aa-a0c4a7e65013","existing":false}
+   agent starts new chat | 200 HUMAN_ACTIVE
+   writes again | PROCESSED null
+M6 stranger; manager creates the lead by hand; next message | PROCESSED null first message 200
+   agent told about stranger | 0
+policy keys | ["version","sendingWindow","effectiveSendingWindow","maxAttempts","minIntervalSeconds","timezone","branchTimezone","consentRequired"]
+S?  | 200
+set window closed now | 400 INVALID_REQUEST
+M10 agent replies outside sending hours to a customer who just wrote | 202 
+   delivery | {"delivery_state":"SENT","last_error_code":null}
+
+== biz6
+P1 messages waiting when the campaign was paused | [{"body":"Queued just before the pause","delivery_state":"FAILED","last_error_code":"MESSAGING_NOT_ACTIVE"},{"body":"Hello","delivery_state":"FAILED","last_error_code":"MESSAGING_NOT_ACTIVE"}]
+P2 customer writes during the pause | PROCESSED agent replies {"error":"MESSAGING_NOT_ACTIVE","message":"MESSAGING_NOT_ACTIVE"} manager replies 200 MESSAGING_NOT_ACTIVE
+   readable in lead page? | 200 
+   manager alerts | ["LEAD_CREATED","LEAD_ASSIGNED"]
+   after reactivation manager sends | ok
+T1 same customer, two leads, second chat | 201 opened
+   three messages | ["NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS","resolve by lead 200 PROCESSED","NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS","resolve by lead 200 PROCESSED","NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS","resolve by lead 200 PROCESSED"]
+U1 manual campaign lead: owner | null flag null manager alerts ["LEAD_CREATED","INBOUND_REVIEW_REQUIRED"]
+   dashboard | {"unassigned":"1"}
+W1 reply 30h after the customer wrote | TEMPLATE_REQUIRED
+   template not linked to campaign | TEMPLATE_NOT_AVAILABLE
+   linked | ok
+
+== biz7
+
+## outage: agent tried to write, connection then repaired
+during outage | 409 PINNED_CONNECTION_NOT_READY
+manager alert list | []
+other conversation nobody touched during the outage | ACCEPTED
+conversation touched during the outage | HUMAN_ACTIVE/PINNED_CONNECTION_NOT_READY 409 PINNED_CONNECTION_NOT_READY
+after customer writes again | HUMAN_ACTIVE/PINNED_CONNECTION_NOT_READY 409 PINNED_CONNECTION_NOT_READY
+agent Take over | 200 HUMAN_ACTIVE/PINNED_CONNECTION_NOT_READY 409 PINNED_CONNECTION_NOT_READY
+agent presses Open conversation | 200 HUMAN_ACTIVE/free ACCEPTED
+
+## message waited past 24 hours, failed on the way out
+accepted | ACCEPTED
+message | [{"s":"FAILED","e":"TEMPLATE_REQUIRED"}]
+after failure | state HUMAN_ACTIVE/TEMPLATE_REQUIRED agent send 409 TEMPLATE_REQUIRED
+  customer writes again | PROCESSED agent send 409 TEMPLATE_REQUIRED HUMAN_ACTIVE/TEMPLATE_REQUIRED
+  agent Take over | 200 HUMAN_ACTIVE/TEMPLATE_REQUIRED send 409 TEMPLATE_REQUIRED
+  agent Open conversation | 200  HUMAN_ACTIVE/TEMPLATE_REQUIRED send 409 TEMPLATE_REQUIRED
+  manager Take over | 200 HUMAN_ACTIVE/TEMPLATE_REQUIRED send 409 TEMPLATE_REQUIRED
+  manager acknowledges through the API (not on screen) | 400 HUMAN_ACTIVE/TEMPLATE_REQUIRED send 409 TEMPLATE_REQUIRED manager send 409 TEMPLATE_REQUIRED
+  agent Close | 200  CLOSED/TEMPLATE_REQUIRED
+  Open after close | 201 {"id":"0ee9935c-360d-4a64-9a53-3fa36c6a0055","senderId":"27f5a829-6ceb-4b2d-ad73-af3ef5738f45","connectionId":"ebf861e9-34a4-4b76-8346-aa2d498390a1","state":"HUMAN_ACTIVE","existing":false}
+  send in the new conversation before the customer writes | 409 TEMPLATE_REQUIRED
+  after the customer writes | PROCESSED  {"id":"0ee9935c-360d-4a64-9a53-3fa36c6a0055","state":"HUMAN_ACTIVE","r":null} ACCEPTED
+
+## first AI contact blocked, consent then recorded
+blocked | state HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED agent send 409 AI_INITIAL_CONTACT_BLOCKED
+  customer writes again | PROCESSED agent send 409 AI_INITIAL_CONTACT_BLOCKED HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED
+  agent Take over | 200 HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED send 409 AI_INITIAL_CONTACT_BLOCKED
+  agent Open conversation | 200  HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED send 409 AI_INITIAL_CONTACT_BLOCKED
+  manager Take over | 200 HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED send 409 AI_INITIAL_CONTACT_BLOCKED
+  manager acknowledges through the API (not on screen) | 400 HUMAN_ACTIVE/AI_INITIAL_CONTACT_BLOCKED send 409 AI_INITIAL_CONTACT_BLOCKED manager send 409 AI_INITIAL_CONTACT_BLOCKED
+  agent Close | 200  CLOSED/AI_INITIAL_CONTACT_BLOCKED
+  Open after close | 201 {"id":"0d75481e-8e7b-4522-b242-7a9e3a8e3cc1","senderId":"27f5a829-6ceb-4b2d-ad73-af3ef5738f45","connectionId":"ebf861e9-34a4-4b76-8346-aa2d498390a1","state":"HUMAN_ACTIVE","existing":false}
+  send in the new conversation before the customer writes | 409 TEMPLATE_REQUIRED
+  after the customer writes | PROCESSED  {"id":"0d75481e-8e7b-4522-b242-7a9e3a8e3cc1","state":"HUMAN_ACTIVE","r":null} ACCEPTED
+
+## unassigned then assigned again
+unassign | 200 WAITING_FOR_HUMAN/LEAD_UNASSIGNED
+assign to another agent | 200 WAITING_FOR_HUMAN/LEAD_UNASSIGNED
+new agent send | 409 LEAD_UNASSIGNED
+after reassignment | state WAITING_FOR_HUMAN/LEAD_UNASSIGNED agent send 409 LEAD_UNASSIGNED
+  customer writes again | PROCESSED agent send 409 LEAD_UNASSIGNED WAITING_FOR_HUMAN/LEAD_UNASSIGNED
+  agent Take over | 200 HUMAN_ACTIVE/LEAD_UNASSIGNED send 409 LEAD_UNASSIGNED
+  agent Open conversation | 200  HUMAN_ACTIVE/LEAD_UNASSIGNED send 409 LEAD_UNASSIGNED
+  manager Take over | 200 HUMAN_ACTIVE/LEAD_UNASSIGNED send 409 LEAD_UNASSIGNED
+
+## manual reply outside sending hours
+policy now | {"version":9,"sendingWindow":null,"effectiveSendingWindow":null,"maxAttempts":null,"minIntervalSeconds":null,"timezone":"Europe/Paris","branchTimezone":"Europe/Paris","consentRequired":true}
+set hours | 00:05 02:05 200 {"version":10}
+agent answers a customer who just wrote, outside hours | 409 OUTSIDE_SENDING_WINDOW
+message received outside hours | HUMAN_ACTIVE/free
+
+== biz8
+
+## direct reassignment (control case)
+assign | 200 {"state":"HUMAN_ACTIVE","ct":"HUMAN","r":null} [{"status":"OPEN","owner":"P0"}] send 202
+
+## unassign, then assign
+old owner | P3 new P0
+unassign | 200 {"state":"WAITING_FOR_HUMAN","ct":"NONE","r":"LEAD_UNASSIGNED"} [{"status":"OPEN","owner":null}]
+assign | 200 {"state":"WAITING_FOR_HUMAN","ct":"NONE","r":"LEAD_UNASSIGNED"} [{"status":"OPEN","owner":"P0"}]
+new agent sees follow-ups on the lead | 200 1
+new agent dashboard counts | {"total":"2","active":"2","overdue":"0","dueToday":"2","handoffs":"0","newToday":"2","unassigned":"0","enrollments":"0","awaitingReply":"0","pendingPayment":"0","confirmedPayments":"0","integrationAlerts":null,"monthlyEnrollments":"0","monthlyConfirmedPayments":"0"}
+after it becomes overdue: agent | {"total":"2","active":"2","overdue":"1","dueToday":"1","handoffs":"0","newToday":"2","unassigned":"0","enrollments":"0","awaitingReply":"0","pendingPayment":"0","confirmedPayments":"0","integrationAlerts":null,"monthlyEnrollments":"0","monthlyConfirmedPayments":"0"}
+manager | {"total":"2","active":"2","overdue":"1","dueToday":"1","handoffs":"0","newToday":"2","unassigned":"0","enrollments":"0","awaitingReply":"0","pendingPayment":"0","confirmedPayments":"0","integrationAlerts":"0","monthlyEnrollments":"0","monthlyConfirmedPayments":"0"}
+new agent completes it | 200 {"version":4,"status":"COMPLETED"}
+new agent notifications | ["LEAD_ASSIGNED","LEAD_REASSIGNED","LEAD_CREATED","LEAD_ASSIGNED","LEAD_REASSIGNED","LEAD_CREATED","LEAD_ASSIGNED"]
+
+## employee leaves, campaign paused, manager then hands out the leads
+pause | 404 Not Found
+preview | 404 {"message":"Route GET:/api/users/c31a37aa-c77a-4cf5-bd43-888888b2241b/deactivation-preview not found","error":"Not Found","statusCode":404}
+
+== biz8b
+
+## employee leaves while the campaign is stopped, manager then hands out the leads
+leaves | 200 {"ok":true,"reassigned":0,"review":2} leads 2
+manager hands them to one colleague | 200 {"results":[{"id":"0ad2659a-3314-4904-b47e-56fec505b0c2","status":"UPDATED","version":3},{"id":"2be2879d-d2f6-4d6e-b377-d71ed95128ba","status":"UPDATED","version":3}]}
+customer writes | PROCESSED conversation {"state":"WAITING_FOR_HUMAN","ct":"NONE","r":"LEAD_UNASSIGNED"} follow-up [{"status":"OPEN","owner":"P0"}] new agent answers LEAD_UNASSIGNED
+customer writes | PROCESSED conversation {"state":"WAITING_FOR_HUMAN","ct":"NONE","r":"LEAD_UNASSIGNED"} follow-up [{"status":"OPEN","owner":"P0"}] new agent answers LEAD_UNASSIGNED
+
+== biz9
+
+## setting while campaign is active
+set | 200 {"version":1,"runtimeImplemented":false}
+
+## customer returns to a closed lead, setting on
+close | 200 {"lifecycle":"CLOSED"} {"lifecycle":"CLOSED","state":"HUMAN_ACTIVE","ct":"HUMAN","r":null}
+returns | PROCESSED  {"lifecycle":"OPEN","state":"WAITING_FOR_HUMAN","ct":"NONE","r":"NO_HUMAN_CONTROLLER"}
+agent reply | {"error":"NO_HUMAN_CONTROLLER","message":"NO_HUMAN_CONTROLLER"}
+take over | 200 {"id":"f4445318-7ce2-403a-91e6-67f3807ef153","deliveryState":"QUEUED","existing":false}
+
+## customer returns to a closed conversation of an open lead, setting on
+returns | 200 PROCESSED  {"lifecycle":"OPEN","state":"WAITING_FOR_HUMAN","ct":"NONE","r":"NO_HUMAN_CONTROLLER"}
+
+## same without the setting
+returns | NEEDS_ATTENTION CLOSED_LEAD_REQUIRES_REVIEW {"lifecycle":"CLOSED","state":"HUMAN_ACTIVE","ct":"HUMAN","r":null}
+
+## one customer, two open conversations
+second conversation opened | 201
+plain message | NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS
+answer that quotes our message | 202 SENT PROCESSED  true
+after closing the second lead | 200 NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS

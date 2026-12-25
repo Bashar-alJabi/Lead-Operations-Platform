@@ -1,0 +1,109 @@
+# Rerun from this archive, 2026-12-25. Result lines only.
+== repro-warning
+# REPRO-HASH healthy==degraded: false  healthy==healthy-again: true
+# REPRO other conversation enqueue before incident 202
+# REPRO after one UNKNOWN {"status":"WARNING","health":"HEALTHY"}
+# REPRO already queued message of other conversation/sender is picked up: false
+# REPRO other conversation enqueue after incident 409 {"error":"PINNED_CONNECTION_NOT_READY","message":"PINNED_CONNECTION_NOT_READY"}
+# REPRO other conversation attention PINNED_CONNECTION_NOT_READY
+# REPRO after manager acknowledgement {"status":"WARNING","health":"HEALTHY"}
+# REPRO delivery callback PROCESSED {"status":"WARNING","health":"HEALTHY"}
+# REPRO after restore, direct send in other conversation 409 {"error":"PINNED_CONNECTION_NOT_READY","message":"PINNED_CONNECTION_NOT_READY"}
+# REPRO reopen 200 {"id":"d53b7781-0684-4840-9047-5180a32ace51","senderId":"09e0885e-7d92-4a98-8330-2080254f4c5e","connectionId":"850f7c16-62bb-499b-9e7a-6c79f92cd395","state":"HUMAN_ACTIVE","existing":true}
+# REPRO send after re-open 202
+ok 1 - message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+== repro-intake
+# REPRO intake cycles failed 20 of 20; states bad,good.. VALIDATED/0 VALIDATED/0 VALIDATED/0 VALIDATED/0
+ok 1 - Source intake atomically creates scoped Leads, matches optional Contacts, preserves typed provenance, routes, reviews ambiguity and survives concurrency/failure
+== repro2-outage
+# REPRO A outage, present: provider calls 1 [["QUEUED",null,4],["UNKNOWN","PROVIDER_SEND_OUTCOME_UNKNOWN",1]] {"status":"WARNING","last_error_code":"PROVIDER_SEND_OUTCOME_UNKNOWN"}
+# REPRO B outage, if WARNING stayed usable: provider calls 5 [["UNKNOWN","PROVIDER_SEND_OUTCOME_UNKNOWN",5]]
+# REPRO C enqueue 202
+# REPRO C crash after dispatch {"delivery_state":"UNKNOWN","last_error_code":"SEND_OUTCOME_UNKNOWN"} {"status":"CONNECTED","last_error_code":null}
+# REPRO D consent revoked while queued enqueue 202 provider calls 0 {"delivery_state":"FAILED","last_error_code":"DO_NOT_CONTACT"}
+# REPRO D do-not-contact while queued enqueue 202 provider calls 0 {"delivery_state":"FAILED","last_error_code":"DO_NOT_CONTACT"}
+# REPRO D lead reassigned while queued enqueue 202 provider calls 0 {"delivery_state":"FAILED","last_error_code":"AUTHOR_NO_LONGER_AUTHORIZED"}
+# REPRO D author deactivated while queued enqueue 202 provider calls 0 {"delivery_state":"FAILED","last_error_code":"AUTHOR_NO_LONGER_AUTHORIZED"}
+# REPRO E revoke during provider call took ms 1 enqueue 202
+# REPRO F six workers one sender: accepted 16 sent 16 peak parallel sends 1 ms 4176 [["FAILED","AUTHOR_NO_LONGER_AUTHORIZED",2],["FAILED","DO_NOT_CONTACT",2],["SENT",null,17],["UNKNOWN","PROVIDER_SEND_OUTCOME_UNKNOWN",5],["UNKNOWN","SEND_OUTCOME_UNKNOWN",1]]
+ok 1 - message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+== repro3-consent
+# REPRO not shared: manager revoke 200 {"version":2,"unchanged":false}
+# REPRO not shared: manager re-grant 200 {"version":3,"unchanged":false}
+# REPRO agent revoke 403 {"error":"FORBIDDEN","message":"FORBIDDEN"}
+# REPRO shared: branch A manager revoke 403 {"error":"CONTACT_SHARED_ACROSS_BRANCHES","message":"CONTACT_SHARED_ACROSS_BRANCHES"}
+# REPRO shared: branch A manager do-not-contact 403 {"error":"CONTACT_SHARED_ACROSS_BRANCHES","message":"CONTACT_SHARED_ACROSS_BRANCHES"}
+# REPRO shared: branch B manager revoke 403 {"error":"CONTACT_SHARED_ACROSS_BRANCHES","message":"CONTACT_SHARED_ACROSS_BRANCHES"}
+# REPRO shared: branch B manager reads 200 {"contact_id":"4da69cf5-c240-45b8-8be9-d3c779c8cded","status":"GRANTED","do_not_contact":false,"evidence":"Signed form, branch A internal note","source":"Customer asked","updated_at":"2026-12-24T21:04:21.656Z","version":3,"editable":false}
+# REPRO after refused revoke, new message accepted 202
+# REPRO shared: admin revoke 200 {"version":4,"unchanged":false}
+# REPRO provider calls after admin revoke 0
+ok 1 - message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+== repro4-approval
+# REPRO default sender set 1
+# REPRO approval while DEGRADED 200
+# REPRO use before first delivery 200 OK {"stale":false,"enabled":true}
+# REPRO use after first delivered message 409 AI_LIVE_DATA_TRANSFER_DISABLED {"stale":true,"enabled":true}
+# REPRO health back to DEGRADED 200 OK
+# REPRO display name changed only 200 OK
+ok 1 - Human Copilot trusted read/summary enforces current scopes and native provenance, live-off transport, durable duplicate/concurrent HTTP mocks, safe attributed results and bounded failures without customer writes
+== repro5-webhook
+# REPRO one normal message 200 {"received":1,"created":1} stored 1
+# REPRO normal + one without phone number 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO phone present and from_user_id also present 200 {"received":1,"created":1} stored 1
+# REPRO status played only 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO normal message + status played 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO status without recipient_id 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO user_preferences field 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 0
+# REPRO system message (number change) 200 {"received":1,"created":1} stored 1
+# REPRO NUL character in text 500 {"error":"INTERNAL_ERROR"} stored 0
+# REPRO normal + NUL character 500 {"error":"INTERNAL_ERROR"} stored 0
+# REPRO lone surrogate in text 500 {"error":"INTERNAL_ERROR"} stored 0
+# REPRO 101 messages 400 {"error":"WEBHOOK_PAYLOAD_TOO_LARGE","message":"WEBHOOK_PAYLOAD_TOO_LARGE"} stored 0
+# REPRO 100 messages 200 {"received":100,"created":100} stored 100
+# REPRO body over 1 MB 413 {"error":"REQUEST_TOO_LARGE"} stored 0
+# REPRO states [{"state":"NEEDS_ATTENTION","failure_code":"INBOUND_PROCESSING_NOT_READY","n":95},{"state":"PROCESSED","failure_code":null,"n":7},{"state":"NEEDS_ATTENTION","failure_code":"INBOUND_CONTENT_UNSUPPORTED","n":1}]
+ok 1 - Authenticated customer inbound has immutable autonomous blocked provenance, scoped history, current-version fences, duplicate protection and atomic Audit without inference or mutations
+== repro6-pay
+# REPRO dispatch ACCEPTED
+# REPRO A failed while still open {"payments":0,"enroll":0,"jobs":"RETRY:1"}
+# REPRO A then 5 events at once, paid {"payments":1,"enroll":1,"jobs":"PROCESSED:5 RETRY:1"}
+# REPRO A late expired and failed after payment {"payments":1,"enroll":1,"jobs":"PROCESSED:7 RETRY:1"}
+# REPRO same event id x6 200 200d 200d 200d 200d 200d
+# REPRO A after duplicates {"payments":1,"enroll":1,"jobs":"PROCESSED:8 RETRY:1"}
+# REPRO B second paid link, same lead {"payments":1,"enroll":2,"jobs":"PROCESSED:2"} total payments 2
+# REPRO C expired unpaid {"payments":1,"enroll":2,"jobs":"PROCESSED:1"}
+# REPRO C paid evidence after expired {"payments":1,"enroll":3,"jobs":"PROCESSED:2"}
+# REPRO records [{"id":"f7575ad2-55b8-42cc-bec7-6317e4b27a1f","intent_id":"0c27507f-bc75-4caa-83da-149e72c468b2","provider":"STRIPE","account_ref":"acct_WorkflowSynthetic123","mode":"TEST","session_id":"cs_test_0c27507fbc754caa83da149e72c468b2","state":"CONFIRMED","payment_ref":"pi_0c27507fbc754caa83da149e72c468b2","confirmation_event_id":"957738cd-80a5-4b3f-ad2c-0e61415a943d","confirmed_at":"2026-12-24T21:04:31.117Z","created_at":"2026-12-24T21:04:31.128Z","updated_at":"2026-12-24T21:04:31.128Z","independent_confirmation_id":null,"bank_request_id":null,"bank_confirmation_id":null},{"id":"6aac1b89-754a-450d-a335-73599ce21c36","intent_id":"c7cdb0c6-9738-4775-8b41-b10ffb33f09b","provider":"STRIPE","account_ref":"acct_WorkflowSynthetic123","mode":"TEST","session_id":"cs_test_c7cdb0c6973847758b41b10ffb33f09b","state":"CONFIRMED","payment_ref":"pi_c7cdb0c6973847758b41b10ffb33f09b","confirmation_event_id":"3d756eb4-44de-4ac3-be4f-29889d04a821","confirmed_at":"2026-12-24T21:04:31.634Z","created_at":"2026-12-24T21:04:31.637Z","updated_at":"2026-12-24T21:04:31.637Z","independent_confirmation_id":null,"bank_request_id":null,"bank_confirmation_id":null},{"id":"7a21aa16-254f-4858-8996-41c91b0b7724","intent_id":"33f60b09-b506-4ae0-804a-fa14f99d7085","provider":"STRIPE","account_ref":"acct_WorkflowSynthetic123","mode":"TEST","session_id":"cs_test_33f60b09b5064ae0804afa14f99d7085","state":"CONFIRMED","payment_ref":"pi_33f60b09b5064ae0804afa14f99d7085","confirmation_event_id":"f7372c51-a7ac-4043-b6e8-b26437e30d7a","confirmed_at":"2026-12-24T21:04:31.970Z","created_at":"2026-12-24T21:04:31.955Z","updated_at":"2026-12-24T21:04:31.972Z","independent_confirmation_id":null,"bank_request_id":null,"bank_confirmation_id":null}]
+# REPRO unsigned 403
+ok 1 - Durable payment issuance and trusted confirmation preserve authorization, retry evidence, money, independent Enrollment and historical recovery
+== repro7-race
+# REPRO 12 assignments, same version {"200":1,"409:LEAD_VERSION_CONFLICT":11} version + 1
+# REPRO send vs reassign 404 CONVERSATION_NOT_FOUND 200 
+# REPRO send vs reassign 404 CONVERSATION_NOT_FOUND 200 
+# REPRO rounds 14 provider calls after a completed reassignment 0 total calls 0
+# REPRO 10 sends same key {"200":9,"202":1} rows 1
+# REPRO reads during revoke {"403:LEAD_ACCESS_REVOKED":20}
+# REPRO after revoke 401 401
+# REPRO deactivated user 401
+# REPRO assign to deactivated agent {"error":"AGENT_NOT_ELIGIBLE","message":"AGENT_NOT_ELIGIBLE"}
+# REPRO assign to other-branch manager {"error":"AGENT_NOT_ELIGIBLE","message":"AGENT_NOT_ELIGIBLE"}
+ok 1 - message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+== repro8-limit
+# REPRO default sender set 1
+# REPRO approval while DEGRADED 200
+# REPRO limit 2 per hour, call 1 200 OK
+# REPRO limit 2 per hour, call 2 200 OK
+# REPRO limit 2 per hour, call 3 429 AI_RUNTIME_BUDGET_REACHED
+# REPRO limit 2 per hour, call 4 429 AI_RUNTIME_BUDGET_REACHED
+# REPRO use after first delivered message 409 AI_LIVE_DATA_TRANSFER_DISABLED {"stale":true,"enabled":true}
+# REPRO health back to DEGRADED 429 AI_RUNTIME_BUDGET_REACHED
+# REPRO display name changed only 429 AI_RUNTIME_BUDGET_REACHED
+ok 1 - Human Copilot trusted read/summary enforces current scopes and native provenance, live-off transport, durable duplicate/concurrent HTTP mocks, safe attributed results and bounded failures without customer writes
+== repro-bsuid
+REPRO phone only 200 {"received":1,"created":1} stored 1
+REPRO username user without phone 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 1
+REPRO mixed batch 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"} stored 1
+REPRO played status 400 {"error":"WEBHOOK_PAYLOAD_INVALID","message":"WEBHOOK_PAYLOAD_INVALID"}
+REPRO delivered+played batch 400 stored 1
+REPRO connection shows failure? {"status":"CONNECTED","last_failure_at":null,"last_error_code":null}

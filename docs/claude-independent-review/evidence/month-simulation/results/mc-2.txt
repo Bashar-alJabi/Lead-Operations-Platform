@@ -1,0 +1,10 @@
+loaded {
+  leads: 2701,
+  followups: 947,
+  conversations: 1882,
+  messages: 21292,
+  payments: 213,
+  protected: 4
+}
+drill-down lists 192 mismatches 0
+TOTAL 2 192 mismatches 0

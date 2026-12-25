@@ -1,0 +1,24 @@
+# Console output recovered word for word from the review session (2026-12-24 20:09 UTC; 2026-12-24 20:09 UTC; 2026-12-24 20:12 UTC). Not run again.
+# --- run at 2026-12-24 20:09 UTC
+change routing while active: 400 {"error":"INVALID_REQUEST"}
+waiting list 48 keys id,branch_id,campaign_id,contact_id,assigned_agent_id,lifecycle,version,source_kind,needs_attention_reason,created_at,cursor_at,automation_review_pending,campaign_name,contact_name,phone,email,next_followup_at
+columns offered: الأعمدة الظاهرة جهة الاتصال الحملة حالة العميل المحتمل المصدر تاريخ الإنشاء المتابعة
+more filters: مرشحات إضافية المتابعة الكل بلا متابعة مفتوحة متابعة متأخرة متابعة قادمة حالة المحادثة الكل يتابعها الذكاء الاصطناعي بانتظار العميل تحتاج تدخّل الموظف بانتظار الموظف يتابعها الموظف مغلق المتحكم بالمحادثة الكل الذكاء الاصطناعي الموظف بلا الدفع الكل دفع مؤكد بلا تأكيد الدفع قيد الانتظار الكل الدفع قيد الانتظار التسجيل الكل تسجيل مؤكد بلا تأكيد الانتباه الكل تحتاج انتباهًا لا تحتاج انتباهًا الترتيب الكل الأحدث أولاً الأقدم أولاً من تاريخ إلى تاريخ
+hours waiting in list order: 4 4 24 32 52 148 152 176 168 172 72 52 72 168 176 172 28 52 80 416 124 52 28 176 172 80 172 76 76 488 172 100 72 172 124 80 144 388 56 416 8 28 168 80 196 52 816 152
+longest wait 816 h at position 47 of 48
+
+
+# --- run at 2026-12-24 20:09 UTC
+id,organization_id,branch_id,name,status,source_kind,routing_method,routing_config,messaging_config,ai_config,conversion_config,created_at,updated_at,sender_override_id,version,last_activated_at,last_deactivated_at,messaging_policy,payment_workflow,follow_up_timezone,r,s edit name while active [
+  409,
+  '{"error":"DEACTIVATE_CAMPAIGN_BEFORE_EDIT","message":"DEACTIVATE_CAMPAIGN_BEFORE_EDIT"}'
+]
+
+# --- run at 2026-12-24 20:12 UTC
+agent consent answer (contact not shared): {"status":"UNKNOWN","do_not_contact":false,"evidence":null,"source":null,"updated_at":null,"version":0,"editable":false,"unavailable_reason":null}
+manager: {"status":"UNKNOWN","do_not_contact":false,"evidence":null,"source":null,"updated_at":null,"version":0,"editable":true,"unavailable_reason":null}
+Paris waiting without controller 3 in reply card 0 in handoff card 0 in needs-review filter 3
+New York waiting without controller 4 in reply card 0 in handoff card 0 in needs-review filter 4
+Dubai waiting without controller 10 in reply card 0 in handoff card 1 in needs-review filter 10
+Istanbul waiting without controller 4 in reply card 0 in handoff card 0 in needs-review filter 4
+agent sees:  عبر WhatsApp UNKNOWN · عدم التواصل: — · آخر تحديث: — تعديل حالة Contact مشتركة متاح للمسؤول الأعلى فقط.

@@ -1,0 +1,67 @@
+# Console output recovered word for word from the review session (2026-12-24 20:05 UTC). Not run again.
+AI_HUMAN_HANDOFF_REQUESTED
+   row: Dubai بلا بانتظار الموظف تحتاج مراجعة من الفريق عرض الرسائل
+   composer false
+   after send: 
+   alerts:  // تحتاج مراجعة من الفريق
+   http 
+AI_INITIAL_CONTACT_BLOCKED
+   row: Dubai الذكاء الاصطناعي تحتاج تدخّل الموظف تحتاج مراجعة من الفريق عرض الرسائل
+   composer false
+   after send: 
+   alerts:  // تحتاج مراجعة من الفريق // لا رسائل بعد.
+   http 
+FREE
+   row: Dubai الموظف · Dubai 4 يتابعها الموظف — عرض الرسائل
+   composer true
+   after send: Error: TEMPLATE_REQUIRED
+   alerts:  // Error: TEMPLATE_REQUIRED
+   http 409 POST /api/conversations/:id/messages
+LEAD_UNASSIGNED
+   row: Dubai الموظف · Dubai 1 يتابعها الموظف تحتاج العميل المحتمل إلى إسناد عرض الرسائل
+   composer false
+   after send: 
+   alerts:  // تحتاج العميل المحتمل إلى إسناد
+   http 
+NO_HUMAN_CONTROLLER
+   row: Paris بلا بانتظار الموظف يلزم تحديد مسؤول بشري عرض الرسائل
+   composer false
+   after send: 
+   alerts:  // يلزم تحديد مسؤول بشري
+   http 
+NOCONSENT
+   row: Dubai الموظف · Dubai 1 يتابعها الموظف — عرض الرسائل
+   composer true
+   after send: Error: CONSENT_REQUIRED
+   alerts:  // Error: CONSENT_REQUIRED
+   http 409 POST /api/conversations/:id/messages
+OLD24H
+   row: Paris الموظف · Paris 3 يتابعها الموظف — عرض الرسائل
+   composer true
+   after send: Error: TEMPLATE_REQUIRED
+   alerts:  // Error: TEMPLATE_REQUIRED
+   http 409 POST /api/conversations/:id/messages
+PAUSED
+   row: New York الموظف · New York 5 يتابعها الموظف — عرض الرسائل
+   composer true
+   after send: Error: MESSAGING_NOT_ACTIVE
+   alerts:  // Error: MESSAGING_NOT_ACTIVE
+   http 409 POST /api/conversations/:id/messages
+PINNED_CONNECTION_NOT_READY
+   row: Istanbul الموظف · Istanbul 5 يتابعها الموظف تحتاج مراجعة من الفريق عرض الرسائل
+   composer false
+   after send: 
+   alerts:  // تحتاج مراجعة من الفريق
+   http 
+STOP
+   row: Dubai الموظف · Dubai 1 يتابعها الموظف — عرض الرسائل
+   composer true
+   after send: Error: DO_NOT_CONTACT
+   alerts:  // Error: DO_NOT_CONTACT
+   http 409 POST /api/conversations/:id/messages
+TEMPLATE_REQUIRED
+   row: Istanbul الموظف · Istanbul 2 يتابعها الموظف تحتاج مراجعة من الفريق عرض الرسائل
+   composer false
+   after send: 
+   alerts:  // تحتاج مراجعة من الفريق
+   http

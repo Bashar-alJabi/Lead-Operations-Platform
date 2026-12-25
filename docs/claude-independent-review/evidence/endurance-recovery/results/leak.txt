@@ -1,0 +1,17 @@
+# Console output recovered word for word from the review session (2026-12-24 17:24 UTC). Not run again.
+sent 250 calls 250 heap 13.7 rss 104 handles 3 1s
+sent 500 calls 500 heap 13.8 rss 113 handles 4 2s
+sent 750 calls 750 heap 13.8 rss 126 handles 4 3s
+sent 800 calls 800 heap 13.8 rss 126 handles 4 4s
+sent 1050 calls 1050 heap 13.9 rss 127 handles 4 5s
+sent 1300 calls 1300 heap 11.9 rss 126 handles 4 6s
+sent 1550 calls 1550 heap 11.9 rss 127 handles 4 7s
+sent 1600 calls 1600 heap 11.9 rss 127 handles 4 7s
+sent 1850 calls 1850 heap 11.9 rss 126 handles 4 8s
+sent 2100 calls 2100 heap 11.9 rss 126 handles 4 10s
+sent 2350 calls 2350 heap 11.9 rss 127 handles 4 11s
+sent 2400 calls 2400 heap 11.9 rss 126 handles 4 11s
+sent 2650 calls 2650 heap 11.9 rss 126 handles 4 12s
+sent 2900 calls 2900 heap 11.9 rss 126 handles 4 13s
+sent 3150 calls 3150 heap 11.9 rss 126 handles 4 15s
+[{"s":"SENT","e":null,"n":3150}]

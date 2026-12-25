@@ -1,0 +1,54 @@
+# Console output recovered word for word from the review session (2026-12-24 16:18 UTC; 2026-12-24 16:22 UTC; 2026-12-24 16:30 UTC; 2026-12-24 16:37 UTC). Not run again.
+# First run: two patterns did not match and some guards were tried with unsuitable tests. The later runs correct that.
+# Final: 13 guards, 11 noticed by an existing test, 2 not noticed (AI context hash, AI hourly limit).
+# "failed()" without text: the test failed with a message my script did not print. The full output was checked while archiving: it is a real test failure.
+# --- run at 2026-12-24 16:18 UTC
+2 webhook signature ignored x1 NOTICED ai-customer-inbound=failed(-)
+1 do-not-contact ignored x1 NOTICED message-recovery=failed(-)
+7 branch scope dropped in lead queries PATTERN NOT FOUND
+5 payment amount mismatch ignored x1 NOTICED payment-workflow=failed(PAYMENT_CONFIRMATION_SCOPE_INVALID')
+9 revoked session accepted PATTERN NOT FOUND
+6 late delivery status may regress x1 ** NOT NOTICED ** messaging-events=PASSED
+0 consent ignored x1 ** NOT NOTICED ** message-recovery=PASSED messaging-setup=PASSED
+10 origin check removed x1 NOTICED api=failed(-)
+12 unknown send outcome is retried x1 NOTICED message-recovery=failed(-)
+8 agent sees whole branch x1 NOTICED batch-a-authorization=PASSED analytics=failed(-)
+11 bank confirm open to agents x1 ** NOT NOTICED ** bank-transfer=PASSED
+3 AI approval ignores context hash x1 ** NOT NOTICED ** ai-copilot-context=PASSED ai-initial-contact=PASSED
+4 AI hourly budget ignored x1 ** NOT NOTICED ** ai-copilot-context=PASSED ai-initial-contact=PASSED
+DONE
+
+# --- run at 2026-12-24 16:22 UTC
+0 consent ignored x1 NOTICED ai-customer-send=failed()
+6 late delivery status may regress x1 NOTICED messaging-load=PASSED messaging-setup=failed(-)
+9 revoked session accepted x1 NOTICED identity=failed(-)
+7 branch scope dropped in lead queries x1 NOTICED batch-a-authorization=PASSED analytics=failed(-)
+11 bank confirm open to agents x6 NOTICED bank-transfer=failed(-)
+
+# --- run at 2026-12-24 16:30 UTC
+2 webhook signature ignored x1 NOTICED ai-customer-inbound=failed(-)
+1 do-not-contact ignored x1 NOTICED message-recovery=failed(-)
+5 payment amount mismatch ignored x1 NOTICED payment-workflow=failed(PAYMENT_CONFIRMATION_SCOPE_INVALID')
+6 late delivery status may regress x1 ** NOT NOTICED ** messaging-events=PASSED
+0 consent ignored x1 ** NOT NOTICED ** message-recovery=PASSED messaging-setup=PASSED
+10 origin check removed x1 NOTICED api=failed(-)
+12 unknown send outcome is retried x1 NOTICED message-recovery=failed(-)
+8 agent sees whole branch x1 NOTICED batch-a-authorization=PASSED analytics=failed(-)
+11 bank confirm open to agents x1 ** NOT NOTICED ** bank-transfer=PASSED
+3 AI approval ignores context hash x1 ** NOT NOTICED ** ai-copilot-context=PASSED ai-initial-contact=PASSED
+4 AI hourly budget ignored x1 ** NOT NOTICED ** ai-copilot-context=PASSED ai-initial-contact=PASSED
+0 consent ignored x1 NOTICED ai-customer-send=failed()
+6 late delivery status may regress x1 NOTICED messaging-load=PASSED messaging-setup=failed(-)
+9 revoked session accepted x1 NOTICED identity=failed(-)
+7 branch scope dropped in lead queries x1 NOTICED batch-a-authorization=PASSED analytics=failed(-)
+11 bank confirm open to agents x6 NOTICED bank-transfer=failed(-)
+4 AI hourly budget ignored x1 ** NOT NOTICED ** automation=PASSED
+3 AI approval ignores context hash x1 ** NOT NOTICED ** automation=PASSED ai-customer-send=PASSED
+
+# --- run at 2026-12-24 16:37 UTC
+3 AI approval ignores context hash x1 ** NOT NOTICED ** ai-operations-facts=PASSED
+4 AI hourly budget ignored x1 ** NOT NOTICED ** ai-operations-facts=PASSED
+3 AI approval ignores context hash x1 ** NOT NOTICED ** ai-customer-worker=PASSED
+4 AI hourly budget ignored x1 ** NOT NOTICED ** ai-customer-worker=PASSED
+3 AI approval ignores context hash x1 ** NOT NOTICED ** ai-customer-handoff-lease=PASSED
+4 AI hourly budget ignored x1 ** NOT NOTICED ** ai-customer-handoff-lease=PASSED

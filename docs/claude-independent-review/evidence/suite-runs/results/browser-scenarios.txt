@@ -1,0 +1,8 @@
+# Console output recovered word for word from the review session (2026-12-24 15:50 UTC). Not run again.
+# Scenarios of the project's own browser suite, matched by exact title across all my runs.
+{
+  listed: 157,
+  uniqueTitles: 157,
+  passed: 157,
+  missing: [],
+  unlistedResults: []

@@ -1,0 +1,13 @@
+# Console output recovered word for word from the review session (2026-12-24 19:44 UTC). Not run again.
+P1 messages waiting when the campaign was paused | [{"body":"Queued just before the pause","delivery_state":"FAILED","last_error_code":"MESSAGING_NOT_ACTIVE"},{"body":"Hello","delivery_state":"FAILED","last_error_code":"MESSAGING_NOT_ACTIVE"}]
+P2 customer writes during the pause | PROCESSED agent replies {"error":"MESSAGING_NOT_ACTIVE","message":"MESSAGING_NOT_ACTIVE"} manager replies 200 MESSAGING_NOT_ACTIVE
+   readable in lead page? | 200 
+   manager alerts | ["LEAD_CREATED","LEAD_ASSIGNED"]
+   after reactivation manager sends | ok
+T1 same customer, two leads, second chat | 201 opened
+   three messages | ["NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS","resolve by lead 200 PROCESSED","NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS","resolve by lead 200 PROCESSED","NEEDS_ATTENTION MULTIPLE_ACTIVE_CONVERSATIONS","resolve by lead 200 PROCESSED"]
+U1 manual campaign lead: owner | null flag null manager alerts ["LEAD_CREATED","INBOUND_REVIEW_REQUIRED"]
+   dashboard | {"unassigned":"1"}
+W1 reply 30h after the customer wrote | TEMPLATE_REQUIRED
+   template not linked to campaign | TEMPLATE_NOT_AVAILABLE
+   linked | ok

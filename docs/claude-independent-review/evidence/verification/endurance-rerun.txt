@@ -1,0 +1,57 @@
+# Rerun from this archive, 2026-12-25: soak 1 minute, stack 15 s, leak 300, leakin.
+== soak
+min 1 total 1039 MB handles 3169 server 210/415 msg 75/185 events 64/176 ai 60/186 cpu 11s | req 3041 p50 4 p95 18 p99 101 | in 130 replies 120 | {"conns":27,"queued":10,"received":0,"unknown":0,"mb":"198","pulses":19}
+statuses {"staff ok":2791,"webhook ok":130,"reply ok":130}
+drained total 960 MB handles 3168 server 131/414 msg 75/185 events 65/176 ai 61/186 cpu 11s | req 10 p50 9 p95 12 p99 12 | in 130 replies 130 | {"conns":27,"queued":0,"received":0,"unknown":0,"mb":"198","pulses":19}
+growth per process MB {"server":"210->131","ai-worker":"60->61","automation-worker":"26->25","export-worker":"57->58","google-capture-worker":"58->59","google-export-worker":"57->57","handoff-sla-worker":"25->26","identity-worker":"62->62","import-worker":"66->66","media-worker":"32->32","messaging-events-worker":"64->65","messaging-worker":"75->75","notification-email-worker":"63->64","notification-worker":"60->60","payment-worker":"62->59","source-retrieval-worker":"62->60"}
+stderr lines {"server":0,"ai-worker":0,"automation-worker":0,"export-worker":0,"google-capture-worker":0,"google-export-worker":0,"handoff-sla-worker":0,"identity-worker":0,"import-worker":0,"media-worker":0,"messaging-events-worker":0,"messaging-worker":0,"notification-email-worker":0,"notification-worker":0,"payment-worker":0,"source-retrieval-worker":0} dead []
+messages [{"direction":"INBOUND","s":"RECEIVED","n":130},{"direction":"OUTBOUND","s":"SENT","n":130}]
+duplicate provider ids 0 connections [{"status":"CONNECTED","n":8}]
+largest tables integration_event 80130/150 49MB, conversation_message 40260/130 31MB, audit_log 31906/0 14MB, message_delivery_event 60000/0 12MB, lead_activity 40000/0 10MB, lead_field_value 40000/0 9MB
+graceful stop {"server":"45ms code 0","ai-worker":"33ms code 0","automation-worker":"33ms code 0","export-worker":"33ms code 0","google-capture-worker":"37ms code 0","google-export-worker":"33ms code 0","handoff-sla-worker":"32ms code 0","identity-worker":"33ms code 0","import-worker":"32ms code 0","media-worker":"32ms code 0","messaging-events-worker":"32ms code 0","messaging-worker":"37ms code 0","notification-email-worker":"32ms code 0","notification-worker":"34ms code 0","payment-worker":"33ms code 0","source-retrieval-worker":"34ms code 0"}
+pg stop 0
+
+== stack
+pg start 0
+T1 alive 16 of 16 dead [] ready 200 pulses {"n":19,"ok":19,"fresh":19} conns {"n":20,"idle":20}
+T2 idle 15s total MB 1087 was 1089 cpu s used 0.1 conns {"n":20,"idle":20} xact/s sample
+T2 per process {"import-worker":{"ws":64,"priv":73,"cpu":0.4,"h":184},"google-export-worker":{"ws":48,"priv":59,"cpu":0.1,"h":174},"server":{"ws":176,"priv":215,"cpu":1.8,"h":247},"payment-worker":{"ws":54,"priv":64,"cpu":0.2,"h":174},"notification-email-worker":{"ws":60,"priv":69,"cpu":0.2,"h":209},"google-capture-worker":{"ws":47,"priv":58,"cpu":0.1,"h":174},"automation-worker":{"ws":47,"priv":28,"cpu":0.1,"h":173},"ai-worker":{"ws":55,"priv":67,"cpu":0.2,"h":184},"media-worker":{"ws":62,"priv":40,"cpu":0.3,"h":182},"source-retrieval-worker":{"ws":52,"priv":62,"cpu":0.3,"h":187},"export-worker":{"ws":47,"priv":58,"cpu":0.1,"h":174},"identity-worker":{"ws":59,"priv":67,"cpu":0.1,"h":208},"messaging-events-worker":{"ws":52,"priv":63,"cpu":0.2,"h":174},"notification-worker":{"ws":52,"priv":63,"cpu":0.2,"h":175},"messaging-worker":{"ws":64,"priv":73,"cpu":0.4,"h":174},"handoff-sla-worker":{"ws":47,"priv":28,"cpu":0.1,"h":173}}
+T2 idle transactions per second 24.2
+pg immediate stop 0
+T3 db down: ready 500 alive 16
+T3b db down 15s: alive 16 dead [] err lines {"server":0,"ai-worker":9,"automation-worker":9,"export-worker":9,"google-capture-worker":8,"google-export-worker":9,"handoff-sla-worker":9,"identity-worker":9,"import-worker":8,"media-worker":8,"messaging-events-worker":9,"messaging-worker":8,"notification-email-worker":8,"notification-worker":8,"payment-worker":8,"source-retrieval-worker":14}
+pg start 0
+T4 ready again after ms 495 200
+T4 pulses {"n":19,"ok":19,"fresh":19} alive 16 dead []
+HARNESS PostgresError: invalid input syntax for type bigint: "x"
+    at ErrorResponse (<workspace>/rw/repo/node_modules/postgres/src/connection.js:815:30)
+    at handle (<workspace>/rw/repo/node_modules/postgres/src/connection.js:489:6)
+    at Socket.data (<workspace>/rw/repo/node_modules/postgres/src/connection.js:324:9)
+    at Socket.emit (node:events:514:20)
+    at addChunk (node:internal/streams/readable:605:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+    at Readable.push (node:internal/streams/readable:436:5)
+    at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+    at cachedError (<workspace>/rw/repo/node_modules/postgres/src/query.js:170:23)
+    at new Query (<workspace>/rw/repo/node_modules/postgres/src/query.js:36:24)
+    at sql (<workspace>/rw/repo/node_modules/postgres/src/index.js:112:11)
+    at <workspace>/rw/repo/stack.mjs:36:11
+pg stop 0
+
+== leak
+sent 250 calls 250 heap 13.8 rss 109 handles 2 2s
+sent 500 calls 500 heap 13.8 rss 110 handles 2 4s
+[{"s":"SENT","e":null,"n":500}]
+
+== leakin
+id,connection_id,provider_event_id,event_kind,sender_id,participant_ref,provider_thread_ref,payload,state,failure_code,lead_id,conversation_id,resolved_by,resolved_at,received_at,review_note,processing_attempts,processing_failures,processing_version,processing_available_at,processing_last_error,last_processed_at
+start heap 7.8 rss 54
+processed 500 heap 8.4 rss 84 2s
+processed 1000 heap 8.4 rss 112 4s
+processed 1500 heap 8.5 rss 112 5s
+processed 2000 heap 7.3 rss 112 7s
+processed 2500 heap 7.3 rss 113 8s
+processed 3000 heap 7.3 rss 112 10s
+processed 3500 heap 7.3 rss 113 11s
+processed 4000 heap 7.4 rss 112 13s
+[{"state":"PROCESSED","f":null,"n":4000}]

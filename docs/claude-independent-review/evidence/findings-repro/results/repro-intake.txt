@@ -1,0 +1,17 @@
+TAP version 13
+# REPRO intake cycles failed 20 of 20; states bad,good.. VALIDATED/0 VALIDATED/0 VALIDATED/0 VALIDATED/0
+# Subtest: Source intake atomically creates scoped Leads, matches optional Contacts, preserves typed provenance, routes, reviews ambiguity and survives concurrency/failure
+ok 1 - Source intake atomically creates scoped Leads, matches optional Contacts, preserves typed provenance, routes, reviews ambiguity and survives concurrency/failure
+  ---
+  duration_ms: 16452.3315
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18754.771

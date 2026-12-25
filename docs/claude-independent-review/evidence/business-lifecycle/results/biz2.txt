@@ -1,0 +1,42 @@
+M0 first message to a customer who never wrote | 409 TEMPLATE_REQUIRED
+   delivery | undefined
+M1 customer writes first, no consent recorded | PROCESSED  {"state":"HUMAN_ACTIVE","att":null}
+   agent notified | ["LEAD_CREATED","LEAD_ASSIGNED"]
+   takeover | 200 reply without recorded consent 409 CONSENT_REQUIRED
+   delivery | undefined
+M2 three messages in a row | {"stored":3,"alerts":"?"}
+   state | {"state":"HUMAN_ACTIVE","ctl":"P0","att":null}
+M3 reply 25 hours later | 409 TEMPLATE_REQUIRED
+   delivery | undefined {"state":"HUMAN_ACTIVE","ctl":"P0","att":null}
+M5 customer with two open leads, no chat yet | NEEDS_ATTENTION MULTIPLE_ACTIVE_LEADS
+   who is told: manager | ["INBOUND_REVIEW_REQUIRED","LEAD_CREATED"] agent ["LEAD_CREATED","LEAD_ASSIGNED"]
+   manager review list | 200 1
+   manager picks a lead | 200 {"state":"PROCESSED","leadId":"cdfbec34-a21c-4534-8fe2-a6e403708013","conversationId":"f1747bdd-8f59-4795-8da4-7dc70ce1eb40","messageId":"dc295728-2d63-4cb5-a64f-af27a872bf1a","existing":false}
+   next message goes to | PROCESSED same lead
+M6 unknown number writes | NEEDS_ATTENTION NO_UNIQUE_LEAD leads created 0
+   in review | ["NO_UNIQUE_LEAD"]
+M4 provider outcome unknown | {"body":"Price is 500","s":"UNKNOWN","e":"PROVIDER_SEND_OUTCOME_UNKNOWN"} {"state":"HUMAN_ACTIVE","ctl":"P2","att":"SEND_OUTCOME_UNKNOWN"}
+   agent can continue? | 409 SEND_OUTCOME_UNKNOWN
+   agent acknowledges | 403 FORBIDDEN
+   after reassignment, warning | {"state":"HUMAN_ACTIVE","ctl":"P0","att":"SEND_OUTCOME_UNKNOWN"} reviews 0
+   new agent sends | 409 SEND_OUTCOME_UNKNOWN
+   what the new agent sees | 200 []
+M7 provider refuses | {"body":"Bad","s":"FAILED","e":"PROVIDER_SEND_REJECTED"} {"state":"HUMAN_ACTIVE","ctl":"P0","att":null}
+   after reassignment | {"state":"HUMAN_ACTIVE","ctl":"P1","att":null} unreviewed failures left 0
+M8 customer writes STOP | {"state":"HUMAN_ACTIVE","ctl":"P1","att":null} consent {"s":"GRANTED","d":false}
+   agent can still send | 202 
+   agent records stop | 403 manager records stop 200
+   then send | DO_NOT_CONTACT
+S7 reassign during chat | {"state":"HUMAN_ACTIVE","ctl":"P0","att":null} follow-up owner P0 old agent 404 new agent told ["LEAD_REASSIGNED","LEAD_CREATED"]
+   then unassigned | {"state":"WAITING_FOR_HUMAN","ctl":"none","att":"LEAD_UNASSIGNED"}
+   customer writes while nobody owns it | PROCESSED {"state":"WAITING_FOR_HUMAN","ctl":"none","att":"LEAD_UNASSIGNED"} manager told ["CONVERSATION_NEEDS_ATTENTION","LEAD_NEEDS_ATTENTION","LEAD_REASSIGNED"]
+M9 manager takes over; owner stays | P0 agent sends 409 HUMAN_CONTROLLER_REQUIRED
+   reassigned while manager controls | {"state":"HUMAN_ACTIVE","ctl":"manager","att":null}
+L1 agent closes lead | 400 INVALID_REQUEST
+   manager closes | {"lifecycle":"CLOSED"}
+L2 customer returns to a closed lead | NEEDS_ATTENTION CLOSED_LEAD_REQUIRES_REVIEW lead CLOSED
+   reopen then resolve | 200 {"state":"PROCESSED","leadId":"48ed0670-9652-4094-9bb3-15362650e682","conversationId":"85189c08-6dde-4fe6-b685-bed9e45e857c","messageId":"6212876a-526e-46f4-8e0b-0aa23007c104","existing":false}
+    | {"state":"HUMAN_ACTIVE","ctl":"P1","att":null}
+I4 phone changed during chat | 200  {"state":"HUMAN_ACTIVE","ctl":"P2","att":null}
+   send in old chat | 409 PARTICIPANT_CHANGED
+   customer writes from new number | NEEDS_ATTENTION PINNED_SENDER_MISMATCH false

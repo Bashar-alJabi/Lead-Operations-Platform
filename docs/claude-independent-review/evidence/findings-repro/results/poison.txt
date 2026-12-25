@@ -1,0 +1,2 @@
+failed cycles in 15 s: 8 pulse {"name":"ai-worker","successful":false} schedule {"state":"WAITING"}
+after removing fault: pulse {"successful":true} schedule {"state":"STOPPED","stop_reason":"SCOPE_CHANGED"}

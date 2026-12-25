@@ -1,0 +1,20 @@
+loaded {
+  leads: 2701,
+  followups: 947,
+  conversations: 1882,
+  messages: 21292,
+  payments: 213,
+  protected: 4
+}
+lists and dashboard 101 mismatches 0
+filter "not paid" { analytics: '2504', leadsList: 2504, plainMeaning: 2500 }
+no follow-up { all: '2548', onlyOpenLeads: 1508 } unassigned { analytics: '10', dashboard: '6' } overdue leads incl closed { all: '149', open: 71 }
+month confirmations: organisation (UTC) 99 sum of branches (local) 99
+money records 184 mismatches 0
+LIVE {"mode":"LIVE","paid":"197","enrolled":"197","conversion":{"rate":"7.29","converted":"197","configuredLeads":"2701","unconfiguredLeads":"0"},"enrollmentRecords":"201"}
+TEST {"mode":"TEST","paid":"12","enrolled":"12","conversion":{"rate":"0.44","converted":"12","configuredLeads":"2701","unconfiguredLeads":"0"},"enrollmentRecords":"12"}
+all modes 60 mismatches 0
+qualification 44 mismatches 0 complete in total 65
+export refused Paris 1 403 {"error":"FORBIDDEN","message":"FORBIDDEN"} preview 403 {"error":"FORBIDDEN","message":"FORBIDDEN"}
+exports 8 mismatches 0
+TOTAL 4 397 mismatches 0

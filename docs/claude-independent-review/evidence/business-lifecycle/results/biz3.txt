@@ -1,0 +1,23 @@
+# Console output recovered word for word from the review session (2026-12-24 19:36 UTC). Not run again.
+before: delivered | [{"s":"SENT","n":6}] connection CONNECTED
+queued | 202
+queued | 202
+queued | 202
+queued | 202
+after ONE timeout: connection | {"status":"WARNING","last_error_code":"PROVIDER_SEND_OUTCOME_UNKNOWN"}
+messages other agents had queued | [{"s":"QUEUED","e":null,"n":4}]
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+another agent, another customer, new message | 409 PINNED_CONNECTION_NOT_READY
+customer message still received | PROCESSED
+manager alerts | ["CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","INTEGRATION_ALERT"]
+admin alerts | ["CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","CONVERSATION_NEEDS_ATTENTION","INTEGRATION_ALERT"]
+agent alerts | ["CONVERSATION_NEEDS_ATTENTION"]
+manager dashboard integration alerts | 1
+manager reviews the uncertain message | 200 connection now WARNING others can send PINNED_CONNECTION_NOT_READY
+three days later, nothing done | WARNING [{"s":"QUEUED","e":null,"n":4}]
+manager presses Test connection | 502 {"error":"MESSAGING_CONNECTION_TEST_FAILED","message":"MESSAGING_CONNECTION_TEST_FAILED"}
+status | ERROR send PINNED_CONNECTION_NOT_READY
+test message needs | 400 {"error":"INVALID_REQUEST"}

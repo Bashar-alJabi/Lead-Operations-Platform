@@ -1,0 +1,102 @@
+# One million leads unless marked. Lines with status 0: my own time limit had ended the API process, so nothing was measured. They are not a crash of the product.
+admin /api/analytics/overview 500 9178/9056/9087 {"error":"INTERNAL_ERROR"}
+admin /api/analytics/overview?calendarPeriod=MONTH 500 6305/6364/8067 {"error":"INTERNAL_ERROR"}
+admin /api/analytics/overview?calendarPeriod=WEEK 500 8047/8045/8040 {"error":"INTERNAL_ERROR"}
+admin /api/analytics/achievements?period=MONTH 200 1062/1058/1070 
+admin /api/leads?limit=30&q=zzzzqq 500 8010/8006/8007 {"error":"INTERNAL_ERROR"}
+admin /api/leads?limit=30&attention=YES 200 3080/2641/2631 
+admin /api/leads?limit=30&followup=OVERDUE 200 18/14/19 
+admin /api/leads?limit=30&payment=CONFIRMED 0 154/16/1 
+admin /api/dashboard 0 1/0/0 
+manager /api/analytics/overview 0 0/0/0 
+manager /api/analytics/overview?calendarPeriod=MONTH 0 0/0/0 
+manager /api/analytics/overview?calendarPeriod=WEEK 0 0/0/0 
+manager /api/analytics/achievements?period=MONTH 0 0/0/0 
+manager /api/leads?limit=30&q=zzzzqq 0 0/0/0 
+manager /api/leads?limit=30&attention=YES 0 0/0/0 
+manager /api/leads?limit=30&followup=OVERDUE 0 0/0/0 
+manager /api/leads?limit=30&payment=CONFIRMED 0 0/0/0 
+manager /api/dashboard 0 0/0/0 
+agent /api/analytics/overview 0 0/0/0 
+agent /api/analytics/overview?calendarPeriod=MONTH 0 0/0/0 
+agent /api/analytics/overview?calendarPeriod=WEEK 0 0/0/0 
+agent /api/analytics/achievements?period=MONTH 0 0/0/0 
+agent /api/leads?limit=30&q=zzzzqq 0 0/0/0 
+agent /api/leads?limit=30&attention=YES 0 0/1/0 
+agent /api/leads?limit=30&followup=OVERDUE 0 0/0/0 
+agent /api/leads?limit=30&payment=CONFIRMED 0 0/0/0 
+agent /api/dashboard 0 0/0/0 
+AGENT /api/analytics/achievements?period=MONTH 200 112/14 
+AGENT /api/leads?limit=30&q=zzzzqq 200 50/30 
+AGENT /api/leads?limit=30&attention=YES 200 21/11 
+AGENT /api/leads?limit=30&humanQueue=REPLY 200 12/4 
+AGENT /api/dashboard 200 42/18 
+SUPER_ADMIN /api/dashboard 200 3141/2684 
+SUPER_ADMIN /api/leads?limit=30&sourceKind=MANUAL 200 8/4 
+SUPER_ADMIN /api/leads?limit=30&enrollment=ENROLLED 200 174/154 
+SUPER_ADMIN /api/leads?limit=30&humanQueue=REPLY 200 924/901 
+SUPER_ADMIN /api/leads?limit=30&humanQueue=HANDOFF 200 191/186 
+SUPER_ADMIN /api/contacts?limit=30 200 186/164 
+SUPER_ADMIN /api/notifications?limit=20 200 11/2 
+MANAGER /api/analytics/overview 200 6318/5968 
+MANAGER /api/analytics/overview?calendarPeriod=MONTH 200 1195/1172 
+MANAGER /api/analytics/achievements?period=MONTH 200 1052/1042 
+MANAGER /api/leads?limit=30&q=zzzzqq 200 1654/1580 
+MANAGER /api/leads?limit=30&attention=YES 200 367/356 
+MANAGER /api/leads?limit=30&humanQueue=REPLY 200 870/780 
+MANAGER /api/dashboard 200 488/482 
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 200 5315/4856 
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 200 7060/6762 
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 200 7103/6767 
+SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 500 8010/8014 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 500 8007/8013 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 500 8006/8010 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/leads?limit=30&attention=YES 200 2718/2886 
+SUPER_ADMIN /api/leads?limit=30&attention=YES 200 2892/2820 
+SUPER_ADMIN /api/leads?limit=30&attention=YES 200 2893/2809 
+SUPER_ADMIN /api/dashboard 200 2389/2348 
+SUPER_ADMIN /api/dashboard 200 2758/2679 
+SUPER_ADMIN /api/dashboard 200 2785/2705 
+SUPER_ADMIN /api/analytics/overview 200 2219/2079 
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 200 971/971 
+SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 200 1398/1378 
+SUPER_ADMIN /api/leads?limit=30&attention=YES 200 262/260 
+SUPER_ADMIN /api/dashboard 200 247/222 
+MANAGER /api/analytics/overview 200 499/375 
+MANAGER /api/analytics/overview?calendarPeriod=MONTH 200 204/198 
+MANAGER /api/leads?limit=30&q=zzzzqq 200 181/167 
+MANAGER /api/leads?limit=30&attention=YES 200 38/36 
+MANAGER /api/dashboard 200 70/45 
+AGENT /api/analytics/overview 200 95/10 
+AGENT /api/analytics/overview?calendarPeriod=MONTH 200 13/11 
+AGENT /api/leads?limit=30&q=zzzzqq 200 11/7 
+AGENT /api/leads?limit=30&attention=YES 200 5/3 
+AGENT /api/dashboard 200 29/11 
+SUPER_ADMIN /api/analytics/overview 500 6314/8750 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 500 8138/8157 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 500 8020/8019 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/leads?limit=30&attention=YES 200 5224/5445 
+SUPER_ADMIN /api/dashboard 200 3166/3051 
+MANAGER /api/analytics/overview 200 7319/6662 
+MANAGER /api/analytics/overview?calendarPeriod=MONTH 200 2837/2872 
+MANAGER /api/leads?limit=30&q=zzzzqq 200 3378/3218 
+MANAGER /api/leads?limit=30&attention=YES 200 843/858 
+MANAGER /api/dashboard 200 846/596 
+AGENT /api/analytics/overview 200 548/80 
+AGENT /api/analytics/overview?calendarPeriod=MONTH 200 71/66 
+AGENT /api/leads?limit=30&q=zzzzqq 200 108/60 
+AGENT /api/leads?limit=30&attention=YES 200 28/27 
+AGENT /api/dashboard 200 140/69 
+SUPER_ADMIN /api/analytics/overview 500 8529/8359 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 500 8146/8132 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 0 6443/7 ECONNREFUSED
+SUPER_ADMIN /api/dashboard 0 6/3 ECONNREFUSED
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 500 8371/8132 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/dashboard 200 3193/2891 
+SUPER_ADMIN /api/leads?limit=30&attention=YES 200 6329/6260 
+SUPER_ADMIN /api/leads?limit=30&q=zzzzqq 0 8013/991 ECONNRESET
+SUPER_ADMIN /api/dashboard 200 3938/3158 
+SUPER_ADMIN /api/leads?limit=30&attention=YES 200 6172/6379 
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 200 13099/12968 
+SUPER_ADMIN /api/analytics/overview?calendarPeriod=MONTH 500 8289/8075 {"error":"INTERNAL_ERROR"}
+SUPER_ADMIN /api/dashboard 200 3070/2688 

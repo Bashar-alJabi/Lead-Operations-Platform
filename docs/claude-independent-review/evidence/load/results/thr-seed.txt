@@ -1,0 +1,9 @@
+seeded 50000 at 24s
+seeded 100000 at 48s
+size 1706 MB took 52s
+integration_event 799887 498 MB | conversation_message 400000 311 MB | audit_log 300000 143 MB | message_delivery_event 600000 120 MB | lead_activity 400000 98 MB | lead_field_value 400000 95 MB | field_value_history 400000 92 MB | lead 100000 82 MB | contact 100000 64 MB | outbound_send_attempt 200000 64 MB | background_job 200000 44 MB | conversation 50000 33 MB
+seeded 150000 at 26s
+seeded 200000 at 57s
+seeded 250000 at 84s
+size 4210 MB took 98s
+integration_event 1999934 1237 MB | conversation_message 999995 775 MB | audit_log 750018 349 MB | message_delivery_event 1500000 306 MB | lead_activity 1000000 245 MB | lead_field_value 1000000 240 MB | field_value_history 1000000 231 MB | lead 250000 203 MB | outbound_send_attempt 500000 161 MB | contact 250000 158 MB | background_job 500000 109 MB | conversation 125000 83 MB

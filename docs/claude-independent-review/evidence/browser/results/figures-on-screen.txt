@@ -1,0 +1,131 @@
+# Console output recovered word for word from the review session (2026-12-24 20:07 UTC). Not run again.
+Paris 3 ar achievement | requests achievements ?paymentMode=LIVE&period=MONTH | figures 104 not on screen 0 
+   selects 2
+
+Manager Istanbul ar default | requests agents ?paymentMode=LIVE&calendarPeriod=MONTH ; groups CAMPAIGN?paymentMode=LIVE&calendarPeriod=MONTH&by=CAMPAIGN ; overview ?paymentMode=LIVE&calendarPeriod=MONTH | figures 59 not on screen 0 
+Manager Istanbul ar achievement | requests achievements ?paymentMode=LIVE&period=MONTH | figures 104 not on screen 1 achievements .trend[11].comparison.completedFollowUps=28
+   selects 10
+
+Manager Istanbul en default | requests groups CAMPAIGN?paymentMode=LIVE&calendarPeriod=MONTH&by=CAMPAIGN ; overview ?paymentMode=LIVE&calendarPeriod=MONTH ; agents ?paymentMode=LIVE&calendarPeriod=MONTH | figures 59 not on screen 0 
+Manager Istanbul en achievement | requests achievements ?paymentMode=LIVE&period=MONTH | figures 104 not on screen 1 achievements .trend[11].comparison.completedFollowUps=28
+   selects 10
+
+Admin ar default | requests agents ?paymentMode=LIVE&calendarPeriod=MONTH ; groups CAMPAIGN?paymentMode=LIVE&calendarPeriod=MONTH&by=CAMPAIGN ; overview ?paymentMode=LIVE&calendarPeriod=MONTH | figures 190 not on screen 0 
+Admin ar achievement | requests achievements ?paymentMode=LIVE&period=MONTH | figures 104 not on screen 8 achievements .trend[0].current.completedFollowUps=62, achievements .trend[1].current.completedFollowUps=54, achievements .trend[3].current.completedFollowUps=30, achievements .trend[4].current.completedFollowUps=33, achievements .trend[7].comparison.completedFollowUps=40, achievements .trend[8].comparison.completedFollowUps=86, achievements .trend[9].comparison.completedFollowUps=104, achievements .trend[11].comparison.completedFollowUps=108
+   selects 10
+
+Admin fr default | requests agents ?paymentMode=LIVE&calendarPeriod=MONTH ; groups CAMPAIGN?paymentMode=LIVE&calendarPeriod=MONTH&by=CAMPAIGN ; overview ?paymentMode=LIVE&calendarPeriod=MONTH | figures 190 not on screen 0 
+Admin fr achievement | requests achievements ?paymentMode=LIVE&period=MONTH | figures 104 not on screen 8 achievements .trend[0].current.completedFollowUps=62, achievements .trend[1].current.completedFollowUps=54, achievements .trend[3].current.completedFollowUps=30, achievements .trend[4].current.completedFollowUps=33, achievements .trend[7].comparison.completedFollowUps=40, achievements .trend[8].comparison.completedFollowUps=86, achievements .trend[9].comparison.completedFollowUps=104, achievements .trend[11].comparison.completedFollowUps=108
+   selects 10
+
+0
+التحليل والذكاء
+التحليلات
+التحليلات
+مساعد العمليات
+التحليلات
+دفعة إنشاء العملاء المحتملين
+تاريخ الإنجاز
+اليوم
+هذا الأسبوع
+هذا الشهر
+فترة مخصصة
+الفرع
+الكل
+Istanbul
+الحملة
+الكل
+Istanbul Calls
+Istanbul Events
+Istanbul Website
+الوكيل المسند حاليًا
+الكل
+Istanbul 7
+Istanbul 6
+Istanbul 5
+Istanbul 4
+Istanbul 3
+Istanbul 2
+Istanbul 1
+المصدر
+الكل
+MANUAL
+META
+GENERIC_SOURCE
+IMPORT_CSV
+IMPORT_EXCEL
+IMPORT_GOOGLE_SHEETS
+MESSAGING_INBOUND
+حالة العميل المحتمل
+الكل
+OPEN
+CLOSED
+ARCHIVED
+حالة المحادثة
+الكل
+AI_ACTIVE
+AI_WAITING_FOR_LEAD
+AI_HANDOFF_REQUIRED
+WAITING_FOR_HUMAN
+HUMAN_ACTIVE
+CLOSED
+المتحكم بالمحادثة
+الكل
+AI
+HUMAN
+NONE
+شرط المتابعة
+الكل
+NONE
+OVERDUE
+UPCOMING
+وضع السجلات المالية
+LIVE
+TEST
+ALL
+تحميل التحليلات
+1–24 ديسمبر 2026
+تاريخ الإنجاز · LIVE · EUR · USD
+المنطقة الزمنية للتقرير Europe/Istanbul
+تحديث التحليلات
+التسجيلات المكتملة · LIVE
+19
+تاريخ التسجيل
+تأكيدات الدفع · LIVE
+19
+تاريخ التأكيد
+التسويات المصرفية · LIVE
+19
+تاريخ التسوية المثبتة
+المتابعات المكتملة
+6
+تاريخ الإكمال بحسب الموظف الذي أنجزها
+تطور الأداء
+مؤشر الرسم البياني
+التسجيلات المكتملة
+تأكيدات الدفع
+التسويات المصرفية
+المتابعات المكتملة
+الفترة المختارة · 1–24 ديسمبر 2026
+فترة المقارنة · 1–24 نوفمبر 2026
+1 ديسمبر
+24 ديسمبر
+عرض بيانات الرسم البياني
+التواريخ · الفترة المختارة	العدد	التواريخ · فترة المقارنة	العدد
+1–2 ديسمبر 2026	7	1–2 نوفمبر 2026	0
+3–4 ديسمبر 2026	7	3–4 نوفمبر 2026	0
+5–6 ديسمبر 2026	0	5–6 نوفمبر 2026	0
+7–8 ديسمبر 2026	4	7–8 نوفمبر 2026	0
+9–10 ديسمبر 2026	1	9–10 نوفمبر 2026	0
+11–12 ديسمبر 2026	0	11–12 نوفمبر 2026	0
+13–14 ديسمبر 2026	0	13–14 نوفمبر 2026	0
+15–16 ديسمبر 2026	0	15–16 نوفمبر 2026	0
+17–18 ديسمبر 2026	0	17–18 نوفمبر 2026	0
+19–20 ديسمبر 2026	0	19–20 نوفمبر 2026	1
+21–22 ديسمبر 2026	0	21–22 نوفمبر 2026	0
+23–24 ديسمبر 2026	0	23–24 نوفمبر 2026	7
+المبالغ المؤكدة
+الوضع المالي	العملة	المبلغ الدقيق	السجلات
+LIVE	EUR	16809.17	18
+LIVE	USD	843.33	1
+كيف تُحتسب هذه الأرقام

@@ -1,0 +1,19 @@
+sample 12 digits
+phone prefix, contact index only ms 11.4 0.7 0.6 0.6 rows 30
+phone prefix inside OR with owner/campaign (shape of the app) ms 2460.9 1853.6 1834.3 1867.1 rows 30
+Limit (actual rows=30.00 loops=1)
+  Buffers: shared hit=421 read=9
+  ->  Sort (actual rows=30.00 loops=1)
+        Sort Key: l.created_at DESC
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=421 read=9
+        ->  Nested Loop (actual rows=100.00 loops=1)
+              Buffers: shared hit=421 read=9
+              ->  Bitmap Heap Scan on contact c (actual rows=100.00 loops=1)
+                    Recheck Cond: (starts_with(phone_normalized, '<phone>'::text) OR starts_with(email_normalized, '<phone>'::text))
+                    Filter: (starts_with(phone_normalized, '<phone>'::text) OR starts_with(email_normalized, '<phone>'::text))
+                    Heap Blocks: exact=12
+                    Buffers: shared hit=21 read=9
+                    ->  BitmapOr (actual rows=0.00 loops=1)
+                          Buffers: shared hit=9 read=9
+                          ->  Bitmap Index Scan on contact_phone_prefix_idx (actual rows=100.00 loops=1)

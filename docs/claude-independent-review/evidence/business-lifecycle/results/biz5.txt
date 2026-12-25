@@ -1,0 +1,25 @@
+# Console output recovered word for word from the review session (2026-12-24 19:37 UTC). Not run again.
+# "set window closed now" failed because of my request format, so M10 shows a reply inside normal rules, not a check of closed hours.
+F9 live | 1 ["EUR30.30","USD70.00"] test 1 ["EUR50.00"] all null ["LIVEEUR30.30","TESTEUR50.00","LIVEUSD70.00"] enrollments live 3
+F8 statement shows only the date (00:00) | 202 {"state":null,"review":["requires_financial_review"]}
+   same transaction, invented later time | 200 1
+L1 agent sets CLOSED | 403
+L1 agent sets OPEN | 403
+L1 agent sets ARCHIVED | 403
+L1 agent sets OPEN | 403
+L3 closed lead keeps open follow-up | OPEN
+   agent dashboard overdue | 1 next tasks 1
+   follow-up page overdue | 200 1
+I4 new number writes while old chat open | PINNED_SENDER_MISMATCH
+   agent closes old chat | 200
+   writes again | PROCESSED null
+   manager resolves first message | 200 {"state":"PROCESSED","leadId":"75189a7a-b40f-430a-8b8f-ec1f1f98f1cd","conversationId":"a8735c99-96e7-4618-959e-9f2e65743aa4","messageId":"85af0d2f-fd6f-44ae-ba12-43661a1c20aa","existing":false}
+   agent starts new chat | 200 HUMAN_ACTIVE
+   writes again | PROCESSED null
+M6 stranger; manager creates the lead by hand; next message | PROCESSED null first message 200
+   agent told about stranger | 0
+policy keys | ["version","sendingWindow","effectiveSendingWindow","maxAttempts","minIntervalSeconds","timezone","branchTimezone","consentRequired"]
+S?  | 200
+set window closed now | 400 INVALID_REQUEST
+M10 agent replies outside sending hours to a customer who just wrote | 202 
+   delivery | {"delivery_state":"SENT","last_error_code":null}

@@ -1,0 +1,9 @@
+# Console output recovered word for word from the review session (2026-12-24 20:00 UTC). Not run again.
+Paris 1 card awaitingReply 48 handoffs 0 | customers really waiting for this agent 51 | overdue 9 active 113 asOf,todayFrom,timezone,counts,recent,needsHuman,nextTasks,workload,branches,paymentMode
+Paris 2 card awaitingReply 16 handoffs 0 | customers really waiting for this agent 16 | overdue 3 active 62 asOf,todayFrom,timezone,counts,recent,needsHuman,nextTasks,workload,branches,paymentMode
+Paris 3 card awaitingReply 16 handoffs 0 | customers really waiting for this agent 16 | overdue 3 active 61 asOf,todayFrom,timezone,counts,recent,needsHuman,nextTasks,workload,branches,paymentMode
+New York 1 card awaitingReply 40 handoffs 0 | customers really waiting for this agent 41 | overdue 12 active 69 asOf,todayFrom,timezone,counts,recent,needsHuman,nextTasks,workload,branches,paymentMode
+New York 2 card awaitingReply 39 handoffs 0 | customers really waiting for this agent 42 | overdue 8 active 56 asOf,todayFrom,timezone,counts,recent,needsHuman,nextTasks,workload,branches,paymentMode
+New York 3 card awaitingReply 26 handoffs 0 | customers really waiting for this agent 26 | overdue 6 active 44 asOf,todayFrom,timezone,counts,recent,needsHuman,nextTasks,workload,branches,paymentMode
+manager {"total":"616","active":"430","overdue":"31","dueToday":"0","handoffs":"0","newToday":"16","unassigned":"5","enrollments":"62","awaitingReply":"157","pendingPayment":"37","confirmedPayments":"62","integrationAlerts":"0","monthlyEnrollments":"42","monthlyConfirmedPayments":"42"}
+admin {"total":"2701","active":"1583","overdue":"149","dueToday":"0","handoffs":"75","newToday":"72","unassigned":"6","enrollments":"201","awaitingReply":"704","pendingPayment":"104","confirmedPayments":"201","integrationAlerts":"0","monthlyEnrollments":"99","monthlyConfirmedPayments":"99"}

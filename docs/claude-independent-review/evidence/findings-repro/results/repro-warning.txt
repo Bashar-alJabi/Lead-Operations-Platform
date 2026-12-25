@@ -1,0 +1,27 @@
+TAP version 13
+# REPRO-HASH healthy==degraded: false  healthy==healthy-again: true
+# REPRO other conversation enqueue before incident 202
+# REPRO after one UNKNOWN {"status":"WARNING","health":"HEALTHY"}
+# REPRO already queued message of other conversation/sender is picked up: false
+# REPRO other conversation enqueue after incident 409 {"error":"PINNED_CONNECTION_NOT_READY","message":"PINNED_CONNECTION_NOT_READY"}
+# REPRO other conversation attention PINNED_CONNECTION_NOT_READY
+# REPRO after manager acknowledgement {"status":"WARNING","health":"HEALTHY"}
+# REPRO delivery callback PROCESSED {"status":"WARNING","health":"HEALTHY"}
+# REPRO after restore, direct send in other conversation 409 {"error":"PINNED_CONNECTION_NOT_READY","message":"PINNED_CONNECTION_NOT_READY"}
+# REPRO reopen 200 {"id":"924a0606-db4e-40de-bbe9-9a467d461a94","senderId":"e54d48c0-170a-427b-977b-97845ce6ae88","connectionId":"8fc60741-490b-42c6-b975-0cf330d7a836","state":"HUMAN_ACTIVE","existing":true}
+# REPRO send after re-open 202
+# Subtest: message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+ok 1 - message delivery observability and recovery preserve acceptance, authorization, history, policy and concurrency
+  ---
+  duration_ms: 16131.36
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18325.7057
