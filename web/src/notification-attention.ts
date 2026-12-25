@@ -1,4 +1,3 @@
-import type {NotificationLocale} from './NotificationCenter.js';
 import {reasonText,reasonKnown} from './reason-text.js';
 const reasons={
  ar:{SEND_OUTCOME_UNKNOWN:'نتيجة الإرسال غير مؤكدة',DELIVERY_FAILED:'تعذر التسليم',PARTICIPANT_CHANGED:'تغيرت جهة الاتصال',CONNECTION_SENDER_MISMATCH:'يلزم فحص اتصال المرسل',AMBIGUOUS_ACTIVE_CONVERSATIONS:'محادثات نشطة ملتبسة',NO_HUMAN_CONTROLLER:'يلزم تحديد مسؤول بشري',PINNED_SENDER_REVIEW_REQUIRED:'المرسل المثبت يحتاج مراجعة',TEMPLATE_REVIEW_REQUIRED:'القالب يحتاج مراجعة',REVIEW_REQUIRED:'تحتاج مراجعة من الفريق'},
@@ -10,7 +9,7 @@ const leadReasons={
  en:{NO_ELIGIBLE_AGENT:'No eligible agent',UNASSIGNED_BY_MANAGER:'Unassigned by manager',LEAD_UNASSIGNED:'Lead requires assignment'},
  fr:{NO_ELIGIBLE_AGENT:'Aucun agent éligible',UNASSIGNED_BY_MANAGER:'Attribution retirée par le responsable',LEAD_UNASSIGNED:'Prospect à attribuer'},
 };
-export function attentionReasonLabel(code:string,locale:NotificationLocale){
+export function attentionReasonLabel(code:string,locale:'ar'|'en'|'fr'){
  if(code==='AUTOMATION_REVIEW_REQUIRED')return {
   ar:'الأتمتة طلبت مراجعة بشرية',en:'Automation requested human review',fr:'Vérification humaine demandée par l’automatisation',
  }[locale];

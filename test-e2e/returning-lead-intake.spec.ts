@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { campaignRow } from './campaign-table.js';
 import { createCampaign,headers,login,showConversation } from './returning-conversation-fixture.js';
+import { said } from './wording.js';
 
 for (const threaded of [true,false]) test(threaded?'A verified returning ad creates a separately routed Lead with scoped intake history'
   :'A verified returning ad creates a separately routed Lead when the closed Lead has no conversation',async({page})=>{
@@ -57,7 +58,7 @@ for (const threaded of [true,false]) test(threaded?'A verified returning ad crea
   const origin=page.locator('[data-lead-intake-origin]');
   await origin.getByRole('button',{name:'Review intake origin',exact:true}).click();
   await expect(origin).toContainText('Created from a returning customer message');
-  await expect(origin).toContainText('Routing at intake: MANUAL · NO_ELIGIBLE_AGENT');
+  await expect(origin).toContainText('Routing at intake: Manual assignment · '+said('NO_ELIGIBLE_AGENT'));
   await page.getByRole('tab',{name:'Conversations',exact:true}).click();
   const panel=page.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..');
   await panel.getByRole('button',{name:'View messages',exact:true}).click();

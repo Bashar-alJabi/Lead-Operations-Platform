@@ -1,3 +1,5 @@
+import { codeText } from './error-text.js';
+import { stateText } from './state-text.js';
 import {leadLabel,routingLabel} from './LeadLabels.js';
 import { useEffect, useState } from 'react';
 import { CampaignTemplates, senderReadinessMessage } from './CampaignTemplates';
@@ -199,7 +201,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
           <small>{{en:'Leave blank to use the branch time zone.',fr:'Laissez vide pour utiliser le fuseau de l’agence.',ar:'اتركه فارغًا لاستخدام منطقة الفرع.'}[locale]}</small>
         </label>
         <label>{t.source}<select disabled={!editable || busy} value={form.sourceKind} onChange={(e) => setForm({ ...form, sourceKind: e.target.value })}>
-          {[...new Set([form.sourceKind, 'MANUAL','META','GENERIC_SOURCE','IMPORT_CSV','IMPORT_EXCEL','IMPORT_GOOGLE_SHEETS'])].map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+          {[...new Set([form.sourceKind, 'MANUAL','META','GENERIC_SOURCE','IMPORT_CSV','IMPORT_EXCEL','IMPORT_GOOGLE_SHEETS'])].map((item) => <option key={item} value={item}>{stateText(item,locale)}</option>)}</select></label>
         <label>{t.routing}<select disabled={!editable || busy} value={form.routingMethod} onChange={(e) => setForm({ ...form, routingMethod: e.target.value })}>
           {['MANUAL','ROUND_ROBIN','WEIGHTED','PERFORMANCE'].map((item) => <option key={item} value={item}>{routingLabel(item,locale)}</option>)}</select></label>
         <label>{t.conversion}<select disabled={busy} value={form.conversion} onChange={(e) => setForm({ ...form, conversion: e.target.value })}>
@@ -285,7 +287,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
     {show('routing')&&<section className="panel"><h3>{t.agents}</h3>
       <div className="table-scroll"><table><thead><tr><th>{t.name}</th><th>{t.weight}</th><th>{t.capacity}</th><th>{t.status}</th><th></th></tr></thead><tbody>
         {detail.agents.map((agent) => <tr key={agent.agent_id}><td>{agent.name}</td><td>{agent.weight}</td><td>{agent.capacity_override ?? '—'}</td>
-          <td>{agent.active && agent.account_active ? 'ACTIVE' : 'INACTIVE'}</td><td><button className="link" disabled={!agent.active || busy}
+          <td>{stateText(agent.active && agent.account_active ? 'ACTIVE' : 'INACTIVE',locale)}</td><td><button className="link" disabled={!agent.active || busy}
             onClick={() => void mutate(`/api/campaigns/${id}/agents/${agent.agent_id}`, 'DELETE')}>{t.remove}</button></td></tr>)}</tbody></table></div>
       <form className="campaign-form" onSubmit={(event) => { event.preventDefault(); void mutate(`/api/campaigns/${id}/agents`, 'PUT',
         { agentId, weight, capacityOverride: capacity === '' ? null : Number(capacity) }); }}>
@@ -309,7 +311,7 @@ export function CampaignWorkspace({ id, locale, api, role,onBack, onChanged,init
       <button type="button" onClick={()=>onRelatedSetup('paymentSetup')}>{guide.paySetup}</button></section>}
     {step==='automation'&&<section className="panel"><button type="button" onClick={()=>onRelatedSetup('automations')}>{guide.automationSetup}</button></section>}
     {show('review')&&<section className="panel"><h3>{t.readiness}</h3>
-      {detail.issues.length ? <ul>{detail.issues.map((issue) => <li key={issue}>{issueLabels[issue]?.[locale] ?? issue}</li>)}</ul> :
+      {detail.issues.length ? <ul>{detail.issues.map((issue) => <li key={issue}>{issueLabels[issue]?.[locale] ?? codeText(issue,locale)}</li>)}</ul> :
         <p>{campaign.status==='ACTIVE' ? locale==='ar' ? 'إعدادات الحملة المفعلة جاهزة' : locale==='fr' ? 'Configuration prête pour la campagne active' : 'Active campaign setup is ready' : t.ready}</p>}
       {!detail.intakeFields[role==='SUPER_ADMIN'?'importSuperAdmin':'importManager'] && <p>{{en:'Required fields cannot be mapped in imports for your role. Review field visibility and input type.',fr:'Votre rôle ne peut pas mapper les champs requis à l’import. Vérifiez leur visibilité et leur type.',ar:'لا يمكن ربط الحقول المطلوبة في الاستيراد بدورك الحالي. راجع ظهور الحقول ونوعها.'}[locale]}</p>}
       <div className="actions">{campaign.status !== 'ACTIVE' && <button disabled={busy || detail.issues.length > 0}

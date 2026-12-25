@@ -18,11 +18,11 @@ export function GooglePickerSettings({locale,connectionId,connectionVersion,conn
   const [s,h]=await Promise.all([api<Settings>(root),api<{items:History[];nextVersion:number|null}>(root+'/history?limit=20')]);
   if(!live.current||seq!==sequence.current)return;setSettings(s);setProject(s.projectNumber??'');setHistory(h.items);setBefore(h.nextVersion);
  }
- async function run(action:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await action();}catch(e){if(live.current){setSettings(null);setHistory([]);setBefore(null);setProject('');setKey('');setReason('');setError(e instanceof Error?e.message.match(/\b(?:GOOGLE_[A-Z_]+|AUTH_REQUIRED|FORBIDDEN|INTERNAL_ERROR|INVALID_REQUEST)\b/)?.[0]??'REQUEST_FAILED':'REQUEST_FAILED');}}finally{lock.current=false;if(live.current)setBusy(false);}}
+ async function run(action:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await action();}catch(e){if(live.current){setSettings(null);setHistory([]);setBefore(null);setProject('');setKey('');setReason('');setError(String(e));}}finally{lock.current=false;if(live.current)setBusy(false);}}
  useEffect(()=>{live.current=true;void run(load);return()=>{live.current=false;sequence.current++;};},[connectionId,connectionVersion]);
  return <section data-google-picker-settings><h4>{t('title')}</h4><p>{t('help')} <a href="https://developers.google.com/workspace/drive/picker/guides/web-picker" rel="noopener noreferrer" target="_blank">Google Picker</a></p>
   <ul><li><code dir="ltr" style={{overflowWrap:'anywhere'}}>{origin+'/*'}</code></li><li><code dir="ltr">https://docs.google.com/*</code></li></ul><p>{t('note')}</p>
-  {error&&<p role="alert">{t('error')} <code>{error}</code></p>}{busy&&<p role="status">{t('loading')}</p>}
+  {error&&<p role="alert">{t('error')} {error}</p>}{busy&&<p role="status">{t('loading')}</p>}
   <button disabled={busy} onClick={()=>void run(load)}>{t('refresh')}</button>
   {settings&&<><p role="status">{settings.configured?t('configured'):t('empty')}{settings.configured?' · #'+settings.version:''}</p>
    <form className="form-grid" onSubmit={e=>{e.preventDefault();void run(async()=>{await api(root,{method:'PUT',body:JSON.stringify({version:settings.version,connectionVersion,projectNumber:project.trim(),reason:reason.trim(),...(key.trim()?{apiKey:key.trim()}:{})})});setKey('');await load();});}}>

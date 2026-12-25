@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useState } from 'react';
 import { reasonText } from './reason-text';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
@@ -40,7 +41,7 @@ export function MessagingEventProcessing({ connectionId, event, locale, api, ref
     {event.processing_last_error && event.state !== 'FAILED' && <p>{t.next}: {new Date(event.processing_available_at).toLocaleString(locale)}</p>}
     <button type="button" className="secondary" disabled={busy} onClick={() => void history()}>{t.history}</button>
     {attempts && (attempts.length ? <ul>{attempts.map((attempt) => <li key={attempt.id}>
-      {attempt.attempt_number} · {attempt.outcome} · {attempt.error_code ? reasonText(attempt.error_code, locale) : ''} · {new Date(attempt.finished_at).toLocaleString(locale)}
+      {attempt.attempt_number} · {stateText(attempt.outcome,locale)} · {attempt.error_code ? reasonText(attempt.error_code, locale) : ''} · {new Date(attempt.finished_at).toLocaleString(locale)}
     </li>)}</ul> : <p>{t.empty}</p>)}
     {before && <button type="button" className="secondary" disabled={busy} onClick={() => void history(before)}>{t.more}</button>}
     {event.state === 'FAILED' && event.failure_code === 'EVENT_PROCESSING_FAILED' && <form onSubmit={(e) => { e.preventDefault(); void retry(); }}>

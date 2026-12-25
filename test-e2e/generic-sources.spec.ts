@@ -5,6 +5,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { campaignRow } from './campaign-table.js';
 import { headers as appHeaders,login } from './returning-conversation-fixture.js';
+import { said } from './wording.js';
 
 async function completeHumanJourney(manager:Page,agent:Page,leadId:string,campaignId:string,branchId:string) {
  const path=`/api/leads/${leadId}`;
@@ -55,7 +56,7 @@ async function completeHumanJourney(manager:Page,agent:Page,leadId:string,campai
  const result=await approved.json();
  expect(result.payment_id).toBeTruthy();expect(result.enrollment_id).toBeTruthy();expect(result.enrollment_id).not.toBe(result.payment_id);
  await transfers.getByRole('button',{name:'Refresh transfers',exact:true}).click();
- await expect(card).toContainText('Payment: CONFIRMED');await expect(card).toContainText('Enrollment:');
+ await expect(card).toContainText('Payment: '+said('CONFIRMED'));await expect(card).toContainText('Enrollment:');
  expect((await(await agent.request.get(`${path}/intake-origin`)).json()).origin.initialAI).toBeNull();
 
  await visitWorkspace(agent,'Analytics');
@@ -136,7 +137,7 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
   await expect(override).toContainText('Effective sender for new messages: '+senderId);
   const sources=page.locator('.campaign-sources');
   await sources.getByRole('button',{name:'Bind Webhook schema',exact:true}).click();
-  await sources.getByRole('combobox',{name:'Campaign source connection',exact:true}).selectOption({label:'Synthetic signed webhook · CONNECTED'});
+  await sources.getByRole('combobox',{name:'Campaign source connection',exact:true}).selectOption({label:'Synthetic signed webhook · '+said('CONNECTED')});
   await sources.getByRole('combobox',{name:'Webhook schema',exact:true}).selectOption({label:'Webhook fields'});
   await sources.getByRole('checkbox',{name:'Enable source selection',exact:true}).check();
   await sources.getByRole('textbox',{name:'Binding change reason',exact:true}).fill('Bind synthetic webhook to the campaign');
@@ -150,7 +151,7 @@ test('Signed intake with AI disabled routes one lead through human follow-up, ve
   await expect(mapping.getByRole('status')).toContainText('Synthetic lead preview');
   await mapping.getByRole('textbox',{name:'Mapping change reason',exact:true}).fill('Approve synthetic field mapping');
   await mapping.getByRole('button',{name:'Publish mapping',exact:true}).click();
-  await expect(mapping).toContainText('Published v1');
+  await expect(mapping).toContainText('Published: v1');
   await page.getByRole('button',{name:'Activate',exact:true}).click();
   await expect(page.getByRole('button',{name:'Deactivate',exact:true})).toBeVisible();
   const eventId=randomUUID(),name='<img src=x onerror=alert(1)> Synthetic webhook prospect';

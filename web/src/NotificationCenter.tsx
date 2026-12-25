@@ -45,6 +45,7 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
   FOLLOW_UP_DUE:['موعد المتابعة','Follow-up due','Suivi à échéance'],
   AI_HANDOFF_REQUESTED:['طلب تدخل','Staff handoff','Transfert à un agent'],
   AI_HANDOFF_SLA_EXCEEDED:['مهلة التدخل','Handoff overdue','Transfert en retard'],
+  CUSTOMER_REPLIED:['رد عميل','Customer reply','Réponse client'],
   CONVERSATION_NEEDS_ATTENTION:['مراجعة محادثة','Conversation review','Révision de conversation'],
   LEAD_NEEDS_ATTENTION:['مراجعة عميل محتمل','Lead review','Révision du prospect'],
   PAYMENT_CONFIRMED:['تأكيد دفع','Payment confirmed','Paiement confirmé'],
@@ -93,7 +94,7 @@ export function NotificationCenter({locale,api,user,branches,onOpenLead,onOpenIn
   if(link)onCloseLink();
   onOpenLead(leadId,item.followUp?'followups':
     item.eventType==='PAYMENT_CONFIRMED'||item.eventType==='ENROLLMENT_CONFIRMED'||item.operational?.financialReviewLeadId?'payment':
-      item.eventType.startsWith('AI_HANDOFF')||item.eventType==='CONVERSATION_NEEDS_ATTENTION'?'conversation':'overview',
+      item.eventType.startsWith('AI_HANDOFF')||item.eventType==='CONVERSATION_NEEDS_ATTENTION'||item.eventType==='CUSTOMER_REPLIED'?'conversation':'overview',
     item.conversationId??undefined);
   return true;
  }

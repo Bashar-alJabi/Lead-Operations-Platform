@@ -1,3 +1,4 @@
+import { codeText } from './error-text.js';
 import {useEffect,useRef,useState} from 'react';
 import {GooglePickerSettings} from './GooglePickerSettings';
 import {GoogleOperationalResources} from './GoogleOperationalResources';
@@ -26,7 +27,7 @@ export function GoogleSetup({locale,user,branches,api,initialId,onImport}:{local
  const [name,setName]=useState(''),[clientId,setClientId]=useState(''),[secret,setSecret]=useState(''),[reason,setReason]=useState(''),[branch,setBranch]=useState(user.role==='MANAGER'?user.branchId??'':'');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');const live=useRef(true),sequence=useRef(0),locked=useRef(false);
  function clear(){setSelected(null);setOps([]);setHistory([]);setOpCursor(null);setBefore(null);setSecret('');setReason('');}
- function failure(e:unknown){clear();setItems([]);setCursor(null);setName('');setClientId('');setError(e instanceof Error?(e.message.match(/\b(?:GOOGLE_[A-Z_]+|AUTH_REQUIRED|FORBIDDEN|BRANCH_NOT_FOUND|INVALID_REQUEST|RATE_LIMITED|INTERNAL_ERROR)\b/)?.[0]??'REQUEST_FAILED'):'REQUEST_FAILED');}
+ function failure(e:unknown){clear();setItems([]);setCursor(null);setName('');setClientId('');setError(String(e));}
  async function list(next:string|null=null){const r=await api<{items:Connection[];nextCursor:string|null}>('/api/google/connections?limit=20'+(next?'&cursor='+encodeURIComponent(next):''));if(!live.current)return;setItems(old=>next?[...old,...r.items]:r.items);setCursor(r.nextCursor);}
  async function select(id:string){const seq=++sequence.current;clear();const root='/api/google/connections/'+id;
   const [c,h,o]=await Promise.all([api<Connection>(root),api<{items:Revision[];nextVersion:number|null}>(root+'/history?limit=20'),api<{items:Operation[];nextCursor:string|null}>(root+'/operations?limit=20')]);
@@ -40,7 +41,7 @@ export function GoogleSetup({locale,user,branches,api,initialId,onImport}:{local
   <p><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Google Cloud</a> · <a href="https://developers.google.com/identity/protocols/oauth2/web-server" target="_blank" rel="noopener noreferrer">Google OAuth</a></p>
   <p>{t('boundary')}</p><p>{t('live')}</p>
   {setup&&<div><label>{t('callback')}<input aria-label={t('callback')} readOnly value={setup.redirectUri}/></label><button type="button" disabled={busy} onClick={()=>void run(async()=>{await navigator.clipboard.writeText(setup.redirectUri);setNotice(t('copied'));})}>{t('copy')}</button><ul>{setup.scopes.map(s=><li key={s}><code style={{overflowWrap:'anywhere'}}>{s}</code></li>)}</ul></div>}
-  {error&&<p role="alert">{t('error')} <code>{error}</code></p>}{notice&&<p role="status">{notice}</p>}{busy&&<p role="status">{t('loading')}</p>}
+  {error&&<p role="alert">{t('error')} {error}</p>}{notice&&<p role="status">{notice}</p>}{busy&&<p role="status">{t('loading')}</p>}
   <div className="actions"><button disabled={busy} onClick={()=>void run(async()=>{await list();if(current)await select(current.id);})}>{t('refresh')}</button><button disabled={busy} onClick={()=>{sequence.current++;clear();setName('');setClientId('');setBranch(user.role==='MANAGER'?user.branchId??'':'');}}>{t('fresh')}</button></div>
   {!items.length&&!busy&&<p>{t('empty')}</p>}
   <ul>{items.map(c=><li key={c.id}><strong>{c.name}</strong> · {state(c.status)} <button disabled={busy} aria-label={t('select')+' '+c.name} onClick={()=>void run(()=>select(c.id))}>{t('select')}</button></li>)}</ul>
@@ -57,11 +58,11 @@ export function GoogleSetup({locale,user,branches,api,initialId,onImport}:{local
   </form>
   {current&&<article data-google-current><h3>{current.name}</h3><p>{state(current.status)} · #{current.version}{current.account_pinned?' · '+t('pinned'):''}</p>
    <p>{t('success')}: {current.last_success_at?new Date(current.last_success_at).toLocaleString(locale):'—'}<br/>{t('failed')}: {current.last_failure_at?new Date(current.last_failure_at).toLocaleString(locale):'—'}</p>
-   {current.last_error_code&&<p><code>{current.last_error_code}</code></p>}
+   {current.last_error_code&&<p>{codeText(current.last_error_code,locale)}</p>}
    <div className="actions"><button disabled={busy||current.status==='DISABLED'} onClick={()=>void run(async()=>{const r=await api<{url:string}>(root+'/authorize',{method:'POST',body:JSON.stringify({version:current.version})});const u=new URL(r.url);if(u.origin!=='https://accounts.google.com'||u.pathname!=='/o/oauth2/v2/auth')throw Error('GOOGLE_RESPONSE_INVALID');window.location.assign(u.href);})}>{t('authorize')}</button>
     <button disabled={busy||current.status!=='CONNECTED'} onClick={()=>void run(async()=>{await api(root+'/test',{method:'POST',body:JSON.stringify({version:current.version})});await list();await select(current.id);})}>{t('test')}</button>
     <button disabled={busy||reason.trim().length<3||current.status==='DISABLED'} onClick={()=>void run(()=>mutate('disable'))}>{t('disable')}</button><button disabled={busy||reason.trim().length<3} onClick={()=>void run(()=>mutate('reconnect'))}>{t('reconnect')}</button></div>
-   <h4>{t('operations')}</h4><ul data-google-operations>{ops.map(o=><li key={o.id}>{state(o.kind)} · {state(o.state)} · #{o.connection_version} · {new Date(o.created_at).toLocaleString(locale)}{o.error_code&&<> · <code>{o.error_code}</code></>}{o.state==='UNKNOWN'&&<p>{t('unknown')}</p>}</li>)}</ul>
+   <h4>{t('operations')}</h4><ul data-google-operations>{ops.map(o=><li key={o.id}>{state(o.kind)} · {state(o.state)} · #{o.connection_version} · {new Date(o.created_at).toLocaleString(locale)}{o.error_code&&<> · {codeText(o.error_code,locale)}</>}{o.state==='UNKNOWN'&&<p>{t('unknown')}</p>}</li>)}</ul>
    {opCursor&&<button disabled={busy} onClick={()=>void run(async()=>{const r=await api<{items:Operation[];nextCursor:string|null}>(root+'/operations?limit=20&cursor='+encodeURIComponent(opCursor));setOps(old=>[...old,...r.items]);setOpCursor(r.nextCursor);})}>{t('moreOps')}</button>}
    <h4>{t('history')}</h4><ul data-google-history>{history.map(h=><li key={current.id+':'+h.version}>#{h.version} · {h.name} · {state(h.status)} · {h.reason}{h.secret_changed?' · '+t('changed'):''}</li>)}</ul>
    {before&&<button disabled={busy} onClick={()=>void run(async()=>{const r=await api<{items:Revision[];nextVersion:number|null}>(root+'/history?limit=20&before='+before);setHistory(old=>[...old,...r.items]);setBefore(r.nextVersion);})}>{t('moreHistory')}</button>}

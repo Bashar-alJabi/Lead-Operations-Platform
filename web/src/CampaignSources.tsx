@@ -1,3 +1,5 @@
+import { codeText } from './error-text.js';
+import { stateText } from './state-text.js';
 import { useEffect,useRef,useState } from 'react';
 import { SourceFieldMapping } from './SourceFieldMapping';
 import { SourceSubmissions } from './SourceSubmissions';
@@ -91,9 +93,9 @@ export function CampaignSources({ campaignId,locale,api,webhook=false,onReadines
     <div className="actions"><button disabled={busy} onClick={()=>start()}>{webhook?schemaText.add:t.add}</button><button className="secondary" disabled={busy} onClick={()=>void run(async()=> { await Promise.all([load(),loadConnections()]); })}>{t.refresh}</button></div>
     {!bindings.length && <p>{t.empty}</p>}
     {bindings.map((b)=><section className="panel" key={b.id} data-binding-id={b.id}><h4>{b.form_name}{!webhook&&` · ${b.form_external_id}`}</h4>
-      <p>{b.connection_name}{!webhook&&` · ${b.page_name} · ${b.page_external_id}`} · v{b.version} · {b.active ? 'ACTIVE' : 'INACTIVE'}</p>
+      <p>{b.connection_name}{!webhook&&` · ${b.page_name} · ${b.page_external_id}`} · v{b.version} · {stateText(b.active ? 'ACTIVE' : 'INACTIVE',locale)}</p>
       {!webhook&&<p>Campaign: {b.external_campaign_id ?? '—'} · Ad Set: {b.external_adset_id ?? '—'} · Ad: {b.external_ad_id ?? '—'}</p>}
-      <ul>{b.issues.map((issue)=><li key={issue}>{issue}</li>)}</ul><div className="actions">
+      <ul>{b.issues.map((issue)=><li key={issue} data-reason={issue}>{codeText(issue,locale)}</li>)}</ul><div className="actions">
         <button disabled={busy} onClick={()=>start(b)}>{t.edit}</button><button className="secondary" disabled={busy} onClick={()=>setHistoryId(b.id)}>{t.history}</button>
         <button disabled={busy} onClick={()=>setMappingId(b.id)}>Field Mapping</button></div>
     </section>)}
@@ -101,7 +103,7 @@ export function CampaignSources({ campaignId,locale,api,webhook=false,onReadines
     {showEditor && <form className="workflow-form" onSubmit={(event)=> { event.preventDefault();void run(save); }}>
       {editing ? <p>{editing.connection_name} · {editing.form_name}{!webhook&&` · ${editing.page_name}`}</p> : <>
         <label>{t.connection}<select required aria-label={t.connection} value={connectionId} onChange={(event)=>setConnectionId(event.target.value)}><option value="">—</option>
-          {connections.map((c)=><option key={c.id} value={c.id}>{c.name} · {c.status}{!c.branch_id ? ` · ${t.shared}` : ''}</option>)}</select></label>
+          {connections.map((c)=><option key={c.id} value={c.id}>{c.name} · {stateText(c.status,locale)}{!c.branch_id ? ` · ${t.shared}` : ''}</option>)}</select></label>
         {connectionAfter && <button type="button" disabled={busy} onClick={()=>void run(()=>loadConnections(connectionAfter))}>{t.more}</button>}
         {!webhook&&<><label>{t.page}<select required aria-label={t.page} value={pageId} onChange={(event)=>setPageId(event.target.value)}><option value="">—</option>
           {pages.map((p)=><option key={p.id} value={p.id}>{p.name} · {p.external_id}</option>)}</select></label>
@@ -109,7 +111,7 @@ export function CampaignSources({ campaignId,locale,api,webhook=false,onReadines
         <label>{formLabel}<select required aria-label={formLabel} value={formId} onChange={(event)=>setFormId(event.target.value)}><option value="">—</option>
           {forms.map((f)=><option key={f.id} value={f.id}>{f.name}{!webhook&&` · ${f.external_id} · ${f.provider_status ?? '—'}`}</option>)}</select></label>
         {formAfter && <button type="button" disabled={busy} onClick={()=>void run(()=>resources(connectionId,webhook?'WEBHOOK_SCHEMA':'FORM',webhook?undefined:pageId,formAfter))}>{t.more}</button>}
-        {form && <div><h4>{t.questions}</h4><ul>{form.questions.map((q,i)=><li key={i}>{q.label ?? q.key ?? q.type} · {q.type}</li>)}</ul></div>}
+        {form && <div><h4>{t.questions}</h4><ul>{form.questions.map((q,i)=><li key={i}>{q.label ?? q.key ?? stateText(q.type,locale)} · {stateText(q.type,locale)}</li>)}</ul></div>}
       </>}
       {!webhook&&<>{input('campaign',t.campaign)}{input('adset',t.adset)}{input('ad',t.ad)}</>}
       <label className="check-row"><input type="checkbox" checked={fields.active} onChange={(event)=>setFields({ ...fields,active:event.target.checked })}/>{t.active}</label>
@@ -118,7 +120,7 @@ export function CampaignSources({ campaignId,locale,api,webhook=false,onReadines
         {editing?.active && <button type="button" className="secondary" disabled={busy || !fields.reason.trim()} onClick={()=>void run(async()=> { await disable(editing);setShowEditor(false);setEditing(null); })}>{t.disable}</button>}
         <button type="button" className="secondary" onClick={()=>setShowEditor(false)}>{t.cancel}</button></div>
     </form>}
-    {historyId && <section className="panel"><h4>{t.history}</h4><ul>{history.map((h)=><li key={h.version}>v{h.version} · {h.snapshot.active ? 'ACTIVE' : 'INACTIVE'} · {h.created_at} · {h.reason}
+    {historyId && <section className="panel"><h4>{t.history}</h4><ul>{history.map((h)=><li key={h.version}>v{h.version} · {stateText(h.snapshot.active ? 'ACTIVE' : 'INACTIVE',locale)} · {h.created_at} · {h.reason}
       {!webhook&&<p>Campaign: {h.snapshot.externalCampaignId ?? '—'} · Ad Set: {h.snapshot.externalAdSetId ?? '—'} · Ad: {h.snapshot.externalAdId ?? '—'}</p>}</li>)}</ul>
       {before && <button disabled={busy} onClick={()=>void run(()=>loadHistory(historyId,before))}>{t.more}</button>}</section>}
     {mappingId && <SourceFieldMapping key={mappingId} campaignId={campaignId} bindingId={mappingId} locale={locale} api={api} onChanged={refreshConfiguration}/>}

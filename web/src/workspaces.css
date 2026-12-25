@@ -280,3 +280,7 @@ button.compact-toggle { display:none }
   .lead-query-panel .lead-quick-views { flex-wrap:nowrap; overflow:auto; padding-block:var(--space-2) }
   .lead-quick-views button { flex:none }
 }
+.reply-notice{display:grid;gap:.35rem;justify-items:start;padding:.7rem .85rem;margin-block-end:.8rem;background:var(--surface);border:1px solid var(--line);border-inline-start:3px solid var(--warn);border-radius:var(--radius-sm)}
+.reply-notice p{margin:0;overflow-wrap:anywhere}
+.conversation-arrived{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-block:0 .8rem;font-weight:650}
+.waiting-time{display:block;color:var(--warn);font-weight:650}

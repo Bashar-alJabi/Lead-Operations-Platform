@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import {useEffect,useRef,useState} from 'react';
 import type {NotificationApi,NotificationLocale} from './NotificationCenter.js';
 import {NotificationTemplates} from './NotificationTemplates.js';
@@ -82,7 +83,7 @@ function EmailBranchSettings({locale,api,user,branches}:Props){
   <label>{t.branch}<select aria-label={t.branch} disabled={busy} value={id} onChange={e=>setId(e.target.value)}>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
   <button disabled={busy||!id} onClick={()=>void read()}>{t.reloadBinding}</button>{error&&<p role="alert">{error}</p>}
   {model&&<fieldset data-email-channel-detail style={{minInlineSize:0}}><legend>{t.binding}</legend><p>{t.status}: {model.enabled?t.on:t.off} · {t.version} {model.version}</p>{!model.branchActive&&<p>{t.inactive}</p>}
-   <label>{t.connection}<select aria-label={t.connection} disabled={busy} value={chosen?.id??''} onChange={e=>{setChosen(items.find(c=>c.id===e.target.value)??null);setEnabled(false);}}><option value="">{t.choose}</option>{items.map(c=><option key={c.id} value={c.id}>{c.name} · {c.scope==='ORGANIZATION'?t.organization:t.local} · {c.status}</option>)}</select></label>
+   <label>{t.connection}<select aria-label={t.connection} disabled={busy} value={chosen?.id??''} onChange={e=>{setChosen(items.find(c=>c.id===e.target.value)??null);setEnabled(false);}}><option value="">{t.choose}</option>{items.map(c=><option key={c.id} value={c.id}>{c.name} · {c.scope==='ORGANIZATION'?t.organization:t.local} · {stateText(c.status,locale)}</option>)}</select></label>
    {catalog?.nextCursor&&<button disabled={busy} onClick={()=>void page('CONNECTION')}>{t.moreConnections}</button>}
    <label><input type="checkbox" checked={enabled} disabled={busy||!enabled&&(!model.branchActive||chosen?.status!=='CONNECTED'||organization)} onChange={e=>setEnabled(e.target.checked)}/>{t.active}</label>
    <label>{t.reason}<input disabled={busy} value={reason} maxLength={500} onChange={e=>setReason(e.target.value)}/></label>

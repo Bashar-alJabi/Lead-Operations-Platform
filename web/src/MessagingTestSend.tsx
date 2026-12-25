@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect, useState } from 'react';
 import { reasonText } from './reason-text';
 
@@ -99,8 +100,8 @@ export function MessagingTestSend({ connectionId, status, senders, locale, api, 
     </form>
     <h4>{t.history}</h4>{!attempts.length && <p>{t.none}</p>}
     {attempts.length > 0 && <ul>{attempts.map((attempt) => <li key={attempt.id}>
-      {new Date(attempt.created_at).toLocaleString(locale)} · …{attempt.recipient_last4} · {attempt.state}
-      {attempt.delivery_state && ` · ${attempt.delivery_state}`}
+      {new Date(attempt.created_at).toLocaleString(locale)} · …{attempt.recipient_last4} · {stateText(attempt.state,locale)}
+      {attempt.delivery_state && ` · ${stateText(attempt.delivery_state,locale)}`}
       {attempt.error_code && ` · ${reasonText(attempt.error_code, locale)}`}
     </li>)}</ul>}
     {attemptBefore && <button className="secondary" onClick={() => void loadAttempts(attemptBefore).catch((failure) => setError(String(failure)))}>{t.more}</button>}

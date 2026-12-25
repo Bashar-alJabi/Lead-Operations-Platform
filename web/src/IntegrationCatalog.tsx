@@ -1,3 +1,6 @@
+import { auditText } from './audit-text.js';
+import { codeText } from './error-text.js';
+import { stateText } from './state-text.js';
 import {useEffect,useRef,useState} from 'react';
 
 type Locale='ar'|'en'|'fr';
@@ -73,7 +76,7 @@ export function IntegrationCatalog({locale,api,branches,organizationAccess,initi
  const listRequest=useRef<AbortController|null>(null);
  const historyRequest=useRef<AbortController|null>(null);
  const formats=(value:string|null)=>value?new Date(value).toLocaleString(locale):'—';
- const state=(value:string|null)=>value?stateLabels[value]?.[locale]??value:'—';
+ const state=(value:string|null)=>value?stateLabels[value]?.[locale]??stateText(value,locale):'—';
  const choices=(Object.keys(workspaces) as IntegrationWorkspace[]).filter(workspace=>organizationAccess||workspace!=='IDENTITY_EMAIL');
 
  function closeHistory(){
@@ -135,14 +138,15 @@ export function IntegrationCatalog({locale,api,branches,organizationAccess,initi
   </div></div>
   {error&&<p role="alert" className="error">{error}</p>}
   {(busy||historyBusy)&&<p role="status">{t.loading}</p>}
-  {catalog&&(!catalog.items.length?<p>{t.empty}</p>:<div className="table-scroll"><table>
+  {catalog&&(!catalog.items.length?<p>{t.empty}</p>:<div className="table-scroll"><table className="integration-table">
    <thead><tr>{[t.name,t.provider,t.scope,t.status,t.health,t.activity,t.sync,t.error,t.action].map(title=><th key={title} scope="col">{title}</th>)}<th scope="col">{t.manage}</th></tr></thead>
    <tbody>{catalog.items.map(connection=><tr key={connection.id} data-integration={connection.id}>
     <td><strong>{connection.name}</strong><small>{workspaces[connection.workspace][locale]}</small></td>
-    <td>{connection.provider}</td><td>{connection.branchName??t.organization}</td>
+    <td>{stateText(connection.provider,locale)}</td><td>{connection.branchName??t.organization}</td>
     <td><span className="badge integration-status" data-status={connection.status}>{state(connection.status)}</span></td>
     <td><span className="badge integration-status" data-status={connection.health}>{state(connection.health)}</span></td>
-    <td>{formats(connection.lastActivityAt)}</td><td>{formats(connection.lastSyncAt)}</td><td>{connection.lastErrorCode??'—'}</td>
+    <td className="integration-time">{formats(connection.lastActivityAt)}</td><td className="integration-time">{formats(connection.lastSyncAt)}</td>
+    <td className="integration-problem">{connection.lastErrorCode?codeText(connection.lastErrorCode,locale):'—'}</td>
     <td>{state(connection.requiredAction)}</td>
     <td><button className="link" onClick={()=>onOpen(connection.workspace,connection.id)}>{t.manage}</button>
      <button className="link" disabled={historyBusy} onClick={()=>void readHistory(connection)}>{t.history}</button></td>
@@ -151,7 +155,7 @@ export function IntegrationCatalog({locale,api,branches,organizationAccess,initi
   {catalog?.nextCursor&&<button className="secondary" disabled={busy} onClick={()=>void load(catalog.nextCursor!)}>{t.more}</button>}
   {history&&<section className="panel" data-integration-history><h2>{t.activityHistory} · {history.connection.name}</h2>
    <button className="link" onClick={closeHistory}>{t.close}</button>
-   {history.page.items.length?<ul>{history.page.items.map(event=><li key={event.id}><time dateTime={event.createdAt}>{formats(event.createdAt)}</time> · {event.action}</li>)}</ul>:<p>{t.emptyHistory}</p>}
+   {history.page.items.length?<ul>{history.page.items.map(event=><li key={event.id}><time dateTime={event.createdAt}>{formats(event.createdAt)}</time> · {auditText(event.action,locale)}</li>)}</ul>:<p>{t.emptyHistory}</p>}
    {history.page.nextBefore&&<button className="secondary" disabled={historyBusy} onClick={()=>void readHistory(history.connection,history.page.nextBefore!)}>{t.more}</button>}
   </section>}
  </section>;

@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { approvalLabel,type ApprovalAction } from './paymentApproval.js';
 import { useEffect,useRef,useState } from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
@@ -88,7 +90,7 @@ export function PaymentWebhooks({ connectionId,connectionVersion,disabled,locale
     <label>{t.reason}<input aria-label={t.reason} value={reason} maxLength={500} onChange={(e)=>setReason(e.target.value)} /></label>
     <button disabled={busy || disabled || reason.trim().length<3} onClick={()=>void action('prepare')}>{t.prepare}</button>
     <button className="secondary" disabled={busy} onClick={()=>void refresh().catch((e)=>setError(String(e)))}>{t.refresh}</button>
-    {items.length===0 && <p>{t.empty}</p>}<ul>{items.map((w)=><li key={w.id}><bdi>{w.mode}</bdi> · <bdi>{w.state}</bdi> · {t.version} {w.version} · <bdi>{w.external_endpoint_id ?? w.id}</bdi>{' '}
+    {items.length===0 && <p>{t.empty}</p>}<ul>{items.map((w)=><li key={w.id}><bdi>{stateText(w.mode,locale)}</bdi> · <bdi>{stateText(w.state,locale)}</bdi> · {t.version} {w.version} · <bdi>{w.external_endpoint_id ?? w.id}</bdi>{' '}
       <button className="secondary" disabled={busy} onClick={()=>{ selectedRef.current=w.id;setSelected(null);setSecret('');setEndpointId('');setHistory([]);setError('');void inspect(w.id).catch((e)=>setError(String(e))); }}>{t.select}</button></li>)}</ul>
     {cursor && <button className="secondary" disabled={busy} onClick={()=>void load(cursor).catch((e)=>setError(String(e)))}>{t.more}</button>}
     {selected && <section className="payment-webhook-detail"><h5><bdi>{selected.external_endpoint_id ?? selected.id}</bdi></h5>
@@ -96,7 +98,7 @@ export function PaymentWebhooks({ connectionId,connectionVersion,disabled,locale
       <button className="secondary" onClick={()=>void navigator.clipboard.writeText(selected.callback_url).then(()=>setNotice(t.copied)).catch((e)=>setError(String(e)))}>{t.copy}</button>
       {!selected.publicHttps && <p>{t.local}</p>}<p>{t.events}: <bdi>{selected.requiredEvents.join(', ')}</bdi></p>
       <dl className="inbound-target-summary"><div><dt>{t.current}</dt><dd>{yes(selected.current)}</dd></div><div><dt>{t.endpointStatus}</dt><dd>{yes(selected.endpointVerified)}</dd></div>
-        <div><dt>{t.signed}</dt><dd>{yes(selected.signedDeliveryVerified)}</dd></div><div><dt>{t.state}</dt><dd><bdi>{selected.state}</bdi></dd></div></dl>
+        <div><dt>{t.signed}</dt><dd>{yes(selected.signedDeliveryVerified)}</dd></div><div><dt>{t.state}</dt><dd><bdi>{stateText(selected.state,locale)}</bdi></dd></div></dl>
       <p>{t.secretNote}</p>
       {selected.state==='DRAFT' && <form onSubmit={(e)=>{ e.preventDefault();void action('configure'); }}>
         <label>{t.endpoint}<input aria-label={t.endpoint} autoComplete="off" value={endpointId} maxLength={103} onChange={(e)=>setEndpointId(e.target.value)} /></label>
@@ -104,7 +106,7 @@ export function PaymentWebhooks({ connectionId,connectionVersion,disabled,locale
         <button disabled={busy || disabled || !selected.current || reason.trim().length<3 || !endpointId || (provider==='STRIPE' && !secret)}>{t.save}</button></form>}
       <button disabled={busy || disabled || !selected.current || selected.state!=='CONFIGURED'} onClick={()=>void action('test')}>{t.test}</button>
       <button className="secondary" disabled={busy || selected.state==='DISABLED' || reason.trim().length<3} onClick={()=>void action('disable')}>{t.disable}</button>
-      <h5>{t.history}</h5><ul>{history.map((p)=><li key={p.id}><time>{new Date(p.created_at).toLocaleString(locale)}</time> · <bdi>{p.state}</bdi> · <bdi>{p.error_code}</bdi>
+      <h5>{t.history}</h5><ul>{history.map((p)=><li key={p.id}><time>{new Date(p.created_at).toLocaleString(locale)}</time> · <bdi>{stateText(p.state,locale)}</bdi> · <bdi>{codeText(p.error_code,locale)}</bdi>
         {p.snapshot && <p><bdi>{p.snapshot.enabledEvents.join(', ')}</bdi></p>}</li>)}</ul>
       {historyCursor && <button className="secondary" disabled={busy} onClick={()=>void inspect(selected.id,historyCursor).catch((e)=>setError(String(e)))}>{t.moreHistory}</button>}
     </section>}
@@ -113,8 +115,8 @@ export function PaymentWebhooks({ connectionId,connectionVersion,disabled,locale
       locale==='fr' ? 'Vérifiez d’abord l’authentification actuelle. Merchant ID attendu, fournisseur et environnement doivent correspondre à la demande historique. La récupération ne fait que lire ; elle ne relance ni capture ni budget financier.' :
       'Test current authentication first. Expected Merchant ID, provider and mode must match the original request. Recovery is read-only; it never repeats capture or resets its financial key or budget.'}</p>
     <label><input type="checkbox" checked={useCurrentCredentials} disabled={busy || disabled} onChange={(e)=>setUseCurrentCredentials(e.target.checked)} />{recoveryLabels[locale].repair}</label></>}
-    {events.length===0 && <p>{t.emptyEvents}</p>}<ul className="payment-webhook-events">{events.map((e)=><li key={e.id}><bdi>{e.external_event_id}</bdi> · <bdi>{e.event_type}</bdi> · <bdi>{e.mode}</bdi> · <bdi>{e.state}</bdi>
-      <p>{t.created}: <time>{new Date(e.provider_created_at).toLocaleString(locale)}</time> · {t.receivedAt}: <time>{new Date(e.received_at).toLocaleString(locale)}</time></p><p><bdi>{e.error_code}</bdi></p>
+    {events.length===0 && <p>{t.emptyEvents}</p>}<ul className="payment-webhook-events">{events.map((e)=><li key={e.id}><bdi>{e.external_event_id}</bdi> · <bdi>{e.event_type}</bdi> · <bdi>{stateText(e.mode,locale)}</bdi> · <bdi>{stateText(e.state,locale)}</bdi>
+      <p>{t.created}: <time>{new Date(e.provider_created_at).toLocaleString(locale)}</time> · {t.receivedAt}: <time>{new Date(e.received_at).toLocaleString(locale)}</time></p><p><bdi>{codeText(e.error_code,locale)}</bdi></p>
       <button className="secondary" disabled={busy} onClick={()=>void inspectReceipt(e.id)}>{recoveryLabels[locale].history}</button>
       {e.event_type==='CHECKOUT.ORDER.APPROVED' && <p>{approvalLabel(e.current_action,locale)}
         {e.lead_id && e.intent_id && <> · {locale==='ar'?'الفرصة':locale==='fr'?'Prospect':'Lead'} <bdi>{e.lead_id}</bdi>
@@ -125,7 +127,7 @@ export function PaymentWebhooks({ connectionId,connectionVersion,disabled,locale
           .then(()=>eventPage()).catch((error)=>setError(String(error))).finally(()=>setBusy(false));
       }}>{recoveryLabels[locale].retry}</button>}
       {receiptHistory?.eventId===e.id && <section className="receipt-verification-history"><h6>{recoveryLabels[locale].history}</h6>
-        <ol>{receiptAttempts.map((a)=><li key={a.number}><bdi>{a.number}: {a.state} {a.error_code}</bdi>{a.repaired_credentials && <> · <span>{recoveryLabels[locale].repaired}</span></>}</li>)}</ol>
+        <ol>{receiptAttempts.map((a)=><li key={a.number}><bdi>{a.number}: {stateText(a.state,locale)} {codeText(a.error_code,locale)}</bdi>{a.repaired_credentials && <> · <span>{recoveryLabels[locale].repaired}</span></>}</li>)}</ol>
         {receiptHistory.nextNumber && <button className="secondary" disabled={busy} onClick={()=>void inspectReceipt(e.id,receiptHistory.nextNumber!)}>{t.moreHistory}</button>}
       </section>}</li>)}</ul>
     {eventCursor && <button className="secondary" disabled={busy} onClick={()=>void eventPage(eventCursor).catch((e)=>setError(String(e)))}>{t.moreEvents}</button>}

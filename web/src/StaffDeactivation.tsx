@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { codeOf, entryError } from './api.js';
 
 type Locale = 'ar' | 'en' | 'fr';
 type Api = <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -39,11 +40,13 @@ export function StaffDeactivation({ id, name, locale, api, onClose, onChanged }:
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const say = (failure: unknown) => ['STAFF_DEACTIVATION_SCOPE_CHANGED','STAFF_WORKLOAD_CHANGED'].includes(codeOf(failure)) ? t.changed
+    : codeOf(failure) === 'STAFF_DEACTIVATION_TARGET_INELIGIBLE' ? t.ineligible : String(failure);
   useEffect(() => {
     const controller = new AbortController();
     void api<Preview>(path, { signal: controller.signal }).then(value => {
       if (!controller.signal.aborted) setPreview(value);
-    }).catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
+    }).catch(failure => { if (!controller.signal.aborted) setError(say(failure)); });
     return () => controller.abort();
   }, [api, path]);
 
@@ -51,9 +54,9 @@ export function StaffDeactivation({ id, name, locale, api, onClose, onChanged }:
     setBusy(true); setError('');
     try {
       const next = await api<Preview>(`${path}?after=${encodeURIComponent(after)}`);
-      if (next.scopeVersion !== preview?.scopeVersion) throw new Error('STAFF_DEACTIVATION_SCOPE_CHANGED');
+      if (next.scopeVersion !== preview?.scopeVersion) throw entryError('STAFF_WORKLOAD_CHANGED');
       setPreview({ ...next, agents: [...preview.agents, ...next.agents] });
-    } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+    } catch (failure) { setError(say(failure)); } finally { setBusy(false); }
   }
 
   async function save(scopeVersion: number) {
@@ -64,14 +67,12 @@ export function StaffDeactivation({ id, name, locale, api, onClose, onChanged }:
       }) });
       setOutcome(result);
       await onChanged();
-    } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+    } catch (failure) { setError(say(failure)); } finally { setBusy(false); }
   }
 
-  const feedback = ['STAFF_DEACTIVATION_SCOPE_CHANGED','STAFF_WORKLOAD_CHANGED'].includes(error) ? t.changed
-    : error === 'STAFF_DEACTIVATION_TARGET_INELIGIBLE' ? t.ineligible : error;
   return <section className="panel" data-staff-deactivation>
     <div className="section-title"><h2>{t.title} · {name}</h2><button type="button" className="secondary" onClick={onClose}>{t.cancel}</button></div>
-    {feedback && <p role="alert" className="error">{feedback}</p>}
+    {error && <p role="alert" className="error">{error}</p>}
     {outcome && <p role="status">{t.outcome(outcome)}</p>}
     {preview && !outcome && <>
       <ul><li>{t.leads} · {preview.counts.leads}</li><li>{t.followups} · {preview.counts.followups}</li>

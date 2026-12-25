@@ -8,6 +8,10 @@ import { VoiceRecorder } from './VoiceRecorder.js';
 import { MessageDelivery } from './MessageDelivery';
 import { ContactPermission, StopRequestNotice, type ContactConsent } from './ContactPermission';
 import { reasonText } from './reason-text';
+import { entryError } from './api.js';
+import { ReplyNotice, type ReplyReadiness } from './ReplyReadiness.js';
+import { stateText } from './state-text.js';
+import { useVisibleRefresh } from './useVisibleRefresh.js';
 import { TemplateButtons, type TemplateButton } from './TemplateButtons';
 import { MessageSourceReference, type SourceReference } from './MessageSourceReference';
 import { ConversationSummarySource } from './ConversationSummarySource';
@@ -31,7 +35,7 @@ const extensionMime:Record<string,string>={ jpg:'image/jpeg',jpeg:'image/jpeg',p
 type Conversation = { id: string; sender_id: string; sender_name: string; participant_ref: string;
   sender_capabilities: { media?: string[];mediaRules?:Partial<Record<MediaKind,MediaRule>> };
   controller_type: string; controller_user_id: string | null; controller_name: string | null; state: string; version: number;
-  needs_attention_reason: string | null; attention_blocks_reply?: boolean; started_at: string; ai_control_enabled?:boolean;
+  needs_attention_reason: string | null; attention_blocks_reply?: boolean; reply?: ReplyReadiness | null; started_at: string; ai_control_enabled?:boolean;
   archived?:boolean; origin_branch?:string|null; origin_campaign?:string|null };
 type Message = { id: string; direction: 'INBOUND'|'OUTBOUND'; author_type: string; body: string;
   message_kind: 'TEXT'|'TEMPLATE'|'ATTACHMENT'; attachment: Attachment | null;
@@ -51,30 +55,30 @@ const labels = {
   ar: { title: 'محادثات العميل', open: 'فتح محادثة WhatsApp', explain: 'فتح المحادثة يثبت رقم الإرسال ولا يرسل رسالة للعميل.',
     empty: 'لا توجد محادثات.', sender: 'الرقم المثبت', controller: 'المتحكم', state: 'الحالة', attention: 'تحتاج مراجعة', more: 'المزيد',
     messages: 'الرسائل', showMessages: 'عرض الرسائل', send: 'وضع الرسالة في قائمة الإرسال', draft: 'نص الرسالة',
-    queued: 'QUEUED تعني أن الرسالة محفوظة ولم يؤكد المزود إرسالها بعد.', noMessages: 'لا رسائل بعد.',
-    customer: 'العميل', sendBlocked: 'يلزم متحكم بشري نشط ومحادثة بلا سبب مراجعة.',
+    queued: 'تعني أن الرسالة محفوظة ولم يؤكد المزود إرسالها بعد.', noMessages: 'لا رسائل بعد.',
+    customer: 'العميل', sendBlocked: 'يفحص الخادم الإذن والرقم والوقت من جديد عند كل إرسال.', arrived: 'وصلت رسالة جديدة من العميل', showArrived: 'عرضها',
     unknown: 'نتيجة الإرسال غير مؤكدة؛ راجع المزود قبل أي إعادة إرسال.',
     mode: 'نوع الرسالة', textMode: 'نص حر ضمن نافذة الرد', templateMode: 'قالب معتمد', template: 'القالب', noTemplates: 'لا قوالب معتمدة ومسموحة لهذه الحملة.', templateNote: 'يُفحص اعتماد القالب وسياسة الإرسال مرة أخرى قبل اتصال المزود.', takeover: 'تولّي المحادثة', takeoverReason: 'سبب التولّي' },
   fr: { title: 'Conversations client', open: 'Ouvrir une conversation WhatsApp',
     explain: 'L’ouverture fixe le numéro d’envoi sans envoyer de message au client.', empty: 'Aucune conversation.',
     sender: 'Expéditeur fixé', controller: 'Contrôleur', state: 'État', attention: 'À examiner', more: 'Plus',
     messages: 'Messages', showMessages: 'Voir les messages', send: 'Mettre en file d’envoi', draft: 'Texte du message',
-    queued: 'QUEUED signifie que le message est enregistré ; l’envoi n’est pas confirmé.', noMessages: 'Aucun message.',
-    customer: 'Client', sendBlocked: 'Un contrôleur humain actif et aucune alerte sont requis.',
+    queued: 'signifie que le message est enregistré ; l’envoi n’est pas encore confirmé.', noMessages: 'Aucun message.',
+    customer: 'Client', sendBlocked: 'Le serveur revérifie l’autorisation, le numéro et l’heure à chaque envoi.', arrived: 'Nouveau message du client', showArrived: 'Afficher',
     unknown: 'Résultat incertain ; vérifiez chez le fournisseur avant toute nouvelle tentative.',
     mode: 'Type de message', textMode: 'Texte libre dans la fenêtre de réponse', templateMode: 'Modèle approuvé', template: 'Modèle', noTemplates: 'Aucun modèle approuvé autorisé pour cette campagne.', templateNote: 'L’approbation et la politique sont revérifiées avant l’envoi.', takeover: 'Prendre la conversation', takeoverReason: 'Motif de prise en charge' },
   en: { title: 'Customer conversations', open: 'Open WhatsApp conversation',
     explain: 'Opening pins the sender and sends no customer message.', empty: 'No conversations.',
     sender: 'Pinned sender', controller: 'Controller', state: 'State', attention: 'Needs attention', more: 'More',
     messages: 'Messages', showMessages: 'View messages', send: 'Queue message', draft: 'Message text',
-    queued: 'QUEUED means saved, not confirmed sent by the provider.', noMessages: 'No messages yet.',
-    customer: 'Customer', sendBlocked: 'An active human controller and no attention flag are required.',
+    queued: 'means the message is saved but the provider has not confirmed sending it.', noMessages: 'No messages yet.',
+    customer: 'Customer', sendBlocked: 'The server checks permission, number and time again on every send.', arrived: 'New message from the customer', showArrived: 'Show it',
     unknown: 'Send outcome unknown; check with the provider before trying again.',
     mode: 'Message type', textMode: 'Freeform text in reply window', templateMode: 'Approved template', template: 'Template', noTemplates: 'No approved templates allowed for this campaign.', templateNote: 'Template approval and sending policy are checked again before contacting the provider.', takeover: 'Take over conversation', takeoverReason: 'Takeover reason' },
 } as const;
 
-export function LeadConversations({ leadId, lifecycle, role, actorId, locale, api,paymentIntentId,onClearPayment,onClosed,active,initialConversationId }: { leadId: string; lifecycle: string;
-  role: 'SUPER_ADMIN'|'MANAGER'|'AGENT'; actorId: string; locale: Locale; api: Api;paymentIntentId:string|null;onClearPayment:()=>void;onClosed:()=>void;active:boolean;initialConversationId?:string }) {
+export function LeadConversations({ leadId, lifecycle, role, actorId, locale, api,paymentIntentId,onClearPayment,onClosed,onSeen,active,initialConversationId }: { leadId: string; lifecycle: string;
+  role: 'SUPER_ADMIN'|'MANAGER'|'AGENT'; actorId: string; locale: Locale; api: Api;paymentIntentId:string|null;onClearPayment:()=>void;onClosed:()=>void;onSeen:()=>void;active:boolean;initialConversationId?:string }) {
   const t = labels[locale];
   const [items, setItems] = useState<Conversation[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -90,6 +94,8 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
   const messageViewport=useRef<HTMLDivElement>(null);
   const messagePosition=useRef<{bottom:true}|{height:number;top:number}|null>(null);
   const messageRevision=useRef(0);
+  const seenMessage=useRef('');
+  const [arrived,setArrived]=useState(false);
   const [messageCursor, setMessageCursor] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const textDraft=useRef('');
@@ -149,15 +155,15 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       setPaymentLink(link);const url=link.customerUrl;if(!url)throw new Error(paymentLabels[locale].unavailable);
       if(target==='TEXT') {
         const body=draft.includes(url) ? draft : draft ? draft+'\n'+url : url;
-        if(body.length>20000)throw new Error('MESSAGE_BODY_TOO_LONG');setDraft(body);
+        if(body.length>20000)throw entryError('MESSAGE_BODY_TOO_LONG');setDraft(body);
       }else if(target==='URL') {
         const button=selectedTemplate?.buttons.find((b)=>b.type==='URL' && b.url.endsWith('{{1}}'));
-        if(!button || button.type!=='URL')throw new Error('PAYMENT_TEMPLATE_URL_INCOMPATIBLE');
+        if(!button || button.type!=='URL')throw entryError('PAYMENT_TEMPLATE_URL_INCOMPATIBLE');
         const base=button.url.slice(0,-5);
-        if(!url.startsWith(base) || !url.slice(base.length))throw new Error('PAYMENT_TEMPLATE_URL_INCOMPATIBLE');
+        if(!url.startsWith(base) || !url.slice(base.length))throw entryError('PAYMENT_TEMPLATE_URL_INCOMPATIBLE');
         setUrlParameter(url.slice(base.length));
       }else {
-        if(url.length>512)throw new Error('TEMPLATE_PARAMETER_TOO_LONG');
+        if(url.length>512)throw entryError('TEMPLATE_PARAMETER_TOO_LONG');
         setTemplateParameters((values)=>values.map((value,index)=>index===target ? url : value));
       }
       setSendKey(crypto.randomUUID());setSubmitted(false);
@@ -216,6 +222,41 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       setMessageCursor(page.nextCursor);
     } finally {if(revision===messageRevision.current)setLoadingMessages(false);}
   }
+  // Someone who reads the conversation must see a new message without asking for it. Drafts, older pages and the reading position stay.
+  async function refreshConversation() {
+    const id=selectedRef.current,revision=messageRevision.current;
+    if(!id||busy)return;
+    try {
+      const [page,current]=await Promise.all([
+        api<{items:Message[];nextCursor:string|null}>(`/api/conversations/${id}/messages`),
+        api<{conversation:Conversation}>(`/api/conversations/${id}`),
+      ]);
+      if(selectedRef.current!==id||revision!==messageRevision.current)return;
+      setItems(prior=>prior.map(item=>item.id===id?current.conversation:item));
+      const viewport=messageViewport.current;
+      const atEnd=!viewport||viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<48;
+      const added=page.items.some(item=>!messages.some(known=>known.id===item.id));
+      if(added&&atEnd)messagePosition.current={bottom:true};
+      if(added&&!atEnd&&page.items.some(item=>item.direction==='INBOUND'&&!messages.some(known=>known.id===item.id)))setArrived(true);
+      // More than a page arrived meanwhile: start again from the newest page instead of leaving a silent gap.
+      const connected=!messages.length||page.items.some(item=>messages.some(known=>known.id===item.id));
+      const next=connected?[...page.items,...messages.filter(known=>!page.items.some(item=>item.id===known.id))]:page.items;
+      if(JSON.stringify(next)!==JSON.stringify(messages))setMessages(next);
+      if(!connected||!messages.length)setMessageCursor(page.nextCursor);
+      await markSeen(id,next);
+    } catch { /* The next refresh tries again. An explicit action still shows its own error. */ }
+  }
+  async function markSeen(id:string,shown:Message[]) {
+    const newest=shown.find(item=>item.direction==='INBOUND')?.id;
+    const conversation=items.find(item=>item.id===id);
+    if(!active||document.hidden||!newest||seenMessage.current===newest||!conversation||conversation.archived
+      ||role!=='AGENT'&&conversation.controller_user_id!==actorId)return;
+    seenMessage.current=newest;
+    try { if((await api<{marked:number}>(`/api/conversations/${id}/seen`,{method:'POST'})).marked)onSeen(); }
+    catch { if(seenMessage.current===newest)seenMessage.current=''; }
+  }
+  useVisibleRefresh(active&&selectedId!==null&&!items.some(item=>item.id===selectedId&&item.archived),refreshConversation);
+  useEffect(()=>{if(active&&selectedId&&messages.length)void markSeen(selectedId,messages);},[active,selectedId,messages]);
   useEffect(()=>{
     const viewport=messageViewport.current,position=messagePosition.current;
     if(!viewport||!position)return;
@@ -227,7 +268,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       await Promise.all([loadMessages(id),archived ? Promise.resolve() : loadTemplates(id),role==='AGENT' ? Promise.resolve() : loadAttentionReviews(id)]);
       return;
     }
-    selectedRef.current = id; setSelectedId(id); setMessages([]); setMessageCursor(null);
+    selectedRef.current = id; setSelectedId(id); setMessages([]); setMessageCursor(null); setArrived(false);
     textDraft.current='';setDraft('');setContextOpen(false);setSendMode('TEXT');setTemplates([]);setTemplateAfter(null);setTemplateId('');
     setUploadFile(null); setUploadedAttachment(null); setUploadKey(crypto.randomUUID());
     setTemplateParameters([]);setHeaderParameter('');setUrlParameter('');
@@ -278,13 +319,12 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     try {
       const mime=mediaRule?.mimes.includes(uploadFile.type) ? uploadFile.type
         : extensionMime[uploadFile.name.split('.').at(-1)?.toLowerCase() ?? ''] ?? uploadFile.type;
-      if (!mediaRule?.mimes.includes(mime)) throw new Error('MEDIA_TYPE_UNSUPPORTED');
-      if (uploadFile.size>mediaRule.maxBytes) throw new Error('MEDIA_PROVIDER_SIZE_INVALID');
+      if (!mediaRule?.mimes.includes(mime)) throw entryError('MEDIA_TYPE_UNSUPPORTED');
+      if (uploadFile.size>mediaRule.maxBytes) throw entryError('MEDIA_PROVIDER_SIZE_INVALID');
       const query = new URLSearchParams({ kind:uploadKind, mime, key: uploadKey });
-      const response = await fetch(`/api/conversations/${id}/attachments?${query}`, { method: 'POST',
-        credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream' }, body: uploadFile });
-      const value = await response.json(); if (!response.ok) throw new Error(value.error ?? 'UPLOAD_FAILED');
-      if (selectedRef.current === id) setUploadedAttachment(value as Attachment);
+      const value = await api<Attachment>(`/api/conversations/${id}/attachments?${query}`, { method: 'POST',
+        headers: { 'content-type': 'application/octet-stream' }, body: uploadFile });
+      if (selectedRef.current === id) setUploadedAttachment(value);
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
   const selected = items.find((item) => item.id === selectedId);
@@ -301,6 +341,11 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
   },[selectedId,mediaKinds.join(',')]);
   const canCompose = !archived && selected?.controller_type === 'HUMAN' && selected.controller_user_id === actorId
     && selected.state === 'HUMAN_ACTIVE' && !selected.attention_blocks_reply && lifecycle === 'OPEN';
+  function changeMode(mode: typeof sendMode) {
+    if(sendMode==='TEXT')textDraft.current=draft;
+    setSendMode(mode); setDraft(mode==='TEXT'?textDraft.current:''); setSendKey(crypto.randomUUID()); setSubmitted(false);
+    setUploadFile(null);setUploadedAttachment(null);setUploadKey(crypto.randomUUID());
+  }
   const reviewable = !archived && selected && ['SEND_OUTCOME_UNKNOWN','DELIVERY_FAILED','TEMPLATE_CHANGED']
     .includes(selected.needs_attention_reason ?? '') && role !== 'AGENT';
   async function acknowledgeAttention() {
@@ -437,12 +482,13 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
           refresh={() => loadMessages(selectedId)} />}
       </li>)}</ul>
       </div>
+      {arrived && <p className="conversation-arrived" role="status">{t.arrived} <button type="button" className="link" onClick={()=>{
+        const viewport=messageViewport.current;if(viewport)viewport.scrollTop=viewport.scrollHeight;setArrived(false);
+      }}>{t.showArrived}</button></p>}
+      {!archived && selected?.reply && <ReplyNotice reply={selected.reply} templateMode={sendMode==='TEMPLATE'} locale={locale}
+        onTemplate={canCompose&&!busy ? ()=>changeMode('TEMPLATE') : undefined}/>}
       {canCompose && <form className="workflow-form conversation-composer" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
-        <label>{t.mode}<select aria-label={t.mode} value={sendMode} disabled={busy} onChange={(event) => {
-          if(sendMode==='TEXT')textDraft.current=draft;
-          setSendMode(event.target.value as 'TEXT'|'TEMPLATE'|'ATTACHMENT'); setDraft(event.target.value==='TEXT'?textDraft.current:''); setSendKey(crypto.randomUUID()); setSubmitted(false);
-          setUploadFile(null);setUploadedAttachment(null);setUploadKey(crypto.randomUUID());
-        }}><option value="TEXT">{t.textMode}</option><option value="TEMPLATE">{t.templateMode}</option>
+        <label>{t.mode}<select aria-label={t.mode} value={sendMode} disabled={busy} onChange={(event) => changeMode(event.target.value as typeof sendMode)}><option value="TEXT">{t.textMode}</option><option value="TEMPLATE">{t.templateMode}</option>
           {mediaKinds.length ? <option value="ATTACHMENT">{locale === 'ar' ? 'مرفق ضمن نافذة الرد' : locale === 'fr' ? 'Pièce jointe dans la fenêtre de réponse' : 'Attachment in reply window'}</option> : null}</select></label>
         {sendMode === 'TEXT' ? <><label>{t.draft}<textarea aria-label={t.draft} required maxLength={20000} value={draft} disabled={busy}
           onChange={(event) => { setDraft(event.target.value);
@@ -524,7 +570,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
         <button disabled={busy || (sendMode === 'TEXT' ? !draft.trim() : sendMode === 'ATTACHMENT' ? !uploadedAttachment
           : !templateId || missingTemplateParameter) || lifecycle !== 'OPEN' || selected?.state !== 'HUMAN_ACTIVE'
           || Boolean(selected.attention_blocks_reply)}>{t.send}</button>
-      </form>}<p className="conversation-footnote">{t.queued} {t.sendBlocked}</p>
+      </form>}<p className="conversation-footnote">“{stateText('QUEUED',locale)}” {t.queued} {t.sendBlocked}</p>
       </div>
       {!archived&&contextOpen&&<aside className="conversation-context" aria-label={locale==='ar'?'المساعد وسجل المحادثة':locale==='fr'?'Copilote et historique':'Copilot and conversation history'}>
         <ConversationSummarySource key={selectedId} conversationId={selectedId} locale={locale} api={api} humanActive={selected?.controller_type==='HUMAN' && selected?.state==='HUMAN_ACTIVE'} revision={messages.map(m=>m.id+':'+m.delivery_state).join(',')} />
@@ -539,6 +585,6 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       </aside>}
       </div>
     </div>}
-    {consent && <ContactPermission leadId={leadId} consent={consent} locale={locale} api={api} onSaved={loadConsent} />}
+    {consent && <ContactPermission leadId={leadId} consent={consent} locale={locale} api={api} onSaved={async()=>{await Promise.all([loadConsent(),load()]);}} />}
   </section>;
 }

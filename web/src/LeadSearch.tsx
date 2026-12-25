@@ -38,13 +38,14 @@ function readFilter(query: string): Filter {
     const value = new Date(date);
     return new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0,16);
   };
-  return {...empty,...values,from:localDate(values.from),to:localDate(values.to),
+  // A waiting queue starts with whoever has waited longest.
+  return {...empty,...(values.humanQueue?{sort:'WAITING'}:{}),...values,from:localDate(values.from),to:localDate(values.to),
     fieldValue:values.fieldValue ? fieldFilterInputValue(JSON.parse(values.fieldValue)) : ''};
 }
 
 function normalizeQuery(query: string): string {
   const params = new URLSearchParams(query);
-  if (!params.has('sort')) params.set('sort','CREATED_DESC');
+  if (!params.has('sort')) params.set('sort',params.has('humanQueue')?'WAITING':'CREATED_DESC');
   params.sort();
   return params.toString();
 }
@@ -126,6 +127,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
       ...(key === 'branchId' ? {campaignId:'',assignedAgentId:''} : {}),
       ...(key === 'campaignId' || key === 'branchId' ? { fieldId: '', fieldValue: '' } : {}),
       ...(key === 'fieldId' ? { fieldValue: '' } : {}),
+      ...(key === 'humanQueue' ? { sort: value ? 'WAITING' : current.sort==='WAITING' ? 'CREATED_DESC' : current.sort } : {}),
     }));
   };
   const select = (key: FilterKey, title: string, values: { value: string; label: string }[]) =>
@@ -202,16 +204,16 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     en:{label:'Quick views',open:'Open leads',overdue:'Overdue',attention:'Needs attention',unassigned:'Unassigned',active:'Active filters',remove:'Remove',loading:'Updating results',retry:'Retry search'},
     fr:{label:'Vues rapides',open:'Prospects ouverts',overdue:'En retard',attention:'À examiner',unassigned:'Non attribués',active:'Filtres actifs',remove:'Retirer',loading:'Actualisation des résultats',retry:'Réessayer la recherche'},
   }[locale];
+  const queueNames={
+    ar:{HANDOFF:'بانتظار تسلّم المحادثة',REPLY:'بانتظار الرد',assigned:'وقت الإسناد',longest:'الأطول انتظارًا'},
+    en:{HANDOFF:'Waiting for handoff',REPLY:'Waiting for a reply',assigned:'Assigned at',longest:'Longest wait first'},
+    fr:{HANDOFF:'Transfert attendu',REPLY:'Réponse attendue',assigned:'Date d’attribution',longest:'Attente la plus longue'},
+  }[locale];
   const quickFilters:{key:FilterKey;value:string;label:string}[]=[
     {key:'lifecycle',value:'OPEN',label:quick.open},{key:'followup',value:'OVERDUE',label:quick.overdue},
-    {key:'attention',value:'YES',label:quick.attention},
+    {key:'humanQueue',value:'REPLY',label:queueNames.REPLY},{key:'attention',value:'YES',label:quick.attention},
     ...(currentUser.role==='AGENT'?[]:[{key:'unassigned' as const,value:'YES',label:quick.unassigned}]),
   ];
-  const queueNames={
-    ar:{HANDOFF:'بانتظار تسلّم المحادثة',REPLY:'بانتظار الرد',assigned:'وقت الإسناد'},
-    en:{HANDOFF:'Waiting for handoff',REPLY:'Waiting for a reply',assigned:'Assigned at'},
-    fr:{HANDOFF:'Transfert attendu',REPLY:'Réponse attendue',assigned:'Date d’attribution'},
-  }[locale];
   const pendingLabel={ar:'الدفع قيد الانتظار',en:'Payment pending',fr:'Paiement en attente'}[locale];
   const activeFilters: [FilterKey,string][] = [
     ['q',form.q],['branchId',branches.find(item=>item.id===form.branchId)?.name??''],
@@ -250,7 +252,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     {select('lifecycle', t.lifecycle, ['OPEN','CLOSED','ARCHIVED'].map((value) => ({ value, label: leadLabel(value,locale) })))}
     {select('sourceKind', t.source, ['MANUAL','META','GENERIC_SOURCE','IMPORT_CSV','IMPORT_EXCEL','IMPORT_GOOGLE_SHEETS','MESSAGING_INBOUND'].map((value) => ({ value, label: leadLabel(value,locale) })))}
     {form.campaignId && select('fieldId', t.field, fields.map((item) => ({ value: item.id, label: item.label })))}
-    {field && <label>{t.value}<FieldFilterValue field={field} value={form.fieldValue} onChange={v=>set('fieldValue',v)} label={t.value} all={t.all}/></label>}
+    {field && <label>{t.value}<FieldFilterValue locale={locale} field={field} value={form.fieldValue} onChange={v=>set('fieldValue',v)} label={t.value} all={t.all}/></label>}
     <details className="lead-extra-filters"><summary>{moreFilters}</summary><div className="lead-extra-grid">
     {select('followup', t.followup, [{ value: 'NONE', label: t.noFollowup }, { value: 'OVERDUE', label: t.overdue },
       { value: 'UPCOMING', label: t.upcoming }])}
@@ -261,7 +263,8 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
     {select('enrollment',extra.enrollment,[{value:'ENROLLED',label:extra.enrolled},{value:'NONE',label:extra.none}])}
     {select('attention',extra.attention,[{value:'YES',label:extra.yes},{value:'NO',label:extra.no}])}
     {(currentUser.role!=='AGENT' || currentUser.testFinancialVisibility) && select('paymentMode',extra.mode,['TEST','LIVE'].map(value=>({value,label:leadLabel(value,locale)})))}
-    {select('sort', t.sort, [{ value: 'CREATED_DESC', label: t.newest }, { value: 'CREATED_ASC', label: t.oldest }])}
+    {select('sort', t.sort, [{ value: 'CREATED_DESC', label: t.newest }, { value: 'CREATED_ASC', label: t.oldest },
+      ...(form.humanQueue ? [{ value:'WAITING',label:queueNames.longest }] : [])])}
     <label>{t.from}<input type="datetime-local" value={form.from} onChange={(event) => set('from', event.target.value)} /></label>
     <label>{t.to}<input type="datetime-local" value={form.to} onChange={(event) => set('to', event.target.value)} /></label>
     </div></details>
@@ -282,7 +285,7 @@ export function LeadSearch({ locale, branches, campaigns, users, currentUser, ap
   {!filtersReady && form.from && form.to && <p role="alert" className="error">{{ar:'يجب أن يسبق تاريخ البدء تاريخ الانتهاء.',en:'The start must be before the end.',fr:'Le début doit précéder la fin.'}[locale]}</p>}
   {activeFilters.some(([,value])=>value) && <div className="actions lead-active-filters" aria-label={quick.active}>
     {activeFilters.filter(([,value])=>value).map(([key,value])=><button key={key} type="button" className="secondary"
-      aria-label={quick.remove+' '+value} onClick={()=>set(key,key==='sort'?'CREATED_DESC':'')}>{value} <span aria-hidden="true">×</span></button>)}
+      aria-label={quick.remove+' '+value} onClick={()=>set(key,key==='sort'?(form.humanQueue?'WAITING':'CREATED_DESC'):'')}>{value} <span aria-hidden="true">×</span></button>)}
     <button className="link" type="button" onClick={()=>{onInvalidate();setAutoApply(true);setForm(empty);setFieldColumns(null);}}>{t.reset}</button>
   </div>}
   {pending&&<p role="status" className="loading">{quick.loading}</p>}

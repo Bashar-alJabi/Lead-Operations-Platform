@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ApiError } from './api.js';
 
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Branch = { id: string; name: string; active: boolean };
@@ -91,7 +92,7 @@ export function GenericSourceWorkspace({api,locale,branches,initialId}: {api:Api
     try {await work();}
     catch (failure) {
       setError(true);
-      if (failure instanceof Error && /AUTH_REQUIRED|ACCESS_REVOKED|FORBIDDEN|GENERIC_SOURCE_NOT_FOUND/.test(failure.message)) {
+      if (failure instanceof ApiError && /ACCESS_REVOKED|FORBIDDEN|GENERIC_SOURCE_NOT_FOUND/.test(failure.code)) {
         setList(empty);setSelected(null);setHistory(empty);setIssued(null);setSchema(null);setTestPassed(false);
       }
     } finally {setBusy(false);}

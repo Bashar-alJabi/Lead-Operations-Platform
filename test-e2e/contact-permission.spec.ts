@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { campaignRow } from './campaign-table.js';
 import { createCampaign, headers, login, origin, showConversation } from './returning-conversation-fixture.js';
 import { visitWorkspace } from './workspace-navigation.js';
+import { said } from './wording.js';
 
 const fixture = async () => JSON.parse(await readFile('.local/e2e/fixture.json', 'utf8')) as { password: string; testToken: string };
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
@@ -54,7 +55,7 @@ test('A manager records permission while adding a lead, sees an unclear stop req
     await language(page, 'ar'); await page.setViewportSize({ width: 390, height: 844 });
     await expect(notice.getByRole('heading', { name: 'قد يكون العميل طلب التوقف', exact: true })).toBeVisible();
     await notice.scrollIntoViewIfNeeded(); await notice.screenshot({ path: '.local/e2e/permission-stop-ar.png' }); expect(await fits(page)).toBe(true);
-    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await notice.screenshot({ path: '.local/e2e/permission-stop-ar-dark.png' }); await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    await page.evaluate(() => { document.documentElement.dataset.appearance = 'dark'; }); await notice.screenshot({ path: '.local/e2e/permission-stop-ar-dark.png' }); await page.evaluate(() => { document.documentElement.dataset.appearance = 'light'; });
     await notice.getByRole('combobox', { name: 'ماذا قصد العميل؟', exact: true }).selectOption({ label: 'لم يطلب التوقف' });
     await notice.getByRole('textbox', { name: 'سبب القرار', exact: true }).fill('طلب تأجيل الرسائل إلى المساء');
     await notice.getByRole('button', { name: 'حفظ القرار', exact: true }).click(); await expect(notice).toHaveCount(0);
@@ -67,7 +68,7 @@ test('A manager records permission while adding a lead, sees an unclear stop req
     await consent.getByRole('button', { name: 'Edit consent', exact: true }).click();
     await consent.getByRole('combobox', { name: 'Replies to their inquiry', exact: true }).selectOption({ label: 'Agreed' });
     await expect(consent).toContainText('Removing a refusal needs new evidence from the customer');
-    const evidence = consent.getByRole('textbox', { name: 'Evidence', exact: true }); await expect(evidence).toHaveValue(''); await expect(consent).not.toContainText('CUSTOMER_MESSAGE');
+    const evidence = consent.getByRole('textbox', { name: 'Evidence', exact: true }); await expect(evidence).toHaveValue(''); await expect(consent).not.toContainText(said('CUSTOMER_MESSAGE'));
     await consent.getByRole('textbox', { name: 'Consent source', exact: true }).fill('Phone call'); await evidence.fill('إلغاء الاشتراك');
     await consent.getByRole('button', { name: 'Save consent', exact: true }).click();
     await expect(consent.getByRole('alert')).toContainText('new evidence'); await consent.screenshot({ path: '.local/e2e/permission-edit-en.png' });
@@ -113,7 +114,7 @@ test('Form and file mappings say what each permission answer means and where it 
   await mapping.getByRole('button', { name: 'Preview mapping', exact: true }).click(); await expect(mapping.locator('[data-permission="REPLY"]')).toHaveText('Permission to answer on WhatsApp: Agreed');
   await mapping.getByRole('textbox', { name: 'Preview answer_me', exact: true }).fill('Perhaps'); await mapping.getByRole('button', { name: 'Preview mapping', exact: true }).click();
   await expect(mapping.locator('[data-reason="SOURCE_PERMISSION_ANSWER_UNMAPPED"]')).toContainText('no permission was recorded'); await expect(mapping.locator('[data-permission]')).toHaveCount(0);
-  await mapping.getByRole('button', { name: 'Publish mapping', exact: true }).click(); await expect(mapping).toContainText('Published v1');
+  await mapping.getByRole('button', { name: 'Publish mapping', exact: true }).click(); await expect(mapping).toContainText('Published: v1');
   await language(page, 'ar'); await page.setViewportSize({ width: 390, height: 844 }); await entry.screenshot({ path: '.local/e2e/permission-mapping-ar.png' }); expect(await fits(page)).toBe(true);
 
   await page.setViewportSize({ width: 1280, height: 900 }); await language(page, 'en');

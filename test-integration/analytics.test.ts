@@ -236,10 +236,12 @@ test('Analytics separates historical Human contacts from actual author performan
   (${cv},${conn},${sender},'OUTBOUND','HUMAN',${users.agent!.id},'Synthetic first Human','SENT','2020-01-01T01:00:10Z',NULL),
   (${cv},${conn},${sender},'OUTBOUND','HUMAN',${users.second!.id},'Synthetic other historical Human','SENT','2020-01-01T01:00:20Z',NULL),
   (${cv},${conn},${sender},'INBOUND','CUSTOMER',NULL,'Synthetic response','RECEIVED',NULL,'2020-01-01T01:00:30Z')`;
- const all=await overview();assert.equal(all.communication.humanAttempts,'2');assert.equal(all.communication.humanResponseSeconds,'10.000');assert.equal(all.communication.aiAttempts,'0');assert.equal(all.communication.aiResponseSeconds,null);assert.equal(all.communication.customerResponded,'1');
+ const all=await overview();assert.equal(all.communication.humanAttempts,'2');assert.equal(all.communication.humanResponseSeconds,'10.000');assert.equal(all.communication.staffResponseSeconds,'10.000');assert.equal(all.communication.staffResponseSamples,'1');assert.equal(all.communication.aiAttempts,'0');assert.equal(all.communication.aiResponseSeconds,null);assert.equal(all.communication.customerResponded,'1');
  const self=await overview('', 'agent');assert.equal(self.communication.humanAttempts,'1');assert.equal(self.communication.humanResponseSeconds,'10.000');
  assert.equal((await api('GET','/api/analytics/agents',undefined,'agent')).json().items.length,1);
- const authors=(await api('GET','/api/analytics/agents')).json().items;assert.equal(authors.length,2);assert.equal(authors.find((x:any)=>x.id===users.second!.id).response_seconds,'20.000');
+ const authors=(await api('GET','/api/analytics/agents')).json().items;assert.equal(authors.length,2);
+ // The second message answered nobody: the customer was not waiting any more.
+ assert.deepEqual(authors.map((x:any)=>[x.id,x.response_samples,x.response_seconds]).sort(),[[users.agent!.id,'1','10.000'],[users.second!.id,'0',null]].sort());
  assert.equal((await overview('conversationState=HUMAN_ACTIVE&controller=HUMAN')).leads.total,'1');assert.equal((await overview('conversationState=HUMAN_ACTIVE&controller=AI')).leads.total,'0');
  assert.equal((await api('GET','/api/leads?conversationState=HUMAN_ACTIVE&controller=HUMAN')).json().items[0].id,leads[0]);
  const follow=await api('POST','/api/leads/'+leads[0]+'/followups',{dueAt:'2020-01-01T01:00:00Z',note:'Synthetic overdue'},'agent');assert.equal(follow.statusCode,201,follow.body);
@@ -254,7 +256,7 @@ test('Analytics separates historical Human contacts from actual author performan
  const changed=await api('PUT','/api/campaigns/'+campaigns[0]+'/fields/'+fid,{...binding,version:1,visibleToManager:false,editableByManager:false});assert.equal(changed.statusCode,200,changed.body);
  assert.equal((await api('GET','/api/analytics/overview?'+query)).statusCode,404);
  await api('POST','/api/leads/'+leads[0]+'/assignment',{version:1,agentId:users.second!.id,reason:'Current owner is not necessarily historical author'});
- const after=await overview('', 'second');assert.equal(after.communication.humanContacted,'1');assert.equal(after.communication.humanAttempts,'1');assert.equal(after.communication.humanResponseSeconds,'20.000');
+ const after=await overview('', 'second');assert.equal(after.communication.humanContacted,'1');assert.equal(after.communication.humanAttempts,'1');assert.equal(after.communication.humanResponseSeconds,'10.000');assert.equal(after.communication.staffResponseSeconds,null);assert.equal(after.communication.staffResponseSamples,'0');
  const drill=(await api('GET','/api/analytics/leads?metric=HUMAN_CONTACTED',undefined,'second')).json().items[0];assert.equal(drill.first_human,'2020-01-01T01:00:10.000Z');assert.equal(drill.first_customer_response,'2020-01-01T01:00:30.000Z');
  const reopened=await api('PUT','/api/campaigns/'+campaigns[0]+'/fields/'+fid,{...binding,version:2,visibleToAgent:true,editableByAgent:true,visibleToManager:false,editableByManager:false});assert.equal(reopened.statusCode,200,reopened.body);
  // A generally Agent-visible field is still inaccessible through another Agent's Campaign/Lead.

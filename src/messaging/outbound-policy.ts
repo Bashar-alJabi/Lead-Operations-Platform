@@ -5,7 +5,7 @@ import { evaluateSend, type SendAuthor } from './policy.js';
 import { resolveConfiguredSender } from './sender-resolution.js';
 
 type ApprovedScope = { organizationId: string; branchId: string; campaignId: string; leadId: string };
-async function loadOutboundScope(tx: postgres.TransactionSql, conversationId: string, actor: Principal | null, approved: ApprovedScope | null) {
+async function loadOutboundScope(tx: postgres.TransactionSql, conversationId: string, actor: Principal | null, approved: ApprovedScope | null, lock = true) {
   const scope = (await tx`SELECT l.id AS lead_id, l.organization_id, l.branch_id, l.campaign_id,
       l.contact_id, l.assigned_agent_id, l.lifecycle, ct.phone_normalized,
       b.active AS branch_active, b.timezone, COALESCE(ca.follow_up_timezone,b.timezone) AS follow_up_timezone, b.messaging_window,
@@ -18,12 +18,12 @@ async function loadOutboundScope(tx: postgres.TransactionSql, conversationId: st
         (${actor?.role === 'MANAGER'} AND l.branch_id = ${actor?.branchId ?? null}) OR
         (${actor?.role === 'AGENT'} AND l.assigned_agent_id = ${actor?.id ?? null}))) OR
         (${approved !== null} AND l.id=${approved?.leadId ?? null} AND l.branch_id=${approved?.branchId ?? null} AND l.campaign_id=${approved?.campaignId ?? null}))
-    FOR UPDATE OF l`)[0];
+    ${lock ? tx`FOR UPDATE OF l` : tx``}`)[0];
   if (!scope) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
-  await tx`SELECT id FROM contact WHERE id = ${scope.contact_id} FOR SHARE`;
+  if (lock) await tx`SELECT id FROM contact WHERE id = ${scope.contact_id} FOR SHARE`;
   const conversation = (await tx`SELECT id, lead_id, connection_id, sender_id, channel,
       participant_ref, controller_type, controller_user_id, state, needs_attention_reason, closed_at
-    FROM operational_conversation WHERE id = ${conversationId} FOR UPDATE`)[0];
+    FROM operational_conversation WHERE id = ${conversationId} ${lock ? tx`FOR UPDATE` : tx``}`)[0];
   if (!conversation) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
   return { scope, conversation };
 }
@@ -43,6 +43,11 @@ export async function lockNoticeScope(tx:postgres.TransactionSql,actionId:string
     :await tx`SELECT ai_notice_context(${actionId},NULL) AS context`;
   if(!proof?.context)throw new HttpError(409,dispatch?'AI_NOTICE_CONTEXT_CHANGED':'AI_NOTICE_NOT_APPROVED');
   return {...locked,notice:proof.context};
+}
+
+// The same facts without holding anything, for showing a person what a send would meet.
+export function readOutboundScope(tx: postgres.TransactionSql, actor: Principal, conversationId: string) {
+  return loadOutboundScope(tx, conversationId, actor, null, false);
 }
 
 export function lockOutboundScope(tx: postgres.TransactionSql, actor: Principal, conversationId: string) {
@@ -93,7 +98,9 @@ export async function lockFollowupOutboundScope(tx:postgres.TransactionSql,id:st
 
 export type LockedOutboundScope = Awaited<ReturnType<typeof lockOutboundScope>>;
 
-export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: LockedOutboundScope,
+// Judges a send without changing anything. `attention` is the reason a refused send records on the conversation;
+// `recheck` says that the recorded reason has just been checked again and no longer applies.
+export async function evaluateOutbound(tx: postgres.TransactionSql, locked: LockedOutboundScope,
   actor: Pick<Principal, 'id'> | null, author: SendAuthor, excludeMessageId?: string, templateId?: string | null, mediaKind?: string,
   deferTemporalPolicy = false) {
   const { scope, conversation } = locked;
@@ -114,18 +121,15 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
   const recheck = author === 'HUMAN' && recheckedOnHumanSend(conversation.needs_attention_reason);
   if (conversation.needs_attention_reason && !recheck && !(author==='HANDOFF_NOTICE' && conversation.needs_attention_reason==='AI_HUMAN_HANDOFF_REQUESTED' && 'notice' in locked)) return { allowed: false as const, reason: conversation.needs_attention_reason as string };
   if (!scope.phone_normalized || scope.phone_normalized !== conversation.participant_ref) {
-    await tx`UPDATE operational_conversation SET needs_attention_reason = 'PARTICIPANT_CHANGED' WHERE id = ${conversation.id}`;
-    return { allowed: false as const, reason: 'PARTICIPANT_CHANGED' };
+    return { allowed: false as const, reason: 'PARTICIPANT_CHANGED', attention: true };
   }
   const resolved = await resolveConfiguredSender(tx, { organizationId: scope.organization_id,
     branchId: scope.branch_id, campaignId: scope.campaign_id, pinnedSenderId: conversation.sender_id });
   if (!resolved.sender) {
-    await tx`UPDATE operational_conversation SET needs_attention_reason = ${resolved.reason} WHERE id = ${conversation.id}`;
-    return { allowed: false as const, reason: resolved.reason };
+    return { allowed: false as const, reason: resolved.reason, attention: true };
   }
   if (resolved.sender.connectionId !== conversation.connection_id) {
-    await tx`UPDATE operational_conversation SET needs_attention_reason = 'CONNECTION_SENDER_MISMATCH' WHERE id = ${conversation.id}`;
-    return { allowed: false as const, reason: 'CONNECTION_SENDER_MISMATCH' };
+    return { allowed: false as const, reason: 'CONNECTION_SENDER_MISMATCH', attention: true };
   }
   const consent = (await tx`SELECT status, do_not_contact, marketing_status FROM messaging_consent
     WHERE contact_id = ${scope.contact_id} AND channel = 'WHATSAPP'`)[0];
@@ -184,11 +188,22 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
     }
     return {allowed:false as const,reason};
   }
-  if (recheck) {
+  return { allowed: true as const, recheck, sender: resolved.sender, provider: connection.provider as string,
+    recipient: conversation.participant_ref as string };
+}
+
+export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: LockedOutboundScope,
+  ...rest: Parameters<typeof evaluateOutbound> extends [unknown, unknown, ...infer Rest] ? Rest : never) {
+  const decision = await evaluateOutbound(tx, locked, ...rest);
+  const id = locked.conversation.id;
+  if (!decision.allowed) {
+    if (decision.attention) await tx`UPDATE operational_conversation SET needs_attention_reason = ${decision.reason} WHERE id = ${id}`;
+    return decision;
+  }
+  if (decision.recheck) {
     // Everything the reason was about has just been checked and is in order. A failed delivery still waiting for review returns here.
-    const [cleared] = await tx`UPDATE operational_conversation SET needs_attention_reason = NULL WHERE id = ${conversation.id} RETURNING needs_attention_reason`;
+    const [cleared] = await tx`UPDATE operational_conversation SET needs_attention_reason = NULL WHERE id = ${id} RETURNING needs_attention_reason`;
     if (cleared!.needs_attention_reason && !staffMayAnswer(cleared!.needs_attention_reason)) return { allowed: false as const, reason: cleared!.needs_attention_reason as string };
   }
-  return { allowed: true as const, sender: resolved.sender, provider: connection.provider as string,
-    recipient: conversation.participant_ref as string };
+  return decision;
 }

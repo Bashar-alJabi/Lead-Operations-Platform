@@ -1,3 +1,5 @@
+import { evidenceText, stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { AITransferStatus, type TransferStatus } from './AITransferStatus.js';
 import { useEffect, useRef, useState } from 'react';
 import { HandoffReception, type Reception } from './HandoffReception.js';
@@ -53,38 +55,38 @@ export function ConversationAIHandoffs({ conversationId, locale, api, revision }
   }
   return <section className="panel" data-ai-handoffs><h4>{t.title}</h4><p>{t.note}</p><AITransferStatus locale={locale} transfer={value?.package.transfer}/><button disabled={busy} onClick={() => void load()}>{t.read}</button>
     <HandoffSLA id={conversationId} locale={locale} revision={revision} api={api}/>
-    {error && <p role="alert">{error}</p>}{value && <><p>{t.current}: {value.current.state} · {value.current.controller_type}</p><p>{value.current.campaign_name} · {value.current.source_kind}</p>
+    {error && <p role="alert">{error}</p>}{value && <><p>{t.current}: {stateText(value.current.state,locale)} · {stateText(value.current.controller_type,locale)}</p><p>{value.current.campaign_name} · {stateText(value.current.source_kind,locale)}</p>
       {value.current.current_handoff_reason && handoffOrigins[value.current.current_handoff_reason] &&
         <p>{handoffOrigins[value.current.current_handoff_reason]?.[locale]}</p>}
-      {value.reception&&<HandoffReception value={value.reception} locale={locale}/>}{!value.items.length && !value.reception && <p>{t.empty}</p>}{value.items.map(e => <article key={e.id} data-ai-handoff-request><p dir="ltr">{e.handoff_reason} · {e.state}</p><time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString(locale)}</time>
+      {value.reception&&<HandoffReception value={value.reception} locale={locale}/>}{!value.items.length && !value.reception && <p>{t.empty}</p>}{value.items.map(e => <article key={e.id} data-ai-handoff-request><p dir="auto">{stateText(e.handoff_reason,locale)} · {stateText(e.state,locale)}</p><time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString(locale)}</time>
         {e.qualification_action_id && <p>{qualificationAction}: <span dir="ltr" style={{ overflowWrap: 'anywhere' }}>{e.qualification_action_id}</span></p>}
         {e.reception_at_request&&<HandoffReception value={e.reception_at_request} locale={locale} historical/>}
-        {e.error_code && <p dir="ltr" style={{ overflowWrap: 'anywhere' }}>{e.error_code}</p>}<p>{t.version}: {e.knowledge_version}</p><p>{t.question}: <span dir="auto" style={{ display: 'block', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{e.customer_question}</span></p></article>)}
+        {e.error_code && <p dir="auto" style={{ overflowWrap: 'anywhere' }}>{codeText(e.error_code,locale)}</p>}<p>{t.version}: {e.knowledge_version}</p><p>{t.question}: <span dir="auto" style={{ display: 'block', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{e.customer_question}</span></p></article>)}
       <div data-ai-handoff-package><h5>{p.title}</h5><p>{p.next}: {value.package.suggestedNextAction === 'REVIEW_AND_ACCEPT_HUMAN_CONTROL' ? p.accept : value.package.suggestedNextAction === 'REVIEW_AND_RESPOND_AS_CURRENT_CONTROLLER' ? p.respond : p.review}</p>
         <h5>{p.awaiting}</h5><p>{p.awaitingNote}</p>{value.package.awaitingCustomerMessage ? <p dir="auto" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value.package.awaitingCustomerMessage.body || value.package.awaitingCustomerMessage.message_kind}</p> : <p>{p.none}</p>}
         <h5>{p.summary}</h5><p>{p.attribution}</p>{!value.package.summaries.length && <p>{p.noSummary}</p>}
-        {value.package.summaries.map(s => <article key={s.id} data-ai-handoff-summary><p dir="ltr" style={{ overflowWrap: 'anywhere' }}>{s.state} {s.error_code}</p>{s.completed_at && <time dateTime={s.completed_at}>{new Date(s.completed_at).toLocaleString(locale)}</time>}
+        {value.package.summaries.map(s => <article key={s.id} data-ai-handoff-summary><p dir="auto" style={{ overflowWrap: 'anywhere' }}>{stateText(s.state,locale)} {codeText(s.error_code,locale)}</p>{s.completed_at && <time dateTime={s.completed_at}>{new Date(s.completed_at).toLocaleString(locale)}</time>}
           <p>{t.version}: {s.knowledge_version}</p>{s.stale && <p>{p.stale}</p>}{s.truncated && <p>{p.truncated}</p>}
-          {s.result?.decision === 'ANSWER' ? <p dir="auto" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{s.result.answer}</p> : s.result && <p>{p.noSummary}</p>}</article>)}
+          {s.result?.decision === 'ANSWER' ? <p dir="auto" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{evidenceText(s.result.answer ?? '',locale)}</p> : s.result && <p>{p.noSummary}</p>}</article>)}
         {value.package.refreshAvailable && <button disabled={busy} onClick={() => void refresh()}>{p.refresh}</button>}
-        {value.package.publication && <details><summary>{p.refs} · {value.package.publication.version}</summary>{value.package.publication.references.map(r => <p key={r.id} dir="auto" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.text}</p>)}</details>}
+        {value.package.publication && <details><summary>{p.refs} · {value.package.publication.version}</summary>{value.package.publication.references.map(r => <p key={r.id} dir="auto" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{evidenceText(r.text,locale)}</p>)}</details>}
       </div>
       {!!value.automationSummaries?.length && <section data-automation-conversation-summaries><h5>{automationTitle}</h5>
         <p>{p.attribution}</p>{value.automationSummaries.map(summary=><article key={summary.id}>
-          <p dir="ltr">{summary.state} {summary.error_code}</p>
+          <p dir="auto">{stateText(summary.state,locale)} {codeText(summary.error_code,locale)}</p>
           {summary.completed_at&&<time dateTime={summary.completed_at}>{new Date(summary.completed_at).toLocaleString(locale)}</time>}
           {summary.stale&&<p>{p.stale}</p>}{summary.truncated&&<p>{p.truncated}</p>}
-          {summary.result?.decision==='ANSWER'&&<p dir="auto" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{summary.result.answer}</p>}
+          {summary.result?.decision==='ANSWER'&&<p dir="auto" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{evidenceText(summary.result.answer ?? '',locale)}</p>}
         </article>)}
       </section>}
       {!!value.automationClassifications?.length && <section data-automation-classifications><h5>{classification.title}</h5>
         {value.automationClassifications.map(result=><article key={result.id}>
-          <p dir="ltr">{result.state} {result.error_code}</p>
+          <p dir="auto">{stateText(result.state,locale)} {codeText(result.error_code,locale)}</p>
           {result.state==='COMPLETED'&&<p dir="auto" style={{overflowWrap:'anywhere'}}>{result.label??classification.empty}</p>}
           {result.completed_at&&<time dateTime={result.completed_at}>{new Date(result.completed_at).toLocaleString(locale)}</time>}
         </article>)}
       </section>}
-      <h5>{t.qualification}</h5>{value.qualification.blockers.length > 0 && <p>{t.restricted}</p>}{value.qualification.questions.map(q => <p key={q.id} style={{ overflowWrap: 'anywhere' }}>{q.prompt}: {q.value === null ? '—' : typeof q.value === 'string' ? q.value : JSON.stringify(q.value)} · {q.source ?? '—'}</p>)}
+      <h5>{t.qualification}</h5>{value.qualification.blockers.length > 0 && <p>{t.restricted}</p>}{value.qualification.questions.map(q => <p key={q.id} style={{ overflowWrap: 'anywhere' }}>{q.prompt}: {q.value === null ? '—' : typeof q.value === 'string' ? q.value : JSON.stringify(q.value)} · {stateText(q.source,locale)}</p>)}
       {value.qualification.result && <div><h5>{p.missing}</h5>{value.qualification.result.missingQuestionIds.map(id => <p key={id}>{value.qualification.questions.find(q => q.id === id)?.prompt}</p>)}</div>}
       {value.nextCursor && <button disabled={busy} onClick={() => void load(true)}>{t.more}</button>}</>}
   </section>;

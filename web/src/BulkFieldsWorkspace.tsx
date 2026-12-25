@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import {useEffect,useRef,useState} from 'react';
 import {FieldInput,type FieldRow} from './LeadFields.js';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
@@ -41,6 +43,6 @@ export function BulkFieldsWorkspace({locale,api,selected}:{locale:'ar'|'en'|'fr'
     <label>{t.value}{field.field_type==='TAGS'?<input aria-label={t.value} disabled={busy} value={tags} onChange={e=>{setTags(e.target.value);setRetry(null);}}/>:<FieldInput field={field} value={value} onChange={v=>{setValue(v);setRetry(null);}} ariaLabel={t.value} booleanLabels={{yes:t.yes,no:t.no}}/>}</label></>}
    <button disabled={busy||!field||!selected.length||selected.length>50}>{t.apply}</button>
   </fieldset></form>{!fields.length&&!busy&&<p>{t.empty}</p>}{retry&&<button disabled={busy} onClick={()=>void resend()}>{t.retry}</button>}
-  {!!results.length&&<div data-bulk-field-results role="status"><h4>{t.result}</h4>{results.map(r=><p key={r.id} data-bulk-result={r.id}>{selected.find(l=>l.id===r.id)?.label??r.id}: {r.status}{r.error?' · '+r.error:''}</p>)}</div>}
+  {!!results.length&&<div data-bulk-field-results role="status"><h4>{t.result}</h4>{results.map(r=><p key={r.id} data-bulk-result={r.id}>{selected.find(l=>l.id===r.id)?.label??r.id}: {stateText(r.status,locale)}{r.error?' · '+codeText(r.error,locale):''}</p>)}</div>}
  </section>;
 }

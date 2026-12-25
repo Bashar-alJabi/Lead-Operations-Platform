@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect, useRef, useState } from 'react';
 import { FieldInput, type FieldRow } from './LeadFields.js';
 import {ApiError} from './api.js';
@@ -96,14 +97,14 @@ export function LeadQualification({ leadId, locale, api, onChanged }: { leadId: 
         <label>{q.prompt}{state.enabled && q.required && <small>{t.required}</small>}{state.enabled&&q.editable ? q.field
           ? <FieldInput field={q.field} value={drafts[q.id]} ariaLabel={q.prompt} booleanLabels={t} onChange={value => setDrafts(d => ({ ...d, [q.id]: value }))} />
           : <textarea aria-label={q.prompt} maxLength={4000} value={drafts[q.id] == null ? '' : String(drafts[q.id])} onChange={e => setDrafts(d => ({ ...d, [q.id]: e.target.value || null }))} />
-          : <strong>{format(q.value)}</strong>}</label><small>{t.source}: {q.source === 'FORM' ? t.form : q.source ?? '—'}</small>
+          : <strong>{format(q.value)}</strong>}</label><small>{t.source}: {q.source === 'FORM' ? t.form : stateText(q.source, locale)}</small>
         {failures[q.id]&&<p role="alert" className="error">{failures[q.id]} · {{ar:'المحفوظ حاليًا',en:'Currently saved',fr:'Valeur enregistrée'}[locale]} · {format(q.value)}</p>}
         <div className="actions"><button type="button" className="link" disabled={busy} onClick={() => void showHistory(q)}>{t.history}</button></div>
       </div>)}
       {state.enabled&&state.questions.some(q=>q.editable)&&<button type="button" disabled={busy||!changed.length} onClick={()=>void save()}>{saveChanges}</button>}
     </></>}
     {history && <div className="panel" data-qualification-history><h4>{t.history}: {history.prompt}</h4><ul className="timeline">{history.items.map(h => <li key={h.version}>
-      <span>{format(h.value)}<small>{t.source}: {h.source} · {t.version}: {h.definitionVersion} · #{h.version}</small></span><time dir="auto">{new Date(h.createdAt).toLocaleString(locale)}</time>
+      <span>{format(h.value)}<small>{t.source}: {stateText(h.source, locale)} · {t.version}: {h.definitionVersion} · #{h.version}</small></span><time dir="auto">{new Date(h.createdAt).toLocaleString(locale)}</time>
     </li>)}{history.form && <li>
       <span>{format(history.form.value)}<small>{t.source}: {t.form}</small></span><time dir="auto">{new Date(history.form.createdAt).toLocaleString(locale)}</time>
     </li>}</ul>{history.next && <button disabled={busy} onClick={() => void showHistory(history, history.next!)}>{t.more}</button>}</div>}

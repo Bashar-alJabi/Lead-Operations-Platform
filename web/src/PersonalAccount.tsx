@@ -1,4 +1,5 @@
 import {useEffect,useState,type ChangeEvent,type FormEvent,type ReactNode} from 'react';
+import {codeOf,entryError} from './api.js';
 import type {NotificationApi,NotificationLocale} from './NotificationCenter.js';
 import {EmailNotificationOutbox} from './EmailNotificationOutbox.js';
 import {EmailPreferences,eventLabel} from './EmailNotificationSettings.js';
@@ -77,12 +78,13 @@ const words={
   },
 } as const;
 
+
 function Panel({title,children}:{title:string;children:ReactNode}) {
   return <section className="panel personal-account-panel"><h3>{title}</h3>{children}</section>;
 }
 
 async function preparePhoto(file:File):Promise<string> {
-  if(file.size>5*1024*1024||!['image/jpeg','image/png'].includes(file.type))throw new Error('PERSONAL_PHOTO_INVALID');
+  if(file.size>5*1024*1024||!['image/jpeg','image/png'].includes(file.type))throw entryError('PERSONAL_PHOTO_INVALID');
   const picture=await createImageBitmap(file);
   try{
     const scale=Math.min(1,384/Math.max(picture.width,picture.height));
@@ -90,7 +92,7 @@ async function preparePhoto(file:File):Promise<string> {
     canvas.width=Math.max(1,Math.round(picture.width*scale));
     canvas.height=Math.max(1,Math.round(picture.height*scale));
     const context=canvas.getContext('2d',{alpha:false});
-    if(!context)throw new Error('PERSONAL_PHOTO_INVALID');
+    if(!context)throw entryError('PERSONAL_PHOTO_INVALID');
     context.fillStyle='#fff';
     context.fillRect(0,0,canvas.width,canvas.height);
     context.drawImage(picture,0,0,canvas.width,canvas.height);
@@ -113,7 +115,7 @@ function AccountProfile({account,api,locale,onPhotoChanged}:{account:Account;api
       const {profilePhotoUrl}=await api<{profilePhotoUrl:string|null}>(root+'/photo',file
         ?{method:'PUT',body:JSON.stringify({data:await preparePhoto(file)})}:{method:'DELETE'});
       setPhoto(profilePhotoUrl);onPhotoChanged(profilePhotoUrl);
-    }catch(failure){setError(String(failure).includes('PERSONAL_PHOTO_SCANNER_UNAVAILABLE')?t.scanner:t.pictureError);}
+    }catch(failure){setError(codeOf(failure)==='PERSONAL_PHOTO_SCANNER_UNAVAILABLE'?t.scanner:t.pictureError);}
     finally{setBusy(false);}
   }
   function choose(event:ChangeEvent<HTMLInputElement>) {
@@ -195,7 +197,7 @@ export function AuthenticatorEnrollment({api,locale,setupGrant,onCompleted}:Pick
         const result=await api<{secret:string}>(path+'/setup',{method:'POST',body:JSON.stringify({setupGrant})});
         setSecret(result.secret);
       }
-    }catch(failure){setError(String(failure).includes('INVALID_AUTHENTICATOR_CODE')?t.invalid:words[locale].failed);}
+    }catch(failure){setError(codeOf(failure)==='INVALID_AUTHENTICATOR_CODE'?t.invalid:words[locale].failed);}
     finally{setBusy(false);}
   }
   return <Panel title={t.title}>
@@ -234,8 +236,8 @@ function Authenticator({api,locale}:Pick<Props,'api'|'locale'>) {
         setSecret(result.secret);setPassword('');
       }
     }catch(failure){
-      const message=String(failure);
-      setError(message.includes('INVALID_AUTHENTICATOR_CODE')?t.invalid:message.includes('INVALID_CREDENTIALS')?w.denied:w.failed);
+      const code=codeOf(failure);
+      setError(code==='INVALID_AUTHENTICATOR_CODE'?t.invalid:code==='INVALID_CREDENTIALS'?w.denied:String(failure));
     }finally{setBusy(false);}
   }
   return <Panel title={t.title}>
@@ -273,9 +275,9 @@ function AuthenticatorPolicy({api,locale}:Pick<Props,'api'|'locale'>) {
       const result=await api<{requiredRoles:User['role'][]}>(path);
       setRoles(result.requiredRoles);setRequired(result.requiredRoles.includes(role));setStatus(w.saved);
     }catch(failure){
-      const message=String(failure);
-      setStatus(message.includes('AUTHENTICATOR_ROLE_ENROLLMENT_INCOMPLETE')?t.missing:
-        message.includes('AUTHENTICATOR_SETUP_REQUIRED')?t.start:message.includes('INVALID_AUTHENTICATOR_CODE')?t.invalid:w.failed);
+      const code=codeOf(failure);
+      setStatus(code==='AUTHENTICATOR_ROLE_ENROLLMENT_INCOMPLETE'?t.missing:
+        code==='AUTHENTICATOR_SETUP_REQUIRED'?t.start:code==='INVALID_AUTHENTICATOR_CODE'?t.invalid:String(failure));
     }finally{setPassword('');setCode('');setBusy(false);}
   }
   return <Panel title={t.policy}><p className="quiet">{t.policyHelp}</p>{roles&&<form className="personal-account-form" onSubmit={save}>
@@ -302,9 +304,9 @@ function PasswordChange({api,locale,onSessionEnded}:Pick<Props,'api'|'locale'|'o
       await api('/api/auth/password',{method:'POST',body:JSON.stringify({currentPassword,newPassword,...(needsCode?{authenticatorCode:code}:{})})});
       onSessionEnded();
     }catch(failure){
-      const message=String(failure);
-      if(message.includes('AUTHENTICATOR_REQUIRED'))setNeedsCode(true);
-      else setError(message.includes('INVALID_CREDENTIALS')?t.denied:message.includes('INVALID_AUTHENTICATOR_CODE')?authWords[locale].invalid:t.failed);
+      const code=codeOf(failure);
+      if(code==='AUTHENTICATOR_REQUIRED')setNeedsCode(true);
+      else setError(code==='INVALID_CREDENTIALS'?t.denied:code==='INVALID_AUTHENTICATOR_CODE'?authWords[locale].invalid:String(failure));
     }
     finally{setBusy(false);}
   }

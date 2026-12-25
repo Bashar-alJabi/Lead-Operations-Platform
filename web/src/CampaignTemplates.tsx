@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect, useState } from 'react';
 import { ApiError } from './api.js';
 
@@ -60,7 +61,7 @@ export function CampaignTemplates({ campaignId, senderId, locale, api,role,onSet
   }
   return <section className="panel"><h3>{t.title}</h3><p>{t.explain}</p>
     {error && <p role="alert" className="error">{error}</p>}
-    <ul>{items.map((item) => <li key={item.id}>{item.name} · {item.language} · {item.status}
+    <ul>{items.map((item) => <li key={item.id}>{item.name} · {item.language} · {stateText(item.status,locale)}
       <p style={{ whiteSpace: 'pre-wrap' }}>{item.body}</p>
       {canManage && <button className="secondary" disabled={busy || (!item.bound && item.status !== 'APPROVED')}
         onClick={() => void toggle(item)}>{item.bound ? t.unbind : t.bind}</button>}</li>)}</ul>

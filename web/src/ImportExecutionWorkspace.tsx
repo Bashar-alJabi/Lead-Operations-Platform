@@ -1,3 +1,5 @@
+import { importAccessLost } from './import-access.js';
+import { codeText } from './error-text.js';
 import {useEffect,useRef,useState} from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Row={submission_id:string;sheet_index:number;row_number:number;state:string;version:number;failure_count:number;error_code:string|null;lead_id:string|null;duplicate:boolean};
@@ -9,7 +11,7 @@ const words={
 } as const;
 export function ImportExecutionWorkspace({locale,api,fileId,datasetId,onAccessLost,onOpenLead,onContactReviews}:{locale:'ar'|'en'|'fr';api:Api;fileId:string;datasetId:string;onAccessLost:()=>void;onOpenLead:(id:string)=>void;onContactReviews:()=>void}){
  const t=words[locale],root='/api/lead-imports/'+fileId+'/approved-datasets/'+datasetId,epoch=useRef(0),[execution,setExecution]=useState<Execution|null>(null),[loaded,setLoaded]=useState(false),[rows,setRows]=useState<Row[]>([]),[filter,setFilter]=useState(''),[next,setNext]=useState<{sheet:number;row:number}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false),[pending,setPending]=useState<{path:string;body:object}|null>(null),[history,setHistory]=useState<{id:string;items:{version:number;state:string;error_code:string|null}[];nextVersion:number|null}|null>(null);
- function fail(reason:unknown){setExecution(null);setRows([]);setNext(null);setHistory(null);setLoaded(false);setError(true);if(/\b(?:AUTH_REQUIRED|IMPORT_ACCESS_REVOKED|IMPORT_CONTEXT_CHANGED|IMPORT_SCOPE_NOT_AVAILABLE|IMPORT_FILE_NOT_FOUND|FORBIDDEN)\b/.test(String(reason)))onAccessLost();}
+ function fail(reason:unknown){setExecution(null);setRows([]);setNext(null);setHistory(null);setLoaded(false);setError(true);if(importAccessLost(reason))onAccessLost();}
  async function load(after?:{sheet:number;row:number},state=filter){const e=++epoch.current;setBusy(true);setError(false);setRows([]);setHistory(null);setNext(null);setFilter(state);
   try{const q=new URLSearchParams();if(state)q.set('state',state);if(after){q.set('afterSheet',String(after.sheet));q.set('afterRow',String(after.row));}
    const [s,r]=await Promise.all([api<{execution:Execution|null}>(root+'/execution'),api<{items:Row[];next:{sheet:number;row:number}|null}>(root+'/execution/rows?'+q)]);if(e===epoch.current){setExecution(s.execution);setRows(r.items);setNext(r.next);setLoaded(true);}}
@@ -26,9 +28,9 @@ export function ImportExecutionWorkspace({locale,api,fileId,datasetId,onAccessLo
   {loaded&&!execution&&<p>{t.empty}</p>}{execution&&<><p>{execution.id}</p><p data-import-result-counts>{execution.total} · {Object.entries(t.states).map(([s,label])=><span key={s}>{label}: {execution.counts[s]??0} · </span>)}{{ar:'صفوف مكررة',en:'Duplicate rows',fr:'Lignes en doublon'}[locale]}: {execution.duplicate_count}</p>
    <label>{t.filter}<select disabled={busy||Boolean(pending)} value={filter} onChange={e=>void load(undefined,e.target.value)}><option value="">{t.all}</option>{Object.entries(t.states).map(([s,label])=><option key={s} value={s}>{label}</option>)}</select></label>
    <div className="actions"><button disabled={busy||Boolean(pending)} onClick={()=>void load()}>{t.first}</button>{next&&<button disabled={busy||Boolean(pending)} onClick={()=>void load(next)}>{t.more}</button>}</div><p>{t.attention}</p><button onClick={onContactReviews}>{t.reviews}</button>
-   <div className="table-scroll" data-import-result-rows><table><thead><tr><th>#</th><th>{t.filter}</th><th>{t.history}</th></tr></thead><tbody>{rows.map(r=><tr key={r.submission_id}><td>{r.sheet_index+1}:{r.row_number}<p>{r.submission_id}</p></td><td>{stateName(r.state)} · {r.failure_count}<p>{r.error_code}</p></td><td>
+   <div className="table-scroll" data-import-result-rows><table><thead><tr><th>#</th><th>{t.filter}</th><th>{t.history}</th></tr></thead><tbody>{rows.map(r=><tr key={r.submission_id}><td>{r.sheet_index+1}:{r.row_number}<p>{r.submission_id}</p></td><td>{stateName(r.state)} · {r.failure_count}<p>{codeText(r.error_code,locale)}</p></td><td>
     {r.lead_id&&<button onClick={()=>onOpenLead(r.lead_id!)}>{t.open}</button>}{['FAILED','NEEDS_ATTENTION'].includes(r.state)&&<button disabled={busy||Boolean(pending)} onClick={()=>{if(window.confirm(t.retryConfirm))void post({path:root+'/execution/rows/'+r.submission_id+'/retry',body:{version:r.version,requestId:crypto.randomUUID()}});}}>{t.retry}</button>}
     <button disabled={busy||Boolean(pending)} onClick={()=>void readHistory(r.submission_id)}>{t.history}</button></td></tr>)}</tbody></table></div></>}
-  {history&&<div data-import-result-history><p>{history.id}</p><ul>{history.items.map(h=><li key={h.version}>{h.version} · {stateName(h.state)} · {h.error_code}</li>)}</ul>{history.nextVersion&&<button disabled={busy} onClick={()=>void readHistory(history.id,history.nextVersion!)}>{t.older}</button>}</div>}
+  {history&&<div data-import-result-history><p>{history.id}</p><ul>{history.items.map(h=><li key={h.version}>{h.version} · {stateName(h.state)} · {codeText(h.error_code,locale)}</li>)}</ul>{history.nextVersion&&<button disabled={busy} onClick={()=>void readHistory(history.id,history.nextVersion!)}>{t.older}</button>}</div>}
  </section>;
 }

@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useEffect,useRef,useState } from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Locale='ar'|'fr'|'en';
@@ -60,16 +62,16 @@ export function SourceHistoricalSync({ locale,connection,form,api }:{ locale:Loc
     {!jobs.length && <p>{t.empty}</p>}<ul>{jobs.map((j)=><li key={j.id}>{state(j.state)} · <bdi dir="ltr">{j.from} → {j.until}</bdi> · <bdi dir="ltr">{j.createdAt}</bdi>{' '}<button className="link" disabled={busy} onClick={()=>void run(()=>view(j.id))}>{t.select}</button></li>)}</ul>
     {cursor && <button disabled={busy} onClick={()=>void run(()=>load(cursor))}>{t.more}</button>}
     {selected && <section><p role="status">{t.state}: {state(selected.state)}</p><p>{t.range}: <bdi dir="ltr">{selected.from} → {selected.until}</bdi></p><p>{t.scan}: <bdi dir="ltr">{selected.pages} / {selected.scanned}</bdi></p>
-      {selected.errorCode && <><p>{selected.errorCode}</p><p>{contextHint[locale==='ar' ? 0 : locale==='fr' ? 1 : 2]}</p></>}
+      {selected.errorCode && <><p>{codeText(selected.errorCode,locale)}</p><p>{contextHint[locale==='ar' ? 0 : locale==='fr' ? 1 : 2]}</p></>}
       {selected.counts && <dl>{(['matched','known','imported','duplicates','conflicts','processed','attention'] as const).map((key,index)=><div key={key}>
         <dt>{t.summary.split('/')[index]?.trim()}</dt><dd>{selected.counts![key]}</dd></div>)}</dl>}
       {!['SUCCEEDED','CANCELLED'].includes(selected.state) && <><label>{t.reason}<textarea aria-label={t.reason} maxLength={500} value={reason} onChange={(event)=>setReason(event.target.value)}/></label>
         <div className="actions">{selected.state==='PREVIEW_READY' && <button disabled={busy || !reason.trim()} onClick={()=>void run(()=>action('confirm'))}>{t.confirm}</button>}
           {['FAILED','BLOCKED'].includes(selected.state) && <button disabled={busy || !reason.trim()} onClick={()=>void run(()=>action('retry'))}>{t.retry}</button>}
           <button className="secondary" disabled={busy || !reason.trim()} onClick={()=>void run(()=>action('cancel'))}>{t.cancel}</button></div></>}
-      <h5>{t.results}</h5><div className="table-scroll"><table><thead><tr><th>{t.id}</th><th>{t.time}</th><th>{t.result}</th></tr></thead><tbody>{items.map((i)=><tr key={i.externalLeadId}><td>{i.externalLeadId}</td><td><bdi dir="ltr">{i.sourceTimestamp}</bdi></td><td>{i.result} · {i.processingState ?? '—'}</td></tr>)}</tbody></table></div>
+      <h5>{t.results}</h5><div className="table-scroll"><table><thead><tr><th>{t.id}</th><th>{t.time}</th><th>{t.result}</th></tr></thead><tbody>{items.map((i)=><tr key={i.externalLeadId}><td>{i.externalLeadId}</td><td><bdi dir="ltr">{i.sourceTimestamp}</bdi></td><td>{stateText(i.result,locale)} · {stateText(i.processingState,locale)}</td></tr>)}</tbody></table></div>
       {after && <button disabled={busy} onClick={()=>void run(()=>results(selected.id,after))}>{t.moreResults}</button>}
-      <h5>{t.attempts}</h5><ul>{attempts.map((a)=><li key={a.number}>{a.number} · {a.state} · <bdi dir="ltr">{a.startedAt}</bdi> · {a.errorCode ?? '—'}</li>)}</ul>
+      <h5>{t.attempts}</h5><ul>{attempts.map((a)=><li key={a.number}>{a.number} · {stateText(a.state,locale)} · <bdi dir="ltr">{a.startedAt}</bdi> · {codeText(a.errorCode,locale)}</li>)}</ul>
       {before && <button disabled={busy} onClick={()=>void run(()=>history(selected.id,before))}>{t.moreAttempts}</button>}
     </section>}
   </section>;

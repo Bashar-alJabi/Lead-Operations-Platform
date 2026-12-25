@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect,useState } from 'react';
 type Locale='ar'|'en'|'fr';
 type Plan={ installments:number;deferredMonths:number;deferredDays:number };
@@ -13,7 +14,7 @@ const labels={
 };
 export function EligibilityDetails({ data,locale,historical=false }: { data:Eligibility;locale:Locale;historical?:boolean }) {
   const t=labels[locale];return <div className={historical ? 'payment-eligibility-history' : 'payment-eligibility-result'}><h5>{historical ? t.history : t.last}</h5>
-    <p><bdi>{data.money.amount} {data.money.currency}</bdi> · <bdi>{data.accountRef}</bdi> · <bdi>{data.mode}</bdi></p>
+    <p><bdi>{data.money.amount} {data.money.currency}</bdi> · <bdi>{data.accountRef}</bdi> · <bdi>{stateText(data.mode,locale)}</bdi></p>
     <p>{data.plan.installments} {t.count} · {data.plan.deferredMonths} {t.months} · {data.plan.deferredDays} {t.days}</p><p>{data.eligible ? t.yes : t.no}</p></div>;
 }
 export function PaymentEligibility({ locale,connectionId,version,disabled,plans,current,api,onRefresh }: {

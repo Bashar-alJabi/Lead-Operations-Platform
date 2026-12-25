@@ -1,3 +1,5 @@
+import { evidenceText, stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useEffect,useRef,useState } from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Locale='ar'|'en'|'fr';
@@ -47,21 +49,21 @@ export function ConversationSummarySource({ conversationId,locale,api,humanActiv
   const canGenerate=!busy && !runBusy && humanActive && source?.executionAvailable;
   return <section className="panel" data-conversation-summary-source><h4>{t.title}</h4><p>{t.note}</p><button disabled={busy} onClick={()=>void load()}>{t.read}</button>{error && <p role="alert">{error}</p>}
     {source && <div data-summary-source-result><p>{t.version}: {source.source.conversationVersion} · Lead: {source.source.leadVersion}</p><p>{t.count}: {source.source.messageCount}</p><p>{t.paid}: {source.source.confirmedPaymentCount} · {t.enrolled}: {source.source.enrollmentCount}</p>
-      {source.source.truncated && <p>{t.bounded}</p>}{!source.source.references.length && <p>{t.empty}</p>}<ul>{source.source.references.map(r=><li key={r.id}><div className="knowledge-content" dir="auto">{r.text}</div></li>)}</ul>
+      {source.source.truncated && <p>{t.bounded}</p>}{!source.source.references.length && <p>{t.empty}</p>}<ul>{source.source.references.map(r=><li key={r.id}><div className="knowledge-content" dir="auto">{evidenceText(r.text,locale)}</div></li>)}</ul>
     </div>}
     <section data-copilot-summary><h4>{s.title}</h4><p>{s.note}</p><p>{s.limited}</p>{history?.executionAvailable===false && <p>{s.disabled}</p>}
       <button disabled={!canGenerate} onClick={()=>void generate('SUMMARY')}>{s.generate}</button>
       <button className="secondary" disabled={!canGenerate} onClick={()=>void generate('EXPLAIN')}>{explanation.generate}</button>
       <button className="secondary" disabled={busy || runBusy} onClick={()=>void refresh().catch(e=>setError((e as Error).message))}>{s.refresh}</button>
-      {summary && <div data-copilot-summary-result><p>{s.status}: {summary.state}</p>{summary.error_code && <p role="alert">{summary.error_code}</p>}
+      {summary && <div data-copilot-summary-result><p>{s.status}: {stateText(summary.state,locale)}</p>{summary.error_code && <p role="alert">{codeText(summary.error_code,locale)}</p>}
         {summary.generatedAt && <p>{s.generated}: <time dateTime={summary.generatedAt}>{new Date(summary.generatedAt).toLocaleString(locale)}</time></p>}
         {summary.stale && <p role="status">{summary.task==='EXPLAIN'?explanation.stale:s.stale}</p>}
         {summary.analysis && <p data-copilot-intent><strong>{explanation.analysis}</strong> · {intentLabels[locale][summary.analysis.intent]}</p>}
         <p>{s.knowledge}: {summary.knowledgeVersion ?? '—'}</p><p>{t.paid}: {summary.facts.confirmedPaymentCount} · {t.enrolled}: {summary.facts.enrollmentCount}</p>
         {summary.sourceTruncated && <p>{t.bounded}</p>}{summary.sensitiveExcerptsOmitted>0 && <p>{s.omitted}: {summary.sensitiveExcerptsOmitted}</p>}
-        {summary.result && <>{summary.result.decision==='HANDOFF' && !summary.analysis && <p>{s.empty}</p>}<ul>{summary.result.references.map(r=><li key={r.id}><div className="knowledge-content" dir="auto">{r.text}</div></li>)}</ul></>}
+        {summary.result && <>{summary.result.decision==='HANDOFF' && !summary.analysis && <p>{s.empty}</p>}<ul>{summary.result.references.map(r=><li key={r.id}><div className="knowledge-content" dir="auto">{evidenceText(r.text,locale)}</div></li>)}</ul></>}
       </div>}
-      <h5>{s.history}</h5><ul>{history?.items.map(i=><li key={i.id}>{i.state} <button className="secondary" onClick={()=>void view(i.id).catch(e=>setError((e as Error).message))}>{i.task==='EXPLAIN'?explanation.view:s.view} {i.id}</button></li>)}</ul>
+      <h5>{s.history}</h5><ul>{history?.items.map(i=><li key={i.id}>{stateText(i.state,locale)} <button className="secondary" onClick={()=>void view(i.id).catch(e=>setError((e as Error).message))}>{i.task==='EXPLAIN'?explanation.view:s.view} {i.id}</button></li>)}</ul>
       {history?.nextBefore && <button disabled={busy || runBusy} onClick={()=>void loadHistory(history.nextBefore!).catch(e=>setError((e as Error).message))}>{s.more}</button>}
     </section>
   </section>;

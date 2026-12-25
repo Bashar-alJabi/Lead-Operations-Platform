@@ -1,3 +1,5 @@
+import { PolicyFacts } from './PolicyFacts.js';
+import { stateText } from './state-text.js';
 import { useEffect, useRef, useState } from 'react';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Locale = 'ar' | 'en' | 'fr';
@@ -45,8 +47,13 @@ function Editor({ scope, id, locale, api, onChanged }: { scope: 'BRANCH' | 'CAMP
     </form><button disabled={busy} onClick={() => void run(async () => { await load(); await onChanged(); })}>{t('reload')}</button>
     <ul className="timeline">{history.items.map(h => <li key={h.version}><span>{h.reason}<button className="link" disabled={busy} onClick={() => void run(async () => { setPast(await api(root + '/versions/' + h.version)); })}>{t('past')} {h.version}</button></span><time dir="auto">{new Date(h.created_at).toLocaleString(locale)}</time></li>)}</ul>
     {history.nextVersion && <button disabled={busy} onClick={() => void run(async () => { const more = await api<typeof history>(root + '/history?before=' + history.nextVersion); setHistory(h => ({ items: [...h.items, ...more.items], nextVersion: more.nextVersion })); })}>{t('more')}</button>}
-    {past && <pre className="knowledge-content" data-ai-behavior-version>{JSON.stringify(past, null, 2)}</pre>}
+    {past && <div data-ai-behavior-version><p>{t('version')}: {past.version}</p><PolicyFacts value={past.definition} locale={locale} /></div>}
   </section>;
+}
+// The flags repeated inside each part are shown once, at the end.
+function shownPreview({ previewOnly: _previewOnly, ...preview }: Record<string, unknown>): Record<string, unknown> {
+  const part = (value: unknown) => { const { previewOnly: _own, mutationsAllowed: _changes, sendAllowed: _sends, ...facts } = value as Record<string, unknown>; return facts; };
+  return { ...preview, returning: part(preview.returning), handoff: part(preview.handoff) };
 }
 const initialContext = () => ({ leadLifecycle: 'OPEN', controllerType: 'AI', conversationState: 'AI_ACTIVE', resolution: 'UNIQUE', explicitCampaignReference: false, requiredLeadData: false, disclosureAlreadySent: false, humanAvailable: false, trigger: 'NONE', misunderstandingCount: 0, qualificationHandoffRequired: false });
 type Context = ReturnType<typeof initialContext>;
@@ -56,19 +63,19 @@ export function CampaignAIBehaviorPolicy({ campaignId, branchId, locale, api }: 
   const sequence = useRef(0);
   async function reload() { const n = ++sequence.current; setBusy(true); setError(''); try { const p = await api<{ behavior: Effective }>('/api/ai/campaigns/' + campaignId + '/effective-configuration'); if (n === sequence.current) { setBehavior(p.behavior); setPreview(null); } } catch (e) { if (n === sequence.current) setError(String(e)); } finally { if (n === sequence.current) setBusy(false); } }
   useEffect(() => { setBehavior(null); void reload(); return () => { ++sequence.current; }; }, [campaignId]);
-  const select = (key: 'leadLifecycle' | 'controllerType' | 'conversationState' | 'resolution' | 'trigger', word: keyof typeof words, options: string[]) => <label key={key}>{t(word)}<select aria-label={t(word)} value={context[key]} onChange={e => setContext({ ...context, [key]: e.target.value })}>{options.map(v => <option key={v}>{v}</option>)}</select></label>;
+  const select = (key: 'leadLifecycle' | 'controllerType' | 'conversationState' | 'resolution' | 'trigger', word: keyof typeof words, options: string[]) => <label key={key}>{t(word)}<select aria-label={t(word)} value={context[key]} onChange={e => setContext({ ...context, [key]: e.target.value })}>{options.map(v => <option key={v} value={v}>{stateText(v,locale)}</option>)}</select></label>;
   const check = (key: 'explicitCampaignReference' | 'requiredLeadData' | 'disclosureAlreadySent' | 'humanAvailable' | 'qualificationHandoffRequired', word: keyof typeof words) => <label className="check-row" key={key}><input aria-label={t(word)} type="checkbox" checked={context[key]} onChange={e => setContext({ ...context, [key]: e.target.checked })} />{t(word)}</label>;
   return <section className="panel campaign-ai-configuration" data-campaign-ai-behavior><h3>{t('title')}</h3><p>{t('note')}</p><p>{t('guard')}</p>
     <Editor key={'behavior-branch-' + branchId} scope="BRANCH" id={branchId} locale={locale} api={api} onChanged={reload} />
     <Editor key={'behavior-campaign-' + campaignId} scope="CAMPAIGN" id={campaignId} locale={locale} api={api} onChanged={reload} />
     <button disabled={busy} onClick={() => void reload()}>{t('refresh')}</button>{error && <p role="alert" className="error">{error}</p>}
-    {behavior && <div data-ai-behavior-effective><h4>{t('effective')}</h4><p>{t('branch')} · {behavior.branchVersion} / {t('campaign')} · {behavior.campaignVersion}</p><pre className="knowledge-content">{JSON.stringify({ policy: behavior.effective, source: behavior.sources }, null, 2)}</pre></div>}
+    {behavior && <div data-ai-behavior-effective><h4>{t('effective')}</h4><p>{t('branch')} · {behavior.branchVersion} / {t('campaign')} · {behavior.campaignVersion}</p><PolicyFacts value={{ policy: behavior.effective, source: behavior.sources }} locale={locale} /></div>}
     <h4>{t('simulation')}</h4><fieldset className="workflow-form" disabled={busy || !behavior}>
       {select('leadLifecycle', 'lifecycle', ['OPEN', 'CLOSED', 'ARCHIVED'])}{select('controllerType', 'controller', ['AI', 'HUMAN', 'NONE'])}{select('conversationState', 'state', ['AI_ACTIVE', 'AI_WAITING_FOR_LEAD', 'AI_HANDOFF_REQUIRED', 'WAITING_FOR_HUMAN', 'HUMAN_ACTIVE', 'CLOSED'])}{select('resolution', 'resolution', ['UNIQUE', 'AMBIGUOUS', 'UNRESOLVED'])}
       {select('trigger', 'trigger', ['NONE', 'CUSTOMER_REQUEST', 'UNKNOWN_ANSWER', 'OUT_OF_SCOPE', 'COMPLAINT', 'SENSITIVE_SCENARIO', 'PRICING_EXCEPTION', 'LEGAL_EXCEPTION', 'PAYMENT_ISSUE', 'LOW_CONFIDENCE', 'MANUAL_TAKEOVER', 'QUALIFICATION', 'REPEATED_MISUNDERSTANDING', 'CAMPAIGN_CONDITION'])}
       <label>{t('count')}<input aria-label={t('count')} type="number" min={0} max={2147483647} step={1} value={context.misunderstandingCount} onChange={e => setContext({ ...context, misunderstandingCount: Number(e.target.value) })} /></label>
       {check('explicitCampaignReference', 'reference')}{check('requiredLeadData', 'required')}{check('disclosureAlreadySent', 'disclosed')}{check('humanAvailable', 'human')}{check('qualificationHandoffRequired', 'qualified')}
       <button onClick={() => { if (!behavior) return; const n = ++sequence.current; setBusy(true); setError(''); void api<Record<string, unknown>>('/api/ai/campaigns/' + campaignId + '/behavior-policy/preview', { method: 'POST', body: JSON.stringify({ branchVersion: behavior.branchVersion, campaignVersion: behavior.campaignVersion, context: context as Context }) }).then(p => { if (n === sequence.current) setPreview(p); }).catch(e => { if (n === sequence.current) setError(String(e)); }).finally(() => { if (n === sequence.current) setBusy(false); }); }}>{t('preview')}</button>
-    </fieldset>{preview && <pre className="knowledge-content" data-ai-behavior-preview>{JSON.stringify(preview, null, 2)}</pre>}
+    </fieldset>{preview && <PolicyFacts data-ai-behavior-preview value={shownPreview(preview)} locale={locale} />}
   </section>;
 }

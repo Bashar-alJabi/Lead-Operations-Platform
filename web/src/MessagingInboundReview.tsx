@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect, useState } from 'react';
 import { MessageAttachment, type Attachment } from './MessageAttachment';
 import { MessageSourceReference, type SourceReference } from './MessageSourceReference';
@@ -18,7 +19,7 @@ const labels = {
     none: 'لا رسائل تحتاج مراجعة', more: 'المزيد', detail: 'تفاصيل', close: 'إغلاق',
     target: 'الربط مع', choose: 'اختر الهدف', conversation: 'محادثة', lead: 'Lead',contact:'جهة الاتصال',campaign:'الحملة',branch:'الفرع',
     resolve: 'حسم الربط', ended: { CLOSED: 'عميل مغلق', ARCHIVED: 'عميل مؤرشف' }, reopen: 'إعادة الفتح والربط',
-    reopenHelp: 'هذا العميل منتهٍ. سيُعاد فتحه وتُربط الرسالة بمحادثته في خطوة واحدة، ولا يُرسل أي رد تلقائي.', reason: 'سبب التجاهل', ignore: 'تجاهل مع حفظ الحدث', refresh: 'تحديث',
+    reopenHelp: 'هذا العميل منتهٍ. سيُعاد فتحه وتُربط الرسالة بمحادثته في خطوة واحدة، ولا يُرسل أي رد تلقائي.', settingHelp: 'لتُحسم عودة العملاء المغلقين تلقائيًا في المرات القادمة، يضبط المدير «سياسة Contact العائدة» في إعدادات الحملة، ضمن سلوك AI للحملة.', reason: 'سبب التجاهل', ignore: 'تجاهل مع حفظ الحدث', refresh: 'تحديث',
     unsupported: 'هذا النوع غير مدعوم للإلحاق التلقائي حالياً.', noPhone: 'بلا رقم', unreadable: 'إشعار غير مقروء',
     unreadableHelp: 'لا يمكن ربط هذا الإشعار بعميل. راجع WhatsApp إذا لزم، ثم أغلقه مع ذكر السبب.',
     phone: 'رقم العميل بالصيغة الدولية', phoneHelp: 'اطلب الرقم من العميل أو تحقق منه في WhatsApp. لا تخمّن: سيُستخدم هذا الربط لرسائله القادمة.',
@@ -27,7 +28,7 @@ const labels = {
     none: 'Aucun message à revoir', more: 'Plus', detail: 'Détails', close: 'Fermer',
     target: 'Associer à', choose: 'Choisir', conversation: 'Conversation', lead: 'Lead',contact:'Contact',campaign:'Campagne',branch:'Agence',
     resolve: 'Résoudre', ended: { CLOSED: 'Prospect clôturé', ARCHIVED: 'Prospect archivé' }, reopen: 'Rouvrir et associer',
-    reopenHelp: 'Ce prospect est terminé. Il sera rouvert et le message rejoindra sa conversation en une seule étape, sans réponse automatique.', reason: 'Motif d’ignorance', ignore: 'Ignorer en conservant l’événement', refresh: 'Actualiser',
+    reopenHelp: 'Ce prospect est terminé. Il sera rouvert et le message rejoindra sa conversation en une seule étape, sans réponse automatique.', settingHelp: 'Pour que le retour des prospects clôturés soit traité automatiquement, le responsable règle « Politique de retour du Contact » dans la campagne, sous Comportement IA de campagne.', reason: 'Motif d’ignorance', ignore: 'Ignorer en conservant l’événement', refresh: 'Actualiser',
     unsupported: 'Ce type ne peut pas encore être joint automatiquement.', noPhone: 'sans numéro', unreadable: 'Avis illisible',
     unreadableHelp: 'Cet avis ne peut être associé à un client. Consultez WhatsApp si nécessaire, puis clôturez-le avec un motif.',
     phone: 'Numéro du client au format international', phoneHelp: 'Demandez le numéro au client ou vérifiez-le dans WhatsApp. Ne devinez pas : ce lien servira pour ses prochains messages.',
@@ -36,7 +37,7 @@ const labels = {
     none: 'No messages need review', more: 'More', detail: 'Details', close: 'Close',
     target: 'Attach to', choose: 'Choose a target', conversation: 'Conversation', lead: 'Lead',contact:'Contact',campaign:'Campaign',branch:'Branch',
     resolve: 'Resolve', ended: { CLOSED: 'Closed lead', ARCHIVED: 'Archived lead' }, reopen: 'Reopen and attach',
-    reopenHelp: 'This lead has ended. It is reopened and the message joins its conversation in one step; no automatic reply is sent.', reason: 'Reason to ignore', ignore: 'Ignore and retain event', refresh: 'Refresh',
+    reopenHelp: 'This lead has ended. It is reopened and the message joins its conversation in one step; no automatic reply is sent.', settingHelp: 'To have returning closed leads handled automatically next time, a manager sets the “Returning-contact policy” in the campaign, under Campaign AI behavior.', reason: 'Reason to ignore', ignore: 'Ignore and retain event', refresh: 'Refresh',
     unsupported: 'This message type cannot yet be attached automatically.', noPhone: 'no number', unreadable: 'Unreadable notice',
     unreadableHelp: 'This notice cannot be attached to a customer. Check WhatsApp if needed, then close it with a reason.',
     phone: 'Customer number in international format', phoneHelp: 'Ask the customer for the number or check it in WhatsApp. Do not guess: this link is used for their next messages.',
@@ -143,7 +144,7 @@ export function MessagingInboundReview({ connectionId, locale, api, initialEvent
       <label>{t.target}<select aria-label={t.target} value={target} disabled={!options} onChange={(event) => setTarget(event.target.value)}>
         <option value="">{t.choose}</option>
         {options?.conversations.map((cv) => <option key={cv.id} value={`conversation:${cv.id}`}>
-          {t.conversation} · {cv.contactName} · {cv.campaignName} · {cv.id} · {cv.state}</option>)}
+          {t.conversation} · {cv.contactName} · {cv.campaignName} · {cv.id} · {stateText(cv.state,locale)}</option>)}
         {options?.leads.map((lead) => <option key={lead.id} value={`lead:${lead.id}`}>
           {t.lead} · {lead.contactName} · {lead.campaignName} · {lead.branchName}</option>)}
         {options?.endedLeads.map((lead) => <option key={lead.id} value={`ended:${lead.id}`}>
@@ -155,7 +156,7 @@ export function MessagingInboundReview({ connectionId, locale, api, initialEvent
         <div><dt>{t.branch}</dt><dd>{selectedTarget.branchName}</dd></div>
         <div><dt>{targetKind==='conversation' ? t.conversation : t.lead}</dt><dd><bdi>{targetId}</bdi></dd></div>
       </dl>}
-      {targetKind === 'ended' && <p>{t.reopenHelp}</p>}
+      {targetKind === 'ended' && <><p>{t.reopenHelp}</p><p className="muted" data-returning-setting>{t.settingHelp}</p></>}
       <div className="actions"><button disabled={busy || !target || (needsPhone && phoneReason.trim().length < 3) || detail.event.sourceReferenceInvalid || (!detail.event.body && !detail.event.attachment)} onClick={() => void resolve()}>{targetKind === 'ended' ? t.reopen : t.resolve}</button>
         <button className="secondary" onClick={() => setDetail(null)}>{t.close}</button></div></>}
       <label>{t.reason}<input value={reason} minLength={3} maxLength={500}

@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { emptyKnowledge } from '../src/ai/knowledge.js';
 import { emptyAIOperationalConfig } from '../src/ai/operational-config.js';
 import { emptyQualification } from '../src/ai/qualification.js';
+import { said } from './wording.js';
 
 test('Actual Qualification receipts continue with approved questions and distinct scoped message actions', async ({ browser }) => {
   const f = JSON.parse(await readFile(resolve('.local/e2e/fixture.json'), 'utf8')) as { password: string; testToken: string }, origin = 'http://127.0.0.1:4100';
@@ -54,13 +55,13 @@ test('Actual Qualification receipts continue with approved questions and distinc
     const messages = page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..'); await messages.getByRole('button', { name: 'View messages', exact: true }).click(); await showConversationHistory(page);
     const panel = page.locator('[data-ai-customer-history]'), read = () => panel.getByRole('button', { name: 'Review AI executions', exact: true }).click();
     await read(); const entry = panel.locator('[data-ai-customer-execution]').first(), actions = entry.locator('[data-ai-customer-action]');
-    await expect(actions).toHaveCount(2); await expect(actions.nth(0)).toContainText('updateQualificationField'); await expect(actions.nth(0)).not.toContainText('QUEUED');
-    await expect(actions.nth(1)).toContainText('sendConversationMessage'); await expect(actions.nth(1)).toContainText('QUEUED');
-    await expect(entry.locator('[data-ai-customer-proposal]')).toContainText('QUALIFICATION'); await expect(entry).not.toContainText('Private synthetic answer');
+    await expect(actions).toHaveCount(2); await expect(actions.nth(0)).toContainText(said('updateQualificationField')); await expect(actions.nth(0)).not.toContainText(said('QUEUED'));
+    await expect(actions.nth(1)).toContainText(said('sendConversationMessage')); await expect(actions.nth(1)).toContainText(said('QUEUED'));
+    await expect(entry.locator('[data-ai-customer-proposal]')).toContainText(said('QUALIFICATION')); await expect(entry).not.toContainText('Private synthetic answer');
     const history = (await (await page.request.get('/api/conversations/' + cv + '/ai-customer-executions')).json()).items[0];
     expect(history.action.messageId).toBeNull(); expect(history.actions[1].qualificationActionId).toBe(history.action.id);
     expect(history.toolsExecuted).toEqual(['updateQualificationField', 'sendConversationMessage']); expect(history.actions[1].deliveryState).toBe('QUEUED');
-    expect((await dispatch()).status()).toBe(200); await read(); await expect(actions.nth(1)).toContainText('SENT');
+    expect((await dispatch()).status()).toBe(200); await read(); await expect(actions.nth(1)).toContainText(said('SENT'));
     await messages.getByRole('button', { name: 'View messages', exact: true }).click(); await expect(messages.locator('li').filter({ hasText: prompt })).toContainText('AI · Sent ·');
     expect(await messages.locator('img').count()).toBe(0); expect(await page.evaluate(() => Object.hasOwn(window, '__qualificationReplyXss'))).toBe(false);
     await page.getByRole('combobox', { name: 'Language' }).selectOption('fr'); await panel.getByRole('button', { name: 'Consulter les exécutions IA', exact: true }).click(); await expect(actions.nth(1)).toContainText('Une réponse IA autorisée');
@@ -71,7 +72,7 @@ test('Actual Qualification receipts continue with approved questions and distinc
     await consent('UNKNOWN'); expect((await inbound()).status()).toBe(200); expect((await control({ process: true })).status()).toBe(200);
     expect((await qualify()).status()).toBe(200); expect((await execute()).status()).toBe(200); await read();
     const blocked = panel.locator('[data-ai-customer-execution]').first().locator('[data-ai-customer-action]');
-    await expect(blocked).toHaveCount(2); await expect(blocked.nth(0)).toContainText('APPLIED'); await expect(blocked.nth(0)).not.toContainText('CONSENT_REQUIRED'); await expect(blocked.nth(1)).toContainText('CONSENT_REQUIRED');
+    await expect(blocked).toHaveCount(2); await expect(blocked.nth(0)).toContainText(said('APPLIED')); await expect(blocked.nth(0)).not.toContainText(said('CONSENT_REQUIRED')); await expect(blocked.nth(1)).toContainText(said('CONSENT_REQUIRED'));
     const state = (await (await page.request.get('/api/leads/' + lead + '/conversations')).json()).items[0];
     expect((await page.request.post('/api/conversations/' + cv + '/takeover', { headers, data: { version: state.version, reason: 'Human reviews blocked continuation' } })).status()).toBe(200);
     const secondContext = await browser.newContext({ extraHTTPHeaders: { 'x-e2e-rate-scope': randomUUID() } }), second = await secondContext.newPage();

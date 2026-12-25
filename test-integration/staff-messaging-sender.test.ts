@@ -128,7 +128,7 @@ test('Staff sender reservations isolate callbacks and authorize only scoped stat
 
  const personal='/api/notification-messaging/preferences';
  const settings={version:0,enabled:true,language:'en'};
- assert.equal((await api('GET',personal,'agent')).json().items.length,11);
+ assert.equal((await api('GET',personal,'agent')).json().items.length,12);
  assert.equal((await api('PUT',personal+'/SYSTEM_ALERT','agent',settings)).statusCode,403);
  assert.equal((await api('PUT',personal+'/LEAD_ASSIGNED','agent',settings)).statusCode,409);
  const syntheticPhone='+15550090105';

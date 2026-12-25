@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import {useEffect,useRef,useState} from 'react';
 import {GoogleResourceAccess} from './GoogleResourceAccess';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
@@ -19,7 +21,7 @@ export function GooglePickerWorkspace({locale,connectionId,connectionVersion,set
  const [ticket,setTicket]=useState<Ticket|null>(null),[pending,setPending]=useState(false),intent=useRef<Intent|null>(null),[items,setItems]=useState<Resource[]>([]),[cursor,setCursor]=useState<string|null>(null),[selected,setSelected]=useState<Resource|null>(null),[sheets,setSheets]=useState<Sheet[]>([]),[sheetNext,setSheetNext]=useState<{index:number;id:number}|null>(null),[history,setHistory]=useState<History[]>([]),[before,setBefore]=useState<number|null>(null),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const live=useRef(true),locked=useRef(false);
  function clear(){setItems([]);setCursor(null);setSelected(null);setSheets([]);setSheetNext(null);setHistory([]);setBefore(null);setReason('');}
- async function run(action:()=>Promise<void>){if(locked.current)return;locked.current=true;setBusy(true);setError('');try{await action();}catch(e){if(live.current){clear();setTicket(null);setError(e instanceof Error?e.message.match(/\b(?:GOOGLE_[A-Z_]+|AUTH_REQUIRED|FORBIDDEN|INTERNAL_ERROR)\b/)?.[0]??'REQUEST_FAILED':'REQUEST_FAILED');}}finally{locked.current=false;if(live.current)setBusy(false);}}
+ async function run(action:()=>Promise<void>){if(locked.current)return;locked.current=true;setBusy(true);setError('');try{await action();}catch(e){if(live.current){clear();setTicket(null);setError(String(e));}}finally{locked.current=false;if(live.current)setBusy(false);}}
  async function load(next:string|null=null){const r=await api<{items:Resource[];nextCursor:string|null}>(root+'/resources?limit=20'+(next?'&cursor='+encodeURIComponent(next):''));if(!live.current)return;setItems(old=>next?[...old,...r.items]:r.items);setCursor(r.nextCursor);}
  async function inspect(r:Resource){setSelected(null);setSheets([]);setHistory([]);setReason('');const sr='/api/google/resources/'+r.id;
   const [s,h]=await Promise.all([api<{items:Sheet[];next:{index:number;id:number}|null}>(sr+'/sheets?limit=25'),api<{items:History[];nextVersion:number|null}>(sr+'/history?limit=20')]);if(!live.current)return;setSelected(r);setSheets(s.items);setSheetNext(s.next);setHistory(h.items);setBefore(h.nextVersion);
@@ -27,10 +29,10 @@ export function GooglePickerWorkspace({locale,connectionId,connectionVersion,set
  useEffect(()=>{live.current=true;void run(()=>load());return()=>{live.current=false;};},[connectionId]);
  async function start(){const p=intent.current??{connectionVersion,settingsVersion,requestId:crypto.randomUUID(),locale};intent.current=p;setPending(true);const r=await api<Ticket>(root+'/picker/tickets',{method:'POST',body:JSON.stringify(p)});if(!live.current)return;setTicket(r);setPending(false);intent.current=null;}
  const tr=ticket?'/api/google/picker/tickets/'+ticket.id:'';
- return <section data-google-picker-workspace><h5>{t('title')}</h5><p>{t('note')}</p>{!connected&&<p>{t('auth')}</p>}{error&&<p role="alert">{t('error')} <code>{error}</code></p>}{busy&&<p role="status">{t('loading')}</p>}
+ return <section data-google-picker-workspace><h5>{t('title')}</h5><p>{t('note')}</p>{!connected&&<p>{t('auth')}</p>}{error&&<p role="alert">{t('error')} {error}</p>}{busy&&<p role="status">{t('loading')}</p>}
   <div className="actions"><button disabled={busy||disabled||!connected||pending} onClick={()=>void run(start)}>{t('start')}</button>{pending&&<><button disabled={busy||disabled||!connected} onClick={()=>void run(start)}>{t('retry')}</button><button disabled={busy} onClick={()=>{intent.current=null;setPending(false);setError('');}}>{t('abandon')}</button></>}
    <button disabled={busy} onClick={()=>void run(async()=>{clear();await load();})}>{t('refresh')}</button></div>
-  {ticket&&<article data-google-picker-ticket><p role="status">{state(ticket.state)} · {new Date(ticket.expiresAt).toLocaleString(locale)}{ticket.errorCode&&<> · <code>{ticket.errorCode}</code></>}</p>
+  {ticket&&<article data-google-picker-ticket><p role="status">{state(ticket.state)} · {new Date(ticket.expiresAt).toLocaleString(locale)}{ticket.errorCode&&<> · {codeText(ticket.errorCode,locale)}</>}</p>
    {['WAITING','PICKING'].includes(ticket.state)&&ticket.current!==false&&!ticket.expired&&<a href={tr+'/open'} target="_blank" rel="noopener noreferrer">{t('open')}</a>}
    {['WAITING','PICKING'].includes(ticket.state)&&<button disabled={busy} onClick={()=>void run(async()=>{const r=await api<Ticket>(tr+'/cancel',{method:'POST',body:'{}'});if(live.current)setTicket(r);})}>{t('cancel')}</button>}
    {ticket.state==='FAILED'&&ticket.retryable&&ticket.spreadsheetId&&<button disabled={busy||disabled||!connected} onClick={()=>void run(async()=>{const r=await api<Ticket>(tr+'/selection',{method:'POST',body:JSON.stringify({spreadsheetId:ticket.spreadsheetId})});if(!live.current)return;setTicket(r);if(r.state==='VERIFIED')await load();})}>{t('retryMetadata')}</button>}
@@ -38,7 +40,7 @@ export function GooglePickerWorkspace({locale,connectionId,connectionVersion,set
   </article>}
   {!items.length&&!busy&&<p>{t('empty')}</p>}<ul>{items.map(r=><li key={r.id}><bdi>{r.title}</bdi> · {r.active?t('active'):t('disabled')} · #{r.version}<button disabled={busy} onClick={()=>void run(()=>inspect(r))}>{t('inspect')}</button></li>)}</ul>
   {cursor&&<button disabled={busy} onClick={()=>void run(()=>load(cursor))}>{t('more')}</button>}
-  {selected&&<article data-google-resource><h6><bdi>{selected.title}</bdi></h6><ul>{sheets.map(s=><li key={s.id}><bdi>{s.title}</bdi> · {s.kind} · {s.rows??'—'} × {s.columns??'—'} · #{s.id}</li>)}</ul>
+  {selected&&<article data-google-resource><h6><bdi>{selected.title}</bdi></h6><ul>{sheets.map(s=><li key={s.id}><bdi>{s.title}</bdi> · {stateText(s.kind,locale)} · {s.rows??'—'} × {s.columns??'—'} · #{s.id}</li>)}</ul>
    {manageSharing&&<GoogleResourceAccess key={selected.id+':'+selected.version} locale={locale} resourceId={selected.id} resourceVersion={selected.version} connectionVersion={connectionVersion} canEnable={connected&&selected.active&&!disabled} api={api}/>}
    {sheetNext&&<button disabled={busy} onClick={()=>void run(async()=>{const r=await api<{items:Sheet[];next:{index:number;id:number}|null}>('/api/google/resources/'+selected.id+'/sheets?limit=25&afterIndex='+sheetNext.index+'&afterId='+sheetNext.id);setSheets(old=>[...old,...r.items]);setSheetNext(r.next);})}>{t('moreSheets')}</button>}
    <ul data-google-resource-history>{history.map(h=><li key={selected.id+':'+h.version}>#{h.version} · <bdi>{h.title}</bdi> · {h.active?t('active'):t('disabled')} · {h.reason} · {new Date(h.created_at).toLocaleString(locale)}</li>)}</ul>

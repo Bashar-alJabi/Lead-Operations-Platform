@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import {useEffect,useRef,useState} from 'react';
 import './achievement-analytics.css';
 
@@ -89,7 +90,7 @@ function Trend({locale,report,count}:{locale:Locale;report:AchievementReport;cou
       </select></label>
       {metric!=='COMPLETED_FOLLOW_UPS'&&report.financialByMode.length>1&&
         <label>{t.mode}<select value={financialMode} onChange={event=>setMode(event.target.value as FinancialMode)}>
-          {report.financialByMode.map(item=><option key={item.mode}>{item.mode}</option>)}
+          {report.financialByMode.map(item=><option key={item.mode} value={item.mode}>{stateText(item.mode,locale)}</option>)}
         </select></label>}
     </header>
     <div className="achievement-legend">
@@ -133,7 +134,7 @@ export function AchievementAnalytics({locale,report,busy,records,selection,count
   },[records]);
   const dates={ENROLLMENTS:t.enrollmentDate,PAYMENT_CONFIRMATIONS:t.paymentDate,BANK_SETTLEMENTS:t.bankDate,COMPLETED_FOLLOW_UPS:t.completionDate};
   const kpi=(target:AchievementSelection,value:string)=>{
-    const contents=<><span>{t[target.metric]}{target.mode&&<> · <bdi>{target.mode}</bdi></>}</span><strong>{count(value)}</strong><small>{dates[target.metric]}</small></>;
+    const contents=<><span>{t[target.metric]}{target.mode&&<> · <bdi>{stateText(target.mode,locale)}</bdi></>}</span><strong>{count(value)}</strong><small>{dates[target.metric]}</small></>;
     return value==='0'
       ? <div key={target.metric} className="achievement-zero" data-achievement-metric={target.metric}>{contents}</div>
       : <button key={target.metric} type="button" className="secondary" disabled={busy} data-achievement-metric={target.metric}
@@ -150,12 +151,12 @@ export function AchievementAnalytics({locale,report,busy,records,selection,count
       : <>
         <div className="analytics-metrics achievement-kpis">{followUpCard}</div>
         {report.financialByMode.map(mode=><section key={mode.mode} className="report-section" aria-label={t.mode+' '+mode.mode}>
-          <h3>{t.mode} · <bdi>{mode.mode}</bdi></h3>
+          <h3>{t.mode} · <bdi>{stateText(mode.mode,locale)}</bdi></h3>
           <div className="analytics-metrics achievement-kpis">{financialCards(mode)}</div>
         </section>)}
       </>}
     {records&&selection&&<section className="report-section" data-achievement-records>
-      <h3 ref={recordHeading} tabIndex={-1}>{t.matching} · {t[selection.metric]}{selection.mode&&<> · <bdi>{selection.mode}</bdi></>}{selection.currency&&<> · <bdi>{selection.currency}</bdi></>}</h3>
+      <h3 ref={recordHeading} tabIndex={-1}>{t.matching} · {t[selection.metric]}{selection.mode&&<> · <bdi>{stateText(selection.mode,locale)}</bdi></>}{selection.currency&&<> · <bdi>{selection.currency}</bdi></>}</h3>
       <p>{rangeLabel(locale,records.period.from,records.period.to)} · <bdi>{records.timezone}</bdi></p>
       {records.items.length>0?<div className="table-scroll"><table aria-label={t.matching}>
         <thead><tr><th scope="col">{t.lead}</th><th scope="col">{t.event}</th><th scope="col">{t.campaign}</th>
@@ -173,7 +174,7 @@ export function AchievementAnalytics({locale,report,busy,records,selection,count
       <h3>{t.amounts}</h3>
       {finance.length?<div className="table-scroll"><table><thead><tr><th scope="col">{t.mode}</th><th scope="col">{t.currency}</th>
         <th scope="col">{t.amount}</th><th scope="col">{t.records}</th></tr></thead>
-        <tbody>{finance.map(row=><tr key={row.mode+row.currency}><td><bdi>{row.mode}</bdi></td><td><bdi>{row.currency}</bdi></td>
+        <tbody>{finance.map(row=><tr key={row.mode+row.currency}><td><bdi>{stateText(row.mode,locale)}</bdi></td><td><bdi>{row.currency}</bdi></td>
           <td><bdi>{row.amount}</bdi></td><td><button type="button" className="link" disabled={busy}
             aria-label={count(row.payments)+' '+t.records+' · '+row.mode+' · '+row.currency} onClick={()=>onRecords({
             metric:'PAYMENT_CONFIRMATIONS',mode:row.mode,currency:row.currency,

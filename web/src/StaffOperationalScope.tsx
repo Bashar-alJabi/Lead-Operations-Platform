@@ -1,4 +1,6 @@
+import { stateText } from './state-text.js';
 import { useEffect, useState } from 'react';
+import { ApiError } from './api.js';
 
 type Locale = 'ar'|'en'|'fr';
 type Role = 'MANAGER'|'AGENT';
@@ -47,7 +49,8 @@ export function StaffOperationalScope({ id, locale, api, branches, onChanged }: 
       await api(path,{method:'PUT',body:JSON.stringify(edit)});
       accept(await api<Scope>(path));
       await onChanged();
-    } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+    } catch (failure) { setError(failure instanceof ApiError && failure.code==='STAFF_SCOPE_REASSIGN_WORK' ? t.blocked
+      : failure instanceof ApiError && failure.code==='STAFF_SCOPE_VERSION_CONFLICT' ? t.stale : String(failure)); } finally { setBusy(false); }
   }
   async function more(before: number) {
     setBusy(true); setError('');
@@ -57,9 +60,8 @@ export function StaffOperationalScope({ id, locale, api, branches, onChanged }: 
     } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
 
-  const feedback = error==='STAFF_SCOPE_REASSIGN_WORK' ? t.blocked : error==='STAFF_SCOPE_VERSION_CONFLICT' ? t.stale : error;
   return <div data-staff-operational-scope><h2>{t.title}</h2>
-    {feedback && <p role="alert" className="error">{feedback}</p>}
+    {error && <p role="alert" className="error">{error}</p>}
     {scope && edit && <>
       <p>{t.sessions}</p>
       <form className="workflow-form" onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -72,7 +74,7 @@ export function StaffOperationalScope({ id, locale, api, branches, onChanged }: 
         <button disabled={busy || edit.reason.trim().length<3 || (edit.role===scope.role && edit.branchId===scope.branchId)}>{t.save}</button>
       </form>
       <h3>{t.history}</h3><ul className="timeline">{scope.items.map(item => <li key={item.version}>
-        <span>{item.previousBranch} · {item.previousRole} → {item.branch} · {item.role}<small>{item.reason}</small></span>
+        <span>{item.previousBranch} · {stateText(item.previousRole,locale)} → {item.branch} · {stateText(item.role,locale)}<small>{item.reason}</small></span>
         <time>{new Date(item.createdAt).toLocaleString(locale)}</time></li>)}</ul>
       {scope.nextBefore && <button type="button" className="secondary" disabled={busy} onClick={() => void more(scope.nextBefore!)}>{t.more}</button>}
     </>}

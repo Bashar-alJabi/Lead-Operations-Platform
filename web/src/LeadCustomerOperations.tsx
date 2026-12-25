@@ -9,9 +9,9 @@ import { LeadFinancialSummary } from './LeadFinancialSummary.js';
 // Mounted per Lead: a selected link cannot become another Lead's message context.
 export type LeadDetailTab = 'overview'|'conversation'|'followups'|'qualification'|'payment'|'activity';
 
-export function LeadCustomerOperations({ leadId,lifecycle,role,actorId,locale,api,onConversationClosed,tab,onTab,sections,initialConversationId }: {
+export function LeadCustomerOperations({ leadId,lifecycle,role,actorId,locale,api,onConversationClosed,onConversationSeen,tab,onTab,sections,initialConversationId }: {
   leadId:string;lifecycle:string;role:'SUPER_ADMIN'|'MANAGER'|'AGENT';actorId:string;locale:'ar'|'en'|'fr';
-  api:<T>(path:string,options?:RequestInit)=>Promise<T>;onConversationClosed:()=>void;
+  api:<T>(path:string,options?:RequestInit)=>Promise<T>;onConversationClosed:()=>void;onConversationSeen:()=>void;
   tab:LeadDetailTab;onTab:(value:LeadDetailTab)=>void;
   initialConversationId?:string;
   sections:(value:LeadDetailTab)=>React.ReactNode;
@@ -31,7 +31,7 @@ export function LeadCustomerOperations({ leadId,lifecycle,role,actorId,locale,ap
     items={definition.map(([id,icon])=>({id,icon,label:t[id]}))}>
     {item=>item==='conversation'?<LeadConversations leadId={leadId} lifecycle={lifecycle} role={role} active={tab==='conversation'} initialConversationId={initialConversationId}
       actorId={actorId} locale={locale} api={api} paymentIntentId={paymentIntentId}
-      onClearPayment={()=>setPaymentIntentId(null)} onClosed={onConversationClosed}/>
+      onClearPayment={()=>setPaymentIntentId(null)} onClosed={onConversationClosed} onSeen={onConversationSeen}/>
       :item==='payment'?<Fragment>
         <LeadFinancialSummary leadId={leadId} locale={locale} api={api} active={tab==='payment'} onRead={onFinancialRead}/>
         {sections(item)}

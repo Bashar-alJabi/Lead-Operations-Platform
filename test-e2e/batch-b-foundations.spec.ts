@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect,test,type Page } from '@playwright/test';
 import { campaignRow } from './campaign-table.js';
 import { headers, login } from './returning-conversation-fixture.js';
+import { said } from './wording.js';
 
 async function fixture() {
   return JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;leadId:string};
@@ -146,7 +147,7 @@ test('Missing campaign sender shows localized next steps to the branch manager',
   for(const [language,action] of [['en','Open Messaging setup'],['fr','Ouvrir la messagerie'],['ar','فتح إعدادات المراسلة']]) {
     await page.getByRole('combobox',{name:'Language',exact:true}).selectOption(language!);
     await expect(state.getByRole('button',{name:action,exact:true})).toBeVisible();
-    await expect(state).not.toContainText('NO_SENDER');
+    await expect(state).not.toContainText(said('NO_SENDER'));
   }
   await state.getByRole('button',{name:'فتح إعدادات المراسلة',exact:true}).click();
   await expect(page.getByRole('heading',{name:'اتصالات الرسائل',exact:true})).toBeVisible();

@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect, useRef, useState } from 'react';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Locale = 'ar' | 'en' | 'fr';
@@ -13,7 +14,6 @@ const words = {
   mode: ['مصدر قائمة الأدوات', 'Tool list source', 'Source de la liste d’outils'], inherit: ['وراثة الفرع / بدون أدوات عند غياب الإعداد', 'Inherit branch / no tools if unconfigured', 'Hériter de l’agence / aucun outil sans configuration'], unconfigured: ['بدون إعداد / لا أدوات', 'Unconfigured / no tools', 'Non configuré / aucun outil'], explicit: ['قائمة صريحة (فارغة تمنع كل الأدوات)', 'Explicit list (empty denies all tools)', 'Liste explicite (vide interdit tous les outils)'],
   reason: ['سبب تعديل صلاحيات الأدوات', 'Tool approval edit reason', 'Motif de modification des outils'], save: ['حفظ أدوات AI', 'Save AI tools', 'Enregistrer les outils IA'], reload: ['إعادة تحميل أدوات AI', 'Reload AI tools', 'Recharger les outils IA'], version: ['النسخة', 'Version', 'Version'],
   past: ['عرض أدوات AI السابقة', 'View past AI tools', 'Voir les outils IA précédents'], more: ['المزيد من تاريخ الأدوات', 'More tool approval history', 'Plus d’historique des outils'], effective: ['الأدوات الفعلية ومصدرها', 'Effective tools and source', 'Outils effectifs et source'], refresh: ['تحديث الأدوات الفعلية', 'Refresh effective tools', 'Actualiser les outils effectifs'], none: ['لا أدوات مصرح بها', 'No approved tools', 'Aucun outil approuvé'],
-  getLeadContext: ['قراءة سياق Lead الحالية', 'Read current Lead context', 'Lire le contexte du Lead actuel'], getCampaignKnowledge: ['قراءة المعرفة المنشورة للحملة', 'Read published campaign knowledge', 'Lire les connaissances publiées de campagne'], updateQualificationField: ['تحديث حقول التأهيل المسموحة', 'Update approved qualification fields', 'Mettre à jour les champs de qualification autorisés'], requestHumanHandoff: ['طلب التحويل إلى موظف', 'Request human handoff', 'Demander un transfert humain'], sendConversationMessage: ['إرسال رسالة وفق سياسة المراسلة المركزية', 'Send through central messaging policy', 'Envoyer selon la politique centrale'], createFollowUp: ['إنشاء مهمة متابعة ضمن الصلاحيات', 'Create authorized follow-up task', 'Créer une tâche de suivi autorisée'],
 } as const;
 const translator = (locale: Locale) => (key: keyof typeof words) => words[key][locale === 'ar' ? 0 : locale === 'en' ? 1 : 2];
 function Editor({ scope, id, locale, api, onChanged }: { scope: 'BRANCH' | 'CAMPAIGN'; id: string; locale: Locale; api: Api; onChanged: () => Promise<void> }) {
@@ -39,23 +39,24 @@ function Editor({ scope, id, locale, api, onChanged }: { scope: 'BRANCH' | 'CAMP
     <form onSubmit={e => { e.preventDefault(); void run(async n => { await api(root, { method: 'PUT', body: JSON.stringify({ version, definition: policy, reason }) }); if (n !== epoch.current) return; await load(n); if (n !== epoch.current) return; setReason(''); await onChanged(); }); }}>
       <fieldset className="knowledge-form" disabled={busy || !ready}>
         <label>{t('mode')}<select aria-label={label('mode')} value={policy.allowedTools === null ? 'INHERIT' : 'EXPLICIT'} onChange={e => setPolicy({ allowedTools: e.target.value === 'INHERIT' ? null : [] })}><option value="INHERIT">{t(scope === 'CAMPAIGN' ? 'inherit' : 'unconfigured')}</option><option value="EXPLICIT">{t('explicit')}</option></select></label>
-        {policy.allowedTools !== null && catalog.map(tool => <label className="check-row" key={tool.name}><input type="checkbox" aria-label={prefix + ' · ' + tool.name} checked={policy.allowedTools!.includes(tool.name)} onChange={e => setPolicy({ allowedTools: e.target.checked ? [...policy.allowedTools!, tool.name].sort() : policy.allowedTools!.filter(name => name !== tool.name) })} />{t(tool.name as keyof typeof words)}</label>)}
+        {policy.allowedTools !== null && catalog.map(tool => <label className="check-row" key={tool.name}><input type="checkbox" aria-label={prefix + ' · ' + tool.name} checked={policy.allowedTools!.includes(tool.name)} onChange={e => setPolicy({ allowedTools: e.target.checked ? [...policy.allowedTools!, tool.name].sort() : policy.allowedTools!.filter(name => name !== tool.name) })} />{stateText(tool.name, locale)}</label>)}
         <label>{t('reason')}<input aria-label={label('reason')} required minLength={3} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label><button>{t('save')}</button>
       </fieldset>
     </form><button disabled={busy} onClick={() => void run(async n => { await load(n); if (n === epoch.current) await onChanged(); })}>{t('reload')}</button>
     <ul className="timeline">{history.items.map(h => <li key={h.version}><span>{h.reason}<button className="link" disabled={busy} onClick={() => void run(async n => { const p = await api<typeof past>(root + '/versions/' + h.version); if (n === epoch.current) setPast(p); })}>{t('past')} {h.version}</button></span><time>{new Date(h.created_at).toLocaleString(locale)}</time></li>)}</ul>
     {history.nextVersion && <button disabled={busy} onClick={() => void run(async n => { const p = await api<History>(root + '/history?before=' + history.nextVersion); if (n === epoch.current) setHistory(h => ({ items: [...new Map([...h.items, ...p.items].map(i => [i.version, i])).values()], nextVersion: p.nextVersion })); })}>{t('more')}</button>}
-    {past && <div className="knowledge-content" data-ai-tools-version><h5>{t('version')}: {past.version}</h5><p>{past.reason}</p><p>{past.definition.allowedTools === null ? t('inherit') : past.definition.allowedTools.join(', ') || t('none')}</p></div>}
+    {past && <div className="knowledge-content" data-ai-tools-version><h5>{t('version')}: {past.version}</h5><p>{past.reason}</p><p>{past.definition.allowedTools === null ? t('inherit') : past.definition.allowedTools.map(name => stateText(name, locale)).join(' · ') || t('none')}</p></div>}
   </section>;
 }
 export function CampaignAITools({ campaignId, branchId, locale, api }: { campaignId: string; branchId: string; locale: Locale; api: Api }) {
   const t = translator(locale), [effective, setEffective] = useState<Effective | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(true), epoch = useRef(0);
+  const names = (tools: string[]) => tools.map(name => stateText(name, locale)).join(' · ') || t('none');
   async function load() { const n = ++epoch.current; setBusy(true); setError(''); try { const p = await api<{ toolPolicy: Effective }>('/api/ai/campaigns/' + campaignId + '/effective-configuration'); if (n === epoch.current) setEffective(p.toolPolicy); } catch (e) { if (n === epoch.current) { setEffective(null); setError(String(e)); } } finally { if (n === epoch.current) setBusy(false); } }
   useEffect(() => { setEffective(null); void load(); return () => { ++epoch.current; }; }, [campaignId, api]);
   return <section className="panel" data-campaign-ai-tools><h3>{t('title')}</h3><p>{t('note')}</p>
     <Editor key={'branch-' + branchId} scope="BRANCH" id={branchId} locale={locale} api={api} onChanged={load} />
     <Editor key={'campaign-' + campaignId} scope="CAMPAIGN" id={campaignId} locale={locale} api={api} onChanged={load} />
     <button disabled={busy} onClick={() => void load()}>{t('refresh')}</button>{error && <p role="alert" className="error">{error}</p>}
-    {effective && <div data-ai-tools-effective><h4>{t('effective')}</h4><p>{effective.source} · {effective.branchVersion}/{effective.campaignVersion}</p><p>{effective.allowedTools.join(', ') || t('none')}</p></div>}
+    {effective && <div data-ai-tools-effective><h4>{t('effective')}</h4><p>{stateText(effective.source, locale)} · {t('version')} {effective.branchVersion}/{effective.campaignVersion}</p><p>{names(effective.allowedTools)}</p></div>}
   </section>;
 }

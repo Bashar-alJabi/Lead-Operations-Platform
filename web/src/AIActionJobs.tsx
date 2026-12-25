@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useEffect, useRef, useState } from 'react';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Job = { id: string; proposalId: string; kind: string; version: number; state: string; failureCount: number; errorCode: string | null; nextRunAt: string | null; updatedAt: string; canRetry: boolean };
@@ -33,10 +35,10 @@ export function AIActionJobs({ id, locale, revision, api }: { id: string; locale
   return <section className="panel" data-ai-action-jobs><h4>{t.title}</h4><p>{t.note}</p>
     <label><input type="checkbox" style={{ width: 'auto' }} checked={includeCompleted} disabled={busy} onChange={e => { ++epoch.current; setIncludeCompleted(e.target.checked); clear(); setError(''); }} />{t.completed}</label>
     <button disabled={busy} onClick={() => void read()}>{t.read}</button>{error && <p role="alert">{error}</p>}{value && !value.items.length && <p>{t.empty}</p>}
-    {value?.items.map(j => <article key={j.id} data-ai-action-job={j.id}><p>{j.kind} · {state(j.state)}</p><p>{t.failures}: {j.failureCount}</p>{j.errorCode && <p dir="ltr">{j.errorCode}</p>}
+    {value?.items.map(j => <article key={j.id} data-ai-action-job={j.id}><p>{stateText(j.kind,locale)} · {state(j.state)}</p><p>{t.failures}: {j.failureCount}</p>{j.errorCode && <p dir="auto">{codeText(j.errorCode,locale)}</p>}
       <time dateTime={j.updatedAt}>{new Date(j.updatedAt).toLocaleString(locale)}</time>{j.nextRunAt && <p>{t.next}: {new Date(j.nextRunAt).toLocaleString(locale)}</p>}
       <button disabled={busy} onClick={() => void readHistory(j)}>{t.history}</button>{j.canRetry && <><label>{t.reason}<input aria-label={t.reason} value={reasons[j.id] ?? ''} maxLength={500} disabled={busy} onChange={e => setReasons(previous => ({ ...previous, [j.id]: e.target.value }))} /></label><button disabled={busy || (reasons[j.id] ?? '').trim().length < 3} onClick={() => void retry(j)}>{t.retry}</button></>}
-      {history?.jobId === j.id && <div data-ai-action-job-history>{history.items.map(h => <article key={h.version}><p>{h.version} · {h.operation} · {state(h.state)} · {t.failures}: {h.failure_count}</p><time>{new Date(h.created_at).toLocaleString(locale)}</time>{h.reason && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{h.reason}</p>}</article>)}{history.nextVersion && <button disabled={busy} onClick={() => void readHistory(j, true)}>{t.older}</button>}</div>}
+      {history?.jobId === j.id && <div data-ai-action-job-history>{history.items.map(h => <article key={h.version}><p>{h.version} · {stateText(h.operation,locale)} · {state(h.state)} · {t.failures}: {h.failure_count}</p><time>{new Date(h.created_at).toLocaleString(locale)}</time>{h.reason && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{h.reason}</p>}</article>)}{history.nextVersion && <button disabled={busy} onClick={() => void readHistory(j, true)}>{t.older}</button>}</div>}
     </article>)}{value?.nextCursor && <button disabled={busy} onClick={() => void read(true)}>{t.more}</button>}
   </section>;
 }

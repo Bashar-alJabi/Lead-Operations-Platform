@@ -2,6 +2,7 @@ import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {headers,login} from './returning-conversation-fixture.js';
+import { said } from './wording.js';
 
 test('Integration catalog opens a scoped connection for real setup, testing, disabling, reconnecting and history',async({page,browser})=>{
  const {password,testToken}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;testToken:string};
@@ -57,8 +58,8 @@ test('Integration catalog opens a scoped connection for real setup, testing, dis
  await expect(row).toContainText('Healthy');
  await row.getByRole('button',{name:'View history',exact:true}).click();
  const history=catalog.locator('[data-integration-history]');
- await expect(history).toContainText('EMAIL_CONNECTION_PROBE');
- await expect(history).toContainText('EMAIL_CONNECTION_CONFIGURED');
+ await expect(history).toContainText(said('EMAIL_CONNECTION_PROBE'));
+ await expect(history).toContainText(said('EMAIL_CONNECTION_CONFIGURED'));
  await expect(history).not.toContainText(credential);
  await history.getByRole('button',{name:'Close history',exact:true}).click();
  await expect(history).toHaveCount(0);

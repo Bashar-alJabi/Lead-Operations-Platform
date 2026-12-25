@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import {useEffect,useRef,useState} from 'react';
 import {ApiError} from './api.js';
 import {ImportMappingWorkspace} from './ImportMappingWorkspace.js';
@@ -59,10 +61,10 @@ export function ImportWorkspace({locale,api,branchScope,onOpenLead,onContactRevi
    <button disabled={busy||!file||!branch||!campaign||Boolean(intent)}>{t.upload}</button>
    {intent&&<><button type="button" disabled={busy} onClick={()=>void upload(true)}>{t.retryUpload}</button><button type="button" disabled={busy} onClick={()=>{setIntent(null);setFile(null);}}>{t.abandon}</button></>}
   </form><div className="actions"><button disabled={busy} onClick={()=>void list()}>{t.refresh}</button>{next&&<button disabled={busy} onClick={()=>void list(next)}>{t.older}</button>}</div>
-  {!jobs.length&&<p>{t.empty}</p>}<ul>{jobs.map(j=><li key={j.id}><span>{j.label}: {j.expired?'EXPIRED':j.state}</span> <button disabled={busy} onClick={()=>void open(j.id)}>{t.open} · {j.id.slice(0,8)}</button></li>)}</ul>
-  {detail&&<div data-import-detail><h3>{detail.label}</h3><p>{detail.id} · {detail.expired?'EXPIRED':detail.state} · {t.rows}: {detail.rowCount}</p>{detail.errorCode&&<p>{detail.errorCode}</p>}
+  {!jobs.length&&<p>{t.empty}</p>}<ul>{jobs.map(j=><li key={j.id}><span>{j.label}: {stateText(j.expired?'EXPIRED':j.state,locale)}</span> <button disabled={busy} onClick={()=>void open(j.id)}>{t.open} · {j.id.slice(0,8)}</button></li>)}</ul>
+  {detail&&<div data-import-detail><h3>{detail.label}</h3><p>{detail.id} · {stateText(detail.expired?'EXPIRED':detail.state,locale)} · {t.rows}: {detail.rowCount}</p>{detail.errorCode&&<p>{codeText(detail.errorCode,locale)}</p>}
    {detail.inputKind==='GOOGLE_SHEETS'&&<p data-google-import-origin>{{ar:'مصدر Google Sheets؛استُخدم أول صف محدد كعناوين،والترقيم هنا نسبي داخل النطاق. تُحفظ إحداثيات Google الأصلية مع المصدر المعتمد. راجع الربط والصفوف ثم اعتمدها وابدأ الاستيراد لإنشاء Leads.',en:'Google Sheets input. The first selected row supplies headers; review row numbers are relative to the range. Original Google coordinates are retained. Review the mapping and rows, then approve and start the import to create Leads.',fr:'Entrée Google Sheets. La première ligne fournit les en-têtes ; la numérotation est relative à la plage. Les coordonnées Google originales sont conservées. Vérifiez le mapping et les lignes, puis approuvez et lancez l’import pour créer les Leads.'}[locale]} · #{detail.googleSource?.sheetId} · {detail.googleSource?.row}:{detail.googleSource?.column} · {detail.googleSource?.captureId}</p>}
-   {detail.cleanupError&&<p role="status">{detail.cleanupError}</p>}{['WAITING','RUNNING'].includes(detail.state)&&<p>{t.pending}</p>}
+   {detail.cleanupError&&<p role="status">{codeText(detail.cleanupError,locale)}</p>}{['WAITING','RUNNING'].includes(detail.state)&&<p>{t.pending}</p>}
    <div className="actions"><button disabled={busy} onClick={()=>void open(detail.id)}>{t.status}</button>{!detail.expired&&!['CANCELLED','EXPIRED'].includes(detail.state)&&<button disabled={busy} onClick={()=>void action('cancel')}>{t.cancel}</button>}
     {!detail.expired&&detail.state==='DEAD_LETTER'&&!detail.purged&&<button disabled={busy} onClick={()=>void action('retry')}>{t.retry}</button>}</div>
    {detail.sheets.length>0&&<label>{t.sheet}<select disabled={busy} value={sheet} onChange={e=>void rows(Number(e.target.value))}>{detail.sheets.map(s=><option key={s.sheet_index} value={s.sheet_index}>{s.name} ({s.row_count})</option>)}</select></label>}
@@ -71,7 +73,7 @@ export function ImportWorkspace({locale,api,branchScope,onOpenLead,onContactRevi
    {preview&&<ImportMappingWorkspace key={detail.id+':'+sheet} locale={locale} api={api} fileId={detail.id} sheet={sheet} headers={preview.sheet.headers} onAccessLost={fail}/>}
    {preview&&<ImportReviewWorkspace key={'review:'+detail.id} locale={locale} api={api} fileId={detail.id} sheets={detail.sheets} onAccessLost={fail} onApproved={()=>void open(detail.id)}/>}
    <ImportDatasetWorkspace key={'dataset:'+detail.id} locale={locale} api={api} fileId={detail.id} onAccessLost={fail} onOpenLead={onOpenLead} onContactReviews={onContactReviews}/>
-   <h4>{t.history}</h4><ul>{detail.history.map(h=><li key={h.version}>{h.version} · {h.state} · {h.attempt_count}{h.error_code?' · '+h.error_code:''}</li>)}</ul>
+   <h4>{t.history}</h4><ul>{detail.history.map(h=><li key={h.version}>{h.version} · {stateText(h.state,locale)} · {h.attempt_count}{h.error_code?' · '+h.error_code:''}</li>)}</ul>
    {detail.nextVersion&&<button disabled={busy} onClick={()=>void open(detail.id,detail.nextVersion!)}>{t.moreHistory}</button>}
   </div>}
  </section>;

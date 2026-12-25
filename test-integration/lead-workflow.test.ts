@@ -59,6 +59,9 @@ test('Lead assignment, notes, and human follow-up preserve history and permissio
   assert.equal((await send('POST', `/api/leads/${leadId}/notes`, { text: 'Denied' }, agent2)).statusCode, 404);
   const activities = await send('GET', `/api/leads/${leadId}/activity?limit=1`, undefined, agent1);
   assert.equal(activities.json().items[0].detail.text, '<b>internal</b>');
+  const [writer] = await db`SELECT name FROM user_account WHERE id=${agent1Id}`;
+  assert.equal(activities.json().items[0].actor_name, writer!.name);
+  assert.equal(activities.json().items[0].system_actor, false);
   assert.ok(activities.json().nextCursor);
   assert.equal((await send('GET', `/api/leads/${leadId}/activity`, undefined, agent2)).statusCode, 404);
   const dueAt = new Date(Date.now() + 3600_000).toISOString();
@@ -300,6 +303,44 @@ test('Lead assignment, notes, and human follow-up preserve history and permissio
       items: [{ id: secondLeadId, version: 2 }], agentId }, managerA)));
   assert.deepEqual(concurrent.map((response) => response.json().results[0].status).sort(), ['FAILED','UPDATED']);
   assert.equal((await db`SELECT count(*)::integer AS n FROM assignment_history WHERE lead_id = ${secondLeadId}`)[0]!.n, 3);
+  // A database fault in the middle: the manager still learns what changed, what is uncertain and what was not reached.
+  const versionOf = async (id: string) => (await db`SELECT version FROM lead WHERE id=${id}`)[0]!.version as number;
+  const fault = async (sqlstate: string) => {
+    await db.unsafe(`CREATE OR REPLACE FUNCTION synthetic_lead_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      RAISE EXCEPTION 'synthetic fault' USING ERRCODE='${sqlstate}'; END $$;
+      CREATE TRIGGER synthetic_lead_fault BEFORE UPDATE ON lead FOR EACH ROW WHEN (OLD.id='${leadId}') EXECUTE FUNCTION synthetic_lead_fault()`);
+  };
+  const bulkTo = async (agentId: string | null) => send('POST', '/api/leads/bulk/assignment', { confirmed: true, agentId,
+    items: [{ id: secondLeadId, version: await versionOf(secondLeadId) }, { id: leadId, version: await versionOf(leadId) },
+      { id: '00000000-0000-4000-8000-000000000013', version: 1 }] }, managerA);
+  // Both leads start with the second agent, so moving them to the first one is a real change.
+  await send('POST', '/api/leads/bulk/assignment', { confirmed: true, agentId: agent2Id,
+    items: [{ id: secondLeadId, version: await versionOf(secondLeadId) }] }, managerA);
+  assert.deepEqual((await db`SELECT assigned_agent_id FROM lead WHERE id IN (${leadId},${secondLeadId})`).map(row => row.assigned_agent_id), [agent2Id, agent2Id]);
+  const unchangedVersion = await versionOf(leadId);
+  await fault('XX000');
+  try {
+    const partial = await bulkTo(agent1Id);
+    assert.equal(partial.statusCode, 200, partial.body);
+    assert.deepEqual(partial.json().results.map((item: { status: string; error?: string }) => [item.status, item.error]),
+      [['UPDATED', undefined], ['FAILED', 'BULK_ITEM_UNCONFIRMED'], ['FAILED', 'BULK_REQUEST_PAUSED']]);
+    assert.equal((await db`SELECT assigned_agent_id FROM lead WHERE id=${secondLeadId}`)[0]!.assigned_agent_id, agent1Id);
+    assert.equal(await versionOf(leadId), unchangedVersion);
+    // Nothing changed before the fault: the request fails as a whole.
+    const nothing = await send('POST', '/api/leads/bulk/assignment', { confirmed: true, agentId: agent1Id,
+      items: [{ id: leadId, version: unchangedVersion }] }, managerA);
+    assert.equal(nothing.statusCode, 500, nothing.body);
+  } finally { await db`DROP TRIGGER synthetic_lead_fault ON lead`; }
+  await fault('40P01');
+  try {
+    const busy = await bulkTo(null);
+    assert.deepEqual(busy.json().results.map((item: { status: string; error?: string }) => [item.status, item.error]),
+      [['UPDATED', undefined], ['FAILED', 'BULK_ITEM_RETRYABLE'], ['FAILED', 'LEAD_NOT_FOUND']]);
+  } finally { await db`DROP TRIGGER synthetic_lead_fault ON lead`; await db`DROP FUNCTION synthetic_lead_fault()`; }
+  const reassigned = (await send('GET', `/api/leads/${secondLeadId}/activity?category=ASSIGNMENT`, undefined, managerA)).json().items;
+  const [colleague] = await db`SELECT name FROM user_account WHERE id=${agent1Id}`;
+  assert.equal(reassigned[0].from_name, colleague!.name);
+  assert.equal(reassigned[0].to_name, null);
 
   const selectedLead = await send('GET', '/api/followups/assigned-leads?q=Customer', undefined, agent2);
   assert.equal(selectedLead.statusCode, 200, selectedLead.body);

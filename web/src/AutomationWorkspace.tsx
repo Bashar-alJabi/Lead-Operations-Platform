@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import {useEffect,useRef,useState} from 'react';
 import {FieldInput,type FieldRow} from './LeadFields.js';
 type Locale='ar'|'en'|'fr';
@@ -314,7 +315,7 @@ export function AutomationWorkspace({locale,api,user,branches,onOpenLead}:{local
      {fields.items.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
     </select></label>
    </>}
-   <fieldset><legend>{t.conditions}</legend><label>{t.lifecycle}<select aria-label={t.lifecycle} value={form.lifecycle??''} onChange={e=>change('lifecycle',e.target.value||null)}><option value="">{t.any}</option>{['OPEN','CLOSED','ARCHIVED'].map(s=><option key={s}>{s}</option>)}</select></label>
+   <fieldset><legend>{t.conditions}</legend><label>{t.lifecycle}<select aria-label={t.lifecycle} value={form.lifecycle??''} onChange={e=>change('lifecycle',e.target.value||null)}><option value="">{t.any}</option>{['OPEN','CLOSED','ARCHIVED'].map(s=><option key={s} value={s}>{stateText(s,locale)}</option>)}</select></label>
     <label>{t.owner}<select aria-label={t.owner} value={form.ownerCondition} onChange={e=>{change('ownerCondition',e.target.value);if(e.target.value==='UNASSIGNED')setConditionAgent(null);}}><option value="ANY">{t.any}</option><option value="ASSIGNED">{t.assignedCondition}</option><option value="UNASSIGNED">{t.unassigned}</option></select></label>
     {form.ownerCondition!=='UNASSIGNED'&&<>
      <label>{ownerDate.search}<input maxLength={100} value={agentSearch} onChange={e=>setAgentSearch(e.target.value)}/></label>
@@ -392,7 +393,7 @@ export function AutomationWorkspace({locale,api,user,branches,onOpenLead}:{local
     {targets.nextAfter&&<button type="button" disabled={busy} onClick={()=>void readTargetFields(targets.nextAfter!)}>{field.more}</button>}
    </>}
    {form.actionType==='CREATE_FOLLOW_UP'&&<><label>{t.delay}<input type="number" min={0} max={525600} required value={form.delayMinutes} onChange={e=>change('delayMinutes',Number(e.target.value))}/></label>
-    <label>{t.priority}<select aria-label={t.priority} value={form.priority} onChange={e=>change('priority',e.target.value)}>{['LOW','NORMAL','HIGH'].map(s=><option key={s}>{s}</option>)}</select></label></>}
+    <label>{t.priority}<select aria-label={t.priority} value={form.priority} onChange={e=>change('priority',e.target.value)}>{['LOW','NORMAL','HIGH'].map(s=><option key={s} value={s}>{stateText(s,locale)}</option>)}</select></label></>}
    {form.actionType==='REQUEST_CONVERSATION_HANDOFF'&&<p>{handoff.help}</p>}
    {form.actionType==='REQUEST_CONVERSATION_SUMMARY'&&<p>{automationSummary.help}</p>}
    {form.actionType==='START_AI_FOLLOWUP'&&<p>{aiFollowup.help}</p>}

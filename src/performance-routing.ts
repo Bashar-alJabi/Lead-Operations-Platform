@@ -1,4 +1,5 @@
 import type postgres from 'postgres';
+import { staffResponseCtes } from './staff-response.js';
 
 export type PerformancePolicy = {
   version: number;
@@ -48,23 +49,20 @@ export async function sampleHumanPerformance(
   return tx<HumanSample[]>`
     WITH cutoff AS (
       SELECT ${at}::timestamptz AS until, ${at}::timestamptz - make_interval(days=>${policy.lookback_days}) AS since
-    ), first_replies AS (
-      SELECT DISTINCT ON (m.author_user_id,c.lead_id)
-        m.author_user_id, extract(epoch FROM (m.sent_at-customer.received_at)) AS seconds
+    ), ${staffResponseCtes(tx, tx`(SELECT every.*,answered.lead_id FROM (SELECT DISTINCT c.id,c.lead_id
       FROM conversation_message m
       JOIN operational_conversation c ON c.id=m.conversation_id
       JOIN lead l ON l.id=c.lead_id AND l.campaign_id=${campaignId} AND l.branch_id=${branchId}
       CROSS JOIN cutoff w
-      JOIN LATERAL (
-        SELECT i.received_at FROM conversation_message i
-        WHERE i.conversation_id=c.id AND i.direction='INBOUND' AND i.author_type='CUSTOMER'
-          AND i.received_at>=w.since AND i.received_at<=m.sent_at
-        ORDER BY i.received_at LIMIT 1
-      ) customer ON true
       WHERE ${policy.response_weight}>0 AND m.author_user_id=ANY(${agentIds}::uuid[])
-        AND m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.delivery_state IN ('SENT','DELIVERED','READ')
-        AND m.sent_at>=w.since AND m.sent_at<=w.until
-      ORDER BY m.author_user_id,c.lead_id,m.sent_at,m.id
+        AND m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.sent_at>=w.since AND m.sent_at<=w.until) answered
+      JOIN conversation_message every ON every.conversation_id=answered.id)`)},
+    first_replies AS (
+      SELECT DISTINCT ON (r.author_user_id,r.lead_id) r.author_user_id, r.seconds
+      FROM staff_responses r CROSS JOIN cutoff w
+      WHERE r.author_user_id=ANY(${agentIds}::uuid[]) AND r.delivery_state IN ('SENT','DELIVERED','READ')
+        AND r.sent_at>=w.since AND r.sent_at<=w.until
+      ORDER BY r.author_user_id,r.lead_id,r.sent_at,r.id
     ), replies AS (
       SELECT author_user_id, count(*)::integer AS total, avg(seconds)::double precision AS seconds
       FROM first_replies GROUP BY author_user_id

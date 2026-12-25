@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { emptyKnowledge } from '../src/ai/knowledge.js';
 import { emptyAIOperationalConfig } from '../src/ai/operational-config.js';
 import { emptyAIBehaviorPolicy } from '../src/ai/behavior-policy.js';
+import { said } from './wording.js';
 
 test('Initial AI admission retains blocked and admitted intake history, real scope denial and localized safe UI without fabricating a conversation or send', async ({ browser }) => {
   const f=JSON.parse(await readFile(resolve('.local/e2e/fixture.json'),'utf8')) as {password:string;testToken:string}, origin='http://127.0.0.1:4100', headers={origin};
@@ -24,7 +25,7 @@ test('Initial AI admission retains blocked and admitted intake history, real sco
     const blockedName='Browser initial blocked',blocked=await create(blockedName,'+15556667810');
     const blockedRecord=(await(await page.request.get('/api/leads/'+blocked+'/intake-origin')).json()).origin.initialAI;expect(blockedRecord.state).toBe('BLOCKED');
     await openFixtureLead(page,blocked,blockedName);
-    let panel=page.locator('[data-lead-intake-origin]');await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.locator('[data-initial-ai-admission]')).toContainText('Initial admission blocked');await expect(panel).toContainText('AI_PUBLISHED_KNOWLEDGE_REQUIRED');
+    let panel=page.locator('[data-lead-intake-origin]');await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.locator('[data-initial-ai-admission]')).toContainText('Initial admission blocked');await expect(panel).toContainText(said('AI_PUBLISHED_KNOWLEDGE_REQUIRED'));
     const kr='/api/ai/campaigns/'+campaign+'/knowledge';
     const content={...emptyKnowledge(),sections:{...emptyKnowledge().sections,prices:'Private approved initial knowledge <img src=x onerror="window.__initialXss=1">'}};
     expect((await page.request.put(kr+'/draft',{headers,data:{version:0,content,reason:'Synthetic published source'}})).status()).toBe(200);
@@ -50,7 +51,7 @@ test('Initial AI admission retains blocked and admitted intake history, real sco
     await page.getByRole('combobox',{name:'Language'}).selectOption('en');
     // UI-only failure DTO, independent from the actual DB contention integration scenario.
     await page.route('**/api/leads/*/intake-origin',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({origin:{...originDto,initialAI:{...dto,state:'BLOCKED',blockers:['AI_INITIAL_DEPENDENCY_BUSY'],ownerAvailable:null,initialContactWithoutAgent:null,senderReason:null,knowledgeVersion:null}}})}));
-    await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(assessment).toContainText('Not assessed');await expect(assessment).toContainText('configuration is being updated or busy');await expect(assessment).not.toContainText('branch manager attention');
+    await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(assessment).toContainText('Not assessed');await expect(assessment).toContainText(said('AI_INITIAL_DEPENDENCY_BUSY'));await expect(assessment).not.toContainText('branch manager attention');
     await page.unroute('**/api/leads/*/intake-origin');await page.route('**/api/leads/*/intake-origin',r=>r.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'LEAD_INTAKE_ACCESS_REVOKED'})}));
     await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.getByRole('alert')).toBeVisible();await expect(panel.locator('[data-initial-ai-admission]')).toHaveCount(0);expect(errors).toEqual([]);
   } finally {await context.close();await secondContext.close();}

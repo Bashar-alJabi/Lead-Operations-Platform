@@ -1,4 +1,5 @@
 import { useEffect,useRef,useState } from 'react';
+import { fetchFile } from './api.js';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Locale='ar'|'en'|'fr';
 type Knowledge={ version:number;publishedAt:string;content:{ sections:Record<string,string>;faqs:{ question:string;answer:string }[];allowedClaims:string[];prohibitedClaims:string[];links:{ label:string;url:string }[] };assets:{ id:string;label:string;mimeType:string;sizeBytes:number;extractedText:string|null }[] };
@@ -12,7 +13,7 @@ export function ConversationCampaignKnowledge({ conversationId,locale,api,humanA
   useEffect(()=>{ sequence.current++;setValue(null);setError('');setBusy(false);return()=>{ sequence.current++; }; },[conversationId,humanActive]);
   async function load(){ const s=++sequence.current;setBusy(true);setValue(null);setError('');try { const r=await api<Knowledge>(root);if(sequence.current===s)setValue(r); }catch(e){ if(sequence.current===s)setError((e as Error).message); }finally { if(sequence.current===s)setBusy(false); } }
   async function download(a:Knowledge['assets'][number]){ if(!value)return;const s=++sequence.current,version=value.version;setBusy(true);setError('');try {
-    const response=await fetch(root+'/assets/'+a.id+'/download?version='+version,{ credentials:'same-origin' });if(!response.ok){ const body=await response.json().catch(()=>null) as { error?:string }|null;throw new Error(body?.error ?? 'KNOWLEDGE_DOWNLOAD_FAILED'); }
+    const response=await fetchFile(root+'/assets/'+a.id+'/download?version='+version);
     const bytes=await response.blob();if(sequence.current!==s)return;const objectUrl=URL.createObjectURL(bytes),link=document.createElement('a');link.href=objectUrl;link.download='knowledge-'+a.id+'.'+({ 'text/plain':'txt','application/pdf':'pdf','image/png':'png','image/jpeg':'jpg' } as Record<string,string>)[a.mimeType];document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
   }catch(e){ if(sequence.current===s){ setValue(null);setError((e as Error).message); } }finally { if(sequence.current===s)setBusy(false); } }
   return <section className="panel" data-copilot-knowledge><h4>{t.title}</h4><p>{t.note}</p><button disabled={busy || !humanActive} onClick={()=>void load()}>{t.read}</button>{error && <p role="alert">{error}</p>}

@@ -4,6 +4,7 @@ import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireLead, requireRole, type Principal } from '../security.js';
 import { answeredByHumanControl, recheckedOnHumanSend } from '../messaging/attention.js';
 import { stopRequestOpen } from '../messaging/consent.js';
+import { replyReadiness } from '../messaging/reply-readiness.js';
 import { resolveConfiguredSender } from '../messaging/sender-resolution.js';
 import { decodeCursor, timestampPage } from '../pagination.js';
 import { metaMediaCapabilities } from '../media/meta-outbound.js';
@@ -19,6 +20,12 @@ function withMediaRules(row:Record<string,unknown>) {
   const profile=metaMediaCapabilities();
   return { ...conversation,sender_capabilities:{ ...capabilities,mediaProfile:profile.mediaProfile,
     mediaRules:Object.fromEntries(Object.entries(profile.mediaRules).filter(([kind])=>capabilities.media?.includes(kind))) } };
+}
+
+// An archived or ended conversation takes no reply, so there is nothing to explain.
+async function withReply(tx:postgres.TransactionSql,actor:Principal,row:Record<string,unknown>) {
+  const open=!row.archived && row.state!=='CLOSED';
+  return {...withMediaRules(row),reply:open ? await replyReadiness(tx,actor,row.id as string) : null};
 }
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'],
@@ -144,7 +151,11 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
             (c.started_at, c.id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
         ORDER BY c.started_at DESC, c.id DESC LIMIT ${limit + 1}`;
       const {items,nextCursor}=timestampPage(rows,limit);
-      return {items:items.map(withMediaRules),nextCursor};
+      return db.begin(async tx=>{
+        const shown=[];
+        for (const row of items) shown.push(await withReply(tx,actor,row));
+        return {items:shown,nextCursor};
+      });
     });
 
   app.get<{ Params: { id: string } }>('/api/conversations/:id', {
@@ -169,7 +180,33 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
           (${actor.role === 'MANAGER'} AND l.branch_id = ${actor.branchId}) OR
           (${actor.role === 'AGENT'} AND l.assigned_agent_id = ${actor.id}))`)[0];
     if (!conversation) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
-    return { conversation:withMediaRules(conversation) };
+    return { conversation:await db.begin(tx=>withReply(tx,actor,conversation)) };
+  });
+
+  // Reading the conversation answers its reply notice, so nobody has to clear it a second time in the notification list.
+  app.post<{ Params: { id: string } }>('/api/conversations/:id/seen', { schema: { params: idParam } }, async (request) => {
+    const actor = await principalFromRequest(request, db);
+    return db.begin(async (tx) => {
+      const [scope] = await tx`SELECT l.id AS lead_id, l.branch_id, l.campaign_id FROM operational_conversation cv JOIN lead l ON l.id = cv.lead_id
+        WHERE cv.id = ${request.params.id} AND l.organization_id = ${actor.organizationId}
+          AND (${actor.role === 'SUPER_ADMIN'} OR l.branch_id = ${actor.branchId})
+          AND (${actor.role !== 'AGENT'} OR l.assigned_agent_id = ${actor.id})`;
+      if (!scope) throw new HttpError(404, 'CONVERSATION_NOT_FOUND');
+      await tx`SELECT id FROM branch WHERE id = ${scope.branch_id} FOR SHARE`;
+      await tx`SELECT id FROM lead WHERE id = ${scope.lead_id} FOR SHARE`;
+      await tx`SELECT id FROM campaign WHERE id = ${scope.campaign_id} FOR SHARE`;
+      await tx`SELECT id FROM operational_conversation WHERE id = ${request.params.id} FOR SHARE`;
+      const session = await currentPaymentSession(tx, actor, request);
+      if (!session) throw new HttpError(403, 'CONVERSATION_ACCESS_REVOKED');
+      const marked = await tx`INSERT INTO notification_state (user_id, event_id, version, is_read, session_id)
+        SELECT ${actor.id}, e.id, 1, true, ${session} FROM notification_event e
+        LEFT JOIN notification_state s ON s.event_id = e.id AND s.user_id = ${actor.id}
+        WHERE e.event_type = 'CUSTOMER_REPLIED' AND e.conversation_id = ${request.params.id} AND e.recipient_user_id = ${actor.id}
+          AND NOT COALESCE(s.is_read, false) AND notification_access(e.id, ${actor.id}) ORDER BY e.id
+        ON CONFLICT (user_id, event_id) DO UPDATE SET version = notification_state.version + 1, is_read = true, session_id = excluded.session_id
+          WHERE NOT notification_state.is_read RETURNING event_id`;
+      return { marked: marked.length };
+    });
   });
 
   app.get<{ Params: { id: string }; Querystring: { limit?: number; before?: string } }>(

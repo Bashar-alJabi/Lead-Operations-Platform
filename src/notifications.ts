@@ -3,7 +3,7 @@ import { HttpError } from './security.js';
 export type NotificationLanguage = 'ar'|'en'|'fr';
 export const notificationEvent = 'AI_HANDOFF_REQUESTED' as const;
 export const operationalNotificationEvents=['INBOUND_REVIEW_REQUIRED','INTEGRATION_ALERT','SYSTEM_ALERT'] as const;
-export const notificationEvents=[notificationEvent,'AI_HANDOFF_SLA_EXCEEDED','LEAD_CREATED','LEAD_ASSIGNED','LEAD_REASSIGNED','FOLLOW_UP_DUE','PAYMENT_CONFIRMED','ENROLLMENT_CONFIRMED','CONVERSATION_NEEDS_ATTENTION','AUTOMATION_NOTICE','LEAD_NEEDS_ATTENTION',...operationalNotificationEvents] as const;
+export const notificationEvents=[notificationEvent,'AI_HANDOFF_SLA_EXCEEDED','LEAD_CREATED','LEAD_ASSIGNED','LEAD_REASSIGNED','FOLLOW_UP_DUE','PAYMENT_CONFIRMED','ENROLLMENT_CONFIRMED','CONVERSATION_NEEDS_ATTENTION','AUTOMATION_NOTICE','LEAD_NEEDS_ATTENTION','CUSTOMER_REPLIED',...operationalNotificationEvents] as const;
 export type NotificationEventType=typeof notificationEvents[number];
 export function isOperationalNotification(event: NotificationEventType): boolean {
  return (operationalNotificationEvents as readonly NotificationEventType[]).includes(event);
@@ -45,6 +45,11 @@ export const notificationDefaultsByEvent:Record<NotificationEventType,Record<Not
   ar:{...notificationDefaults.ar,title:'عميل محتمل يحتاج مراجعة · {{campaign}}',body:'تغيّرت حالة العميل المحتمل. افتح سجله لمراجعة صلاحية الإسناد والحالة الحالية.'},
   en:{...notificationDefaults.en,title:'Lead needs review · {{campaign}}',body:'The lead was flagged for review. Open it to check its current status and assignment.'},
   fr:{...notificationDefaults.fr,title:'Prospect à examiner · {{campaign}}',body:'Le prospect a été signalé. Ouvrez-le pour vérifier son état actuel et son attribution.'},
+ },
+ CUSTOMER_REPLIED:{
+  ar:{...notificationDefaults.ar,title:'رد جديد من عميل — {{campaign}}',body:'كتب عميل محتمل في محادثة أنت المسؤول عن الرد عليها. افتح المحادثة لقراءة الرسالة والرد.'},
+  en:{...notificationDefaults.en,title:'New customer reply — {{campaign}}',body:'A lead wrote in a conversation you answer for. Open the conversation to read the message and reply.'},
+  fr:{...notificationDefaults.fr,title:'Nouvelle réponse d’un client — {{campaign}}',body:'Un prospect a écrit dans une conversation dont vous êtes responsable. Ouvrez-la pour lire le message et répondre.'},
  },
  AUTOMATION_NOTICE:{
   ar:{...notificationDefaults.ar,title:'إشعار أتمتة — {{campaign}}',body:'نفذت قاعدة تشغيل معتمدة إشعارًا داخليًا. افتح العميل المحتمل لمراجعة الحالة الحالية.'},

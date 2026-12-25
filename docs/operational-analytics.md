@@ -39,7 +39,10 @@ Field filter يمر عبر نوع Field وvalidation وactive/filterable binding
 - First AI/Human contact: أقدم OUTBOUND مقبولة من النوع المعني؛تبقى هذه حقائق تاريخية للـLead ولا تعني attribution إلى مالكه الحالي.
 - First customer response: أقدم INBOUND بعد أول platform outbound؛الاستفسار inbound قبل تواصل المنصة ليس ردًا عليه.
 - AI/Human attempts: عدد Message records المرسلة ذات `sent_at`، وليس raw HTTP retries أوqueued/UNKNOWN بلا وقت إرسال موثوق.
-- AI/Human response: أول رد من النوع المعني بعد أول inbound على مستوى Lead. المتوسط من العينات المتاحة فقط، مع sample count؛عند غياب العينة تكون القيمة null، وليست صفرًا. هذا ليس Conversation SLA ولا متوسط كل الردود.
+- **رد الموظف منذ استلام المحادثة:** يبدأ من الوقت الأحدث بين أول رسالة عميل لم يُجب عنها وآخر استلام للمسؤولية، وينتهي بأول رد مرسل للموظف على العميل. التعريف الكامل في [سرعة الاستجابة](performance-routing.md#سرعة-الاستجابة).
+- **انتظار العميل الكامل:** من أول رسالة للعميل إلى أول رد بشري من أي موظف. هذا مقياس الفرع، ولا يظهر في العرض الشخصي للموظف.
+- **رد المساعد:** أول رد للمساعد بعد أول رسالة للعميل.
+- كل متوسط يُحسب من العينات المتاحة ويظهر معه عددها. عند غياب العينة تكون القيمة فارغة، وليست صفرًا.
 
 Human attempts/response وauthor performance تستخدم `author_user_id` الحقيقي. Agent يرى attribution لنفسه فقط ضمن Leads المسموح بها حاليًا. عند اختيار Agent في تقرير الإدارة يُرشح current lead ownership ويُقيد Human attribution لذلك الكاتب؛AI metrics تبقى منفصلة. جدول Human authors يجمع الرسائل حسب كاتبها الفعلي، ولا ينسب رسائل موظف سابق أوسرعة AI إلى المالك الحالي. لا تُفعّل هذه الشريحة Performance routing قبل sample/scoring policy واختباراتها.
 

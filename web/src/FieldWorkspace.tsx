@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import {stringLimit} from '../../src/field-limits.js';
 import { useEffect, useState } from 'react';
 import type { FieldOption } from './LeadFields.js';
@@ -126,14 +127,14 @@ export function FieldWorkspace({ locale, campaigns, role, api, initialCampaignId
       <option value="">{t.choose}</option>{campaigns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></section>
     {campaign && <><section className="panel"><h2>{t.create}</h2><form className="field-form" onSubmit={(event) => { event.preventDefault(); void createField(); }}>
       <label>{t.scope}<select value={create.scope} onChange={(event) => setCreate({ ...create, scope: event.target.value })}>
-        {role === 'SUPER_ADMIN' && <option value="GLOBAL">GLOBAL</option>}<option value="BRANCH">BRANCH</option><option value="CAMPAIGN">CAMPAIGN</option></select></label>
+        {role === 'SUPER_ADMIN' && <option value="GLOBAL">{stateText('GLOBAL',locale)}</option>}<option value="BRANCH">{stateText('BRANCH',locale)}</option><option value="CAMPAIGN">{stateText('CAMPAIGN',locale)}</option></select></label>
       {input('key', t.key)}{input('label', t.label)}{input('description', t.description)}
       <label>{t.type}<select value={create.fieldType} onChange={(event) => setCreate({ ...create, fieldType: event.target.value })}>
-        {types.map((type) => <option key={type}>{type}</option>)}</select></label>
+        {types.map((type) => <option key={type} value={type}>{stateText(type,locale)}</option>)}</select></label>
       {create.fieldType === 'CALCULATED' ? <label>{t.calculation}<select value={create.calculation} onChange={(event) => setCreate({ ...create, calculation: event.target.value })}>
-        {calculations.map((kind) => <option key={kind}>{kind}</option>)}</select></label> :
+        {calculations.map((kind) => <option key={kind} value={kind}>{stateText(kind,locale)}</option>)}</select></label> :
         <label>{t.mode}<select value={create.valueMode} onChange={(event) => setCreate({ ...create, valueMode: event.target.value })}>
-          {['MANUAL','SOURCE','SYSTEM'].map((mode) => <option key={mode}>{mode}</option>)}</select></label>}
+          {['MANUAL','SOURCE','SYSTEM'].map((mode) => <option key={mode} value={mode}>{stateText(mode,locale)}</option>)}</select></label>}
       {create.fieldType === 'CURRENCY' && <label>{t.currency}<input maxLength={3} value={validation.currency ?? ''} onChange={(event) => setValidation({ ...validation, currency: event.target.value })} /></label>}
       {['minLength','maxLength','min','max'].map((key) => <label key={key}>{t[key as 'minLength'|'maxLength'|'min'|'max']}<input type="number" max={key==='minLength'?stringLimit(create.fieldType):undefined} value={validation[key] ?? ''}
         onChange={(event) => setValidation({ ...validation, [key]: event.target.value })} /></label>)}
@@ -149,7 +150,7 @@ export function FieldWorkspace({ locale, campaigns, role, api, initialCampaignId
     </form></section>
     <section className="panel"><h2>{t.definitions}</h2>{definitions.length === 0 && <p>{t.noData}</p>}
       <div className="table-scroll"><table><thead><tr><th>{t.key}</th><th>{t.label}</th><th>{t.type}</th><th>{t.scope}</th><th>{t.configured}</th><th>{t.active}</th><th>{t.edit}</th></tr></thead><tbody>
-        {definitions.map((field) => <tr key={field.id}><td>{field.key}</td><td>{field.label}</td><td>{field.field_type}</td>
+        {definitions.map((field) => <tr key={field.id}><td>{field.key}</td><td>{field.label}</td><td>{stateText(field.field_type,locale)}</td>
           <td>{field.campaign_id ? 'CAMPAIGN' : field.branch_id ? 'BRANCH' : 'GLOBAL'}</td><td>{bindings.some((item) => item.field_id === field.id && item.active) ? '✓' : '—'}</td>
           <td>{field.active ? '✓' : '—'}</td><td><div className="actions"><button className="link" onClick={() => openBinding(field)}>{t.binding}</button>
           {(role === 'SUPER_ADMIN' || field.branch_id) && <button className="link" onClick={() => setEditing({ ...field })}>{t.edit}</button>}</div></td></tr>)}</tbody></table></div>
@@ -162,11 +163,11 @@ export function FieldWorkspace({ locale, campaigns, role, api, initialCampaignId
         value_mode: event.target.value === 'CALCULATED' ? 'CALCULATED' : editing.value_mode === 'CALCULATED' ? 'MANUAL' : editing.value_mode,
         calculation: event.target.value === 'CALCULATED' ? { kind: 'LEAD_AGE_DAYS' } : null, options: [],
         validation: event.target.value === 'CURRENCY' ? editing.validation : Object.fromEntries(Object.entries(editing.validation).filter(([key]) => key !== 'currency')) })}>
-        {types.map((type) => <option key={type}>{type}</option>)}</select></label>
+        {types.map((type) => <option key={type} value={type}>{stateText(type,locale)}</option>)}</select></label>
       {editing.field_type === 'CALCULATED' ? <label>{t.calculation}<select value={editing.calculation?.kind ?? 'LEAD_AGE_DAYS'}
-        onChange={(event) => setEditing({ ...editing, calculation: { kind: event.target.value } })}>{calculations.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
+        onChange={(event) => setEditing({ ...editing, calculation: { kind: event.target.value } })}>{calculations.map((kind) => <option key={kind} value={kind}>{stateText(kind,locale)}</option>)}</select></label>
         : <label>{t.mode}<select value={editing.value_mode} onChange={(event) => setEditing({ ...editing, value_mode: event.target.value })}>
-          {['MANUAL','SOURCE','SYSTEM'].map((mode) => <option key={mode}>{mode}</option>)}</select></label>}
+          {['MANUAL','SOURCE','SYSTEM'].map((mode) => <option key={mode} value={mode}>{stateText(mode,locale)}</option>)}</select></label>}
       <label className="check-row"><input type="checkbox" checked={editing.active} onChange={(event) => setEditing({ ...editing, active: event.target.checked })} />{t.active}</label>
       {editing.field_type === 'CURRENCY' && <label>{t.currency}<input maxLength={3} value={editing.validation.currency ?? ''} onChange={(event) => setEditValidation('currency', event.target.value)} /></label>}
       {['minLength','maxLength','min','max'].map((key) => <label key={key}>{t[key as 'minLength'|'maxLength'|'min'|'max']}<input type="number" max={key==='minLength'?stringLimit(editing.field_type):undefined} value={editing.validation[key] ?? ''}

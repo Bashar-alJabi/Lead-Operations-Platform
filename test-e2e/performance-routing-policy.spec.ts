@@ -2,6 +2,7 @@ import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import { said } from './wording.js';
 
 test('Campaign managers approve a versioned human performance policy with a named fallback',async({page})=>{
  const fixture=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
@@ -28,9 +29,8 @@ test('Campaign managers approve a versioned human performance policy with a name
  await page.getByRole('row').filter({hasText:name}).getByRole('button',{name:'Details',exact:true}).click();
  const agent=page.getByRole('combobox',{name:'Eligible agents',exact:true});
  await agent.selectOption({label:'Browser agent'});
- const agentId=await agent.inputValue();
  await page.getByRole('button',{name:'Add/update agent',exact:true}).click();
- await expect(page.getByRole('row').filter({hasText:'Browser agent'})).toContainText('ACTIVE');
+ await expect(page.getByRole('row').filter({hasText:'Browser agent'})).toContainText(said('ACTIVE'));
  const activate=page.getByRole('button',{name:'Activate',exact:true});
  await expect(activate).toBeDisabled();
  await expect(page.getByText('Approve the performance routing policy',{exact:true})).toBeVisible();
@@ -68,6 +68,6 @@ test('Campaign managers approve a versioned human performance policy with a name
  const intake=page.locator('[data-lead-intake-origin]');
  await intake.getByRole('button',{name:'Review intake origin',exact:true}).click();
  await expect(intake).toContainText('Used the configured fallback because human samples were insufficient');
- await expect(intake).toContainText(agentId);
+ await expect(intake).toContainText('Owner at intake: Browser agent');
  expect(renderingErrors).toEqual([]);
 });

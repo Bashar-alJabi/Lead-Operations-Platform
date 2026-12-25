@@ -1,5 +1,6 @@
 import { visitWorkspace } from './workspace-navigation.js';
 import {test,expect} from '@playwright/test';import {readFile} from 'node:fs/promises';import {randomUUID} from 'node:crypto';
+import { said } from './wording.js';
 test('Operational SMTP UI keeps scoped encrypted accounts separate, tests authentication without sending, retains credentials and shows localized safe failure and history',async({page})=>{
  const f=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;testToken:string},errors:string[]=[],headers={origin:'http://127.0.0.1:4100'};await page.context().setExtraHTTPHeaders({'x-e2e-rate-scope':randomUUID()});page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/same key|unique.*key/i.test(m.text()))errors.push(m.text());});
  const counts=async()=>{const r=await page.request.post('/__test__/operational-email',{headers:{...headers,authorization:'Bearer '+f.testToken},data:{}});expect(r.status()).toBe(200);return r.json();};
@@ -20,7 +21,7 @@ test('Operational SMTP UI keeps scoped encrypted accounts separate, tests authen
  expect((await saved).status()).toBe(200);
  await expect(ui.locator('[data-email-detail]')).toContainText('Connection test required');
  await ui.getByRole('button',{name:'Test email connection',exact:true}).click();
- await expect(ui.locator('[data-email-detail]')).toContainText('EMAIL_VERIFICATION_FAILED');
+ await expect(ui.locator('[data-email-detail]')).toContainText(said('EMAIL_VERIFICATION_FAILED'));
  await expect(ui).not.toContainText('Synthetic private SMTP response');
  await page.getByRole('combobox',{name:'Language'}).selectOption('fr');await expect(ui).toContainText('Historique de configuration e-mail');await ui.getByLabel('Motif de configuration e-mail',{exact:true}).fill('Désactiver ce compte de test');page.once('dialog',d=>d.accept());await ui.getByRole('button',{name:'Désactiver la connexion e-mail',exact:true}).click();await expect(ui.locator('[data-email-detail]')).toContainText('Désactivée');await expect(ui.getByRole('button',{name:'Tester la connexion e-mail',exact:true})).toBeDisabled();
  await page.getByRole('combobox',{name:'Language'}).selectOption('ar');await page.setViewportSize({width:390,height:844});await expect(ui).toContainText('سجل إعداد البريد');expect(await ui.locator('svg').count()).toBe(0);expect(await page.evaluate(()=>Boolean((window as unknown as Record<string,unknown>).emailSetupXss))).toBe(false);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await page.screenshot({path:'.local/e2e/email-connections-ar.png',fullPage:true});

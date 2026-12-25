@@ -1,3 +1,4 @@
+import { codeOf } from './api.js';
 import { useEffect, useState } from 'react';
 
 type Locale = 'ar'|'en'|'fr';
@@ -41,13 +42,16 @@ export function LeadBranchTransfer({ lead, locale, api, onChanged }: {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const own: Record<string, string> = { LEAD_VERSION_CONFLICT: t.conflict, LEAD_TRANSFER_CONVERSATION_REVIEW: t.conversation,
+    LEAD_TRANSFER_PAYMENT_REVIEW: t.payment, LEAD_TRANSFER_HUMAN_REVIEW_PENDING: t.review };
+  const say = (failure: unknown) => own[codeOf(failure)] ?? String(failure);
 
   useEffect(() => {
     const controller = new AbortController();
     void Promise.all([api<{ items: Branch[] }>('/api/branches', { signal: controller.signal }),
       api<Page<Transfer, number>>(path, { signal: controller.signal })]).then(([available, past]) => {
       setBranches(available.items); setHistory(past);
-    }).catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
+    }).catch(failure => { if (!controller.signal.aborted) setError(say(failure)); });
     return () => controller.abort();
   }, [api, path, lead.version]);
 
@@ -57,7 +61,7 @@ export function LeadBranchTransfer({ lead, locale, api, onChanged }: {
       const page = await api<Page<Campaign>>(`/api/campaigns?branchId=${branch}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
       setCampaigns(current => ({ items: [...(cursor ? current.items : []), ...page.items.filter(item => item.status === 'ACTIVE')],
         nextCursor: page.nextCursor }));
-    } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+    } catch (failure) { setError(say(failure)); } finally { setBusy(false); }
   }
 
   async function loadAgents(campaign: string, cursor?: string) {
@@ -65,7 +69,7 @@ export function LeadBranchTransfer({ lead, locale, api, onChanged }: {
     try {
       const page = await api<Page<Agent>>(`/api/campaigns/${campaign}/eligible-agents${cursor ? `?after=${cursor}` : ''}`);
       setAgents(current => ({ items: [...(cursor ? current.items : []), ...page.items], nextCursor: page.nextCursor }));
-    } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+    } catch (failure) { setError(say(failure)); } finally { setBusy(false); }
   }
 
   async function submit() {
@@ -73,13 +77,11 @@ export function LeadBranchTransfer({ lead, locale, api, onChanged }: {
     try {
       await api(path, { method: 'POST', body: JSON.stringify({ version: lead.version, branchId, campaignId, agentId: agentId || null, reason }) });
       await onChanged();
-    } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+    } catch (failure) { setError(say(failure)); } finally { setBusy(false); }
   }
 
-  const localizedError: Record<string, string> = { LEAD_VERSION_CONFLICT: t.conflict, LEAD_TRANSFER_CONVERSATION_REVIEW: t.conversation,
-    LEAD_TRANSFER_PAYMENT_REVIEW: t.payment, LEAD_TRANSFER_HUMAN_REVIEW_PENDING: t.review };
   return <section className="panel" data-lead-branch-transfer><h3>{t.title}</h3>
-    {error && <p role="alert" className="error">{localizedError[error] ?? error}</p>}
+    {error && <p role="alert" className="error">{error}</p>}
     <form className="workflow-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
       <label>{t.branch}<select required value={branchId} disabled={busy} onChange={event => {
         const branch = event.target.value;

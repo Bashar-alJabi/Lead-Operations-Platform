@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useEffect,useRef,useState } from 'react';
 import { SourceResourceAccess } from './SourceResourceAccess';
 import { MetaSourceWebhook } from './MetaSourceWebhook';
@@ -82,7 +84,7 @@ export function MetaSourceSetup({ locale,role,branches,api,initialId }: { locale
     {error && <p role="alert" className="error">{error}</p>}
     <div className="actions"><button disabled={busy} onClick={()=>openEditor('new')}>{t.add}</button><button className="secondary" disabled={busy} onClick={()=>void run(()=>load())}>{t.refresh}</button></div>
     <div className="table-scroll"><table><thead><tr><th>{t.name}</th><th>{t.scope}</th><th>{t.status}</th><th/></tr></thead><tbody>
-      {items.map((item)=><tr key={item.id}><td>{item.name}</td><td>{item.branch_id ? branches.find((b)=>b.id===item.branch_id)?.name ?? t.branch : t.org}</td><td>{item.status}{item.last_error_code && <small>{item.last_error_code}</small>}</td>
+      {items.map((item)=><tr key={item.id}><td>{item.name}</td><td>{item.branch_id ? branches.find((b)=>b.id===item.branch_id)?.name ?? t.branch : t.org}</td><td>{stateText(item.status,locale)}{item.last_error_code && <small>{codeText(item.last_error_code,locale)}</small>}</td>
         <td><button className="link" disabled={busy} onClick={()=>setSelectedId(item.id)}>{t.select}</button></td></tr>)}
     </tbody></table></div>{cursor && <button disabled={busy} onClick={()=>void run(()=>load(cursor))}>{t.more}</button>}
     {editor && <form className="workflow-form" onSubmit={(event)=> { event.preventDefault();void run(save); }}>
@@ -92,8 +94,8 @@ export function MetaSourceSetup({ locale,role,branches,api,initialId }: { locale
       {input('accessToken',t.token)}{input('appSecret',t.secret)}{input('verifyToken',t.verify)}<p>{t.hint}</p><button disabled={busy}>{t.save}</button>
       <button type="button" className="secondary" onClick={()=> { setEditor(null);setFields({ ...fields,accessToken:'',appSecret:'',verifyToken:'' }); }}>{t.cancel}</button>
     </form>}
-    {selected && <section className="panel"><h3>{selected.name}</h3><p>{t.status}: {selected.status} · {selected.version}</p><p>{t.notReady}</p>
-      {selected.last_error_code && <p>{selected.last_error_code}</p>}<p>{t.lastSuccess}: {selected.last_success_at ?? '—'} · {t.lastFailure}: {selected.last_failure_at ?? '—'}</p>
+    {selected && <section className="panel"><h3>{selected.name}</h3><p>{t.status}: {stateText(selected.status,locale)} · {selected.version}</p><p>{t.notReady}</p>
+      {selected.last_error_code && <p>{codeText(selected.last_error_code,locale)}</p>}<p>{t.lastSuccess}: {selected.last_success_at ?? '—'} · {t.lastFailure}: {selected.last_failure_at ?? '—'}</p>
       <div className="actions"><button disabled={busy || selected.status==='DISABLED'} onClick={()=>openEditor('edit')}>{t.edit}</button><button disabled={busy} onClick={()=>void run(toggle)}>{selected.status==='DISABLED' ? t.enable : t.disable}</button>
         <button disabled={busy || selected.status==='DISABLED'} onClick={()=>void run(()=>discover())}>{t.discover}</button></div>
       <h4>{t.pages}</h4>{!pages.length && <p>{t.empty}</p>}<label>{t.pickPage}<select aria-label={t.pickPage} value={pageId} onChange={(event)=>setPageId(event.target.value)}><option value="">—</option>
@@ -103,13 +105,13 @@ export function MetaSourceSetup({ locale,role,branches,api,initialId }: { locale
       <MetaSourceWebhook key={`${selected.id}:${selected.version}:${pageId}:${page?.version ?? 0}`} locale={locale} connection={selected} page={page} api={api} changed={async()=>{await load();}}/>
       <SourceSubmissions key={selected.id} connectionId={selected.id} locale={locale} api={api}/>
       <h4>{t.forms}</h4>{!forms.length && <p>{t.empty}</p>}<label>{t.pickForm}<select aria-label={t.pickForm} value={formId} onChange={(event)=>setFormId(event.target.value)}><option value="">—</option>
-        {forms.map((item)=><option key={item.id} value={item.id}>{item.name} · {item.external_id} · {item.provider_status ?? '—'} · {item.active && item.connection_version===selected.version ? t.active : t.inactive}</option>)}</select></label>
+        {forms.map((item)=><option key={item.id} value={item.id}>{item.name} · {item.external_id} · {stateText(item.provider_status,locale)} · {item.active && item.connection_version===selected.version ? t.active : t.inactive}</option>)}</select></label>
       {formAfter && <button disabled={busy} onClick={()=>void run(()=>resources(selected.id,'FORM',pageId,formAfter))}>{t.more}</button>}
-      {form && <section className="panel"><h4>{t.questions}</h4><ul>{form.questions.map((q,index)=><li key={index}>{q.label ?? q.key ?? q.type} · {q.type} · {q.key ?? '—'}
+      {form && <section className="panel"><h4>{t.questions}</h4><ul>{form.questions.map((q,index)=><li key={index}>{q.label ?? q.key ?? stateText(q.type,locale)} · {stateText(q.type,locale)} · {q.key ?? '—'}
         {!!q.options.length && <ul>{q.options.map((o,i)=><li key={i}>{o.key ?? '—'}: {o.value ?? '—'}</li>)}</ul>}</li>)}</ul></section>}
       {role==='SUPER_ADMIN' && !selected.branch_id && form && <SourceResourceAccess key={form.id} connectionId={selected.id} formId={form.id} locale={locale} branches={branches} api={api}/>}
       <SourceHistoricalSync key={`${selected.id}:${selected.version}`} locale={locale} connection={selected} form={form} api={api}/>
-      <h4>{t.history}</h4><ul>{history.map((item)=><li key={item.id}>{item.resource_kind} · {item.state} · {item.resource_count ?? '—'} · {item.started_at}{item.error_code && ` · ${item.error_code}`}</li>)}</ul>
+      <h4>{t.history}</h4><ul>{history.map((item)=><li key={item.id}>{stateText(item.resource_kind,locale)} · {stateText(item.state,locale)} · {item.resource_count ?? '—'} · {item.started_at}{item.error_code && ` · ${codeText(item.error_code,locale)}`}</li>)}</ul>
       {historyCursor && <button disabled={busy} onClick={()=>void run(()=>syncHistory(selected.id,historyCursor))}>{t.more}</button>}
     </section>}
   </section>;

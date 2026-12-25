@@ -82,7 +82,7 @@ test('An authorized rule closes a lead when Campaign Status changes and required
   await outcomes.filter({ hasText: 'Action applied' }).getByRole('button', { name: 'Open lead', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Synthetic ready for closure' })).toBeVisible();
   await page.getByRole('tab',{name:'Activity',exact:true}).click();
-  await expect(page.getByText('Lead closed by automation', { exact: true })).toBeVisible();
+  await expect(page.getByText('Lead closed by an automation rule')).toBeVisible();
   const completed = await page.request.get('/api/leads/' + closed);
   expect((await completed.json()).lead.lifecycle).toBe('CLOSED');
   const incomplete = await page.request.get('/api/leads/' + blocked);

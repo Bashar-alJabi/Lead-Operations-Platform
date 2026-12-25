@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import {BulkFollowupsWorkspace} from './BulkFollowupsWorkspace.js';
 import {BulkFieldsWorkspace} from './BulkFieldsWorkspace.js';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -30,6 +32,8 @@ import { Appearance, applyAppearance, type AppearanceMode } from './Appearance.j
 import {Brand,WorkspaceShell,type WorkspacePage as Page} from './WorkspaceShell.js';
 import {DiscardDialog} from './DiscardDialog.js';
 import {Icon,WorkflowMotif} from './WorkspaceIcons.js';
+import { waitingText } from './waiting-time.js';
+import {SessionEnded} from './SessionEnded.js';
 
 const EmailSetup = lazy(() => import('./EmailSetup.js').then(module => ({default:module.EmailSetup})));
 const FieldWorkspace = lazy(() => import('./FieldWorkspace.js').then(module => ({default:module.FieldWorkspace})));
@@ -73,7 +77,7 @@ type Branch = { id: string; name: string; timezone: string; active: boolean };
 type Campaign = { id: string; branch_id: string; name: string; status: string; routing_method?: string; agents?: { agentId: string; name: string }[] };
 type Lead = { id: string; branch_id: string; campaign_id: string; campaign_name?: string; assigned_agent_id: string | null; lifecycle: string; source_kind: string;
   contact_id:string|null; contact_name: string|null; phone: string | null; email: string | null; needs_attention_reason: string | null;
-  automation_review_pending?: boolean; created_at: string; next_followup_at: string | null; version: number;
+  automation_review_pending?: boolean; created_at: string; next_followup_at: string | null; waiting_since?: string | null; version: number;
   tableValues?: Record<string,unknown> };
 type CampaignTableField = { id: string; label: string; fieldType: string };
 type LeadPage = { items: Lead[]; total: number; tableFields?: CampaignTableField[] };
@@ -153,9 +157,20 @@ type LabelKey = keyof typeof labels.en | keyof typeof profileLabels.en | keyof t
   keyof typeof identityLabels.en | keyof typeof deliveryLabels.en | keyof typeof contactLabels.en |
   keyof typeof fieldLabels.en | keyof typeof workflowLabels.en;
 
+function storedLocale():Locale {
+  let stored:string|null=null;
+  try{stored=localStorage.getItem('lop-locale');}catch{/* The default language still works. */}
+  return stored==='ar'||stored==='fr'||stored==='en'?stored:'ar';
+}
+const sessionScope=(user:Pick<User,'id'|'role'|'branchId'>)=>`${user.id}:${user.role}:${user.branchId ?? ''}`;
+const authenticationMissing=(failure:unknown)=>failure instanceof ApiError&&failure.status===401&&failure.code==='AUTH_REQUIRED';
+// Other tabs share the session cookie. The value says only that it changed, never whose it is.
+function announceSession(){try{localStorage.setItem('lop-session',crypto.randomUUID());}catch{/* Other tabs learn it from their next request. */}}
+
 function App() {
-  const [api] = useState(createApi);
-  const [locale, setLocale] = useState<Locale>(() => (localStorage.getItem('lop-locale') as Locale) || 'ar');
+  const [sessionLocked,setSessionLocked]=useState(false);
+  const [api] = useState(()=>createApi(()=>setSessionLocked(true)));
+  const [locale, setLocale] = useState<Locale>(storedLocale);
   const t: Record<LabelKey, string> = { ...labels[locale], ...profileLabels[locale], ...managementLabels[locale],
     ...identityLabels[locale], ...deliveryLabels[locale], ...contactLabels[locale], ...fieldLabels[locale], ...workflowLabels[locale] };
   const [user, setUser] = useState<User | null>(null);
@@ -219,7 +234,7 @@ function App() {
     window.addEventListener('hashchange',readHash);
     return ()=>window.removeEventListener('hashchange',readHash);
   },[user?.id]);
-  const currentDetailScope = user ? `${user.id}:${user.role}:${user.branchId ?? ''}` : '';
+  const currentDetailScope = user ? sessionScope(user) : '';
   const hasUnreadNotifications = useNotificationIndicator(api,currentDetailScope,notificationRevision);
   useEffect(()=>{
     if (page === 'notifications' && currentDetailScope) setNotificationRevision(revision=>revision+1);
@@ -264,7 +279,7 @@ function App() {
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [bulkAgentId, setBulkAgentId] = useState('');
   const [bulkReason, setBulkReason] = useState('');
-  const [bulkResults, setBulkResults] = useState<{ id: string; status: string; error?: string }[]>([]);
+  const [bulkResults, setBulkResults] = useState<{ id: string; label: string; status: string; error?: string }[]>([]);
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [deactivationTarget, setDeactivationTarget] = useState<{id:string;name:string;operatorId:string}|null>(null);
   const [staffDestination, setStaffDestination] = useState<{id:string;name:string}|null>(null);
@@ -322,13 +337,14 @@ function App() {
       } else {
         try { current = await api<User>('/api/auth/me'); }
         catch (failure) {
-          if (!(failure instanceof ApiError) || failure.status !== 401 || failure.code !== 'AUTH_REQUIRED') throw failure;
+          if (!authenticationMissing(failure)) throw failure;
         }
       }
       if (attempt !== sessionProbe.current) return;
       const setup = current ? {initialized:true} : await api<{initialized:boolean}>('/api/setup/status');
       if (attempt !== sessionProbe.current) return;
       setUser(current);
+      if(current)api.resume();
       if(current?.preferences)applyPreferences({
         ...current.preferences,
         locale:signedOutLanguage.current??current.preferences.locale,
@@ -424,10 +440,41 @@ function App() {
 
   function endSession() {
     sessionProbe.current++;
+    api.release();setSessionLocked(false);
     setSelectedLead(null); setDetail(null); setDetailScope(''); setSelectedLeadIds([]); setSelectedCampaign(null);
     setDiscardAction(null); setShowForm(false); setLeadFieldValues({});
     setInitialImportId(null); setCatalogTarget(null); setDeactivationTarget(null); setNotificationLink(undefined); setSelectedNotification(undefined); setUser(null); setForm({}); setLeadQuery(''); setLeadPage(1); setPage('dashboard');
   }
+
+  async function changeAccount() {
+    endSession();setError('');setNotice('');
+    setInitialized(null);setSessionSource('signed-in');
+    await verifySession('signed-in');
+  }
+  // The same person returns to the work left on the page. Anyone else, or a changed role or branch, starts clean.
+  async function continueSession() {
+    const current=await api<User>('/api/auth/me');
+    announceSession();
+    if(sessionScope(current)!==currentDetailScope)return changeAccount();
+    setUser(current);setSessionLocked(false);api.resume();
+  }
+  useEffect(()=>{
+    if(!currentDetailScope)return;
+    async function follow(event:StorageEvent) {
+      if(event.key!=='lop-session')return;
+      const probe=sessionProbe.current;
+      let current:User|null=null;
+      try{current=await api<User>('/api/auth/me');}
+      catch(failure){if(!authenticationMissing(failure))return;}
+      if(probe!==sessionProbe.current)return;
+      if(!current)api.end();
+      else if(sessionScope(current)===currentDetailScope){setSessionLocked(false);api.resume();}
+      else void changeAccount();
+    }
+    const listener=(event:StorageEvent)=>void follow(event);
+    window.addEventListener('storage',listener);
+    return ()=>window.removeEventListener('storage',listener);
+  },[currentDetailScope]);
 
   function keyedLead(payload:object) {
     const body=JSON.stringify(payload);
@@ -498,6 +545,7 @@ function App() {
   async function bulkAssign() {
     const items = leads.filter((lead) => selectedLeadIds.includes(lead.id)).map((lead) => ({ id: lead.id, version: lead.version }));
     if (!items.length || items.length > 50) return;
+    const names = new Map(leads.map((lead) => [lead.id, contactLabel(lead, locale)]));
     const prompt = { ar: `تأكيد إعادة إسناد ${items.length} عميل محتمل؟ ستُراجع صلاحية ونسخة كل عميل محتمل على حدة.`,
       fr: `Confirmer la réattribution de ${items.length} prospects ?`,
       en: `Confirm reassignment of ${items.length} leads? Each lead is checked separately.` }[locale];
@@ -507,7 +555,7 @@ function App() {
       const result = await api<{ results: { id: string; status: string; error?: string }[] }>('/api/leads/bulk/assignment', {
         method: 'POST', body: JSON.stringify({ confirmed: true, items, agentId: bulkAgentId || null, reason: bulkReason }),
       });
-      setBulkResults(result.results);
+      setBulkResults(result.results.map((item) => ({ ...item, label: names.get(item.id) ?? item.id })));
       await refresh();
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
@@ -538,6 +586,7 @@ function App() {
       setForm({});
       setInitialized(null);
       setSessionSource('signed-in');
+      announceSession();
       await verifySession('signed-in');
     } catch (failure) {
       if(failure instanceof ApiError&&failure.code==='AUTHENTICATOR_REQUIRED'){
@@ -655,7 +704,8 @@ function App() {
       case 'contact': {
         const name=contactLabel(lead,locale);
         return <span className="lead-identity">
-          <span><strong dir="auto">{name}</strong>{(lead.phone||lead.email)&&<small dir="auto">{lead.phone||lead.email}</small>}</span>
+          <span><strong dir="auto">{name}</strong>{(lead.phone||lead.email)&&<small dir="auto">{lead.phone||lead.email}</small>}
+            {lead.waiting_since&&<small className="waiting-time">{waitingText(lead.waiting_since,locale)}</small>}</span>
         </span>;
       }
       case 'campaign': return lead.campaign_name || campaigns.find((item) => item.id === lead.campaign_id)?.name || lead.campaign_id;
@@ -668,7 +718,9 @@ function App() {
       case 'followup': return lead.next_followup_at ? new Date(lead.next_followup_at).toLocaleString(locale) : '—';
     }
   };
-  return <WorkspaceShell locale={locale} user={user} branchName={branches.find(branch=>branch.id===user.branchId)?.name}
+  return <>{sessionLocked&&<SessionEnded locale={locale} email={user.email} api={api} onContinue={continueSession}
+    onOtherAccount={()=>{endSession();setError('');setNotice('');}}/>}
+  <div className="session-scope" hidden={sessionLocked}><WorkspaceShell locale={locale} user={user} branchName={branches.find(branch=>branch.id===user.branchId)?.name}
     page={page} title={selectedLead ? t.details : t[page]} labels={t} language={language} unread={hasUnreadNotifications}
     busy={busy||page==='leads'&&(leadLoading||leadRetryAfter>0)} api={api}
     onNavigate={item=>guardCreation(()=>{ setPage(item); if(item==='profile')setAccountSection('profile'); setDashboardDrillDown(undefined); setSelectedNotification(undefined); setNotificationLink(undefined); setCatalogTarget(null); setSelectedLead(null); setSelectedCampaign(null); setCampaignGuideStep(undefined); setStaffDestination(null); setAgentProfile(null); setResetTarget(null); setScopeTarget(null); setDeactivationTarget(null); setShowForm(false); setForm({}); setLeadFieldValues({}); setNotice(''); })}
@@ -682,7 +734,8 @@ function App() {
       <AIOperationsFacts key={currentDetailScope} locale={locale} api={api} branches={user.role==='SUPER_ADMIN'?branches:[]}
         onOpenLead={id=>guardCreation(()=>{close();openLead(id);setShowForm(false);setForm({});setLeadFieldValues({});})}/>
     </Suspense>}
-    onSignOut={()=>void api('/api/auth/logout', { method: 'POST' }).then(endSession).catch(failure => setError(String(failure)))}>
+    onSignOut={()=>void api('/api/auth/logout', { method: 'POST' }).catch(failure=>{if(!authenticationMissing(failure))throw failure;})
+      .then(()=>{endSession();announceSession();}).catch(failure => setError(String(failure)))}>
     {discardAction&&<DiscardDialog locale={locale} onCancel={()=>setDiscardAction(null)} onDiscard={()=>{setDiscardAction(null);discardAction();}}/>}
     <Suspense fallback={<div className="loading" role="status">{t.loading}</div>}>
     {isAdmin&&branchCursor&&<button type="button" className="secondary" disabled={busy} onClick={async()=>{
@@ -742,7 +795,7 @@ function App() {
       <button className="secondary" disabled={busy || !emailConnection?.configured} onClick={() => void testIdentityEmail()}>{t.testConnection}</button>
       </>}
       <h3>{t.deliveries}</h3><div className="table-scroll"><table><thead><tr><th>{t.name}</th><th>{t.email}</th><th>{t.status}</th><th>{t.attempts}</th><th>{t.actions}</th></tr></thead><tbody>
-        {deliveryJobs.map((job) => <tr key={job.id}><td>{job.name}</td><td>{job.email}</td><td>{job.status}{job.last_error_code && <small>{job.last_error_code}</small>}{job.status==='UNKNOWN'&&<small>{identityDeliveryRecovery[locale][job.kind==='INVITATION'?'INVITATION':'RESET']}</small>}</td><td>{job.attempts}/{job.max_attempts}</td><td>{job.retryable && <button className="link" disabled={busy} onClick={() => { setBusy(true); setError('');
+        {deliveryJobs.map((job) => <tr key={job.id}><td>{job.name}</td><td>{job.email}</td><td>{stateText(job.status,locale)}{job.last_error_code && <small>{codeText(job.last_error_code,locale)}</small>}{job.status==='UNKNOWN'&&<small>{identityDeliveryRecovery[locale][job.kind==='INVITATION'?'INVITATION':'RESET']}</small>}</td><td>{job.attempts}/{job.max_attempts}</td><td>{job.retryable && <button className="link" disabled={busy} onClick={() => { setBusy(true); setError('');
           void api(`/api/identity/deliveries/${job.id}/retry`, { method: 'POST' }).then(() => refreshDeliveryJobs()).catch((failure) => setError(String(failure))).finally(() => setBusy(false)); }}>{t.retryDelivery}</button>}</td></tr>)}
       </tbody></table></div>{deliveryJobs.length === 0 && <p>{t.noData}</p>}
       {nextDeliveryCursor && <button className="secondary" disabled={busy} onClick={() => { setBusy(true);
@@ -783,7 +836,7 @@ function App() {
       : page === 'profile' ? <PersonalAccount key={currentDetailScope+':'+accountSection} locale={locale} api={api} user={user} initialSection={accountSection}
         onPhotoChanged={profilePhotoUrl=>setUser(current=>current?{...current,profilePhotoUrl}:current)}
         onPreferencesChanged={preferences=>{applyPreferences(preferences);setUser(current=>current?{...current,preferences}:current);}}
-        onNotificationChanged={()=>setNotificationRevision(n=>n+1)} onSessionEnded={endSession}/> : selectedLead && detail?.lead.id===selectedLead && detailScope===currentDetailScope ? <article className="lead-workspace">
+        onNotificationChanged={()=>setNotificationRevision(n=>n+1)} onSessionEnded={()=>{endSession();announceSession();}}/> : selectedLead && detail?.lead.id===selectedLead && detailScope===currentDetailScope ? <article className="lead-workspace">
       <section className="panel lead-workspace-summary">
       <button className="link" onClick={()=>setSelectedLead(null)}>{t.back}</button>
       <div className="lead-workspace-title">
@@ -820,6 +873,7 @@ function App() {
       <LeadCustomerOperations key={currentDetailScope+':'+selectedLead+':'+detail.lead.campaign_id}
         leadId={selectedLead} lifecycle={detail.lead.lifecycle} role={user.role} actorId={user.id} locale={locale} api={api}
         tab={leadTab} onTab={setLeadTab} initialConversationId={detailConversation} onConversationClosed={()=>setLeadActivityRevision(n=>n+1)}
+        onConversationSeen={()=>setNotificationRevision(n=>n+1)}
         sections={section=>{
           if(section==='payment')return <LeadPaymentMethods leadId={selectedLead} locale={locale} api={api}/>;
           if(section==='qualification')return <>
@@ -891,7 +945,7 @@ function App() {
           <td role="cell" className="campaign-card-action">{canManage && <button className="link" onClick={() => setSelectedCampaign(campaign.id)}>{t.details}<Icon name="chevron" directional/></button>}</td>
         </tr>)}
         {page === 'branches' && branches.map((branch) => <tr key={branch.id}><td><strong>{branch.name}</strong></td><td>{branch.timezone}</td><td>{branch.active ? t.active : t.inactive}<button className="link" data-hours-open={branch.id} onClick={()=>setHoursResource({scope:'BRANCH',id:branch.id,name:branch.name})}>{locale==='ar'?'إعداد ساعات العمل':locale==='fr'?'Configurer les horaires':'Configure working hours'}</button></td></tr>)}
-        {page === 'users' && users.map((item) => <tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.email}</td><td>{item.role}</td><td>{branches.find((branch) => branch.id === item.branch_id)?.name || '—'}</td><td>{item.credential_state === 'INVITED' ? t.invited : item.active ? t.active : t.inactive}</td><td>{item.id !== user.id && (isAdmin || (item.role === 'AGENT' && item.branch_id === user.branchId)) && <div className="actions">
+        {page === 'users' && users.map((item) => <tr key={item.id}><td><strong>{item.name}</strong></td><td>{item.email}</td><td>{stateText(item.role,locale)}</td><td>{branches.find((branch) => branch.id === item.branch_id)?.name || '—'}</td><td>{item.credential_state === 'INVITED' ? t.invited : item.active ? t.active : t.inactive}</td><td>{item.id !== user.id && (isAdmin || (item.role === 'AGENT' && item.branch_id === user.branchId)) && <div className="actions">
           {isAdmin && item.role!=='SUPER_ADMIN' && <button className="link" disabled={busy} onClick={()=>{setScopeTarget({id:item.id,operatorId:user.id});
             setResetTarget(null);setAgentProfile(null);setHoursResource(null);setStaffDestination(null);}}>{staffOperationalScopeLabel(locale)}</button>}
           {item.active && item.credential_state === 'INVITED' && <button className="link" disabled={busy} onClick={() => void submit(`/api/users/${item.id}/invitation`, {})}>{t.inviteAgain}</button>}
@@ -947,7 +1001,7 @@ function App() {
         <label>{locale === 'ar' ? 'سبب الإسناد' : locale === 'fr' ? 'Motif' : 'Reason'}<input maxLength={500} value={bulkReason} onChange={(event) => setBulkReason(event.target.value)} /></label>
         <button type="button" disabled={busy || !selectedLeadIds.length} onClick={() => void bulkAssign()}>{locale === 'ar' ? 'إسناد المحدد' : locale === 'fr' ? 'Attribuer la sélection' : 'Assign selected'}</button>
       </div>}{bulkResults.length > 0 && <div role="status"><h3>{locale === 'ar' ? 'نتيجة كل عميل محتمل' : locale === 'fr' ? 'Résultat par prospect' : 'Result by lead'}</h3>
-        <ul>{bulkResults.map((item) => <li key={item.id}>{item.id}: {item.status}{item.error ? ` (${item.error})` : ''}</li>)}</ul></div>}
+        <ul>{bulkResults.map((item) => <li key={item.id} data-bulk-assignment={item.status}><bdi>{item.label}</bdi>: {item.status==='FAILED' ? codeText(item.error,locale) : stateText(item.status,locale)}</li>)}</ul></div>}
       </section>}
       {page==='leads'&&canManage&&selectedLeadIds.length>0&&<BulkFieldsWorkspace key={'bulk-fields:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,label:contactLabel(l,locale)}))}/>}
       {page==='leads'&&canManage&&selectedLeadIds.length>0&&<BulkFollowupsWorkspace key={'bulk-followups:'+user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} role={user.role} selected={leads.filter(l=>selectedLeadIds.includes(l.id)).map(l=>({id:l.id,version:l.version,branchId:l.branch_id,label:contactLabel(l,locale)}))} onOpenLead={id=>openLead(id)}/>}
@@ -957,7 +1011,7 @@ function App() {
         <ImportWorkspace locale={locale} api={api} branchScope={user.role==='SUPER_ADMIN'?null:user.branchId} initialId={initialImportId} onOpenLead={id=>openLead(id)} onContactReviews={()=>{setPage('contactReviews');setSelectedLead(null);}}/></LeadTool>}
     </>}
     </Suspense>
-  </WorkspaceShell>;
+  </WorkspaceShell></div></>;
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);

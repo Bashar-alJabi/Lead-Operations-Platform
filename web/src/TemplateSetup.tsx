@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect, useState } from 'react';
 
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
@@ -105,8 +106,8 @@ export function TemplateSetup({ connectionId, status, canManage, locale, api }: 
     {error && <p role="alert" className="error">{error}</p>}
     {canManage && <button className="secondary" disabled={busy || status === 'DISABLED'} onClick={() => void sync()}>{t.sync}</button>}
     <div className="table-scroll"><table><thead><tr><th>{t.name}</th><th>{t.language}</th><th>{t.category}</th><th>{t.status}</th><th>{t.body}</th></tr></thead>
-      <tbody>{templates.map((item) => <tr key={item.id}><td>{item.name}</td><td>{item.language}</td><td>{item.category ?? '—'}</td>
-        <td>{item.status}{!item.active && <small>{t.inactive}</small>}{!item.supported && <small>
+      <tbody>{templates.map((item) => <tr key={item.id}><td>{item.name}</td><td>{item.language}</td><td>{stateText(item.category,locale)}</td>
+        <td>{stateText(item.status,locale)}{!item.active && <small>{t.inactive}</small>}{!item.supported && <small>
           {locale==='ar' ? 'صيغة غير مدعومة' : locale==='fr' ? 'Format non pris en charge' : 'Unsupported format'}</small>}</td>
         <td>{item.supported && typeof item.preview==='string' ? <p style={{ whiteSpace:'pre-wrap' }}>{item.preview}</p> : item.components.flatMap((raw)=> {
           if (!raw || typeof raw!=='object') return [];
@@ -116,7 +117,7 @@ export function TemplateSetup({ connectionId, status, canManage, locale, api }: 
         }).map((part,index)=><p key={index}>{part.type}: {part.text}</p>)}</td></tr>)}</tbody></table></div>
     {!templates.length && <p>{t.noItems}</p>}{after && <button className="secondary" onClick={() => void load(after).catch((failure) => setError(String(failure)))}>{t.more}</button>}
     {requests.length > 0 && <section><h5>{t.unresolved}</h5><ul>{requests.map((request) =>
-      <li key={request.id}>{request.name} · {request.language} · {request.state}
+      <li key={request.id}>{request.name} · {request.language} · {stateText(request.state,locale)}
         {canManage && <button className="link" disabled={busy} onClick={() => void resolve(request)}>{t.resolve}</button>}</li>)}</ul>
       {requestAfter && <button className="secondary" onClick={() => void loadRequests(requestAfter).catch((failure) => setError(String(failure)))}>{t.more}</button>}
     </section>}
@@ -124,13 +125,13 @@ export function TemplateSetup({ connectionId, status, canManage, locale, api }: 
       <label>{locale==='ar' ? 'صيغة عنوان القالب' : locale==='fr' ? 'Format de l’en-tête' : 'Template header format'}
         <select aria-label={locale==='ar' ? 'صيغة عنوان القالب' : locale==='fr' ? 'Format de l’en-tête' : 'Template header format'} value={headerFormat} disabled={busy}
           onChange={(event)=> { setHeaderFormat(event.target.value as typeof headerFormat);setSampleId('');setKey(crypto.randomUUID()); }}>
-          <option value="TEXT">TEXT</option><option value="IMAGE">IMAGE</option><option value="VIDEO">VIDEO</option><option value="DOCUMENT">DOCUMENT</option></select></label>
+          <option value="TEXT">{stateText('TEXT',locale)}</option><option value="IMAGE">{stateText('IMAGE',locale)}</option><option value="VIDEO">{stateText('VIDEO',locale)}</option><option value="DOCUMENT">{stateText('DOCUMENT',locale)}</option></select></label>
       {headerFormat!=='TEXT' && <><button type="button" className="secondary" disabled={busy} onClick={()=>void loadSamples().catch((failure)=>setError(String(failure)))}>
         {locale==='ar' ? 'تحديث عينات الاعتماد' : locale==='fr' ? 'Actualiser les échantillons d’approbation' : 'Refresh approval samples'}</button>
         <label>{locale==='ar' ? 'عينة اعتماد جاهزة' : locale==='fr' ? 'Échantillon d’approbation prêt' : 'Ready approval sample'}
           <select aria-label={locale==='ar' ? 'عينة اعتماد جاهزة' : locale==='fr' ? 'Échantillon d’approbation prêt' : 'Ready approval sample'} required value={sampleId} disabled={busy}
             onChange={(event)=> { setSampleId(event.target.value);setKey(crypto.randomUUID()); }}><option value="">—</option>
-            {samples.filter((sample)=>sample.usable && sample.kind===headerFormat.toLowerCase()).map((sample)=><option key={sample.id} value={sample.id}>{sample.kind} · {sample.mime} · {sample.id.slice(0,8)}</option>)}</select></label>
+            {samples.filter((sample)=>sample.usable && sample.kind===headerFormat.toLowerCase()).map((sample)=><option key={sample.id} value={sample.id}>{stateText(sample.kind,locale)} · {sample.mime} · {sample.id.slice(0,8)}</option>)}</select></label>
         {sampleAfter && <button type="button" disabled={busy} onClick={()=>void loadSamples(sampleAfter).catch((failure)=>setError(String(failure)))}>{t.more}</button>}
         <p>{locale==='ar' ? 'هذه عينة لاعتماد القالب فقط؛ اختر مرفق العميل المفحوص مستقلاً عند الإرسال.' : locale==='fr' ? 'Échantillon pour l’approbation uniquement ; choisissez séparément le fichier client à l’envoi.' : 'Approval sample only; choose a separate scanned customer file when sending.'}</p></>}
       {headerFormat==='TEXT' && <><label>{locale==='ar' ? 'عنوان TEXT (اختياري)' : locale==='fr' ? 'En-tête TEXT (facultatif)' : 'TEXT header (optional)'}
@@ -151,7 +152,7 @@ export function TemplateSetup({ connectionId, status, canManage, locale, api }: 
       <label>{t.language}<input required pattern="[a-z]{2,3}(_[A-Z]{2})?" value={form.language}
         onChange={(event) => { setForm({ ...form, language: event.target.value });setKey(crypto.randomUUID()); }} /></label>
       <label>{t.category}<select value={form.category} onChange={(event) => { setForm({ ...form, category: event.target.value });setKey(crypto.randomUUID()); }}>
-        <option value="UTILITY">UTILITY</option><option value="MARKETING">MARKETING</option></select></label>
+        <option value="UTILITY">{stateText('UTILITY',locale)}</option><option value="MARKETING">{stateText('MARKETING',locale)}</option></select></label>
       <label>{t.body}<textarea required minLength={1} maxLength={1024} value={form.body}
         onChange={(event) => {
           const body = event.target.value;
@@ -169,7 +170,7 @@ export function TemplateSetup({ connectionId, status, canManage, locale, api }: 
       <label>{locale==='ar' ? 'نمط أزرار القالب' : locale==='fr' ? 'Mode des boutons du modèle' : 'Template button mode'}
         <select aria-label={locale==='ar' ? 'نمط أزرار القالب' : locale==='fr' ? 'Mode des boutons du modèle' : 'Template button mode'} value={buttonMode}
           onChange={(event)=> { setButtonMode(event.target.value as 'CTA'|'QUICK_REPLY');setKey(crypto.randomUUID()); }}>
-          <option value="CTA">CTA</option><option value="QUICK_REPLY">Quick Reply</option></select></label>
+          <option value="CTA">{stateText('CTA',locale)}</option><option value="QUICK_REPLY">Quick Reply</option></select></label>
       {buttonMode==='QUICK_REPLY' ? <>{quickLabels.map((value,index)=><label key={index}>
         {locale==='ar' ? 'نص الرد السريع' : locale==='fr' ? 'Libellé de réponse rapide' : 'Quick reply label'} {index+1}
         <input required={index===0} maxLength={25} value={value} onChange={(event)=> {

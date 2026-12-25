@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { emptyAIOperationalConfig } from '../src/ai/operational-config.js';
 import { createCampaign,headers,login,showConversation } from './returning-conversation-fixture.js';
+import { said } from './wording.js';
 
 test('Manager approves an automation summary and reviews only attributed excerpts in the conversation',async({page})=>{
   const {password,testToken}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8'));
@@ -70,8 +71,8 @@ test('Manager approves an automation summary and reviews only attributed excerpt
   await showConversationHistory(page);
   await conversation.getByRole('button',{name:'Review handoff requests',exact:true}).click();
   const summaries=page.locator('[data-automation-conversation-summaries]');
-  await expect(summaries).toContainText('COMPLETED');
-  await expect(summaries).toContainText('INBOUND / CUSTOMER / RECEIVED');
+  await expect(summaries).toContainText(said('COMPLETED'));
+  await expect(summaries).toContainText([said('INBOUND'),said('CUSTOMER'),said('RECEIVED')].join(' · '));
   await expect(summaries).toContainText('Can staff explain the enrollment schedule?');
   await expect(summaries).not.toContainText('4242');
   await expect(summaries.locator('img')).toHaveCount(0);

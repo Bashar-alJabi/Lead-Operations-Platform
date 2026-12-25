@@ -8,11 +8,26 @@ export function requiresStaffHandoff(tx:postgres.TransactionSql){
    OR EXISTS(SELECT 1 FROM current_ai_handoff_reception r WHERE r.conversation_id=cv.id))`;
 }
 
+// A conversation that nobody controls waits as much as one that somebody holds. The lead's own agent sees it, and every manager in scope.
 export function awaitingStaffReply(tx:postgres.TransactionSql,actor:Principal){
- return tx`cv.state='HUMAN_ACTIVE' AND (${actor.role!=='AGENT'} OR cv.controller_user_id=${actor.id}) AND
+ return tx`(cv.state='HUMAN_ACTIVE' AND (${actor.role!=='AGENT'} OR cv.controller_user_id=${actor.id})
+    OR cv.state='WAITING_FOR_HUMAN' AND NOT (${requiresStaffHandoff(tx)})
+     AND (${actor.role!=='AGENT'} OR (SELECT waiting.assigned_agent_id FROM lead waiting WHERE waiting.id=cv.lead_id)=${actor.id})) AND
    (SELECT max(m.received_at) FROM conversation_message m WHERE m.conversation_id=cv.id AND m.direction='INBOUND')
     > COALESCE((SELECT max(m.sent_at) FROM conversation_message m WHERE m.conversation_id=cv.id
         AND m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.sent_at IS NOT NULL),'-infinity'::timestamptz)`;
+}
+
+// Since when the customer has been waiting: the first message nobody answered, else the latest one before a handoff.
+export function customerWaitingSince(tx:postgres.TransactionSql){
+ return tx`COALESCE((SELECT min(m.received_at) FROM conversation_message m WHERE m.conversation_id=cv.id AND m.direction='INBOUND'
+    AND m.received_at>COALESCE((SELECT max(answer.sent_at) FROM conversation_message answer WHERE answer.conversation_id=cv.id
+     AND answer.direction='OUTBOUND' AND answer.author_type IN ('HUMAN','AI') AND answer.ai_notice_action_id IS NULL),'-infinity'::timestamptz)),
+   (SELECT max(m.received_at) FROM conversation_message m WHERE m.conversation_id=cv.id AND m.direction='INBOUND'),cv.started_at)`;
+}
+
+export function humanQueueConversation(tx:postgres.TransactionSql,actor:Principal,queue:LeadFilter['humanQueue']){
+ return tx`(${queue==='HANDOFF'} AND ${requiresStaffHandoff(tx)} OR ${queue==='REPLY'} AND ${awaitingStaffReply(tx,actor)})`;
 }
 
 export type LeadFilter={assignedFrom?:string;assignedTo?:string;humanQueue?:'HANDOFF'|'REPLY';q?:string;branchId?:string;campaignId?:string;contactId?:string;assignedAgentId?:string;unassigned?:'YES';lifecycle?:string;sourceKind?:string;
@@ -154,7 +169,7 @@ export function leadPredicate(tx:postgres.TransactionSql,actor:Principal,q:LeadF
     AND (${q.assignedFrom??null}::text::timestamptz IS NULL OR ah.created_at>=${q.assignedFrom??null}::text::timestamptz)
     AND (${q.assignedTo??null}::text::timestamptz IS NULL OR ah.created_at<=${q.assignedTo??null}::text::timestamptz)))
   AND (${!q.humanQueue} OR EXISTS(SELECT 1 FROM operational_conversation cv WHERE cv.lead_id=l.id
-   AND (${q.humanQueue==='HANDOFF'} AND ${requiresStaffHandoff(tx)} OR ${q.humanQueue==='REPLY'} AND ${awaitingStaffReply(tx,actor)})))
+   AND ${humanQueueConversation(tx,actor,q.humanQueue)}))
   AND (${q.lifecycle??null}::text IS NULL OR l.lifecycle=${q.lifecycle??null}) AND (${q.sourceKind??null}::text IS NULL OR l.source_kind=${q.sourceKind??null})
   AND (${search}='' OR starts_with(lower(normalize(c.name,NFKC) COLLATE pg_catalog.pg_unicode_fast),${search}) OR starts_with(c.email_normalized,${search})
     OR (${phone!==''} AND starts_with(c.phone_normalized,${phone})) OR l.id=${id}::uuid

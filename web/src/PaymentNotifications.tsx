@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useEffect,useRef,useState } from 'react';
 type Locale='ar'|'en'|'fr';type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Endpoint={ id:string;version:number;connection_version:number;account_ref:string;mode:string;state:string;callback_url:string;current:boolean;publicHttps:boolean };
@@ -80,22 +82,22 @@ export function PaymentNotifications({ connectionId,connectionVersion,canPrepare
     <label>{t.reason}<input aria-label={t.reason} value={reason} maxLength={500} disabled={busy} onChange={(e)=>setReason(e.target.value)} /></label>
     <button disabled={busy || !canPrepare || reason.trim().length<3} onClick={()=>void run(()=>action('prepare'))}>{t.prepare}</button>
     <button className="secondary" disabled={busy} onClick={()=>void run(refresh)}>{t.refresh}</button>
-    {!items.length && <p>{t.empty}</p>}<ul>{items.map((item)=><li key={item.id}><bdi>{item.account_ref}</bdi> · <bdi>{item.mode}</bdi> · <bdi>{item.state}</bdi> · {t.version} {item.connection_version}{' '}
+    {!items.length && <p>{t.empty}</p>}<ul>{items.map((item)=><li key={item.id}><bdi>{item.account_ref}</bdi> · <bdi>{stateText(item.mode,locale)}</bdi> · <bdi>{stateText(item.state,locale)}</bdi> · {t.version} {item.connection_version}{' '}
       <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{ selectedRef.current=item.id;setSelected(null);setHistory([]);await inspect(item.id); })}>{t.review}</button></li>)}</ul>
     {cursor && <button className="secondary" disabled={busy} onClick={()=>void run(()=>load(cursor))}>{t.more}</button>}
     {selected && <section className="payment-notification-detail"><label>{t.url}<textarea aria-label={t.url} dir="ltr" readOnly rows={3} value={selected.callback_url} /></label>
       <button className="secondary" disabled={busy} onClick={()=>void navigator.clipboard.writeText(selected.callback_url).then(()=>setNotice(t.copied)).catch((e)=>setError(String(e)))}>{t.copy}</button>
       {!selected.publicHttps && <p>{t.local}</p>}
       <dl className="inbound-target-summary"><div><dt>{t.account}</dt><dd><bdi>{selected.account_ref}</bdi></dd></div><div><dt>{t.current}</dt><dd>{selected.current ? t.yes : t.no}</dd></div>
-        <div><dt>{t.state}</dt><dd><bdi>{selected.state}</bdi></dd></div><div><dt>{t.version}</dt><dd>{selected.version}</dd></div></dl>
+        <div><dt>{t.state}</dt><dd><bdi>{stateText(selected.state,locale)}</bdi></dd></div><div><dt>{t.version}</dt><dd>{selected.version}</dd></div></dl>
       <button className="secondary" disabled={busy || selected.state!=='ENABLED' || reason.trim().length<3} onClick={()=>void run(()=>action('disable'))}>{t.disable}</button>
       <button disabled={busy || !selected.current || selected.state!=='DISABLED' || reason.trim().length<3} onClick={()=>void run(()=>action('reconnect'))}>{t.reconnect}</button>
-      <h5>{t.history}</h5><ul>{history.map((item)=><li key={item.version}><time>{new Date(item.created_at).toLocaleString(locale)}</time> · {t.version} {item.version} · <bdi>{item.state}</bdi><p>{item.reason}</p></li>)}</ul>
+      <h5>{t.history}</h5><ul>{history.map((item)=><li key={item.version}><time>{new Date(item.created_at).toLocaleString(locale)}</time> · {t.version} {item.version} · <bdi>{stateText(item.state,locale)}</bdi><p>{item.reason}</p></li>)}</ul>
       {before && <button className="secondary" disabled={busy} onClick={()=>void run(()=>inspect(selected.id,before))}>{t.moreHistory}</button>}
     </section>}
-    <h5>{t.received}</h5>{!notifications.length && <p>{t.emptyEvents}</p>}<ul className="payment-untrusted-notifications">{notifications.map((item)=><li key={item.id}><bdi>{item.resource_id}</bdi> · <bdi>{item.mode}</bdi>
+    <h5>{t.received}</h5>{!notifications.length && <p>{t.emptyEvents}</p>}<ul className="payment-untrusted-notifications">{notifications.map((item)=><li key={item.id}><bdi>{item.resource_id}</bdi> · <bdi>{stateText(item.mode,locale)}</bdi>
       <p>{t.status}</p><time>{new Date(item.received_at).toLocaleString(locale)}</time>
-      <p><bdi>{item.read_state}</bdi> · {r.attempts} {item.read_attempts}/{item.read_attempt_limit} {item.read_error && <bdi>{item.read_error}</bdi>}</p>
+      <p><bdi>{stateText(item.read_state,locale)}</bdi> · {r.attempts} {item.read_attempts}/{item.read_attempt_limit} {item.read_error && <bdi>{codeText(item.read_error,locale)}</bdi>}</p>
       <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{ readSelected.current=item.id;setReviewId(item.id);setReadHistory(null);setRecoveryReason('');await readReview(item.id); })}>{r.review}</button>
     </li>)}</ul>
     {notificationCursor && <button className="secondary" disabled={busy} onClick={()=>void run(()=>received(notificationCursor))}>{t.moreEvents}</button>}
@@ -105,9 +107,9 @@ export function PaymentNotifications({ connectionId,connectionVersion,canPrepare
         onClick={()=>void run(()=>recover(reviewId))}>{r.recover}</button>
       <button className="secondary" disabled={busy} onClick={()=>void run(async()=>{ await received();await readReview(reviewId); })}>{r.refresh}</button>
       {readHistory && <><h6>{r.attempts}</h6>{!readHistory.attempts.length && <p>{r.empty}</p>}<ul>{readHistory.attempts.map((a)=><li key={a.number}>
-        {a.number} · <bdi>{a.state}</bdi> · <bdi>{a.error_code}</bdi> · <time>{new Date(a.started_at).toLocaleString(locale)}</time></li>)}</ul>
+        {a.number} · <bdi>{stateText(a.state,locale)}</bdi> · <bdi>{codeText(a.error_code,locale)}</bdi> · <time>{new Date(a.started_at).toLocaleString(locale)}</time></li>)}</ul>
         {readHistory.nextAttempt!=null && <button className="secondary" disabled={busy} onClick={()=>void run(()=>readReview(reviewId,readHistory.nextAttempt))}>{r.more}</button>}
-        <h6>{r.recoveries}</h6><ul>{readHistory.recoveries.map((a)=><li key={a.id}><bdi>{a.account_ref}</bdi> · <bdi>{a.mode}</bdi> · {t.version} {a.connection_version} · {r.attempts} {a.attempt_before}<p>{a.reason}</p></li>)}</ul>
+        <h6>{r.recoveries}</h6><ul>{readHistory.recoveries.map((a)=><li key={a.id}><bdi>{a.account_ref}</bdi> · <bdi>{stateText(a.mode,locale)}</bdi> · {t.version} {a.connection_version} · {r.attempts} {a.attempt_before}<p>{a.reason}</p></li>)}</ul>
         {readHistory.nextRecovery!=null && <button className="secondary" disabled={busy} onClick={()=>void run(()=>readReview(reviewId,null,readHistory.nextRecovery))}>{r.moreRecovery}</button>}
       </>}
     </section>}

@@ -1,4 +1,7 @@
+import { stateText } from './state-text.js';
 import { useState } from 'react';
+import { fetchFile } from './api.js';
+import { codeText } from './error-text.js';
 export type Attachment = { id: string; state: string; mediaKind: string; mime: string;
   sizeBytes: number | null; errorCode: string | null; version: number };
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
@@ -20,8 +23,7 @@ export function MessageAttachment({ attachment, locale, canRetry = false, api }:
     try {
       const path = `/api/messaging/attachments/${value.id}`;
       if (action === 'download') {
-        const response = await fetch(path + '/download', { credentials: 'same-origin' });
-        if (!response.ok) throw new Error((await response.json()).error ?? 'DOWNLOAD_FAILED');
+        const response = await fetchFile(path + '/download');
         const blob = await response.blob(); const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a'); anchor.href = url;
         anchor.download = response.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'attachment.bin';
@@ -33,9 +35,9 @@ export function MessageAttachment({ attachment, locale, canRetry = false, api }:
       }
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
-  return <div className="panel"><strong>{t.title}</strong> · {value.mediaKind} · {value.mime} · {value.state}
+  return <div className="panel"><strong>{t.title}</strong> · {stateText(value.mediaKind,locale)} · {value.mime} · {stateText(value.state,locale)}
     {value.sizeBytes != null && <span> · {(value.sizeBytes / 1024).toFixed(1)} KiB</span>}
-    {value.errorCode && <p role="status">{value.errorCode}</p>}
+    {value.errorCode && <p role="status">{codeText(value.errorCode, locale)}</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {value.state === 'READY'
       ? <button type="button" className="secondary" disabled={busy} onClick={() => void act('download')}>{t.download}</button>

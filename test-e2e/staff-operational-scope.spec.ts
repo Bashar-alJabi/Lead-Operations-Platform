@@ -2,6 +2,7 @@ import { visitWorkspace } from './workspace-navigation.js';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { said } from './wording.js';
 
 test('Super Admin changes staff role and branch from Users and the old staff session loses access',async({page,browser})=>{
   const {password}=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string};
@@ -26,7 +27,7 @@ test('Super Admin changes staff role and branch from Users and the old staff ses
     const reason='<svg onload=alert(1)> Verified team change';
     await panel.getByRole('textbox',{name:'Scope change reason',exact:true}).fill(reason);
     await panel.getByRole('button',{name:'Save role and branch',exact:true}).click();
-    await expect(row.getByRole('cell',{name:'MANAGER',exact:true})).toBeVisible();
+    await expect(row.getByRole('cell',{name:said('MANAGER'),exact:true})).toBeVisible();
     await expect(row.getByRole('cell',{name:'Other Branch',exact:true})).toBeVisible();
     await expect(panel).toContainText(reason);
     await expect(panel.locator('svg')).toHaveCount(0);

@@ -4,6 +4,7 @@ import {test,expect,type Page} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
+import { said } from './wording.js';
 test('Google managed setup uses actual PKCE callback and durable encrypted HTTP mocks, refreshes, fences account identity, never replays UNKNOWN and preserves scoped localized safe history',async({page,browser})=>{
  const fixture=JSON.parse(await readFile(resolve('.local/e2e/fixture.json'),'utf8')) as {password:string;testToken:string};
  const origin='http://127.0.0.1:4100',headers={origin,authorization:'Bearer '+fixture.testToken},errors:string[]=[];
@@ -25,7 +26,7 @@ test('Google managed setup uses actual PKCE callback and durable encrypted HTTP 
  const authorize=async(mode:'GOOD'|'UNKNOWN'|'OTHER')=>{await control(mode);const result=page.waitForResponse(r=>r.url().startsWith(origin+'/api/google/callback?'));await panel.getByRole('button',{name:'Authorize with Google',exact:true}).click();expect((await result).status()).toBe(302);await expect(current.getByRole('heading',{name,exact:true})).toBeVisible();expect(page.url()).toBe(origin+'/');await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('en');};
  await authorize('GOOD');await expect(current).toContainText('Authorization verified');await expect(current).toContainText('Google account pinned');await expect(current.locator('[data-google-operations]')).toContainText('Verified');
  await current.getByRole('button',{name:'Test Google authorization and refresh',exact:true}).click();await expect(current.locator('[data-google-operations]')).toContainText('Authorization check and refresh');expect((await control()).googleRefreshCalls).toBe(1);
- await authorize('OTHER');await expect(current).toContainText('GOOGLE_ACCOUNT_MISMATCH');await expect(current).toContainText('Attempt failed');
+ await authorize('OTHER');await expect(current).toContainText(said('GOOGLE_ACCOUNT_MISMATCH'));await expect(current).toContainText('Attempt failed');
  await authorize('UNKNOWN');await expect(current).toContainText('Result unknown; begin new consent');const unknownCallback=callback,before=await control();
  expect((await page.request.get(unknownCallback,{maxRedirects:0})).status()).toBe(302);expect((await control()).googleCodeCalls).toBe(before.googleCodeCalls);await expect(current.getByRole('button',{name:'Test Google authorization and refresh',exact:true})).toBeDisabled();
  await authorize('GOOD');await expect(current).toContainText('Authorization verified');

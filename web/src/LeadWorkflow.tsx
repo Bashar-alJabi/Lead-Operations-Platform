@@ -1,5 +1,6 @@
 import {FollowUpHistory} from './FollowUpHistory.js';
 import { useEffect, useState } from 'react';
+import { activityLine, type ActivityItem } from './activity-text.js';
 import {FollowUpNotificationStatus} from './FollowUpNotifications.js';
 import { LeadAutomationReview } from './LeadAutomationReview.js';
 import { LeadBranchTransfer } from './LeadBranchTransfer.js';
@@ -13,7 +14,7 @@ type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Locale = 'ar'|'fr'|'en';
 type Role = 'SUPER_ADMIN'|'MANAGER'|'AGENT';
 type Lead = { id: string; branch_id: string; campaign_id: string; assigned_agent_id: string | null; version: number };
-type History = { id: number; event_type: string; detail: Record<string, unknown>; created_at: string };
+type History = ActivityItem;
 type Assignment = { id: number; old_agent_id: string | null; old_agent_name: string | null;
   new_agent_id: string | null; new_agent_name: string | null; method: string; reason: string | null; created_at: string };
 type Agent = { id: string; name: string };
@@ -23,18 +24,6 @@ const labels = {
   fr: { assignment: 'Attribution', current: 'Agent actuel', reason: 'Motif', unassigned: 'Non attribué', choose: 'Choisir un agent', search: 'Chercher un agent', moreAgents: 'Plus d’agents', reassign: 'Mettre à jour', assignmentHistory: 'Historique des attributions', notes: 'Note interne', addNote: 'Ajouter une note', followups: 'Suivis', due: 'Échéance', priority: 'Priorité', note: 'Détails', create: 'Créer un suivi', edit: 'Modifier', save: 'Enregistrer', complete: 'Terminer', cancel: 'Annuler', more: 'Afficher plus', activity: 'Activité', overdue: 'En retard', upcoming: 'À venir', completed: 'Terminé', cancelled: 'Annulé' },
   en: { assignment: 'Assignment', current: 'Current agent', reason: 'Reason', unassigned: 'Unassigned', choose: 'Choose agent', search: 'Search agents', moreAgents: 'More agents', reassign: 'Update assignment', assignmentHistory: 'Assignment history', notes: 'Internal note', addNote: 'Add note', followups: 'Follow-ups', due: 'Due at', priority: 'Priority', note: 'Task details', create: 'Create follow-up', edit: 'Edit', save: 'Save', complete: 'Complete', cancel: 'Cancel', more: 'Load more', activity: 'Activity', overdue: 'Overdue', upcoming: 'Upcoming', completed: 'Completed', cancelled: 'Cancelled' },
 } as const;
-const activityLabels = {
-  ar: { AUTOMATION_HUMAN_REVIEW_REQUESTED: 'الأتمتة طلبت مراجعة بشرية', AUTOMATION_HUMAN_REVIEW_RESOLVED: 'اكتملت المراجعة البشرية',
-    AUTOMATION_HANDOFF_REQUESTED:'الأتمتة حوّلت المحادثة إلى موظف',CONVERSATION_RETURNED_TO_AI:'عاد التحكم في المحادثة إلى AI',CONVERSATION_CLOSED:'أُغلقت المحادثة',
-    CONVERSATION_REOPENED_BY_INBOUND:'أُعيد فتح المحادثة بعد ورود رسالة',RETURNING_LEAD_REOPENED:'أُعيد فتح سجل العميل المحتمل بعد ورود رسالة' },
-  en: { AUTOMATION_HUMAN_REVIEW_REQUESTED: 'Automation requested a human review', AUTOMATION_HUMAN_REVIEW_RESOLVED: 'Human review completed',
-    AUTOMATION_HANDOFF_REQUESTED:'Automation handed off the conversation',CONVERSATION_RETURNED_TO_AI:'Conversation returned to AI',CONVERSATION_CLOSED:'Conversation closed',
-    CONVERSATION_REOPENED_BY_INBOUND:'Conversation reopened by an incoming message',RETURNING_LEAD_REOPENED:'Lead reopened by an incoming message' },
-  fr: { AUTOMATION_HUMAN_REVIEW_REQUESTED: 'Vérification humaine demandée par l’automatisation', AUTOMATION_HUMAN_REVIEW_RESOLVED: 'Vérification humaine terminée',
-    AUTOMATION_HANDOFF_REQUESTED:'Conversation transférée par l’automatisation',CONVERSATION_RETURNED_TO_AI:'Conversation rendue à l’IA',CONVERSATION_CLOSED:'Conversation clôturée',
-    CONVERSATION_REOPENED_BY_INBOUND:'Conversation rouverte après réception d’un message',RETURNING_LEAD_REOPENED:'Prospect rouvert après réception d’un message' },
-};
-
 export function LeadWorkflow({ lead, role, locale, api, onChanged, activityRevision, section }: {
   lead: Lead; role: Role; locale: Locale; api: Api; onChanged: () => Promise<void>; activityRevision: number;
   section?: 'overview'|'followups'|'activity';
@@ -44,7 +33,6 @@ export function LeadWorkflow({ lead, role, locale, api, onChanged, activityRevis
   const showOverview = !section || section==='overview';
   const showFollowups = !section || section==='followups';
   const showActivity = !section || section==='activity';
-  const automaticClosure = { ar: 'أغلقت الأتمتة سجل العميل المحتمل', en: 'Lead closed by automation', fr: 'Prospect clôturé par l’automatisation' }[locale];
   const [followups, setFollowups] = useState<FollowUpTask[]>([]);
   const [followupCursor, setFollowupCursor] = useState<string | null>(null);
   const [activity, setActivity] = useState<History[]>([]);
@@ -186,13 +174,8 @@ export function LeadWorkflow({ lead, role, locale, api, onChanged, activityRevis
         <option value="">{timelineWords.all}</option>
         {(['NOTES','ASSIGNMENT','CONVERSATION','TASK','FINANCE'] as const).map(value=><option key={value} value={value}>{timelineWords[value]}</option>)}
       </select></label>
-      {!activity.length&&<p>{timelineWords.empty}</p>}<ul className="timeline">{activity.map((item) => <li key={item.id}>
-      <span>{item.event_type === 'LIFECYCLE_CHANGED' && item.detail.source === 'AUTOMATION' && item.detail.to === 'CLOSED'
-        ? automaticClosure : item.event_type==='LIFECYCLE_CHANGED' && item.detail.source==='RETURNING_INBOUND'
-          ? activityLabels[locale].RETURNING_LEAD_REOPENED : activityLabels[locale][item.event_type as keyof typeof activityLabels.en] ?? item.event_type}
-        {(item.event_type === 'NOTE_ADDED' || item.event_type === 'AUTOMATION_HUMAN_REVIEW_RESOLVED') &&
-          <small>{String(item.detail.text ?? '')}</small>}
-        {['CONVERSATION_RETURNED_TO_AI','CONVERSATION_CLOSED'].includes(item.event_type)&&typeof item.detail.reason==='string'&&<small>{item.detail.reason}</small>}</span><time>{time(item.created_at)}</time>
-    </li>)}</ul>{activityCursor && <button className="secondary" onClick={()=>void moreActivity()}>{t.more}</button>}</section>}
+      {!activity.length&&<p>{timelineWords.empty}</p>}<ul className="timeline" data-lead-activity>{activity.map((item) => { const line=activityLine(item,locale); return <li key={item.id} data-event={item.event_type}>
+      <span>{line.title}{line.detail && <small dir="auto">{line.detail}</small>}{line.actor && <small><bdi>{line.actor}</bdi></small>}</span><time>{time(item.created_at)}</time>
+    </li>; })}</ul>{activityCursor && <button className="secondary" onClick={()=>void moreActivity()}>{t.more}</button>}</section>}
   </div>;
 }

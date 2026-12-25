@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, WorkflowMotif, type IconName } from './WorkspaceIcons';
+import { MessagingInboundReview } from './MessagingInboundReview.js';
+import { waitingText } from './waiting-time.js';
 
 type Locale = 'ar' | 'en' | 'fr';
 type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
@@ -19,7 +21,8 @@ type Snapshot = {
   counts: Record<'total' | 'active' | 'newToday' | 'unassigned' | 'handoffs' | 'awaitingReply' | 'dueToday' | 'overdue'
     | 'pendingPayment' | 'monthlyConfirmedPayments' | 'monthlyEnrollments', string> & { integrationAlerts: string | null };
   recent: LeadPreview[];
-  needsHuman: (LeadPreview & { handoff: boolean; needsReply: boolean })[];
+  needsHuman: (LeadPreview & { handoff: boolean; needsReply: boolean; waitingSince: string })[];
+  inboundReview: { connectionId: string; name: string; waiting: string; waitingSince: string }[];
   nextTasks: { id: string; leadId: string; dueAt: string; priority: string; contactName: string | null; campaignName: string }[];
   workload: { id: string; name: string; openLeads: string }[];
   branches: { id: string; name: string; leads: string }[];
@@ -54,6 +57,11 @@ const words = {
     leads: 'Ouvrir les prospects', followups: 'Ouvrir les suivis', analytics: 'Voir les analyses et les performances', notifications: 'Ouvrir les notifications',
     integrationCatalog: 'Ouvrir les intégrations', anonymous: 'Prospect sans nom de contact', LOW: 'Basse', NORMAL: 'Normale', HIGH: 'Haute' },
 };
+const matchingWords={
+  ar:{title:'رسائل تنتظر الربط بعميل',help:'لم تُربط هذه الرسائل يقينًا بعميل محتمل واحد، ولن يراها أي موظف حتى تربطها.',open:'مراجعة الرسائل'},
+  en:{title:'Messages waiting to be matched',help:'These messages had no certain match to one lead. No agent sees them until you match them.',open:'Review messages'},
+  fr:{title:'Messages à associer',help:'Ces messages ne correspondent pas avec certitude à un seul prospect. Aucun agent ne les voit tant que vous ne les associez pas.',open:'Examiner les messages'},
+};
 const priorityTitle={ar:'أولويات العمل',en:'Operational priorities',fr:'Priorités opérationnelles'};
 const snapshotTitle={ar:'حالة العمل',en:'Workload snapshot',fr:'Aperçu de l’activité'};
 const financialTitle={ar:'الدفع والتسجيل',en:'Payments and enrollments',fr:'Paiements et inscriptions'};
@@ -71,6 +79,7 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [snapshotMode,setSnapshotMode]=useState<PaymentMode>();
+  const [matching,setMatching]=useState<string>();
   const current = useRef<AbortController | null>(null);
   const personal = role === 'AGENT';
   const canChooseFinancialMode = !personal || testFinancialVisibility;
@@ -135,8 +144,8 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
       case 'newToday':return data
         ? leads(personal?{lifecycle:'OPEN',assignedFrom:data.todayFrom,assignedTo:data.asOf}:{from:data.todayFrom,to:data.asOf})
         : undefined;
-      case 'handoffs':return leads({lifecycle:'OPEN',humanQueue:'HANDOFF'});
-      case 'awaitingReply':return leads({lifecycle:'OPEN',humanQueue:'REPLY'});
+      case 'handoffs':return leads({lifecycle:'OPEN',humanQueue:'HANDOFF',sort:'WAITING'});
+      case 'awaitingReply':return leads({lifecycle:'OPEN',humanQueue:'REPLY',sort:'WAITING'});
       case 'dueToday':return ()=>onNavigate('followups',{bucket:'TODAY'});
       case 'overdue':return ()=>onNavigate('followups',{bucket:'OVERDUE'});
       case 'pendingPayment':return leads({lifecycle:'OPEN',pendingPayment:'YES',paymentMode:reportMode});
@@ -183,11 +192,20 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
       </section>
       <section className="panel dashboard-data"><h2><Icon name="chat"/>{t.conversations}</h2>
         {data.needsHuman.length ? <ul className="dashboard-queue">{data.needsHuman.map(lead => <li key={lead.id} data-dashboard-conversation={lead.id}>
-          <div>{openLead(lead.id, lead.contactName, lead.campaignName,'conversation')}</div>
+          <div>{openLead(lead.id, lead.contactName, lead.campaignName,'conversation')}<small className="waiting-time">{waitingText(lead.waitingSince,locale,Date.parse(data.asOf))}</small></div>
           <span className="badge" data-tone="attention">{[lead.handoff && t.handoffs, lead.needsReply && t.reply].filter(Boolean).join(' · ')}</span>
         </li>)}</ul> : <p>{t.empty}</p>}
       </section>
       </div>
+      {data.inboundReview.length>0 && <section className="panel dashboard-data" data-dashboard-matching><h2><Icon name="chat"/>{matchingWords[locale].title}</h2>
+        <p>{matchingWords[locale].help}</p>
+        <ul className="dashboard-queue">{data.inboundReview.map(queue=><li key={queue.connectionId}>
+          <div><bdi>{queue.name}</bdi><small className="waiting-time">{waitingText(queue.waitingSince,locale,Date.parse(data.asOf))}</small></div>
+          <span className="badge" data-tone="attention">{number(queue.waiting)}</span>
+          <button className="secondary" aria-expanded={matching===queue.connectionId} onClick={()=>setMatching(open=>open===queue.connectionId?undefined:queue.connectionId)}>{matchingWords[locale].open}</button>
+        </li>)}</ul>
+        {matching&&data.inboundReview.some(queue=>queue.connectionId===matching)&&<MessagingInboundReview key={matching} connectionId={matching} locale={locale} api={api}/>}
+      </section>}
       <div className="dashboard-lanes">
       <section className="panel dashboard-data"><h2><Icon name="leads"/>{t.recent}</h2>
         {data.recent.length ? <div className="table-scroll"><table><thead><tr><th scope="col">{t.lead}</th><th scope="col">{t.time}</th></tr></thead>

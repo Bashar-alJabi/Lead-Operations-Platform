@@ -1,3 +1,4 @@
+import { codeText } from './error-text.js';
 import {useEffect,useRef,useState} from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Review={submission_id:string;version:number;error_code:string;sheet_index:number;row_number:number};
@@ -23,7 +24,7 @@ export function ImportContactReviewWorkspace({locale,api,onOpenLead}:{locale:'ar
  useEffect(()=>{void list();return()=>{epoch.current++;};},[]);
  return <section className="panel" data-import-contact-reviews><h3>{t.title}</h3><p>{t.hint}</p>{busy&&<p role="status">{t.busy}</p>}{error&&<p role="alert">{t.error}</p>}
   <div className="actions"><button disabled={busy||Boolean(pending)} onClick={()=>void list()}>{t.reload}</button>{next&&<button disabled={busy||Boolean(pending)} onClick={()=>void list(next)}>{t.more}</button>}{pending&&<><button disabled={busy} onClick={()=>void submit(pending)}>{t.same}</button><button disabled={busy} onClick={()=>{setPending(null);void list();}}>{t.forget}</button></>}</div>
-  {!busy&&!items.length&&!error&&<p>{t.empty}</p>}<ul>{items.map(r=><li key={r.submission_id}>{r.submission_id} · {r.sheet_index+1}:{r.row_number} · {r.error_code}<button disabled={busy||Boolean(pending)} onClick={()=>void open(r)}>{t.open} · {r.submission_id.slice(0,8)}</button></li>)}</ul>
+  {!busy&&!items.length&&!error&&<p>{t.empty}</p>}<ul>{items.map(r=><li key={r.submission_id}>{r.submission_id} · {r.sheet_index+1}:{r.row_number} · {codeText(r.error_code,locale)}<button disabled={busy||Boolean(pending)} onClick={()=>void open(r)}>{t.open} · {r.submission_id.slice(0,8)}</button></li>)}</ul>
   {selected&&<div data-import-contact-candidates><h4>{t.candidates}</h4>{admin?<p>{t.admin}</p>:<><label>{t.choose}<select disabled={busy||Boolean(pending)} value={contact} onChange={e=>setContact(e.target.value)}><option value="">—</option>{candidates.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone} · {c.email}</option>)}</select></label>
    {candidateNext&&<button disabled={busy||Boolean(pending)} onClick={()=>void open(selected,candidateNext)}>{t.next}</button>}<label>{t.reason}<input maxLength={500} value={reason} disabled={busy||Boolean(pending)} onChange={e=>setReason(e.target.value)}/></label>
    <button disabled={busy||Boolean(pending)||!contact||!reason.trim()} onClick={()=>{if(window.confirm(t.confirm))void submit({id:selected.submission_id,body:{version:selected.version,requestId:crypto.randomUUID(),contactId:contact,reason:reason.trim()}});}}>{t.resolve}</button></>}</div>}

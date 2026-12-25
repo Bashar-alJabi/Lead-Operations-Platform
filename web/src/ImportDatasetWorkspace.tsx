@@ -1,3 +1,4 @@
+import { importAccessLost } from './import-access.js';
 import {useEffect,useRef,useState} from 'react';
 import {ImportExecutionWorkspace} from './ImportExecutionWorkspace.js';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
@@ -11,7 +12,7 @@ const words={
 export function ImportDatasetWorkspace({locale,api,fileId,onAccessLost,onOpenLead,onContactReviews}:{locale:'ar'|'en'|'fr';api:Api;fileId:string;onAccessLost:()=>void;onOpenLead:(id:string)=>void;onContactReviews:()=>void}){
  const t=words[locale],root='/api/lead-imports/'+fileId+'/approved-datasets',epoch=useRef(0),[items,setItems]=useState<Dataset[]>([]),[next,setNext]=useState<string|null>(null),[dataset,setDataset]=useState<string|null>(null),[rows,setRows]=useState<Receipt[]>([]),[cursor,setCursor]=useState<{sheet:number;row:number}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  function fail(reason:unknown){setItems([]);setNext(null);setRows([]);setDataset(null);setCursor(null);setError(true);
-  if(/\b(?:AUTH_REQUIRED|IMPORT_ACCESS_REVOKED|IMPORT_CONTEXT_CHANGED|IMPORT_SCOPE_NOT_AVAILABLE|IMPORT_FILE_NOT_FOUND|FORBIDDEN)\b/.test(String(reason)))onAccessLost();}
+  if(importAccessLost(reason))onAccessLost();}
  async function list(after?:string){const e=++epoch.current;setBusy(true);setError(false);setRows([]);setDataset(null);setCursor(null);
   try{const d=await api<{items:Dataset[];nextId:string|null}>(root+(after?'?after='+after:''));if(e===epoch.current){setItems(d.items);setNext(d.nextId);}}
   catch(reason){if(e===epoch.current)fail(reason);}finally{if(e===epoch.current)setBusy(false);}}

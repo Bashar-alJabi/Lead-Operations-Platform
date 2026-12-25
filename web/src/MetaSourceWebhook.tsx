@@ -1,3 +1,5 @@
+import { codeText } from './error-text.js';
+import { stateText } from './state-text.js';
 import { useEffect,useState } from 'react';
 import { reasonText } from './reason-text';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
@@ -75,10 +77,10 @@ export function MetaSourceWebhook({ locale,connection,page,api,changed }:{ local
       {!health.appIdConfigured && <p>{t.app}</p>}<p>{words.hint}</p><p>{t.pending}: {health.pending} · {t.last}: {health.lastIncomingAt ?? '—'} · {t.oldest}: {health.oldestPendingAt ?? '—'}</p>
       <p>{words.retrieved}: {health.retrieved} · {words.running}: {health.running} · {words.failed}: {health.failed} · {words.blocked}: {health.blocked}</p>
       {health.intakeReady && <p>{locale==='ar' ? 'المصدر جاهز لمعالجة بيانات Campaign مفعلة. تابع نتائج الإنشاء في مراجعة المصدر.' : locale==='fr' ? 'Source prête pour une campagne active. Consultez les résultats dans la revue source.' : 'Source is ready for an active campaign. Check creation results in Source review.'}</p>}
-      {page && <p>{t.subscription}: {health.subscription ? !health.subscription.current ? t.stale : health.subscription.state==='SUCCEEDED' ? health.subscription.subscribed ? t.on : t.off : health.subscription.state : t.unknown}{health.subscription?.error_code && ` · ${health.subscription.error_code}`}</p>}</>}
+      {page && <p>{t.subscription}: {health.subscription ? !health.subscription.current ? t.stale : health.subscription.state==='SUCCEEDED' ? health.subscription.subscribed ? t.on : t.off : health.subscription.state : t.unknown}{health.subscription?.error_code && ` · ${codeText(health.subscription.error_code,locale)}`}</p>}</>}
     <div className="actions"><button disabled={busy} onClick={()=>void run(refresh)}>{t.refresh}</button><button disabled={busy || !allowed} onClick={()=>void run(()=>check(false))}>{t.test}</button>
       <button disabled={busy || !allowed} onClick={()=>void run(()=>check(true))}>{t.subscribe}</button></div>
-    {page && <><h5>{t.history}</h5>{!attempts.length && <p>{t.empty}</p>}<ul>{attempts.map((a)=><li key={a.id}>{a.action} · {a.state} · {a.subscribed==null ? '—' : a.subscribed ? t.on : t.off} · {a.started_at}{a.error_code && ` · ${a.error_code}`}</li>)}</ul>
+    {page && <><h5>{t.history}</h5>{!attempts.length && <p>{t.empty}</p>}<ul>{attempts.map((a)=><li key={a.id}>{stateText(a.action,locale)} · {stateText(a.state,locale)} · {a.subscribed==null ? '—' : a.subscribed ? t.on : t.off} · {a.started_at}{a.error_code && ` · ${codeText(a.error_code,locale)}`}</li>)}</ul>
       {cursor && <button disabled={busy} onClick={()=>void run(()=>history(cursor))}>{t.more}</button>}</>}
     <h5>{x.title}{health && health.exceptions>0 && <> · {health.exceptions}</>}</h5>{!exceptions.length ? <p>{x.empty}</p> : <p>{x.help}</p>}
     {!!health?.unknownPageExceptions && <p role="status">{x.unknown}</p>}
@@ -89,9 +91,9 @@ export function MetaSourceWebhook({ locale,connection,page,api,changed }:{ local
         : <button className="secondary" disabled={busy} onClick={()=>setClosing({ id:item.id,reason:'' })}>{x.dismiss}</button>}</li>)}</ul>
     {exceptionCursor && <button disabled={busy} onClick={()=>void run(()=>held(exceptionCursor))}>{t.more}</button>}
     <h5>{t.events}</h5>{!events.length && <p>{t.empty}</p>}<ul>{events.map((e)=><li key={e.id}>Page {e.external_page_id} · Form {e.external_form_id} · Lead {e.external_lead_id} · {e.source_created_at} · {e.received_at}
-      <p>{e.state} · {words.attempts}: {e.attempts}{e.error_code && ` · ${e.error_code}`}{e.submission_id && <span> · Submission {e.submission_id}</span>}</p>
+      <p>{stateText(e.state,locale)} · {words.attempts}: {e.attempts}{e.error_code && ` · ${codeText(e.error_code,locale)}`}{e.submission_id && <span> · Submission {e.submission_id}</span>}</p>
       <button disabled={busy} onClick={()=>void run(()=>retrievalHistory(e.id))}>{words.details}</button>
-      {eventId===e.id && <section className="panel"><ul>{retrievalAttempts.map((a)=><li key={a.attempt_number}>#{a.attempt_number} · {a.state} · {a.started_at}{a.error_code && ` · ${a.error_code}`}</li>)}</ul>
+      {eventId===e.id && <section className="panel"><ul>{retrievalAttempts.map((a)=><li key={a.attempt_number}>#{a.attempt_number} · {stateText(a.state,locale)} · {a.started_at}{a.error_code && ` · ${codeText(a.error_code,locale)}`}</li>)}</ul>
         {beforeAttempt && <button disabled={busy} onClick={()=>void run(()=>retrievalHistory(e.id,beforeAttempt))}>{t.more}</button>}
         {['FAILED','BLOCKED'].includes(e.state) && <><label>{words.reason}<input aria-label={words.reason} value={reason} maxLength={500} onChange={(v)=>setReason(v.target.value)}/></label>
           <button disabled={busy || !reason.trim() || connection.status==='DISABLED'} onClick={()=>void run(()=>retry(e))}>{words.retry}</button></>}

@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useFinancialRefresh } from './useFinancialRefresh.js';
 import { useEffect,useRef,useState } from 'react';
 import { EnrollmentEvidence, type EnrollmentConfirmation } from './EnrollmentEvidence.js';
@@ -22,6 +24,7 @@ const copy={
   transaction:['مرجع الحركة البنكية المسوّاة','Settled bank transaction ID','Identifiant de l’opération bancaire réglée'],settled:['وقت التسوية في البنك','Bank settlement time','Date du règlement bancaire'],
   attest:['راجعت سجل البنك المستقل وطابقت المستفيد والمرجع والمال؛ لم أعتمد تصريح العميل أو صورة إيصال','I reviewed the independent bank record and matched beneficiary, reference and money; I did not rely on a customer claim or receipt image',
     'J’ai vérifié le relevé bancaire indépendant et rapproché bénéficiaire, référence et montant ; aucune déclaration client ou image de reçu ne suffit'],
+  liveCheckPending:['لم يُختبر مع البنك الحقيقي بعد. يحتاج بيانات اتصال واعتمادًا من خارج المنصة','Not yet tested with the real bank. This needs external credentials and approval','Pas encore testé avec la vraie banque. Des identifiants et un accord externes sont nécessaires'],
   approve:['اعتماد التحويل بعد التحقق البنكي','Approve after bank verification','Approuver après vérification bancaire'],
   source:['مصدر مصرفي آلي معتمد، اختياري','Approved automatic bank source, optional','Source bancaire automatique approuvée, facultative'],
   sourceNote:['لا Bank API مفترضة. يتطلب connector مستقلًا موثوقًا، ومفتاح HMAC مخصصًا. الإعداد ليس Live Verification.',
@@ -62,6 +65,7 @@ type Transfer={ id:string;reference:string;method_name:string;amount:string;curr
   archived?:boolean;origin_branch?:string|null };
 type SettlementConflict={key:string;source:'AUTHORIZED_MANUAL'|'TRUSTED_FEED';transaction_id:string;settled_at:string;reason:string|null;review_code:string};
 
+const environmentLabel = { en:'Environment',ar:'البيئة',fr:'Environnement' };
 export function BankTransferSetup({ locale,api,branches,initialId }:Props&{ branches:{ id:string;name:string }[];initialId?:string }) {
   const t=labels(locale);const [items,setItems]=useState<Account[]>([]),[cursor,setCursor]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [name,setName]=useState(''),[branch,setBranch]=useState(''),[mode,setMode]=useState('TEST'),[beneficiary,setBeneficiary]=useState(''),[account,setAccount]=useState(''),[bank,setBank]=useState(''),[instructions,setInstructions]=useState(''),[currencies,setCurrencies]=useState(''),[reason,setReason]=useState('');
@@ -83,7 +87,7 @@ export function BankTransferSetup({ locale,api,branches,initialId }:Props&{ bran
     <form onSubmit={(e)=>{ e.preventDefault();void run(async()=>{ if(editing)await api(`/api/payments/bank-accounts/${editing.id}`,{ method:'PUT',body:JSON.stringify({ name,instructions,active:editing.active,version:editing.version,reason }) });else await api('/api/payments/bank-accounts',post({ name,branchId:branch,mode,beneficiary,accountIdentifier:account,bankName:bank,instructions,currencies:currencies.split(',').map((s)=>s.trim().toUpperCase()),active:true,reason }));setEditing(null);setName('');setAccount('');await load();if(selected)setSelected(null); }); }}>
       <label>{t('name')}<input aria-label={t('name')} required maxLength={100} value={name} onChange={(e)=>setName(e.target.value)} /></label>
       <label>{t('branch')}<select disabled={!!editing} aria-label={t('branch')} required value={branch} onChange={(e)=>setBranch(e.target.value)}><option value="">{t('choose')}</option>{branches.map((b)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-      <label>TEST / LIVE<select disabled={!!editing} aria-label="Bank environment" value={mode} onChange={(e)=>setMode(e.target.value)}><option>TEST</option><option>LIVE</option></select></label>
+      <label>{environmentLabel[locale]}<select disabled={!!editing} aria-label={environmentLabel[locale]} value={mode} onChange={(e)=>setMode(e.target.value)}>{['TEST','LIVE'].map((value)=><option key={value} value={value}>{stateText(value,locale)}</option>)}</select></label>
       <label>{t('beneficiary')}<input disabled={!!editing} aria-label={t('beneficiary')} required maxLength={160} value={beneficiary} onChange={(e)=>setBeneficiary(e.target.value)} /></label>
       <label>{t('account')}<input disabled={!!editing} aria-label={t('account')} required minLength={3} maxLength={200} value={account} onChange={(e)=>setAccount(e.target.value)} /></label>
       <label>{t('bank')}<input disabled={!!editing} aria-label={t('bank')} required maxLength={160} value={bank} onChange={(e)=>setBank(e.target.value)} /></label>
@@ -91,7 +95,7 @@ export function BankTransferSetup({ locale,api,branches,initialId }:Props&{ bran
       <label>{t('currencies')}<input disabled={!!editing} aria-label={t('currencies')} required value={currencies} onChange={(e)=>setCurrencies(e.target.value)} /></label>
       <label>{t('reason')}<input aria-label={t('reason')} required minLength={3} maxLength={500} value={reason} onChange={(e)=>setReason(e.target.value)} /></label><button disabled={busy}>{t('save')}</button>
     </form>{editing && <button disabled={busy} onClick={()=>{ setEditing(null);setName('');setAccount(''); }}>{t('cancel')}</button>}<button disabled={busy} onClick={()=>void run(()=>load())}>{t('accountRefresh')}</button>
-    <ul>{items.map((a)=><li key={a.id} data-bank-account={a.id}><strong>{a.name} · {a.mode} · {a.active ? 'ACTIVE' : 'DISABLED'}</strong><p>{a.beneficiary} · {a.account_identifier} · {a.bank_name}</p>
+    <ul>{items.map((a)=><li key={a.id} data-bank-account={a.id}><strong>{a.name} · {stateText(a.mode,locale)} · {stateText(a.active ? 'ACTIVE' : 'DISABLED',locale)}</strong><p>{a.beneficiary} · {a.account_identifier} · {a.bank_name}</p>
       <button disabled={busy} onClick={()=>{ setEditing(a);setName(a.name);setBranch(a.branch_id);setMode(a.mode);setBeneficiary(a.beneficiary);setAccount(a.account_identifier);setBank(a.bank_name);setInstructions(a.instructions);setCurrencies(a.currencies.join(','));setReason(''); }}>{t('edit')}</button>
       <button disabled={busy} onClick={()=>void run(()=>detail(a))}>{t('details')}</button><button disabled={busy || reason.trim().length<3} onClick={()=>void run(async()=>{ await api(`/api/payments/bank-accounts/${a.id}`,{ method:'PUT',body:JSON.stringify({ name:a.name,instructions:a.instructions,active:!a.active,version:a.version,reason }) });await load();if(selected?.id===a.id)setSelected(null); })}>{t(a.active ? 'disable' : 'enable')}</button></li>)}</ul>
     {cursor && <button disabled={busy} onClick={()=>void run(()=>load(cursor))}>{t('more')}</button>}
@@ -101,15 +105,15 @@ export function BankTransferSetup({ locale,api,branches,initialId }:Props&{ bran
         <label>{t('secret')}<input type="password" autoComplete="new-password" aria-label={t('secret')} required minLength={32} maxLength={256} value={secret} onChange={(e)=>setSecret(e.target.value)} /></label>
         <label><input type="checkbox" checked={approved} onChange={(e)=>setApproved(e.target.checked)} />{t('trust')}</label><button disabled={busy || !approved || !selected.active}>{t('connect')}</button>
       </form><button disabled={busy || reason.trim().length<3} onClick={()=>void run(async()=>{ await api(`/api/payments/bank-accounts/${selected.id}/disable-source`,post({ reason }));await detail(selected); })}>{t('disableSource')}</button>
-      {sources.map((s)=><p key={s.id}>{s.description} · {s.active ? 'ACTIVE' : 'DISABLED'} · {s.verification}<br/><code>{s.callbackUrl}</code></p>)}
+      {sources.map((s)=><p key={s.id}>{s.description} · {stateText(s.active ? 'ACTIVE' : 'DISABLED',locale)} · {t('liveCheckPending')}<br/><code>{s.callbackUrl}</code></p>)}
       {sourceCursor && <button disabled={busy} onClick={()=>void run(async()=>{ const p=await api<{ items:Source[];nextCursor:string|null }>(`/api/payments/bank-accounts/${selected.id}/sources?cursor=${encodeURIComponent(sourceCursor)}`);setSources((old)=>[...old,...p.items]);setSourceCursor(p.nextCursor); })}>{t('more')}</button>}
       <button disabled={busy} onClick={()=>void run(()=>detail(selected))}>{t('refresh')}</button>
-      <ul>{events.map((e)=><li key={e.id} data-bank-event={e.id}>{e.reference} · {e.amount} {e.currency} · {e.state} · {e.error_code} · {e.attempts}
+      <ul>{events.map((e)=><li key={e.id} data-bank-event={e.id}>{e.reference} · {e.amount} {e.currency} · {stateText(e.state,locale)} · {codeText(e.error_code,locale)} · {e.attempts}
         <button disabled={busy} onClick={()=>void run(async()=>setAttempts((await api<{ items:Attempt[] }>(`/api/payments/bank-accounts/${selected.id}/events/${e.id}/attempts`)).items))}>{t('attempts')}</button>
         {e.state==='NEEDS_ATTENTION' && !['BANK_NON_SETTLEMENT_CONFLICT','BANK_SETTLEMENT_PREDATES_REQUEST'].includes(e.error_code ?? '') && <button disabled={busy || e.attempts>=5 || reason.trim().length<3} onClick={()=>void run(async()=>{ await api(`/api/payments/bank-accounts/${selected.id}/events/${e.id}/retry`,post({ version:e.version,reason }));await detail(selected); })}>{t('retry')}</button>}</li>)}</ul>
       {eventCursor && <button disabled={busy} onClick={()=>void run(async()=>{ const p=await api<{ items:Event[];nextCursor:string|null }>(`/api/payments/bank-accounts/${selected.id}/events?cursor=${encodeURIComponent(eventCursor)}`);setEvents((old)=>[...old,...p.items]);setEventCursor(p.nextCursor); })}>{t('more')}</button>}
-      <ul>{attempts.map((a)=><li key={a.number}>{a.number} · {a.outcome} · {a.error_code} · {a.finished_at}</li>)}</ul>
-      <ul>{history.map((h)=><li key={h.version}>{h.version} · {h.created_at} · {h.snapshot.active ? 'ACTIVE' : 'DISABLED'}<p>{h.snapshot.beneficiary} · {h.snapshot.account_identifier} · {h.snapshot.mode}</p><p>{h.snapshot.instructions}</p><p>{h.snapshot.reason}</p></li>)}</ul>
+      <ul>{attempts.map((a)=><li key={a.number}>{a.number} · {stateText(a.outcome,locale)} · {codeText(a.error_code,locale)} · {a.finished_at}</li>)}</ul>
+      <ul>{history.map((h)=><li key={h.version}>{h.version} · {h.created_at} · {stateText(h.snapshot.active ? 'ACTIVE' : 'DISABLED',locale)}<p>{h.snapshot.beneficiary} · {h.snapshot.account_identifier} · {stateText(h.snapshot.mode,locale)}</p><p>{h.snapshot.instructions}</p><p>{h.snapshot.reason}</p></li>)}</ul>
       {historyVersion && <button disabled={busy} onClick={()=>void run(async()=>{ const p=await api<{ items:AccountHistory[];nextVersion:number|null }>(`/api/payments/bank-accounts/${selected.id}/history?before=${historyVersion}`);setHistory((old)=>[...old,...p.items]);setHistoryVersion(p.nextVersion); })}>{t('more')}</button>}
     </section>}
   </section>;
@@ -142,15 +146,15 @@ export function LeadBankTransfers({ leadId,role,locale,api,revision,active }:Pro
   useEffect(()=>{ generation.current++;setItems([]);setMethods([]);setSelected(null);setUnpaid(null);setConflicts(null);setMethodId('');setAmount('');setCurrency('');setRequestId(crypto.randomUUID());void run(async()=>{ await Promise.all([load(),loadMethods()]); });return ()=>{ generation.current++; }; },[leadId,api]);
   return <section data-bank-transfers><h3>{t('title')}</h3><p>{t('note')}</p>{(error||refreshError) && <p role="alert">{error||refreshError}</p>}
     <form onSubmit={(e)=>{ e.preventDefault();void run(async()=>{ await api(`/api/leads/${leadId}/bank-transfers`,post({ requestId,methodId,methodVersion:selectedMethod?.version,amount,currency }));setRequestId(crypto.randomUUID());await load(); }); }}>
-      <label>{t('method')}<select aria-label={t('method')} required disabled={busy} value={methodId} onChange={(e)=>{ setMethodId(e.target.value);setCurrency('');setRequestId(crypto.randomUUID()); }}><option value="">{t('choose')}</option>{methods.map((m)=><option key={m.id} value={m.id} disabled={!m.preparationAvailable}>{m.name} · {m.mode}</option>)}</select></label>
+      <label>{t('method')}<select aria-label={t('method')} required disabled={busy} value={methodId} onChange={(e)=>{ setMethodId(e.target.value);setCurrency('');setRequestId(crypto.randomUUID()); }}><option value="">{t('choose')}</option>{methods.map((m)=><option key={m.id} value={m.id} disabled={!m.preparationAvailable}>{m.name} · {stateText(m.mode,locale)}</option>)}</select></label>
       <label>{t('amount')}<input aria-label={t('amount')} required disabled={busy} maxLength={32} inputMode="decimal" value={amount} onChange={(e)=>{ setAmount(e.target.value);setRequestId(crypto.randomUUID()); }} /></label>
       <label>{t('currency')}<select aria-label={t('currency')} required disabled={busy} value={currency} onChange={(e)=>{ setCurrency(e.target.value);setRequestId(crypto.randomUUID()); }}><option value="">{t('choose')}</option>{selectedMethod?.currencies.map((c)=><option key={c}>{c}</option>)}</select></label><button disabled={busy || !selectedMethod?.preparationAvailable}>{t('request')}</button>
     </form>{methodCursor && <button disabled={busy} onClick={()=>void run(()=>loadMethods(methodCursor))}>{t('more')}</button>}
     <button disabled={busy} onClick={()=>void run(()=>load())}>{t('refresh')}</button>{copied && <p role="status">{t('copied')}</p>}
-    <ul>{items.map((r)=><li key={r.id} data-bank-transfer={r.id}><strong>{r.method_name} · {r.amount} {r.currency} · {r.mode}</strong>
+    <ul>{items.map((r)=><li key={r.id} data-bank-transfer={r.id}><strong>{r.method_name} · {r.amount} {r.currency} · {stateText(r.mode,locale)}</strong>
       {r.archived && <p>{locale==='ar' ? 'سجل الفرع الأصلي' : locale==='fr' ? 'Historique de l’agence d’origine' : 'Original branch history'} · {r.origin_branch}</p>}
       <p>{t('reference')}: <code>{r.reference}</code></p><p>{r.beneficiary} · {r.account_identifier} · {r.bank_name}</p><p>{r.instructions}</p>
-      {r.payment_id ? <><p>{t('payment')}: {r.payment_state}</p>
+      {r.payment_id ? <><p>{t('payment')}: {stateText(r.payment_state,locale)}</p>
         {r.confirmed_at && <p>{t('confirmedAt')}: <time dateTime={r.confirmed_at}>{new Date(r.confirmed_at).toLocaleString(locale)}</time></p>}
         {r.enrollment_id && <p>{t('enrollment')}: <bdi>{r.enrollment_id}</bdi></p>}
         {r.enrolled_at && <p>{t('enrolledAt')}: <time dateTime={r.enrolled_at}>{new Date(r.enrolled_at).toLocaleString(locale)}</time></p>}<p>{t(r.confirmation_source==='AUTHORIZED_MANUAL' ? 'manual' : 'feed')} · {r.transaction_id}</p>{r.settled_at && <p>{t('settledAt')}: <time dateTime={r.settled_at}>{new Date(r.settled_at).toLocaleString(locale)}</time></p>}<p>{r.reason}</p></> :

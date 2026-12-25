@@ -13,7 +13,7 @@ import { prepareManualFieldValues, storeManualFieldValues, type ManualFieldInput
 import { isImportCampaignSource } from '../intake-fields.js';
 import { registerCampaignRoutes } from './campaigns.js';
 import { registerBranchTimezoneRoutes } from './branch-timezone.js';
-import {leadOperationalScope,leadPredicate,prepareLeadFilter,operationalFilterProperties,type LeadFilter} from '../lead-query.js';
+import {customerWaitingSince,humanQueueConversation,leadOperationalScope,leadPredicate,prepareLeadFilter,operationalFilterProperties,type LeadFilter} from '../lead-query.js';
 import {financialActivityVisible,leadActivityBoundary} from '../lead-activity.js';
 import {campaignTableFieldAccess,maxLeadTableFields,readCampaignTableFields} from '../lead-table-fields.js';
 import {reportingPayments} from '../financial-reporting.js';
@@ -21,7 +21,7 @@ import {agentFinancialLiveOnly} from '../payments/visibility.js';
 
 const idParam = { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
 const pageQuery={type:'object',additionalProperties:false,properties:{...operationalFilterProperties,
- page:{type:'integer',minimum:1,maximum:1000000},limit:{type:'integer',minimum:1,maximum:100},cursor:{type:'string',maxLength:256},sort:{enum:['CREATED_DESC','CREATED_ASC']},
+ page:{type:'integer',minimum:1,maximum:1000000},limit:{type:'integer',minimum:1,maximum:100},cursor:{type:'string',maxLength:256},sort:{enum:['CREATED_DESC','CREATED_ASC','WAITING']},
  tableFields:{type:'boolean'},fieldColumn:{type:'array',maxItems:maxLeadTableFields,uniqueItems:true,items:{type:'string',format:'uuid'}}}} as const;
 
 export function registerOperationsRoutes(app: FastifyInstance, db: Database): void {
@@ -153,8 +153,8 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
     });
   });
 
-  app.get<{Querystring:LeadFilter&{page?:number;limit?:number;cursor?:string;sort?:'CREATED_DESC'|'CREATED_ASC';tableFields?:boolean;fieldColumn?:string[]}}>('/api/leads',{schema:{querystring:pageQuery}},async request=>{
-   const actor=await principalFromRequest(request,db),q=request.query,limit=q.limit??30,ascending=q.sort==='CREATED_ASC';
+  app.get<{Querystring:LeadFilter&{page?:number;limit?:number;cursor?:string;sort?:'CREATED_DESC'|'CREATED_ASC'|'WAITING';tableFields?:boolean;fieldColumn?:string[]}}>('/api/leads',{schema:{querystring:pageQuery}},async request=>{
+   const actor=await principalFromRequest(request,db),q=request.query,limit=q.limit??30,byWaiting=q.sort==='WAITING'&&q.humanQueue!==undefined,ascending=byWaiting||q.sort==='CREATED_ASC';
    if(q.page && q.cursor) throw new HttpError(400,'INVALID_PAGINATION');
    const cursor=decodeCursor(q.cursor);
    return db.begin(async tx=>{
@@ -162,20 +162,23 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
     if(q.page || q.q?.trim()) await tx`SET LOCAL statement_timeout='8s'`;
     if(!await currentPaymentSession(tx,actor,request))throw new HttpError(403,'LEAD_QUERY_ACCESS_REVOKED');const field=await prepareLeadFilter(tx,actor,q);
     const predicate=leadPredicate(tx,actor,q,field);
+    const waitingSince=q.humanQueue ? tx`(SELECT min(${customerWaitingSince(tx)}) FROM operational_conversation cv WHERE cv.lead_id=l.id
+      AND ${humanQueueConversation(tx,actor,q.humanQueue)})` : tx`NULL::timestamptz`;
+    const order=byWaiting ? waitingSince : tx`l.created_at`;
     const total=q.page
       ? Number((await tx`SELECT count(*) AS total FROM lead l
          JOIN campaign ON campaign.id=l.campaign_id AND campaign.organization_id=l.organization_id
          LEFT JOIN contact c ON c.id=l.contact_id WHERE ${predicate}`)[0]!.total)
       : undefined;
-    const rows=await tx`SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.assigned_agent_id,l.lifecycle,l.version,l.source_kind,l.needs_attention_reason,l.created_at,l.created_at::text AS cursor_at,
+    const rows=await tx`SELECT l.id,l.branch_id,l.campaign_id,l.contact_id,l.assigned_agent_id,l.lifecycle,l.version,l.source_kind,l.needs_attention_reason,l.created_at,${order}::text AS cursor_at,${waitingSince} AS waiting_since,
      automation_review_pending(l.id,l.branch_id,l.campaign_id) AS automation_review_pending,
      campaign.name AS campaign_name,c.name AS contact_name,c.phone,c.email,
      (SELECT min(f.due_at) FROM follow_up f WHERE f.lead_id=l.id AND f.status='OPEN') AS next_followup_at
      FROM lead l JOIN campaign ON campaign.id=l.campaign_id AND campaign.organization_id=l.organization_id
      LEFT JOIN contact c ON c.id=l.contact_id WHERE ${predicate} AND
-      (${cursor?.timestamp??null}::text::timestamptz IS NULL OR ${ascending} AND (l.created_at,l.id)>(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid)
-       OR NOT ${ascending} AND (l.created_at,l.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
-     ORDER BY l.created_at ${tx.unsafe(ascending?'ASC':'DESC')},l.id ${tx.unsafe(ascending?'ASC':'DESC')} LIMIT ${limit+1} OFFSET ${q.page?(q.page-1)*limit:0}`;
+      (${cursor?.timestamp??null}::text::timestamptz IS NULL OR ${ascending} AND (${order},l.id)>(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid)
+       OR NOT ${ascending} AND (${order},l.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
+     ORDER BY ${order} ${tx.unsafe(ascending?'ASC':'DESC')},l.id ${tx.unsafe(ascending?'ASC':'DESC')} LIMIT ${limit+1} OFFSET ${q.page?(q.page-1)*limit:0}`;
     const items=rows.slice(0,limit),last=items.at(-1);
     const nextCursor=rows.length>limit&&last?encodeCursor({timestamp:last.cursor_at,id:last.id}):null;
     const pagination={nextCursor,...(total===undefined?{}:{total})};

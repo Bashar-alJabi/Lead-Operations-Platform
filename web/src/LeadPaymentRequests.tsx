@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useFinancialRefresh } from './useFinancialRefresh.js';
 import { useEffect, useRef, useState } from 'react';
 import { approvalLabel,type ApprovalAction } from './paymentApproval.js';
@@ -79,23 +81,23 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage,revisio
     <button className="secondary" disabled={busy} onClick={()=>void action(async()=>{ await loadMethods();await loadRequests(); })}>{t.refresh}</button>
     <form onSubmit={(e)=>{ e.preventDefault();void action(save); }}><label>{t.method}<select aria-label={t.method} required disabled={busy} value={methodId}
       onChange={(e)=>{ const id=e.target.value;setMethodId(id);setPlan('');setCurrency(methods.find((m)=>m.id===id)?.currencies[0] ?? '');setNotice(false); }}>
-      <option value="">{t.choose}</option>{methods.map((m)=><option key={m.id} value={m.id} disabled={!m.preparationAvailable}>{m.name} · {m.mode}{m.preparationAvailable ? '' : ' · '+t.unavailable}</option>)}</select></label>
+      <option value="">{t.choose}</option>{methods.map((m)=><option key={m.id} value={m.id} disabled={!m.preparationAvailable}>{m.name} · {stateText(m.mode,locale)}{m.preparationAvailable ? '' : ' · '+t.unavailable}</option>)}</select></label>
       <label>{t.amount}<input aria-label={t.amount} inputMode="decimal" required maxLength={32} value={amount} disabled={busy} onChange={(e)=>{ setAmount(e.target.value);setNotice(false); }} /></label><p>{t.hint}</p>
       <label>{t.currency}<select aria-label={t.currency} required disabled={busy || !selected} value={currency} onChange={(e)=>{ setCurrency(e.target.value);setNotice(false); }}>
         <option value="">—</option>{selected?.currencies.map((code)=><option key={code}>{code}</option>)}</select></label>
       {selected?.provider==='ALMA' && <><p>{a.note}</p><label>{a.plan}<select aria-label={a.plan} required disabled={busy} value={plan} onChange={(e)=>setPlan(e.target.value)}><option value="">{t.choose}</option>
         {selected.plans.map((p)=><option key={planKey(p)} value={planKey(p)}>{p.installments} {a.count} · {p.deferredMonths} {a.months} · {p.deferredDays} {a.days}</option>)}</select></label></>}
       <button disabled={busy || !selected?.preparationAvailable || selected.provider==='ALMA' && !plan}>{t.prepare}</button></form>
-    <ul>{methods.filter((m)=>!m.preparationAvailable).map((m)=><li key={m.id}>{m.name} · {m.mode}: {m.issues.map((issue)=><bdi key={issue}>{issue} </bdi>)}</li>)}</ul>
+    <ul>{methods.filter((m)=>!m.preparationAvailable).map((m)=><li key={m.id}>{m.name} · {stateText(m.mode,locale)}: {m.issues.map((issue)=><bdi key={issue}>{issue} </bdi>)}</li>)}</ul>
     {methodCursor && <button className="secondary" disabled={busy} onClick={()=>void action(()=>loadMethods(methodCursor))}>{t.moreMethods}</button>}
     {!items.length && !busy && !error && <p>{t.empty}</p>}<ul className="payment-request-history">{items.map((item)=><li key={item.id} data-payment-request={item.id}>
-      {item.methodName} · <strong><bdi>{item.mode}</bdi></strong> · <bdi>{item.amount} {item.currency}</bdi> · {states[locale][item.state as keyof typeof states.en] ?? item.state} · <span>{t.date}: {new Date(item.createdAt).toLocaleString(locale)}</span>
+      {item.methodName} · <strong><bdi>{stateText(item.mode,locale)}</bdi></strong> · <bdi>{item.amount} {item.currency}</bdi> · {states[locale][item.state as keyof typeof states.en] ?? item.state} · <span>{t.date}: {new Date(item.createdAt).toLocaleString(locale)}</span>
       {item.archived && <p>{locale==='ar' ? 'سجل الفرع الأصلي' : locale==='fr' ? 'Historique de l’agence d’origine' : 'Original branch history'} · {item.originBranch}</p>}
-      {item.errorCode && <p><bdi>{item.errorCode}</bdi></p>}
+      {item.errorCode && <p><bdi>{codeText(item.errorCode,locale)}</bdi></p>}
       {item.expiresAt && <p>{financeLabels[locale].expires}: {new Date(item.expiresAt).toLocaleString(locale)}</p>}
       {['PAYPAL','ALMA'].includes(item.provider) && item.customerUrl && !item.expiresAt && <p>{captureLabels[locale].expiry}</p>}
       {item.provider==='ALMA' && <><p>{a.note}</p>{item.plan && <p>{item.plan.installments} {a.count} · {item.plan.deferredMonths} {a.months} · {item.plan.deferredDays} {a.days}</p>}
-        {item.linkSource==='INDEPENDENT_READ' && <p>{a.recovered}</p>}{item.verificationState && <p>{a.read}: <bdi>{item.verificationState} {item.verificationError}</bdi></p>}
+        {item.linkSource==='INDEPENDENT_READ' && <p>{a.recovered}</p>}{item.verificationState && <p>{a.read}: {stateText(item.verificationState,locale)}{item.verificationError && <> · {codeText(item.verificationError,locale)}</>}</p>}
         {(item.state==='NEEDS_ATTENTION' && item.paymentState!=='CONFIRMED' || item.verificationState==='NEEDS_ATTENTION') && <p>{a.review}</p>}
         <button className="secondary" disabled={busy} onClick={()=>void action(()=>readFinancial(item.id))}>{a.history}</button></>}
       {item.customerUrl && <p><a href={item.customerUrl} target="_blank" rel="noopener noreferrer">{financeLabels[locale].open}</a>{' '}
@@ -104,7 +106,7 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage,revisio
       {item.paymentState && <p>{financeLabels[locale].payment}: {states[locale][item.paymentState as keyof typeof states.en] ?? item.paymentState}</p>}
       {item.provider==='PAYPAL' && <p>{captureLabels[locale].note}</p>}
       {item.approvalAction && <p>{approvalLabel(item.approvalAction,locale)} · <bdi>{item.id}</bdi></p>}
-      {item.captureState && <p>{captureLabels[locale].state}: {item.captureState==='ACCEPTED' && item.paymentState!=='CONFIRMED' ? captureLabels[locale].accepted : item.captureState} <bdi>{item.captureError}</bdi></p>}
+      {item.captureState && <p>{captureLabels[locale].state}: {item.captureState==='ACCEPTED' && item.paymentState!=='CONFIRMED' ? captureLabels[locale].accepted : stateText(item.captureState,locale)}{item.captureError && <> · <bdi>{codeText(item.captureError,locale)}</bdi></>}</p>}
       {item.captureAvailable && <button disabled={busy} onClick={()=>void action(async()=>{
         await api(root+'/payment-link-requests/'+item.id+'/capture',{ method:'POST',body:'{}' });await loadRequests();
       })}>{captureLabels[locale].action}</button>}
@@ -116,8 +118,8 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage,revisio
       {item.enrollmentConfirmation && <EnrollmentEvidence confirmation={item.enrollmentConfirmation} locale={locale} />}
       <button className="secondary" disabled={busy} onClick={()=>void action(async()=>{ setAttempts((await api<{ items:typeof attempts }>(root+'/payment-link-requests/'+item.id+'/attempts')).items); })}>{financeLabels[locale].history}</button>
     </li>)}</ul>{copied && <p role="status">{financeLabels[locale].copied}</p>}
-    {!!attempts.length && <ol>{attempts.map((attempt)=><li key={attempt.number}><bdi>{attempt.number}: {attempt.state} {attempt.error_code}</bdi></li>)}</ol>}
-    {financialIntent && <section className="lead-financial-history"><h4>{a.history}</h4><ol>{financialHistory.map((h)=><li key={h.id}><bdi>{h.session_id} · {h.session_status} · {h.payment_status}</bdi> · <time>{new Date(h.verified_at).toLocaleString(locale)}</time></li>)}</ol>
+    {!!attempts.length && <ol>{attempts.map((attempt)=><li key={attempt.number}><bdi>{attempt.number}: {stateText(attempt.state,locale)} {codeText(attempt.error_code,locale)}</bdi></li>)}</ol>}
+    {financialIntent && <section className="lead-financial-history"><h4>{a.history}</h4><ol>{financialHistory.map((h)=><li key={h.id}><bdi>{h.session_id} · {stateText(h.session_status,locale)} · {stateText(h.payment_status,locale)}</bdi> · <time>{new Date(h.verified_at).toLocaleString(locale)}</time></li>)}</ol>
       {financialCursor && <button className="secondary" disabled={busy} onClick={()=>void action(()=>readFinancial(financialIntent,financialCursor))}>{a.more}</button>}</section>}
     {cursor && <button className="secondary" disabled={busy} onClick={()=>void action(()=>loadRequests(cursor))}>{t.more}</button>}
   </section>;

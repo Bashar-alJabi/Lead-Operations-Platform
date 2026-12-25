@@ -403,6 +403,9 @@ html[lang=ar] .auth-story h2{line-height:1.3}
 .auth-card p{color:var(--muted)}
 .session-recovery{inline-size:min(100%,32rem);padding:var(--space-6)}
 .session-recovery h1{margin-block-start:var(--space-5)}
+.session-form{display:grid;gap:var(--space-4);margin-block:var(--space-4)}
+.session-scope{display:contents}
+.session-scope[hidden]{display:none}
 @media(max-width:1120px){
   .command-trigger span,.command-trigger kbd{display:none}
 }

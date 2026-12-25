@@ -104,6 +104,11 @@ test('A Super Admin transfers a lead once with current branch access, private fi
     assert.deepEqual(items.find((entry: {event_type: string}) => entry.event_type==='FIELD_VALUE_CHANGED').detail, {});
     assert.equal(items.find((entry: {event_type: string}) => entry.event_type==='NOTE_ADDED').detail.text, 'Lead context for the next owner');
   }
+  // The new branch is not told who worked on the lead before it arrived.
+  const received = (await api('GET', root+'/activity', undefined, toAgent)).json().items;
+  const earlier = received.find((entry: {event_type: string}) => entry.event_type==='NOTE_ADDED');
+  assert.deepEqual([earlier.actor_name, earlier.system_actor, earlier.from_name, earlier.to_name], [null, null, null, null]);
+  for (const entry of received) for (const hidden of [fromAgent.id, fromManager.id]) assert.equal(JSON.stringify(entry).includes(hidden), false);
   assert.equal((await db`SELECT value FROM lead_field_value WHERE lead_id=${id} AND field_id=${field!.id}`)[0]!.value, 'Original field value');
   const assignment = (await api('GET', root+'/assignments', undefined, toManager)).json().items[0];
   assert.equal(assignment.old_agent_id, null);

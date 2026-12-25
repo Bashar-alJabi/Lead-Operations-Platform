@@ -1,3 +1,4 @@
+import { codeText } from './error-text.js';
 import {useEffect,useRef,useState} from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;type Locale='ar'|'en'|'fr';
 type Timer={version:number;state:string;reason:string|null;elapsedMicroseconds:string;revision:number;waiting:boolean;updatedAt:string;startedAt:string;cursorAt:string;
@@ -20,7 +21,7 @@ export function HandoffSLA({id,locale,revision,api}:{id:string;locale:Locale;rev
  const timer=value?.timer;
  return <section className="panel" data-handoff-sla><h4>{t.title}</h4><p>{t.note}</p><button disabled={busy} onClick={()=>void read()}>{t.read}</button>{error&&<p role="alert">{error}</p>}{value&&!timer&&<p>{t.empty}</p>}{timer&&<div data-handoff-sla-value>
   <p>{state(timer.state)}</p>{!timer.waiting&&<p>{t.historical}</p>}<p>{durationLabel}: <bdi dir="ltr">{minutes(timer.elapsedMicroseconds)}</bdi></p><p>{t.target}: {timer.clock.targetMinutes??t.unset}</p><p><bdi>{timer.clock.timezone}</bdi> · {modeLabel(timer.clock.mode)}</p><p>{t.revision}: {timer.revision}</p><p>{t.checked}: {new Date(timer.updatedAt).toLocaleString(locale)}</p>
-  {timer.reason&&<p dir="ltr">{timer.reason}</p>}<p>{t.failures}: {timer.queue.failureCount} {timer.queue.errorCode}</p><button disabled={busy} onClick={()=>void readHistory()}>{t.history}</button>
+  {timer.reason&&<p dir="ltr">{timer.reason}</p>}<p>{t.failures}: {timer.queue.failureCount} {codeText(timer.queue.errorCode,locale)}</p><button disabled={busy} onClick={()=>void readHistory()}>{t.history}</button>
   {timer.canRetry&&<><label>{t.reason}<input aria-label={t.reason} value={reason} maxLength={500} disabled={busy} onChange={e=>setReason(e.target.value)}/></label><button disabled={busy||reason.trim().length<3} onClick={()=>void retry()}>{t.retry}</button></>}
   {history?.items.map(h=><article key={h.version}><p>{h.version} · {state(h.state)} · {durationLabel}: <bdi dir="ltr">{minutes(h.elapsed_microseconds)}</bdi> · {t.revision}: {h.revision}</p><time>{new Date(h.created_at).toLocaleString(locale)}</time>{h.reason&&<p dir="ltr">{h.reason}</p>}</article>)}{history?.nextVersion&&<button disabled={busy} onClick={()=>void readHistory(true)}>{t.older}</button>}
  </div>}</section>;

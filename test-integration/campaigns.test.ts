@@ -291,7 +291,7 @@ test('Campaign configuration, readiness, scope, concurrency, and history on Post
       await db.begin(async tx => {
         await tx`ALTER TABLE conversation_message DISABLE TRIGGER ai_send_message_guard`;
         await tx`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,body,delivery_state,sent_at)
-          VALUES(${cv},${conn},${sender},'OUTBOUND','AI','Automated','SENT',now()-interval '2 hours'+interval '10 seconds')`;
+          VALUES(${cv},${conn},${sender},'OUTBOUND','AI','Automated','SENT',now()-interval '2 hours'-interval '10 seconds')`;
         await tx`ALTER TABLE conversation_message ENABLE TRIGGER ai_send_message_guard`;
       });
       await db`INSERT INTO conversation_message(conversation_id,connection_id,sender_id,direction,author_type,author_user_id,body,
@@ -299,6 +299,7 @@ test('Campaign configuration, readiness, scope, concurrency, and history on Post
         (${cv},${conn},${sender},'INBOUND','CUSTOMER',NULL,'Question','RECEIVED',NULL,now()-interval '2 hours'),
         (${cv},${conn},${sender},'OUTBOUND','HUMAN',${otherAgent},'Fast reply','SENT',now()-interval '119 minutes',NULL),
         (${cv},${conn},${sender},'OUTBOUND','HUMAN',${otherAgent},'Second reply','SENT',now()-interval '118 minutes',NULL),
+        (${cv},${conn},${sender},'INBOUND','CUSTOMER',NULL,'Another question','RECEIVED',NULL,now()-interval '117 minutes'),
         (${cv},${conn},${sender},'OUTBOUND','HUMAN',${agentA},'Late reply','SENT',now()-interval '80 minutes',NULL)`;
       await db`INSERT INTO follow_up(lead_id,owner_user_id,due_at,created_by,status,completed_by,completed_at) VALUES
         (${fixtureLead},${agentA},now()-interval '1 hour',${agentA},'OPEN',NULL,NULL),

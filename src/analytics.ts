@@ -2,6 +2,7 @@ import type postgres from 'postgres';
 import { currentFinancialPayments, financialCohortScope, type FinancialMode } from './financial-reporting.js';
 import type {Principal} from './security.js';
 import {leadPredicate,type LeadFilter,type PreparedLeadFilter} from './lead-query.js';
+import { staffResponseCtes } from './staff-response.js';
 
 export const analyticsMetrics=['ALL','OPEN','CLOSED','ARCHIVED','ATTENTION','UNASSIGNED','NO_FOLLOW_UP','OVERDUE_FOLLOW_UP','PLATFORM_CONTACTED','AI_CONTACTED','HUMAN_CONTACTED','CUSTOMER_RESPONDED','NO_CUSTOMER_RESPONSE','PAID','ENROLLED','CONVERTED','AI_ANSWERED','HUMAN_ANSWERED','QUALIFICATION_COMPLETE','QUALIFICATION_INCOMPLETE'] as const;
 export type AnalyticsMetric=typeof analyticsMetrics[number];
@@ -53,7 +54,7 @@ export function analyticsCtes(tx:postgres.TransactionSql,actor:Principal,q:LeadF
         AND (${mode}='ALL' OR p.mode=${mode})
     )
  ), cvs AS MATERIALIZED (SELECT cv.id,cv.lead_id,cv.state,cv.controller_type,cv.needs_attention_reason FROM operational_conversation cv JOIN selected s ON s.id=cv.lead_id),
- messages AS MATERIALIZED (SELECT cv.lead_id,m.id,m.direction,m.author_type,m.author_user_id,m.sent_at,m.received_at,m.delivery_state FROM cvs cv JOIN conversation_message m ON m.conversation_id=cv.id),
+ messages AS MATERIALIZED (SELECT cv.lead_id,m.conversation_id,m.ai_notice_action_id,m.id,m.direction,m.author_type,m.author_user_id,m.sent_at,m.received_at,m.delivery_state FROM cvs cv JOIN conversation_message m ON m.conversation_id=cv.id),
  first_contact AS (
   SELECT lead_id,min(sent_at) FILTER(WHERE direction='OUTBOUND') AS first_platform,min(sent_at) FILTER(WHERE direction='OUTBOUND' AND author_type='AI') AS first_ai,
    min(sent_at) FILTER(WHERE direction='OUTBOUND' AND author_type='HUMAN') AS first_human,min(received_at) FILTER(WHERE direction='INBOUND') AS first_inbound
@@ -64,9 +65,12 @@ export function analyticsCtes(tx:postgres.TransactionSql,actor:Principal,q:LeadF
    count(m.id) FILTER(WHERE m.direction='OUTBOUND' AND m.author_type='AI' AND m.sent_at IS NOT NULL) AS ai_attempts,
    count(m.id) FILTER(WHERE m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.sent_at IS NOT NULL AND (${humanActor}::uuid IS NULL OR m.author_user_id=${humanActor})) AS human_attempts,
    extract(epoch FROM min(m.sent_at) FILTER(WHERE m.direction='OUTBOUND' AND m.author_type='AI' AND m.sent_at>=a.first_inbound)-a.first_inbound) AS ai_response_seconds,
-   extract(epoch FROM min(m.sent_at) FILTER(WHERE m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.sent_at>=a.first_inbound
-    AND (${humanActor}::uuid IS NULL OR m.author_user_id=${humanActor}))-a.first_inbound) AS human_response_seconds
+   -- The customer's whole wait, whoever ended it. A person's own speed is in staff_first below.
+   extract(epoch FROM min(m.sent_at) FILTER(WHERE m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.sent_at>=a.first_inbound)-a.first_inbound) AS human_response_seconds
   FROM first_contact a JOIN messages m ON m.lead_id=a.lead_id GROUP BY a.lead_id,a.first_platform,a.first_ai,a.first_human,a.first_inbound
+ ), ${staffResponseCtes(tx,tx`messages`)}, staff_first AS MATERIALIZED (
+  SELECT DISTINCT ON(author_user_id,lead_id) author_user_id,lead_id,sent_at,seconds FROM staff_responses
+   WHERE ${humanActor}::uuid IS NULL OR author_user_id=${humanActor} ORDER BY author_user_id,lead_id,sent_at,id
  ), tasks AS (
   SELECT f.lead_id,count(*) FILTER(WHERE status='OPEN') AS open_tasks,count(*) FILTER(WHERE status='OPEN' AND due_at<statement_timestamp()) AS overdue_tasks,
    count(*) FILTER(WHERE status='OPEN' AND due_at>=statement_timestamp()) AS upcoming_tasks,count(*) FILTER(WHERE status='COMPLETED') AS completed_tasks,

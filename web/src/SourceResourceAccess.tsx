@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect,useRef,useState } from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Locale='ar'|'fr'|'en';
@@ -32,7 +33,7 @@ export function SourceResourceAccess({ connectionId,formId,locale,branches,api }
     await api(root+'/'+branchId,{ method:'PUT',body:JSON.stringify({ version:current?.version ?? 0,active,reason }) });await load();
   }
   return <section className="panel source-resource-access"><h4>{t.title}</h4><p>{t.note}</p>{error && <p role="alert" className="error">{error}</p>}
-    {!items.length && <p>{t.empty}</p>}<ul>{items.map((g)=><li key={g.branch_id}>{g.name} · v{g.version} · {g.active ? 'ACTIVE' : 'INACTIVE'} · {g.change_reason}</li>)}</ul>
+    {!items.length && <p>{t.empty}</p>}<ul>{items.map((g)=><li key={g.branch_id}>{g.name} · v{g.version} · {stateText(g.active ? 'ACTIVE' : 'INACTIVE',locale)} · {g.change_reason}</li>)}</ul>
     {after && <button disabled={busy} onClick={()=>void run(()=>load(after))}>{t.more}</button>}
     <form className="workflow-form" onSubmit={(event)=> { event.preventDefault();void run(save); }}>
       <label>{t.branch}<select aria-label={t.branch} required disabled={busy} value={branchId} onChange={(event)=>setBranchId(event.target.value)}><option value="">—</option>
@@ -40,7 +41,7 @@ export function SourceResourceAccess({ connectionId,formId,locale,branches,api }
       <label className="check-row"><input type="checkbox" disabled={busy} checked={active} onChange={(event)=>setActive(event.target.checked)}/>{t.active}</label>
       <label>{t.reason}<textarea aria-label={t.reason} required maxLength={500} disabled={busy} value={reason} onChange={(event)=>setReason(event.target.value)}/></label>
       <button disabled={busy || !branchId}>{t.save}</button>
-    </form>{branchId && <><h4>{t.history}</h4><ul>{history.map((h)=><li key={h.version}>v{h.version} · {h.active ? 'ACTIVE' : 'INACTIVE'} · {h.created_at} · {h.reason}</li>)}</ul>
+    </form>{branchId && <><h4>{t.history}</h4><ul>{history.map((h)=><li key={h.version}>v{h.version} · {stateText(h.active ? 'ACTIVE' : 'INACTIVE',locale)} · {h.created_at} · {h.reason}</li>)}</ul>
       {before && <button disabled={busy} onClick={()=>void run(()=>loadHistory(branchId,before))}>{t.more}</button>}</>}
   </section>;
 }

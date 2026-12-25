@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import {useEffect,useRef,useState} from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Change={dueAt?:string;priority?:string;note?:string|null;status?:string};
@@ -8,7 +9,7 @@ export function FollowUpHistory({id,version,locale,api,timezone}:{id:string;vers
  async function load(before?:string){const n=++epoch.current;setBusy(true);setError(false);try{const r=await api<{items:Row[];nextCursor:string|null}>('/api/followups/'+id+'/history?limit=25'+(before?'&before='+encodeURIComponent(before):''));if(n!==epoch.current)return;setRows(old=>before?[...old,...r.items]:r.items);setCursor(r.nextCursor);}catch{if(n===epoch.current){setRows([]);setCursor(null);setError(true);}}finally{if(n===epoch.current)setBusy(false);}}
  useEffect(()=>{epoch.current++;setRows([]);setCursor(null);setError(false);if(open)void load();return()=>{epoch.current++;};},[id,version,open]);
  const time=(value:string)=>new Date(value).toLocaleString(locale,{timeZone:timezone});
- function change(v:Change){return <span>{v.dueAt&&<time dateTime={v.dueAt}>{time(v.dueAt)}</time>} {v.priority} {v.status}{v.note&&<small>{v.note}</small>}</span>;}
+ function change(v:Change){return <span>{v.dueAt&&<time dateTime={v.dueAt}>{time(v.dueAt)}</time>} {stateText(v.priority,locale)} {stateText(v.status,locale)}{v.note&&<small>{v.note}</small>}</span>;}
  return <div data-follow-up-history>
   <button type="button" className="link" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>{t.history}</button>
   {open&&<div>{busy&&<p role="status">{t.loading}</p>}{error&&<p role="alert">{t.error}</p>}

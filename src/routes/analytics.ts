@@ -104,7 +104,8 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
      'humanContacted',(count(*) FILTER(WHERE first_human IS NOT NULL))::text,'customerResponded',(count(*) FILTER(WHERE first_customer_response IS NOT NULL))::text,
      'aiAttempts',coalesce(sum(ai_attempts),0)::text,'humanAttempts',coalesce(sum(human_attempts),0)::text,
      'aiResponseSamples',count(ai_response_seconds)::text,'humanResponseSamples',count(human_response_seconds)::text,
-     'aiResponseSeconds',round(avg(ai_response_seconds),3)::text,'humanResponseSeconds',round(avg(human_response_seconds),3)::text) AS communication,
+     'aiResponseSeconds',round(avg(ai_response_seconds),3)::text,'humanResponseSeconds',round(avg(human_response_seconds),3)::text,
+     'staffResponseSamples',(SELECT count(*) FROM staff_first)::text,'staffResponseSeconds',(SELECT round(avg(seconds),3) FROM staff_first)::text) AS communication,
     jsonb_build_object('open',coalesce(sum(open_tasks),0)::text,'overdue',coalesce(sum(overdue_tasks),0)::text,'upcoming',coalesce(sum(upcoming_tasks),0)::text,
      'completed',coalesce(sum(completed_tasks),0)::text,'cancelled',coalesce(sum(cancelled_tasks),0)::text,'human',coalesce(sum(human_tasks),0)::text,'automation',coalesce(sum(automation_tasks),0)::text) AS follow_ups,
     CASE WHEN ${q.paymentMode}='ALL' THEN ${analyticsConversion(tx)} || '{"converted":null,"rate":null}'::jsonb
@@ -156,7 +157,8 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
    const includeQualification=metric==='QUALIFICATION_COMPLETE'||metric==='QUALIFICATION_INCOMPLETE';
    const rows=await tx`${analyticsCtes(tx,actor,q,field,includeQualification)}
     SELECT f.id,f.campaign_id,f.campaign_name,f.branch_name,f.lifecycle,f.created_at,f.created_at::text AS cursor_at,c.name AS contact_name,
-     f.first_platform,f.first_ai,f.first_human,f.first_inbound,f.first_customer_response,f.ai_attempts::text,f.human_attempts::text,f.ai_response_seconds::text,f.human_response_seconds::text
+     f.first_platform,f.first_ai,f.first_human,f.first_inbound,f.first_customer_response,f.ai_attempts::text,f.human_attempts::text,f.ai_response_seconds::text,f.human_response_seconds::text,
+     (SELECT s.seconds FROM staff_first s WHERE s.lead_id=f.id ORDER BY s.sent_at,s.author_user_id LIMIT 1)::text AS staff_response_seconds
     FROM facts f LEFT JOIN contact c ON c.id=f.contact_id WHERE ${analyticsMetricPredicate(tx,metric,metricMode,q.paymentMode==='ALL')} AND
      (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (f.created_at,f.id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY f.created_at DESC,f.id DESC LIMIT ${limit+1}`;
@@ -192,12 +194,13 @@ export function registerAnalyticsRoutes(app:FastifyInstance,db:Database){
   const actor=await principalFromRequest(request,db),limit=request.query.limit??20,humanActor=actor.role==='AGENT'?actor.id:request.query.assignedAgentId??null;
   return db.begin(async tx=>{
    const {q,field}=await access(tx,actor,request.query,request);const rows=await tx`${analyticsCtes(tx,actor,q,field)}, authors AS (
-    SELECT m.author_user_id,m.lead_id,count(*) AS attempts,min(m.sent_at) FILTER(WHERE m.sent_at>=f.first_inbound) AS first_response,f.first_inbound
+    SELECT m.author_user_id,m.lead_id,count(*) AS attempts
     FROM messages m JOIN facts f ON f.id=m.lead_id WHERE m.direction='OUTBOUND' AND m.author_type='HUMAN' AND m.sent_at IS NOT NULL AND m.author_user_id IS NOT NULL
-     AND (${humanActor}::uuid IS NULL OR m.author_user_id=${humanActor}) GROUP BY m.author_user_id,m.lead_id,f.first_inbound)
+     AND (${humanActor}::uuid IS NULL OR m.author_user_id=${humanActor}) GROUP BY m.author_user_id,m.lead_id)
     SELECT a.author_user_id AS id,u.name,count(*)::text AS contacted_leads,sum(a.attempts)::text AS human_attempts,
-     count(a.first_response)::text AS response_samples,round(avg(extract(epoch FROM a.first_response-a.first_inbound)),3)::text AS response_seconds
+     count(s.seconds)::text AS response_samples,round(avg(s.seconds),3)::text AS response_seconds
     FROM authors a JOIN user_account u ON u.id=a.author_user_id AND u.organization_id=${actor.organizationId}
+    LEFT JOIN staff_first s ON (s.author_user_id,s.lead_id)=(a.author_user_id,a.lead_id)
     WHERE (${request.query.after??null}::uuid IS NULL OR a.author_user_id>${request.query.after??null}::uuid)
     GROUP BY a.author_user_id,u.name ORDER BY a.author_user_id LIMIT ${limit+1}`;
    await audited(tx,actor,request,'HUMAN_AUTHORS');return {items:rows.slice(0,limit),nextAfter:rows.length>limit?rows[limit-1]!.id:null};

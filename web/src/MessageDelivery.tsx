@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from './api';
 import { reasonText } from './reason-text';
@@ -98,22 +99,22 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
     {error && <p role="alert" className="error">{error}</p>}
     {detail && <>
       {detail.outcome && <p data-outcome={detail.outcome}><strong>{outcomes[detail.outcome][{ ar: 0, en: 1, fr: 2 }[locale]]}</strong></p>}
-      <p>{detail.deliveryState} · {detail.errorCode ? reasonText(detail.errorCode, locale) : '—'} · {detail.providerMessageId ?? '—'}</p>
+      <p>{stateText(detail.deliveryState, locale)} · {detail.errorCode ? reasonText(detail.errorCode, locale) : '—'} · {detail.providerMessageId ?? '—'}</p>
       {detail.sentAt && <p>{locale === 'ar' ? 'قبول الإرسال' : locale === 'fr' ? 'Envoi accepté' : 'Send accepted'}:
         {' '}{new Date(detail.sentAt).toLocaleString(locale)}</p>}
       {detail.providerUpdatedAt && <p>{locale === 'ar' ? 'آخر تحديث للمزود' : locale === 'fr' ? 'Mise à jour fournisseur' : 'Provider update'}:
         {' '}{new Date(detail.providerUpdatedAt).toLocaleString(locale)}</p>}
-      {detail.queue && <p>{t.queue}: {detail.queue.state} · {queueReason ? reasonText(queueReason, locale) : '—'}<br />
+      {detail.queue && <p>{t.queue}: {stateText(detail.queue.state, locale)} · {queueReason ? reasonText(queueReason, locale) : '—'}<br />
         {t.count}: {detail.queue.attempts} / {detail.queue.maxAttempts}<br />
         {t.next}: {new Date(detail.queue.availableAt).toLocaleString(locale)}</p>}
       <h5>{t.attempts}</h5><p>{t.dispatch}</p>
       {attempts.items.length ? <ul>{attempts.items.map((a) => <li key={a.id}>
-        {a.attempt_number} · {a.state} · {a.error_code ? reasonText(a.error_code, locale) : '—'} · {new Date(a.started_at).toLocaleString(locale)}
+        {a.attempt_number} · {stateText(a.state, locale)} · {a.error_code ? reasonText(a.error_code, locale) : '—'} · {new Date(a.started_at).toLocaleString(locale)}
         {a.finished_at && ` → ${new Date(a.finished_at).toLocaleString(locale)}`} {a.provider_message_id ?? ''}
       </li>)}</ul> : <p>{t.empty}</p>}
       {attempts.nextBefore && <button type="button" disabled={busy} onClick={() => void more('attempts', attempts.nextBefore!)}>{t.more}</button>}
       <h5>{t.events}</h5>
-      {events.items.length ? <ul>{events.items.map((e) => <li key={e.id}>{e.status} · {new Date(e.provider_timestamp).toLocaleString(locale)}
+      {events.items.length ? <ul>{events.items.map((e) => <li key={e.id}>{stateText(e.status, locale)} · {new Date(e.provider_timestamp).toLocaleString(locale)}
         {' → '}{new Date(e.received_at).toLocaleString(locale)}</li>)}</ul> : <p>{t.empty}</p>}
       {events.nextBefore && <button type="button" disabled={busy} onClick={() => void more('delivery-events', events.nextBefore!)}>{t.more}</button>}
       <h5>{t.recoveries}</h5>

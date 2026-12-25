@@ -35,6 +35,8 @@ export function registerLeadIntakeOriginRoutes(app: FastifyInstance, db: Databas
         : (await tx`SELECT id,origin_kind,created_at,context->'source'->>'kind' AS source_kind,context->'routing' AS routing
           FROM lead_intake_receipt WHERE lead_id=${lead.id} AND (${actor.role==='SUPER_ADMIN'} OR
             (context->'scope'->>'branchId'=${lead.branch_id}::text AND context->'scope'->>'campaignId'=${lead.campaign_id}::text))`)[0];
+      const [owner] = receipt?.routing.ownerId ? await tx`SELECT name FROM user_account WHERE id=${receipt.routing.ownerId}
+        AND organization_id=${actor.organizationId} AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${lead.branch_id})` : [];
       const admission = receipt && receipt.origin_kind!=='RETURNING_INBOUND' ? (await tx`SELECT id,state,blockers,created_at,context->'knowledge'->'version' AS knowledge_version,
         context->'availability'->'ownerAvailable' AS owner_available,context->'effective'->'handoff'->'initialContactWithoutAgent' AS without_agent,
         context->'sender'->>'reason' AS sender_reason,
@@ -45,7 +47,7 @@ export function registerLeadIntakeOriginRoutes(app: FastifyInstance, db: Databas
       await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id)
         VALUES(${actor.organizationId},${lead.branch_id},${actor.id},'LEAD_INTAKE_ORIGIN_READ','LEAD',${lead.id})`;
       return { origin: receipt ? { id: receipt.id, originKind: receipt.origin_kind, sourceKind: receipt.source_kind, createdAt: receipt.created_at,
-        routing: { method: receipt.routing.method, reason: receipt.routing.reason, ownerId: receipt.routing.ownerId },
+        routing: { method: receipt.routing.method, reason: receipt.routing.reason, ownerId: receipt.routing.ownerId, ownerName: owner?.name ?? null },
         initialAI: admission ? { id: admission.id, state: admission.state, blockers: admission.blockers, createdAt: admission.created_at,
           knowledgeVersion: admission.knowledge_version, ownerAvailable: admission.owner_available, initialContactWithoutAgent: admission.without_agent,
           senderReason: admission.sender_reason, runtimeStarted:runtime!==null,sendAuthorized:runtime?.action_state==='APPLIED',liveTransferEnabled:false,

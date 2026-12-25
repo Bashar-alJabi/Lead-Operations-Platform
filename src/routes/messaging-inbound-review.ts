@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { HttpError, principalFromRequest, requireRole, type Principal } from '../security.js';
 import { activeConversations, candidateLeads, hasSourceReferenceContext, processInboundEvent, providerUserPattern } from '../messaging/inbound-events.js';
+import { awaitingInboundReview } from '../messaging/inbound-review.js';
 import { parseMetaSourceReference, type SourceReference } from '../messaging/source-reference.js';
 import { currentPaymentSession } from '../payments/access.js';
 import { publicAttachment } from './messaging-attachments.js';
@@ -43,9 +44,7 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
       const rows = await db`SELECT e.id, e.event_kind, e.sender_id, e.failure_code, e.received_at,
           right(e.participant_ref, 4) AS participant_last4
           FROM integration_event e WHERE e.connection_id = ${connection.id}
-          AND (${actor.role==='SUPER_ADMIN'} OR (e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'
-            AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))
-          AND e.event_kind IN ('INBOUND_MESSAGE','UNRECOGNIZED') AND e.state = 'NEEDS_ATTENTION'
+          AND ${awaitingInboundReview(db,actor)}
           AND (${request.query.before ?? null}::uuid IS NULL OR (e.received_at, e.id) <
             (SELECT received_at, id FROM integration_event WHERE id = ${request.query.before ?? null}::uuid
               AND connection_id = ${connection.id}))

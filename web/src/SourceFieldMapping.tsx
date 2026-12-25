@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect,useState } from 'react';
 import { ApiError } from './api';
 import { reasonText } from './reason-text';
@@ -61,7 +62,7 @@ export function SourceFieldMapping({ campaignId,bindingId,locale,api,onChanged }
   }
   if (!detail) return <section className="panel source-field-mapping"><h4>{t.title}</h4>{error && <p role="alert" className="error">{error}</p>}</section>;
   return <section className="panel source-field-mapping"><h4>{t.title}</h4><p>{t.note}</p><p>{t.rules}</p>{error && <p role="alert" className="error">{error}</p>}
-    <p>{t.status}: {detail.latest?.status ?? '—'} · v{detail.latest?.version ?? 0} · Published v{detail.publishedVersion ?? '—'}</p>
+    <p>{t.status}: {stateText(detail.latest?.status,locale)} · v{detail.latest?.version ?? 0} · {stateText('PUBLISHED',locale)}: {detail.publishedVersion ? 'v'+detail.publishedVersion : '—'}</p>
     {detail.configured ? <p>{t.ready}</p> : <ul>{detail.issues.map((issue)=><li key={issue} data-reason={issue}>{reasonText(issue,locale)}</li>)}</ul>}
     <ul>{detail.setupIssues.map((issue)=><li key={issue} data-reason={issue}>{reasonText(issue,locale)}</li>)}</ul>
     {!!detail.draftWarnings.length && <ul>{detail.draftWarnings.map((warning)=><li key={warning} data-reason={warning}>{reasonText(warning,locale)}</li>)}</ul>}
@@ -72,16 +73,16 @@ export function SourceFieldMapping({ campaignId,bindingId,locale,api,onChanged }
       return <fieldset className="panel mapping-entry" key={index}><legend>{index+1}</legend><div className="workflow-form">
         <label>{t.source}<select aria-label={`${t.source} ${index+1}`} disabled={busy} value={entry.sourceKey} onChange={(event)=>change(index,{ ...entry,sourceKey:event.target.value })}>
           {!sourceQuestions.some((q)=>q.key===entry.sourceKey) && <option value={entry.sourceKey}>{entry.sourceKey} · unavailable</option>}
-          {sourceQuestions.map((q)=><option key={q.key!} value={q.key!}>{q.label ?? q.key} · {q.key} · {q.type}</option>)}</select></label>
+          {sourceQuestions.map((q)=><option key={q.key!} value={q.key!}>{q.label ?? q.key} · {q.key} · {stateText(q.type,locale)}</option>)}</select></label>
         <label>{t.target}<select aria-label={`${t.target} ${index+1}`} disabled={busy} value={entry.kind==='LEAD_FIELD' ? 'FIELD:'+entry.fieldId : entry.kind} onChange={(event)=> {
           const value=event.target.value;const field=targets.find((f)=>'FIELD:'+f.id===value);change(index,field ? { ...entry,kind:'LEAD_FIELD',fieldId:field.id,transform:targetTransform(field.field_type),optionMap:[] }
             : { sourceKey:entry.sourceKey,kind:value as Entry['kind'],transform:'TEXT',
               optionMap:isPermission(value as Entry['kind']) ? (question?.options.map((o)=>o.value ?? o.key ?? '').filter(Boolean) ?? ['']).map((source)=>({ source,target:'' })) : [] }); }}>
           <option value="CONTACT_NAME">{t.name}</option><option value="CONTACT_PHONE">{t.phone}</option><option value="CONTACT_EMAIL">{t.email}</option>
           <option value="REPLY_PERMISSION">{p.REPLY_PERMISSION}</option><option value="MARKETING_PERMISSION">{p.MARKETING_PERMISSION}</option>
-          {targets.map((f)=><option key={f.id} value={'FIELD:'+f.id}>{f.label} · {f.field_type} · {f.required_stage}</option>)}</select></label>
+          {targets.map((f)=><option key={f.id} value={'FIELD:'+f.id}>{f.label} · {stateText(f.field_type,locale)} · {f.required_stage}</option>)}</select></label>
         <label>{t.transform}<select aria-label={`${t.transform} ${index+1}`} disabled={busy || isPermission(entry.kind)} value={entry.transform} onChange={(event)=>change(index,{ ...entry,transform:event.target.value as Entry['transform'] })}>
-          {['TEXT','NUMBER','BOOLEAN','LIST','CURRENCY'].map((v)=><option key={v} value={v}>{v}</option>)}</select></label>
+          {['TEXT','NUMBER','BOOLEAN','LIST','CURRENCY'].map((v)=><option key={v} value={v}>{stateText(v,locale)}</option>)}</select></label>
         <button className="secondary" disabled={busy} onClick={()=> { setEntries(entries.filter((_,i)=>i!==index));setPreview(null); }}>{t.remove}</button>
       </div>
       {!!question?.options.length && <p>{question.options.map((o)=>`${o.key ?? '—'}: ${o.value ?? '—'}`).join(' · ')}</p>}
@@ -106,7 +107,7 @@ export function SourceFieldMapping({ campaignId,bindingId,locale,api,onChanged }
       <ul>{preview.errors.map((e,i)=><li key={i} data-reason={e.code}>{e.sourceKey ?? '—'} · {reasonText(e.code,locale)}</li>)}{preview.warnings.map((w)=><li key={w} data-reason={w}>{reasonText(w,locale)}</li>)}</ul>
       <ul>{Object.entries(preview.contact).map(([key,value])=><li key={key}>{key}: {value}</li>)}{preview.fields.map((f)=><li key={f.fieldId}>{targets.find((t)=>t.id===f.fieldId)?.label ?? f.fieldId}: {JSON.stringify(f.value)}</li>)}
         {preview.permissions.map((item)=><li key={item.scope} data-permission={item.scope}>{p[item.scope==='REPLY' ? 'REPLY_PERMISSION' : 'MARKETING_PERMISSION']}: {p[item.answer]}</li>)}</ul></section>}
-    <h5>{t.history}</h5><ul>{history.map((h)=><li key={h.version}>v{h.version} · {h.status} · {h.reason} · {h.createdAt}
+    <h5>{t.history}</h5><ul>{history.map((h)=><li key={h.version}>v{h.version} · {stateText(h.status,locale)} · {h.reason} · {h.createdAt}
       <ul>{h.entries.map((e,i)=><li key={i}>{e.sourceKey} → {e.kind==='LEAD_FIELD' ? targets.find((t)=>t.id===e.fieldId)?.label ?? e.fieldId : isPermission(e.kind) ? p[e.kind as 'REPLY_PERMISSION'|'MARKETING_PERMISSION'] : { CONTACT_NAME:t.name,CONTACT_PHONE:t.phone,CONTACT_EMAIL:t.email }[e.kind as 'CONTACT_NAME'] ?? e.kind} · {e.transform}</li>)}</ul></li>)}</ul>
     {before && <button disabled={busy} onClick={()=>void run(()=>loadHistory(before))}>{t.more}</button>}
   </section>;

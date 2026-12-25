@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { login } from './returning-conversation-fixture.js';
 import { campaignRow } from './campaign-table.js';
+import { said } from './wording.js';
 
 test('Scoped approval admits initial delivery independently and revocation blocks a queued send',async({page,browser})=>{
  const name='Managed Browser initial permission';
@@ -67,8 +68,8 @@ test('First AI contact uses managed approved template UI, fresh real intake, tru
  // The earlier consent Lead shares this Contact/name. Wait for the exact newly created
  // Lead rather than selecting a cached row while the list refresh is still pending.
  await page.getByRole('button',{name:'Leads',exact:true}).click();await page.locator('.workspace-header').getByRole('button',{name:'Refresh',exact:true}).click();await page.locator('[data-lead-row="'+lead+'"]').getByRole('button',{name:'Details',exact:true}).click();
- const panel=page.locator('[data-lead-intake-origin]');await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.locator('[data-initial-ai-runtime]')).toContainText('QUEUED');
- expect((await page.request.post('/__test__/ai-customer-send',{headers:fixtureHeaders,data:{dispatch:true}})).status()).toBe(200);await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.locator('[data-initial-ai-runtime]')).toContainText('SENT');
+ const panel=page.locator('[data-lead-intake-origin]');await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.locator('[data-initial-ai-runtime]')).toContainText(said('QUEUED'));
+ expect((await page.request.post('/__test__/ai-customer-send',{headers:fixtureHeaders,data:{dispatch:true}})).status()).toBe(200);await panel.getByRole('button',{name:'Review intake origin',exact:true}).click();await expect(panel.locator('[data-initial-ai-runtime]')).toContainText(said('SENT'));
  const dto=(await(await page.request.get('/api/leads/'+lead+'/intake-origin')).json()).origin.initialAI;expect(dto.runtime.deliveryState).toBe('SENT');expect(dto.liveTransferEnabled).toBe(false);
  await page.getByRole('tab',{name:'Follow-ups',exact:true}).click();
  const scheduled=page.locator('[data-ai-followup-schedule]');
@@ -282,7 +283,7 @@ test('A Manager recovers exhausted local initial processing and sees queued work
  await button.click();
  const response=await retried;
  expect(response.ok(),await response.text()).toBeTruthy();
- await expect(panel.locator('[data-initial-ai-runtime]')).toContainText('WAITING');
+ await expect(panel.locator('[data-initial-ai-runtime]')).toContainText(said('WAITING'));
  await expect(button).toHaveCount(0);
  expect(await runtime()).toMatchObject({jobState:'WAITING',failureCount:0,actionState:null,messageId:null});
  await expect.poll(async()=>{

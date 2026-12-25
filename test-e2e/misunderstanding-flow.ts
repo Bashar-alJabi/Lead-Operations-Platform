@@ -1,5 +1,6 @@
 import { expect, type APIResponse, type Page } from '@playwright/test';
 import { emptyAIBehaviorPolicy } from '../src/ai/behavior-policy.js';
+import { said } from './wording.js';
 
 export async function verifyMisunderstandingUI(f: { manager: Page; page: Page; second: Page; campaign: string; cv: string;
   open: () => Promise<void>; inbound: (body: string, aiControl?: boolean) => Promise<APIResponse>;
@@ -22,7 +23,7 @@ export async function verifyMisunderstandingUI(f: { manager: Page; page: Page; s
     expect((await (await page.request.get('/api/conversations/' + cv)).json()).conversation.state).toBe(n === 3 ? 'WAITING_FOR_HUMAN' : 'AI_ACTIVE');
   }
   expect((await second.request.get(root)).status()).toBe(404); expect((await (await f.execute()).json()).processed).toBe(false);
-  await f.open(); await read(); await expect(history.locator('[data-ai-customer-action]').first()).toContainText('requestHumanHandoff'); await expect(history.locator('[data-ai-customer-action]').first()).toContainText('APPLIED');
+  await f.open(); await read(); await expect(history.locator('[data-ai-customer-action]').first()).toContainText(said('requestHumanHandoff')); await expect(history.locator('[data-ai-customer-action]').first()).toContainText(said('APPLIED'));
   await page.route('**/api/conversations/*/ai-customer-executions*', r => r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'AI_HISTORY_ACCESS_REVOKED' }) }));
   await read(); await expect(history.getByRole('alert')).toBeVisible(); await expect(history.locator('[data-ai-misunderstanding]')).toHaveCount(0); await page.unroute('**/api/conversations/*/ai-customer-executions*'); await read();
   await page.getByRole('combobox', { name: 'Language' }).selectOption('fr'); await history.getByRole('button', { name: 'Consulter les exécutions IA', exact: true }).click(); await expect(history.locator('[data-ai-misunderstanding]').first()).toContainText('Nombre calculé lors de l’observation: 3');

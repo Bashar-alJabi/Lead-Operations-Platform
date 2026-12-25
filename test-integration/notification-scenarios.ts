@@ -3,7 +3,7 @@ import { withSimulatedLeadScopeDrift } from './lead-scope-drift.js';
 import type {FastifyInstance} from 'fastify';
 import type {Database} from '../src/db.js';
 export async function verifyHandoffNotifications(db:Database,app:FastifyInstance,f:{org:string;branch:string;other:string;campaign:string;lead:string;cv:string;action:string;users:Record<string,{id:string;session:string;cookie:string}>}) {
- const {org,branch,other,campaign,lead,cv,action,users}=f,api=(method:'GET'|'PUT',path:string,body?:object,who='manager')=>app.inject({method,url:path,payload:body,headers:{cookie:users[who]!.cookie,origin:process.env.APP_ORIGIN!}}),feed='/api/notifications?language=en',
+ const {org,branch,other,campaign,lead,cv,action,users}=f,api=(method:'GET'|'PUT'|'POST',path:string,body?:object,who='manager')=>app.inject({method,url:path,payload:body,headers:{cookie:users[who]!.cookie,origin:process.env.APP_ORIGIN!}}),feed='/api/notifications?language=en',
   event=(await db`SELECT id FROM notification_event WHERE source_id=${action}`)[0]!.id,root='/api/notifications/'+event,br='/api/notification-templates/BRANCH/'+branch+'/en',cr='/api/notification-templates/CAMPAIGN/'+campaign+'/en',gr='/api/notification-templates/GLOBAL/'+org+'/en';
  assert.equal((await db`SELECT count(*)::int AS n FROM notification_event WHERE source_id=${action}`)[0]!.n,1);
  assert.equal((await db`SELECT count(*)::int AS n FROM notification_event e JOIN ai_customer_handoff_action a ON a.id=e.source_id WHERE a.state<>'APPLIED'`)[0]!.n,0);
@@ -19,7 +19,9 @@ export async function verifyHandoffNotifications(db:Database,app:FastifyInstance
  assert.equal((await api('GET',feed+'&unreadOnly=true',undefined,'agent')).json().items.some((n:any)=>n.id===event),false);
  assert.equal((await api('PUT',root+'/state',{version:1,isRead:false},'agent')).statusCode,200);
  const h=(await api('GET',root+'/history?limit=1',undefined,'agent')).json();assert.equal(h.items[0].version,2);assert.equal(h.items[0].session_id,undefined);assert.ok(h.nextVersion);assert.equal((await api('GET',root+'/history?before='+h.nextVersion,undefined,'agent')).json().items[0].is_read,true);
- assert.equal((await api('PUT','/api/notification-preferences',{version:0,enabled:false},'agent')).statusCode,200);assert.deepEqual((await api('GET',feed,undefined,'agent')).json().items,[]);
+ // The agent also has reply notices of their own. Reading the conversation settles them; the handoff preference does not touch them.
+ assert.equal((await api('POST',`/api/conversations/${cv}/seen`,{},'agent')).statusCode,200);
+ assert.equal((await api('PUT','/api/notification-preferences',{version:0,enabled:false},'agent')).statusCode,200);assert.ok((await api('GET',feed,undefined,'agent')).json().items.every((n:any)=>n.eventType==='CUSTOMER_REPLIED'&&n.isRead));
  assert.equal((await api('GET','/api/notifications/indicator',undefined,'agent')).json().hasUnread,false);
  assert.ok((await api('GET',feed)).json().items.length);assert.equal((await api('PUT','/api/notification-preferences',{version:1,enabled:true},'agent')).statusCode,200);
  assert.equal((await api('GET',feed,undefined,'agent')).json().items.find((n:any)=>n.id===event).version,2);

@@ -1,3 +1,4 @@
+import { codeOf } from './api.js';
 import { useEffect,useState } from 'react';
 import { isOperationsMissingDataQuestion } from '../../src/ai/operations-missing-question.js';
 
@@ -88,20 +89,24 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
   const [leadSearchLoading,setLeadSearchLoading]=useState(false);
   const [missingAnswer,setMissingAnswer]=useState<MissingAnswer|null>(null);
   const [error,setError]=useState('');
+  const own:Record<string,string>={ OPERATIONS_QUESTION_UNSUPPORTED:t.unsupported,AI_LIVE_DATA_TRANSFER_DISABLED:analysis.disabled,
+    AI_ANALYSIS_PROFILE_REQUIRED:analysis.profile,
+    OPERATIONS_CAMPAIGN_REQUIRED:t.chooseCampaign,OPERATIONS_DATE_CONFLICT:t.dateConflict,LEAD_NOT_FOUND:missing.notFound };
+  const say=(failure:unknown)=>own[codeOf(failure)]??String(failure);
   const [busy,setBusy]=useState(false);
 
   const campaignList=(cursor?:string)=>`/api/campaigns?${new URLSearchParams({...(branchId?{branchId}:{}),...(cursor?{cursor}:{})})}`;
   useEffect(()=>{
     const controller=new AbortController();
     void api<{items:Question[]}>('/api/ai/operations/questions',{signal:controller.signal}).then(page=>setQuestions(page.items))
-      .catch(failure=>{if(!controller.signal.aborted)setError(failure.message);});
+      .catch(failure=>{if(!controller.signal.aborted)setError(say(failure));});
     return ()=>controller.abort();
   },[api]);
   useEffect(()=>{
     const controller=new AbortController();
     void api<{items:Campaign[];nextCursor:string|null}>(campaignList(),{signal:controller.signal}).then(page=>{
       if(!controller.signal.aborted){setCampaigns(page.items);setCampaignCursor(page.nextCursor);}
-    }).catch(failure=>{if(!controller.signal.aborted)setError(failure.message);});
+    }).catch(failure=>{if(!controller.signal.aborted)setError(say(failure));});
     return ()=>controller.abort();
   },[api,branchId]);
 
@@ -119,7 +124,7 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
       const query=new URLSearchParams({q:leadSearch.trim(),limit:'10',...(campaignId?{campaignId}:{}),...(branchId?{branchId}:{})});
       void api<{items:typeof leadChoices}>('/api/leads?'+query,{signal:request.signal}).then(result=>{
         if(!request.signal.aborted)setLeadChoices(result.items);
-      }).catch(failure=>{if(!request.signal.aborted)setError(String(failure));})
+      }).catch(failure=>{if(!request.signal.aborted)setError(say(failure));})
         .finally(()=>{if(!request.signal.aborted)setLeadSearchLoading(false);});
     },280);
     return ()=>{window.clearTimeout(timer);request.abort();};
@@ -138,7 +143,7 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
       setAnswer(result.source==='PLATFORM_ANALYTICS'?result:null);
       setTopicAnswer(result.source==='CONVERSATION_ANALYSIS'?result:null);
       setMissingAnswer(result.source==='PLATFORM_LEAD'?result:null);
-    } catch (failure) {clearAnswer();setError((failure as Error).message);}
+    } catch (failure) {clearAnswer();setError(say(failure));}
     finally {setBusy(false);}
   }
   async function moreCampaigns(cursor:string){
@@ -146,17 +151,14 @@ export function AIOperationsFacts({ locale,api,branches,onOpenLead }: {
     try {
       const page=await api<{items:Campaign[];nextCursor:string|null}>(campaignList(cursor));
       setCampaigns(current=>[...current,...page.items]);setCampaignCursor(page.nextCursor);
-    } catch(failure){setError((failure as Error).message);} finally {setBusy(false);}
+    } catch(failure){setError(say(failure));} finally {setBusy(false);}
   }
 
   const fmt=(instant:string)=>answer?new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short',timeZone:answer.timezone})
     .format(new Date(instant)):instant;
   const number=(value:string)=>new Intl.NumberFormat(locale).format(BigInt(value));
-  const localizedError:Record<string,string>={ OPERATIONS_QUESTION_UNSUPPORTED:t.unsupported,AI_LIVE_DATA_TRANSFER_DISABLED:analysis.disabled,
-    AI_ANALYSIS_PROFILE_REQUIRED:analysis.profile,
-    OPERATIONS_CAMPAIGN_REQUIRED:t.chooseCampaign,OPERATIONS_DATE_CONFLICT:t.dateConflict,LEAD_NOT_FOUND:missing.notFound };
   return <section className="panel" data-operations-facts><h2>{t.title}</h2>
-    {error&&<p className="error" role="alert">{localizedError[error]??error}</p>}
+    {error&&<p className="error" role="alert">{error}</p>}
     <p>{chooser.hint}</p>
     <form className="workflow-form operations-query" onSubmit={event=>{event.preventDefault();void ask();}}>
       <label className="operations-question">{t.question}<input value={question} maxLength={240} required disabled={busy}

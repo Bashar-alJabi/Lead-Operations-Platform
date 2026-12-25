@@ -3,6 +3,7 @@ import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import { said } from './wording.js';
 
 test('Automation sets the approved typed field and retains its actual history after repeated processing',async({page,request})=>{
  const fixture=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;testToken:string};
@@ -58,5 +59,5 @@ test('Automation sets the approved typed field and retains its actual history af
   .getByRole('button',{name:'History',exact:true}).click();
  await expect(fields.locator('.timeline li')).toHaveCount(1);
  await expect(fields.locator('.timeline')).toContainText('New value: false');
- await expect(fields.locator('.timeline')).toContainText('AUTOMATION');
+ await expect(fields.locator('.timeline')).toContainText(said('AUTOMATION'));
 });

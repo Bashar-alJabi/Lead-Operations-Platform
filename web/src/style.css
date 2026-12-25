@@ -42,3 +42,5 @@
 .lead-permission{grid-column:1/-1;min-width:0;margin:0;border:1px solid var(--line);border-radius:8px;display:grid;gap:.6rem;padding:.8rem}.lead-permission p{margin:0;color:var(--muted)}
 .permission-notice blockquote{margin-block:.5rem}.permission-list{display:grid;gap:10px;margin:0}.permission-list dt{color:var(--muted)}.permission-list dd{margin:2px 0 0;display:grid;gap:4px}
 .contact-permission blockquote,.permission-notice blockquote{margin-inline:0;padding-inline-start:12px;border-inline-start:3px solid var(--line);overflow-wrap:anywhere;white-space:pre-wrap}
+/* Table cells: break between words, not inside a word or a date. The surrounding frame scrolls when the table is wide. */
+.panel .table-scroll th,.panel .table-scroll td{overflow-wrap:break-word}.panel .table-scroll time,.integration-time{white-space:nowrap}.integration-table .badge{white-space:nowrap}.integration-table .integration-problem{min-inline-size:14rem}

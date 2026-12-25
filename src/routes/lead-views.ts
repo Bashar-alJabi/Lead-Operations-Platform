@@ -7,12 +7,12 @@ import { HttpError, principalFromRequest, requireBranch, type Principal } from '
 import {currentPaymentSession} from '../payments/access.js';
 import {campaignTableFieldAccess,maxLeadTableFields,readCampaignTableFields} from '../lead-table-fields.js';
 
-type Filter=LeadFilter&{sort?:'CREATED_DESC'|'CREATED_ASC'};
+type Filter=LeadFilter&{sort?:'CREATED_DESC'|'CREATED_ASC'|'WAITING'};
 
 type ViewInput = { name: string; scope: 'PERSONAL'|'BRANCH'|'ORGANIZATION'; branchId?: string;
   filters: Filter; columns: string[]; fieldColumns?:string[] };
 const idParam = { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
-const filterSchema={type:'object',additionalProperties:false,properties:{...operationalFilterProperties,sort:{enum:['CREATED_DESC','CREATED_ASC']}}} as const;
+const filterSchema={type:'object',additionalProperties:false,properties:{...operationalFilterProperties,sort:{enum:['CREATED_DESC','CREATED_ASC','WAITING']}}} as const;
 
 const inputSchema = { type: 'object', additionalProperties: false,
   required: ['name','scope','filters','columns'], properties: {

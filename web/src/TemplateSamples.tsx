@@ -1,4 +1,7 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useEffect, useState } from 'react';
+import { entryError, fetchFile } from './api.js';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Sample={ id:string;kind:string;mime:string;sizeBytes:number;state:string;version:number;attemptCount:number;errorCode:string|null;usable:boolean };
 type Attempt={ id:string;attempt_number:number;outcome:string;error_code:string|null;started_at:string };
@@ -33,14 +36,13 @@ export function TemplateSamples({ connectionId,status,locale,api }:{ connectionI
   async function act(task:()=>Promise<void>) { setBusy(true);setError('');try { await task(); }catch(failure) { setError(String(failure)); }finally { setBusy(false); } }
   async function upload() {
     if (!file || !rules[kind]) return;
-    if (!rules[kind]!.mimes.includes(file.type) || file.size>rules[kind]!.maxBytes || !file.size) throw new Error('MEDIA_TYPE_OR_SIZE_INVALID');
+    if (!rules[kind]!.mimes.includes(file.type) || file.size>rules[kind]!.maxBytes || !file.size) throw entryError('MEDIA_TYPE_OR_SIZE_INVALID');
     await api<Sample>(base+'?'+new URLSearchParams({ kind,mime:file.type,key }),{
       method:'POST',headers:{ 'Content-Type':'application/octet-stream' },body:file });
     setFile(null);setKey(crypto.randomUUID());setFileVersion((old)=>old+1);await load();
   }
   async function download(sample:Sample) {
-    const response=await fetch(`/api/messaging/template-samples/${sample.id}/download`,{ credentials:'same-origin' });
-    if (!response.ok) throw new Error((await response.json()).error ?? 'DOWNLOAD_FAILED');
+    const response=await fetchFile(`/api/messaging/template-samples/${sample.id}/download`);
     const url=URL.createObjectURL(await response.blob());const anchor=document.createElement('a');anchor.href=url;
     anchor.download=response.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'sample.bin';
     anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -60,8 +62,8 @@ export function TemplateSamples({ connectionId,status,locale,api }:{ connectionI
     </form>
     <button type="button" className="secondary" disabled={busy} onClick={()=>void act(()=>load())}>{t.refresh}</button>
     {!items.length && <p>{t.none}</p>}<ul>{items.map((sample)=><li key={sample.id}>
-      <strong>{sample.kind}</strong> · {sample.mime} · {(sample.sizeBytes/1024).toFixed(1)} KiB · {sample.state} · {sample.attemptCount}
-      {sample.errorCode && <p role="status">{sample.errorCode}</p>}
+      <strong>{stateText(sample.kind,locale)}</strong> · {sample.mime} · {(sample.sizeBytes/1024).toFixed(1)} KiB · {stateText(sample.state,locale)} · {sample.attemptCount}
+      {sample.errorCode && <p role="status">{codeText(sample.errorCode,locale)}</p>}
       {sample.state==='READY' && <p>{sample.usable ? t.ready : t.stale}</p>}
       <div className="actions"><button type="button" className="secondary" disabled={busy || sample.errorCode==='MEDIA_CONTENT_REJECTED'} onClick={()=>void act(()=>download(sample))}>{t.download}</button>
         <button type="button" className="secondary" disabled={busy} onClick={()=>void act(()=>history(sample.id))}>{t.attempts}</button></div>
@@ -71,7 +73,7 @@ export function TemplateSamples({ connectionId,status,locale,api }:{ connectionI
           await api(`/api/messaging/template-samples/${sample.id}/retry`,{ method:'POST',body:JSON.stringify({ version:sample.version,reason:reasons[sample.id]!.trim() }) });
           setReasons((old)=>({ ...old,[sample.id]:'' }));await load();await history(sample.id);
         })}>{t.retry}</button></div>}
-      {attempts[sample.id] && <ul>{attempts[sample.id]!.items.map((attempt)=><li key={attempt.id}>{attempt.attempt_number} · {attempt.outcome} · {attempt.error_code} · {new Date(attempt.started_at).toLocaleString(locale)}</li>)}</ul>}
+      {attempts[sample.id] && <ul>{attempts[sample.id]!.items.map((attempt)=><li key={attempt.id}>{attempt.attempt_number} · {stateText(attempt.outcome,locale)} · {codeText(attempt.error_code,locale)} · {new Date(attempt.started_at).toLocaleString(locale)}</li>)}</ul>}
       {attempts[sample.id]?.after && <button type="button" disabled={busy} onClick={()=>void act(()=>history(sample.id,attempts[sample.id]!.after!))}>{t.moreAttempts}</button>}
     </li>)}</ul>{after && <button type="button" disabled={busy} onClick={()=>void act(()=>load(after))}>{t.more}</button>}
   </section>;

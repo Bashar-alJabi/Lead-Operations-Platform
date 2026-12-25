@@ -9,6 +9,7 @@ import { emptyKnowledge } from '../src/ai/knowledge.js';
 import { emptyAIOperationalConfig } from '../src/ai/operational-config.js';
 import { verifyActionRecoveryUI } from './local-action-recovery.js';
 import { verifyMisunderstandingUI } from './misunderstanding-flow.js';
+import { said } from './wording.js';
 test('Actual customer AI Handoff transitions durably to Human waiting with scoped review and explicit acceptance', async ({ browser }) => {
   // Includes failure injection, recovery, authorization and localized UI checks across three sessions.
   test.setTimeout(180_000);
@@ -47,7 +48,7 @@ test('Actual customer AI Handoff transitions durably to Human waiting with scope
     expect((await inbound(question, true)).status()).toBe(200); expect((await control({ process: true })).status()).toBe(200);
     const open = async () => { await openFixtureLead(page,lead,'Browser AI Handoff Action Customer'); await page.getByRole('tab',{name:'Conversations',exact:true}).click(); await page.getByRole('heading', { name: 'Customer conversations', exact: true }).locator('..').getByRole('button', { name: 'View messages', exact: true }).click(); await showConversationHistory(page); };
     await open(); const history = page.locator('[data-ai-customer-history]'), review = page.locator('[data-ai-handoffs]');
-    await history.getByRole('button', { name: 'Review AI executions', exact: true }).click(); await expect(history).toContainText('HANDOFF'); await expect(history).toContainText('No action or customer message has been executed.');
+    await history.getByRole('button', { name: 'Review AI executions', exact: true }).click(); await expect(history).toContainText(said('HANDOFF')); await expect(history).toContainText('No action or customer message has been executed.');
     await verifyActionRecoveryUI({lead,manager,page,cv,kind:'HANDOFF',leadName:'Browser AI Handoff Action Customer',token:fixture.testToken,execute});
     expect((await execute()).status()).toBe(200); expect((await (await execute()).json()).processed).toBe(false);
     const notice=(await(await page.request.get('/api/notifications?language=en')).json()).items.find((n:any)=>n.leadId===lead&&n.eventType==='AI_HANDOFF_REQUESTED');expect(notice).toBeTruthy();
@@ -93,8 +94,8 @@ test('Actual customer AI Handoff transitions durably to Human waiting with scope
     await visitWorkspace(manager,'Leads'); await manager.getByText('Conversations requiring intervention',{exact:true}).click(); const queue = manager.locator('[data-ai-handoff-queue]'); await queue.getByRole('button', { name: 'Review waiting conversations', exact: true }).click(); await expect(queue).toContainText('Browser AI Handoff Action Customer');
     expect((await (await second.request.get('/api/ai/human-handoff-queue')).json()).items).toEqual([]);
     await queue.getByRole('button', { name: 'Open Lead for review', exact: true }).click(); await expect(manager.getByRole('heading', { name: 'Browser AI Handoff Action Customer', exact: true })).toBeVisible();
-    await history.getByRole('button', { name: 'Review AI executions', exact: true }).click(); await expect(history).toContainText('requestHumanHandoff'); await expect(history).toContainText('APPLIED');
-    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(review).toContainText('WAITING_FOR_HUMAN'); await expect(review).toContainText('UNKNOWN_ANSWER'); await expect(review).toContainText(question);
+    await history.getByRole('button', { name: 'Review AI executions', exact: true }).click(); await expect(history).toContainText(said('requestHumanHandoff')); await expect(history).toContainText(said('APPLIED'));
+    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(review).toContainText(said('WAITING_FOR_HUMAN')); await expect(review).toContainText(said('UNKNOWN_ANSWER')); await expect(review).toContainText(question);
     for(const panel of [history,review]){
       const statuses=panel.locator('[data-ai-transfer-status] dd');
       await expect(statuses).toHaveCount(3);
@@ -103,13 +104,13 @@ test('Actual customer AI Handoff transitions durably to Human waiting with scope
     await expect(review.locator('[data-handoff-reception="current"]')).toContainText('Current owner available');await expect(review.locator('[data-handoff-reception="historical"]')).toContainText('Current owner available');
     const pack = review.locator('[data-ai-handoff-package]'), summaryControl = () => manager.request.post('/__test__/ai-handoff-summary', { headers: { origin, authorization: 'Bearer ' + fixture.testToken } });
     expect((await page.request.post('/__test__/ai-handoff-summary')).status()).toBe(403);
-    await expect(pack.locator('[data-ai-handoff-summary]')).toContainText('QUEUED'); expect((await summaryControl()).status()).toBe(200);
-    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(pack.locator('[data-ai-handoff-summary]')).toContainText('COMPLETED'); await expect(pack).toContainText('INBOUND / CUSTOMER / RECEIVED');
+    await expect(pack.locator('[data-ai-handoff-summary]')).toContainText(said('QUEUED')); expect((await summaryControl()).status()).toBe(200);
+    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(pack.locator('[data-ai-handoff-summary]')).toContainText(said('COMPLETED')); await expect(pack).toContainText([said('INBOUND'),said('CUSTOMER'),said('RECEIVED')].join(' · '));
     expect((await second.request.post('/api/conversations/' + cv + '/ai-handoff-summary', { headers: { origin }, data: { requestId: randomUUID() } })).status()).toBe(404);
     expect((await inbound('New unanswered package question')).status()).toBe(200);
     await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(pack).toContainText('Historical summary'); await expect(pack).toContainText('New unanswered package question');
-    await pack.getByRole('button', { name: 'Refresh handoff summary', exact: true }).click(); await expect(pack.locator('[data-ai-handoff-summary]').first()).toContainText('QUEUED'); expect((await summaryControl()).status()).toBe(200);
-    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(pack.locator('[data-ai-handoff-summary]').first()).toContainText('COMPLETED');
+    await pack.getByRole('button', { name: 'Refresh handoff summary', exact: true }).click(); await expect(pack.locator('[data-ai-handoff-summary]').first()).toContainText(said('QUEUED')); expect((await summaryControl()).status()).toBe(200);
+    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(pack.locator('[data-ai-handoff-summary]').first()).toContainText(said('COMPLETED'));
     await pack.getByText('Current published knowledge references', { exact: false }).click(); await expect(pack).toContainText(approved);
     const otherAgent=(await (await second.request.get('/api/auth/me')).json()).id,cfgRoot='/api/ai/campaigns/'+campaign+'/configuration';
     expect((await manager.request.put('/api/campaigns/'+campaign+'/agents',{headers:{origin},data:{agentId:otherAgent}})).status()).toBe(200);
@@ -127,7 +128,7 @@ test('Actual customer AI Handoff transitions durably to Human waiting with scope
     const slaControl=(data:object)=>manager.request.post('/__test__/handoff-sla',{headers:{origin,authorization:'Bearer '+fixture.testToken},data});
     for(let attempt=0;attempt<5;attempt++)expect((await slaControl({offsetSeconds:120+attempt*60,process:true,failExpiry:true})).status()).toBe(200);
     const failed=(await(await page.request.get(slaRoot)).json()).timer;expect(failed.queue.failureCount).toBe(5);expect(failed.canRetry).toBe(false);expect((await page.request.post(slaRoot+'/retry',{headers:{origin},data:{version:failed.queue.version,reason:'Agent cannot repair queue'}})).status()).toBe(403);
-    await openFixtureLead(manager,lead,'Browser AI Handoff Action Customer');await manager.getByRole('tab',{name:'Conversations',exact:true}).click();await manager.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..').getByRole('button',{name:'View messages',exact:true}).click(); await showConversationHistory(manager);const managerSla=manager.locator('[data-handoff-sla]');await managerSla.getByRole('button',{name:'Review response timer',exact:true}).click();await expect(managerSla).toContainText('SLA_STEP_FAILED');
+    await openFixtureLead(manager,lead,'Browser AI Handoff Action Customer');await manager.getByRole('tab',{name:'Conversations',exact:true}).click();await manager.getByRole('heading',{name:'Customer conversations',exact:true}).locator('..').getByRole('button',{name:'View messages',exact:true}).click(); await showConversationHistory(manager);const managerSla=manager.locator('[data-handoff-sla]');await managerSla.getByRole('button',{name:'Review response timer',exact:true}).click();await expect(managerSla).toContainText(said('SLA_STEP_FAILED'));
     expect((await slaControl({offsetSeconds:420,failExpiry:false})).status()).toBe(200);await managerSla.getByLabel('Response timer retry reason',{exact:true}).fill('Reviewed synthetic queue failure <img literal>');await managerSla.getByRole('button',{name:'Retry response timer',exact:true}).click();await expect(managerSla.getByRole('button',{name:'Retry response timer',exact:true})).toHaveCount(0);
     expect((await slaControl({offsetSeconds:420,process:true})).status()).toBe(200);
     await sla.getByRole('button',{name:'Review response timer',exact:true}).click();await expect(sla).toContainText('Response target exceeded');
@@ -153,7 +154,7 @@ test('Actual customer AI Handoff transitions durably to Human waiting with scope
     expect((await page.request.post('/api/conversations/' + cv + '/takeover', { headers: { origin }, data: { version: waiting.version - 1, reason: 'Stale takeover' } })).status()).toBe(409);
     await page.getByLabel('Takeover reason', { exact: true }).fill('Explicit Human acceptance'); await page.getByRole('button', { name: 'Take over conversation', exact: true }).click();
     await expect(page.getByRole('cell',{name:'Staff active',exact:true})).toBeVisible(); await expect(pack).toHaveCount(0);
-    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(review).toContainText('HUMAN_ACTIVE'); await expect(review).toContainText(question);
+    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(review).toContainText(said('HUMAN_ACTIVE')); await expect(review).toContainText(question);
     await expect(pack.getByRole('button', { name: 'Refresh handoff summary', exact: true })).toHaveCount(0); await expect(pack).toContainText('Historical summary');
     expect((await page.request.post('/api/conversations/' + cv + '/ai-handoff-summary', { headers: { origin }, data: { requestId: randomUUID() } })).status()).toBe(409);
     expect((await (await manager.request.get('/api/ai/human-handoff-queue')).json()).items).toEqual([]);
@@ -163,8 +164,8 @@ test('Actual customer AI Handoff transitions durably to Human waiting with scope
     expect((await inbound('Unknown revoked tool', true)).status()).toBe(200); expect((await control({ process: true })).status()).toBe(200);
     expect((await manager.request.put(tools, { headers: { origin }, data: { version: 1, definition: { allowedTools: [] }, reason: 'Revoke before Handoff action' } })).status()).toBe(200);
     const noticesBeforeStop = (await (await page.request.get('/api/notifications?language=en')).json()).items.length;
-    expect((await execute()).status()).toBe(200); await open(); await history.getByRole('button', { name: 'Review AI executions', exact: true }).click(); await expect(history.locator('[data-ai-customer-action]').first()).toContainText('BLOCKED'); await expect(history).toContainText('AI_HANDOFF_CONTEXT_CHANGED');
-    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(review.locator('[data-ai-handoff-request]').first()).toContainText('BLOCKED');
+    expect((await execute()).status()).toBe(200); await open(); await history.getByRole('button', { name: 'Review AI executions', exact: true }).click(); await expect(history.locator('[data-ai-customer-action]').first()).toContainText(said('BLOCKED')); await expect(history).toContainText(said('AI_HANDOFF_CONTEXT_CHANGED'));
+    await review.getByRole('button', { name: 'Review handoff requests', exact: true }).click(); await expect(review.locator('[data-ai-handoff-request]').first()).toContainText(said('BLOCKED'));
     await expect(history.locator('[data-ai-safety-stop]').first()).toContainText('automatic replies were stopped for review');
     const safety = (await (await page.request.get(root)).json()).items[0]; expect(safety.action.safetyStopped).toBe(true); expect(safety.toolsExecuted).toEqual([]);
     expect((await (await page.request.get(reviewRoot)).json()).current.state).toBe('AI_HANDOFF_REQUIRED');

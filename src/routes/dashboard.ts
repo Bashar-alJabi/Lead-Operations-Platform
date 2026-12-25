@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { reportingPayments } from '../financial-reporting.js';
-import { awaitingStaffReply, leadPredicate, prepareLeadFilter, requiresStaffHandoff } from '../lead-query.js';
+import { awaitingStaffReply, customerWaitingSince, leadPredicate, prepareLeadFilter, requiresStaffHandoff } from '../lead-query.js';
 import { agentFinancialLiveOnly,pendingPaymentLead } from '../payments/visibility.js';
 import { integrationAlertStatuses } from './integration-catalog.js';
+import { awaitingInboundReview } from '../messaging/inbound-review.js';
 import { HttpError, lockCurrentSession, principalFromRequest } from '../security.js';
 
 type DashboardQuery = { paymentMode?: 'LIVE' | 'TEST' };
@@ -48,7 +49,7 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
         JOIN branch b ON (b.id,b.organization_id)=(l.branch_id,${actor.organizationId})
         WHERE f.status='OPEN' AND (${!personal} OR f.owner_user_id=${actor.id})
       ), conversations AS MATERIALIZED (
-        SELECT cv.id, cv.lead_id,
+        SELECT cv.id, cv.lead_id, cv.started_at,
           (${requiresStaffHandoff(tx)}) AS handoff,
           (${awaitingStaffReply(tx,actor)}) AS needs_reply
         FROM open_leads l JOIN operational_conversation cv ON cv.lead_id=l.id
@@ -65,11 +66,18 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
         JOIN campaign ca ON ca.id=t.campaign_id LEFT JOIN contact c ON c.id=t.contact_id
       ), needs_human AS (
         SELECT l.id,l.updated_at AS "updatedAt",c.name AS "contactName",ca.name AS "campaignName",
-          bool_or(cv.handoff) AS handoff,coalesce(bool_or(cv.needs_reply),false) AS "needsReply"
+          bool_or(cv.handoff) AS handoff,coalesce(bool_or(cv.needs_reply),false) AS "needsReply",
+          min(${customerWaitingSince(tx)}) AS "waitingSince"
         FROM conversations cv JOIN open_leads l ON l.id=cv.lead_id
         JOIN campaign ca ON ca.id=l.campaign_id LEFT JOIN contact c ON c.id=l.contact_id
         WHERE cv.handoff OR cv.needs_reply GROUP BY l.id,l.updated_at,c.name,ca.name
-        ORDER BY l.updated_at DESC,l.id DESC LIMIT ${previewSize}
+        ORDER BY "waitingSince",l.id LIMIT ${previewSize}
+      ), inbound_review AS MATERIALIZED (
+        SELECT ic.id AS "connectionId",ic.name,count(*)::text AS waiting,min(e.received_at) AS "waitingSince"
+        FROM integration_connection ic JOIN integration_event e ON e.connection_id=ic.id
+        WHERE ${!personal} AND ic.organization_id=${actor.organizationId} AND ic.kind='MESSAGING' AND ic.provider='META_WHATSAPP_CLOUD'
+          AND (${organizationWide} OR ic.branch_id=${actor.branchId}) AND ${awaitingInboundReview(tx,actor)}
+        GROUP BY ic.id,ic.name
       ), workload AS (
         SELECT u.id,u.name,count(l.id)::text AS "openLeads"
         FROM open_leads l JOIN user_account u ON (u.id,u.organization_id,u.branch_id)=(l.assigned_agent_id,${actor.organizationId},l.branch_id)
@@ -104,7 +112,8 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
               AND ic.status IN ${tx(integrationAlertStatuses)}) END
         ) AS counts,
         coalesce((SELECT jsonb_agg(recent ORDER BY "updatedAt" DESC,id DESC) FROM recent),'[]') AS recent,
-        coalesce((SELECT jsonb_agg(needs_human ORDER BY "updatedAt" DESC,id DESC) FROM needs_human),'[]') AS "needsHuman",
+        coalesce((SELECT jsonb_agg(needs_human ORDER BY "waitingSince",id) FROM needs_human),'[]') AS "needsHuman",
+        coalesce((SELECT jsonb_agg(inbound_review ORDER BY "waitingSince","connectionId") FROM inbound_review),'[]') AS "inboundReview",
         coalesce((SELECT jsonb_agg(next_tasks ORDER BY "dueAt",id) FROM next_tasks),'[]') AS "nextTasks",
         coalesce((SELECT jsonb_agg(workload ORDER BY "openLeads"::bigint DESC,id) FROM workload),'[]') AS workload,
         coalesce((SELECT jsonb_agg(branch_groups ORDER BY leads::bigint DESC,id) FROM branch_groups),'[]') AS branches

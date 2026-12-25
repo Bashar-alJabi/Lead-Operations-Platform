@@ -1,3 +1,5 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useEffect,useRef,useState } from 'react';
 import { PaymentMethods } from './PaymentMethods.js';
 import { BankTransferSetup } from './BankTransfers.js';
@@ -125,7 +127,7 @@ export function PaymentSetup({ locale,role,branches,api,initialId,initialBankId 
         <option value="STRIPE">Stripe</option><option value="PAYPAL">PayPal</option><option value="ALMA">Alma</option></select></label>
       {role==='SUPER_ADMIN' && <label>{t.scope}<select aria-label={t.scope} value={branchId} disabled={busy || Boolean(selected)} onChange={(e)=>setBranchId(e.target.value)}>
         <option value="">{t.org}</option>{branches.map((b)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
-      <label>{t.mode}<select aria-label={t.mode} value={mode} disabled={busy || selected?.status==='DISABLED'} onChange={(e)=>setMode(e.target.value as 'TEST'|'LIVE')}><option>TEST</option><option>LIVE</option></select></label>
+      <label>{t.mode}<select aria-label={t.mode} value={mode} disabled={busy || selected?.status==='DISABLED'} onChange={(e)=>setMode(e.target.value as 'TEST'|'LIVE')}>{(['TEST','LIVE'] as const).map((value)=><option key={value} value={value}>{stateText(value,locale)}</option>)}</select></label>
       {provider==='PAYPAL' && <><label>{bt.merchant}<input aria-label={bt.merchant} autoComplete="off" pattern="[2-9A-HJ-NP-Z]{13}" maxLength={13}
         value={expectedMerchantId} disabled={busy || selected?.status==='DISABLED'} onChange={(e)=>setExpectedMerchantId(e.target.value)} /></label>
         <p>{bt.guide} <a href="https://www.paypal.com/us/cshelp/article/how-do-i-find-my-secure-merchant-id-on-my-paypal-account-help538" target="_blank" rel="noopener noreferrer">{bt.help}</a></p><p>{bt.note}</p></>}
@@ -135,16 +137,16 @@ export function PaymentSetup({ locale,role,branches,api,initialId,initialBankId 
       <button disabled={busy || selected?.status==='DISABLED'}>{t.save}</button>
     </form>{selected?.secret_configured && <p>{t.secret}</p>}</section>
     {!items.length && <p>{t.empty}</p>}{items.length>0 && <section className="panel table-scroll"><table><thead><tr><th>{t.name}</th><th>{t.provider}</th><th>{t.scope}</th><th>{t.mode}</th><th>{t.status}</th><th>{t.edit}</th></tr></thead>
-      <tbody>{items.map((item)=><tr key={item.id}><td>{item.name}</td><td><bdi>{item.provider}</bdi></td><td>{branches.find((b)=>b.id===item.branch_id)?.name ?? t.org}</td><td><bdi>{item.config.mode}</bdi></td>
-        <td><bdi>{item.status}</bdi>{item.last_error_code && <small><bdi>{item.last_error_code}</bdi></small>}</td><td><button disabled={busy} className="link" onClick={()=>choose(item)}>{t.edit}</button></td></tr>)}</tbody></table></section>}
+      <tbody>{items.map((item)=><tr key={item.id}><td>{item.name}</td><td><bdi>{stateText(item.provider,locale)}</bdi></td><td>{branches.find((b)=>b.id===item.branch_id)?.name ?? t.org}</td><td><bdi>{stateText(item.config.mode,locale)}</bdi></td>
+        <td><bdi>{stateText(item.status,locale)}</bdi>{item.last_error_code && <small><bdi>{codeText(item.last_error_code,locale)}</bdi></small>}</td><td><button disabled={busy} className="link" onClick={()=>choose(item)}>{t.edit}</button></td></tr>)}</tbody></table></section>}
     {cursor && <button disabled={busy} className="secondary" onClick={()=>void load(cursor).catch((e)=>setError(String(e)))}>{t.more}</button>}
-    {selected && <section className="panel"><h3>{selected.name}</h3><dl className="inbound-target-summary"><div><dt>{t.version}</dt><dd>{selected.version}</dd></div><div><dt>{t.status}</dt><dd><bdi>{selected.status}</bdi></dd></div>
+    {selected && <section className="panel"><h3>{selected.name}</h3><dl className="inbound-target-summary"><div><dt>{t.version}</dt><dd>{selected.version}</dd></div><div><dt>{t.status}</dt><dd><bdi>{stateText(selected.status,locale)}</bdi></dd></div>
       <div><dt>{t.success}</dt><dd>{selected.last_success_at ? new Date(selected.last_success_at).toLocaleString(locale) : '—'}</dd></div>
       <div><dt>{t.failure}</dt><dd>{selected.last_failure_at ? new Date(selected.last_failure_at).toLocaleString(locale) : '—'}</dd></div></dl>
-      <p>{t.pending} <bdi>{selected.last_error_code}</bdi></p><button disabled={busy || selected.status==='DISABLED'} onClick={()=>void action('test')}>{t.test}</button>
+      <p>{t.pending} <bdi>{codeText(selected.last_error_code,locale)}</bdi></p><button disabled={busy || selected.status==='DISABLED'} onClick={()=>void action('test')}>{t.test}</button>
       {selected.provider==='ALMA' && selected.capabilities.authentication && selected.capabilities.authenticationVersion===selected.version && <section className="payment-authentication-identity">
         <h4>{at.merchant}</h4><dl className="inbound-target-summary"><div><dt>{at.merchant}</dt><dd><bdi>{selected.capabilities.authentication.accountRef}</bdi></dd></div>
-          <div><dt>{t.mode}</dt><dd><bdi>{selected.capabilities.authentication.mode}</bdi></dd></div><div><dt>{at.at}</dt><dd>{selected.capabilities.authenticationAt ? new Date(selected.capabilities.authenticationAt).toLocaleString(locale) : '—'}</dd></div></dl></section>}
+          <div><dt>{t.mode}</dt><dd><bdi>{stateText(selected.capabilities.authentication.mode,locale)}</bdi></dd></div><div><dt>{at.at}</dt><dd>{selected.capabilities.authenticationAt ? new Date(selected.capabilities.authenticationAt).toLocaleString(locale) : '—'}</dd></div></dl></section>}
       {selected.provider==='ALMA' && <><p>{ft.guide}</p><button disabled={busy || selected.status==='DISABLED'} onClick={()=>void action('offers')}>{ft.inspect}</button></>}
       {selected.provider==='ALMA' && selected.capabilities.merchantOffers && selected.capabilities.merchantOffersVersion===selected.version && <section className="payment-merchant-offers">
         <h4>{ft.title}</h4><p>{ft.at}: {selected.capabilities.merchantOffersAt ? new Date(selected.capabilities.merchantOffersAt).toLocaleString(locale) : '—'}</p>
@@ -160,20 +162,20 @@ export function PaymentSetup({ locale,role,branches,api,initialId,initialBankId 
         <dl className="inbound-target-summary"><div><dt>{ot.country}</dt><dd><bdi>{selected.capabilities.paymentOptions.country}</bdi></dd></div>
           <div><dt>{ot.defaultCurrency}</dt><dd><bdi>{selected.capabilities.paymentOptions.defaultCurrency}</bdi></dd></div>
           <div><dt>{ot.charges}</dt><dd>{selected.capabilities.paymentOptions.chargesEnabled ? ot.yes : ot.no}</dd></div>
-          <div><dt>{ot.card}</dt><dd><bdi>{selected.capabilities.paymentOptions.cardPayments}</bdi></dd></div>
+          <div><dt>{ot.card}</dt><dd><bdi>{stateText(selected.capabilities.paymentOptions.cardPayments.toUpperCase(),locale)}</bdi></dd></div>
           <div><dt>{ot.at}</dt><dd>{selected.capabilities.paymentOptionsAt ? new Date(selected.capabilities.paymentOptionsAt).toLocaleString(locale) : '—'}</dd></div></dl>
         <p>{ot.currencies}: <bdi>{selected.capabilities.paymentOptions.currencies.join(', ')}</bdi></p><p>{ot.methods}: <bdi>{selected.capabilities.paymentOptions.paymentMethods.join(', ')}</bdi></p>
       </section>}
       <label>{t.reason}<input aria-label={t.reason} maxLength={500} value={reason} onChange={(e)=>setReason(e.target.value)} /></label>
       <button disabled={busy || reason.trim().length<3} className="secondary" onClick={()=>void action(selected.status==='DISABLED' ? 'reconnect' : 'disable')}>{selected.status==='DISABLED' ? t.reconnect : t.disable}</button>
-      <h4>{t.history}</h4><ul>{probes.map((probe)=><li key={probe.id}><time>{new Date(probe.created_at).toLocaleString(locale)}</time> · <bdi>{probe.purpose}</bdi> · <bdi>{probe.state}</bdi> · {t.version} {probe.connection_version}{probe.error_code && <> · <bdi>{probe.error_code}</bdi></>}
-        {probe.authentication_snapshot && <p>{at.merchant}: <bdi>{probe.authentication_snapshot.accountRef}</bdi> · <bdi>{probe.authentication_snapshot.mode}</bdi></p>}
+      <h4>{t.history}</h4><ul>{probes.map((probe)=><li key={probe.id}><time>{new Date(probe.created_at).toLocaleString(locale)}</time> · <bdi>{stateText(probe.purpose,locale)}</bdi> · <bdi>{stateText(probe.state,locale)}</bdi> · {t.version} {probe.connection_version}{probe.error_code && <> · <bdi>{codeText(probe.error_code,locale)}</bdi></>}
+        {probe.authentication_snapshot && <p>{at.merchant}: <bdi>{probe.authentication_snapshot.accountRef}</bdi> · <bdi>{stateText(probe.authentication_snapshot.mode,locale)}</bdi></p>}
         {probe.offers_snapshot && <p>{ft.history}: <bdi>{probe.offers_snapshot.plans.map((p)=>`${p.installments} (${p.deferredMonths}/${p.deferredDays}) · ${p.allowed ? ft.yes : ft.no} · ${p.minMinor}–${p.maxMinor}`).join(' ; ') || ft.empty}</bdi></p>}
         {probe.eligibility_snapshot && <EligibilityDetails data={probe.eligibility_snapshot} locale={locale} historical />}
         {probe.options_snapshot && <p>{ot.country}: <bdi>{probe.options_snapshot.country}</bdi> · {ot.currencies}: <bdi>{probe.options_snapshot.currencies.join(', ')}</bdi></p>}</li>)}</ul>
       {probeCursor && <button disabled={busy} className="secondary" onClick={()=>void history(selected.id,probeCursor).catch((e)=>setError(String(e)))}>{t.moreHistory}</button>}
       {selected.provider==='PAYPAL' && <section className="payment-beneficiary-history"><h4>{bt.history}</h4><p>{bt.configured}</p>
-        {!beneficiaries.length && <p>{bt.empty}</p>}<ul>{beneficiaries.map((item)=><li key={item.id}><time>{new Date(item.created_at).toLocaleString(locale)}</time> · {t.version} {item.connection_version} · <bdi>{item.mode}</bdi> · <bdi>{item.expected_merchant_id ?? bt.missing}</bdi> · <bdi>{item.actor_role}</bdi></li>)}</ul>
+        {!beneficiaries.length && <p>{bt.empty}</p>}<ul>{beneficiaries.map((item)=><li key={item.id}><time>{new Date(item.created_at).toLocaleString(locale)}</time> · {t.version} {item.connection_version} · <bdi>{stateText(item.mode,locale)}</bdi> · <bdi>{item.expected_merchant_id ?? bt.missing}</bdi> · <bdi>{stateText(item.actor_role,locale)}</bdi></li>)}</ul>
         <button disabled={busy} className="secondary" onClick={()=>void beneficiaryHistory(selected.id).catch((e)=>setError(String(e)))}>{bt.refresh}</button>
         {beneficiaryCursor && <button disabled={busy} className="secondary" onClick={()=>void beneficiaryHistory(selected.id,beneficiaryCursor).catch((e)=>setError(String(e)))}>{bt.more}</button>}
       </section>}

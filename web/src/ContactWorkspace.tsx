@@ -1,4 +1,6 @@
+import { stateText } from './state-text.js';
 import { useEffect, useState } from 'react';
+import { ApiError } from './api.js';
 
 type Locale = 'ar' | 'fr' | 'en';
 type Contact = { id: string; name: string; phone: string | null; email: string | null; version: number; editable?: boolean; accessible_lead_count?: number };
@@ -71,8 +73,8 @@ export function ContactWorkspace({ mode, locale, canManage, api, onOpenLead }: {
       await load();
       await openContact(detail.contact.id);
     } catch (failure) {
-      const code=failure instanceof Error?failure.message:'';
-      if(['CONTACT_SHARED_ACROSS_BRANCHES','CONTACT_NOT_FOUND','CONTACT_ACCESS_REVOKED','AUTH_REQUIRED'].includes(code)){
+      const code=failure instanceof ApiError?failure.code:'';
+      if(['CONTACT_SHARED_ACROSS_BRANCHES','CONTACT_NOT_FOUND','CONTACT_ACCESS_REVOKED'].includes(code)){
         await load();
         await openContact(detail.contact.id);
       }
@@ -111,7 +113,7 @@ export function ContactWorkspace({ mode, locale, canManage, api, onOpenLead }: {
           <label>{t.phone}<input type="tel" maxLength={50} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>
           <label>{t.email}<input type="email" maxLength={320} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
           <button disabled={busy || !form.name.trim() && !form.phone.trim() && !form.email.trim()}>{t.save}</button></form>}
-        <h3>{t.leads}</h3><ul>{detail.leads.map((lead) => <li key={lead.id}><button className="link" onClick={() => onOpenLead(lead.id)}>{lead.id}</button> · {lead.lifecycle}</li>)}</ul>
+        <h3>{t.leads}</h3><ul>{detail.leads.map((lead) => <li key={lead.id}><button className="link" onClick={() => onOpenLead(lead.id)}>{lead.id}</button> · {stateText(lead.lifecycle,locale)}</li>)}</ul>
         {detail.nextLeadCursor && <button className="secondary" disabled={busy} onClick={() => void loadMoreLeads()}>{t.more}</button>}
       </> : <><form className="toolbar" onSubmit={(event) => { event.preventDefault(); setQuery(search); }}>
         <input aria-label={t.search} placeholder={t.search} value={search} onChange={(event) => setSearch(event.target.value)} />

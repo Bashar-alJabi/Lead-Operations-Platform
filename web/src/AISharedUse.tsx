@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect,useState } from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Locale='ar'|'en'|'fr';
@@ -18,8 +19,8 @@ export function AISharedUse({ locale,connection,branches,api }:{ locale:Locale;c
       <label>{t('branch')}<select aria-label={t('branch')} required disabled={busy} value={branch} onChange={(e)=>{ setBranch(e.target.value);setActive(items.find((g)=>g.branch_id===e.target.value)?.active ?? true);setReason(''); }}><option value="">{t('select')}</option>{branches.map((b)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       <label><input type="checkbox" checked={active} disabled={busy} onChange={(e)=>setActive(e.target.checked)} />{t('active')}</label><label>{t('reason')}<input aria-label={t('reason')} required minLength={3} maxLength={500} disabled={busy} value={reason} onChange={(e)=>setReason(e.target.value)} /></label><button disabled={busy}>{t('save')}</button>
     </form><button disabled={busy} onClick={()=>void run(()=>load())}>{t('refresh')}</button>
-    <ul>{items.map((g)=><li key={g.branch_id} data-ai-grant={g.branch_id}>{g.branch_name} · {g.active ? 'ACTIVE' : 'REVOKED'} · {g.version}<p>{g.reason}</p><button disabled={busy} onClick={()=>{ setBranch(g.branch_id);setActive(g.active);setReason(''); }}>{t('edit')}</button><button disabled={busy} onClick={()=>void run(()=>view(g.branch_id))}>{t('history')}</button></li>)}</ul>{after && <button disabled={busy} onClick={()=>void run(()=>load(after))}>{t('more')}</button>}
-    <ul>{history.map((h)=><li key={h.version}>{h.version} · {h.snapshot.active ? 'ACTIVE' : 'REVOKED'} · {h.created_at}<p>{h.snapshot.reason}</p></li>)}</ul>{before && <button disabled={busy} onClick={()=>void run(()=>view(historyBranch,before))}>{t('more')}</button>}
+    <ul>{items.map((g)=><li key={g.branch_id} data-ai-grant={g.branch_id}>{g.branch_name} · {stateText(g.active ? 'ACTIVE' : 'REVOKED',locale)} · {g.version}<p>{g.reason}</p><button disabled={busy} onClick={()=>{ setBranch(g.branch_id);setActive(g.active);setReason(''); }}>{t('edit')}</button><button disabled={busy} onClick={()=>void run(()=>view(g.branch_id))}>{t('history')}</button></li>)}</ul>{after && <button disabled={busy} onClick={()=>void run(()=>load(after))}>{t('more')}</button>}
+    <ul>{history.map((h)=><li key={h.version}>{h.version} · {stateText(h.snapshot.active ? 'ACTIVE' : 'REVOKED',locale)} · {h.created_at}<p>{h.snapshot.reason}</p></li>)}</ul>{before && <button disabled={busy} onClick={()=>void run(()=>view(historyBranch,before))}>{t('more')}</button>}
   </section>;
 }
 export function AIUsableProfiles({ locale,branches,api }:{ locale:Locale;branches:{ id:string;name:string }[];api:Api }) {
@@ -27,6 +28,6 @@ export function AIUsableProfiles({ locale,branches,api }:{ locale:Locale;branche
   async function load(next:string|null=null) { if(!branch)return;setBusy(true);setError('');try { const p=await api<{ items:typeof items;nextAfter:string|null }>('/api/ai/usable-profiles?branchId='+branch+(next ? '&after='+next : ''));setItems((old)=>next ? [...old,...p.items] : p.items);setAfter(p.nextAfter); }catch(e){ setError((e as Error).message); }finally { setBusy(false); } }
   useEffect(()=>{ setItems([]);setAfter(null);void load(); },[branch,api]);
   return <section data-ai-usable-profiles><h3>{t('usable')}</h3><label>{t('branch')}<select aria-label={t('branch')} disabled={busy} value={branch} onChange={(e)=>setBranch(e.target.value)}><option value="">{t('select')}</option>{branches.map((b)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><button disabled={busy || !branch} onClick={()=>void load()}>{t('refresh')}</button>{error && <p role="alert">{error}</p>}
-    <ul>{items.map((p)=><li key={p.id} data-ai-usable-profile={p.id}>{p.name} · {p.task} · {p.model_id} · {p.connection_name} · {p.shared ? 'SHARED' : 'BRANCH'} · catalog: {p.catalog_available ? 'AVAILABLE' : 'UNAVAILABLE'}</li>)}</ul>{branch && !items.length && <p>{t('noProfiles')}</p>}{after && <button disabled={busy} onClick={()=>void load(after)}>{t('more')}</button>}
+    <ul>{items.map((p)=><li key={p.id} data-ai-usable-profile={p.id}>{p.name} · {stateText(p.task,locale)} · {p.model_id} · {p.connection_name} · {stateText(p.shared ? 'SHARED' : 'BRANCH',locale)} · catalog: {stateText(p.catalog_available ? 'AVAILABLE' : 'UNAVAILABLE',locale)}</li>)}</ul>{branch && !items.length && <p>{t('noProfiles')}</p>}{after && <button disabled={busy} onClick={()=>void load(after)}>{t('more')}</button>}
   </section>;
 }

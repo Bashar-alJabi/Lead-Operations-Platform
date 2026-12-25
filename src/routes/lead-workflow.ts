@@ -5,6 +5,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError, principalFromRequest, requireLead, requireRole, type Principal } from '../security.js';
 import { decodeCursor, encodeCursor, timestampPage } from '../pagination.js';
+import { bulkFailure } from '../bulk-actions.js';
 import { financialActivityVisible, leadActivityBoundary } from '../lead-activity.js';
 import { changeLeadLifecycle, closureImpact } from '../lead-lifecycle.js';
 import { effectiveFollowUpTimezone, followUpLocalTimeProperties, resolveFollowUpTime, type FollowUpTimeInput } from '../follow-up-time.js';
@@ -233,7 +234,12 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
       const lead = await lockedLead(tx, actor, request.params.id, false);
       if (!await currentPaymentSession(tx, actor, request)) throw new HttpError(403, 'LEAD_ACTIVITY_ACCESS_REVOKED');
       const boundary = await leadActivityBoundary(tx, lead.id, actor.role==='SUPER_ADMIN');
+      const all = actor.role==='SUPER_ADMIN';
       const rows = await tx`SELECT a.id,CASE WHEN a.id>=COALESCE(${boundary}::bigint,0) THEN a.actor_user_id END AS actor_user_id,
+          CASE WHEN a.id>=COALESCE(${boundary}::bigint,0) THEN a.actor_user_id IS NULL END AS system_actor,
+          CASE WHEN a.id>=COALESCE(${boundary}::bigint,0) THEN person.name END AS actor_name,
+          CASE WHEN a.id>=COALESCE(${boundary}::bigint,0) THEN old_agent.name END AS from_name,
+          CASE WHEN a.id>=COALESCE(${boundary}::bigint,0) THEN new_agent.name END AS to_name,
           a.event_type,CASE WHEN a.id>=COALESCE(${boundary}::bigint,0) OR a.event_type='NOTE_ADDED' THEN a.detail ELSE '{}'::jsonb END
           || CASE WHEN r.execution_id IS NOT NULL AND a.id>=COALESCE(${boundary}::bigint,0)
             THEN jsonb_build_object('text',r.resolution_note) ELSE '{}'::jsonb END AS detail,
@@ -242,6 +248,12 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
           CASE WHEN a.event_type='AUTOMATION_HUMAN_REVIEW_RESOLVED' THEN a.detail->>'executionId' END
         )::uuid AND r.lead_id=a.lead_id AND r.organization_id=${actor.organizationId}
           AND r.branch_id=${lead.branch_id} AND r.campaign_id=${lead.campaign_id} AND r.resolved_at IS NOT NULL
+        LEFT JOIN user_account person ON person.id=a.actor_user_id AND person.organization_id=${actor.organizationId}
+          AND (${all} OR person.branch_id=${lead.branch_id})
+        LEFT JOIN user_account old_agent ON a.event_type='LEAD_REASSIGNED' AND old_agent.id=transfer_detail_uuid(a.detail->>'from')
+          AND old_agent.organization_id=${actor.organizationId} AND (${all} OR old_agent.branch_id=${lead.branch_id})
+        LEFT JOIN user_account new_agent ON a.event_type='LEAD_REASSIGNED' AND new_agent.id=transfer_detail_uuid(a.detail->>'to')
+          AND new_agent.organization_id=${actor.organizationId} AND (${all} OR new_agent.branch_id=${lead.branch_id})
         WHERE a.lead_id=${lead.id} AND (${request.query.before ?? null}::bigint IS NULL OR a.id<${request.query.before ?? null})
           AND CASE ${request.query.category??null}::text
             WHEN 'NOTES' THEN a.event_type='NOTE_ADDED'
@@ -300,14 +312,24 @@ export function registerLeadWorkflowRoutes(app: FastifyInstance, db: Database): 
     const items = request.body.items;
     if (new Set(items.map((item) => item.id)).size !== items.length) throw new HttpError(400, 'DUPLICATE_BULK_LEAD');
     const results: { id: string; status: 'UPDATED'|'UNCHANGED'|'FAILED'; version?: number; error?: string }[] = [];
+    let stopped = false;
     for (const item of items) {
+      if (stopped) { results.push({ id: item.id, status: 'FAILED', error: 'BULK_REQUEST_PAUSED' }); continue; }
       try {
         const result = await assignLead(db, actor, request, item.id, { version: item.version,
           agentId: request.body.agentId, reason: request.body.reason });
         results.push({ id: item.id, status: result.version === item.version ? 'UNCHANGED' : 'UPDATED', version: result.version });
       } catch (error) {
-        if (!(error instanceof HttpError)) throw error;
-        results.push({ id: item.id, status: 'FAILED', error: error.code });
+        // Leads before this one are already reassigned, so the answer must still say which ones.
+        let code: string;
+        try { code = bulkFailure(error); }
+        catch {
+          if (!results.some((done) => done.status === 'UPDATED')) throw error;
+          request.log.error({ err: error, leadId: item.id }, 'Bulk assignment stopped');
+          stopped = true;
+          code = 'BULK_ITEM_UNCONFIRMED';
+        }
+        results.push({ id: item.id, status: 'FAILED', error: code });
       }
     }
     return { results };

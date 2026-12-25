@@ -1,3 +1,5 @@
+import { codeText } from './error-text.js';
+import { stateText } from './state-text.js';
 import {useEffect,useRef,useState} from 'react';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Selected={id:string;version:number;branchId:string;label:string};
@@ -28,9 +30,9 @@ export function BulkFollowupsWorkspace({locale,api,selected,role,onOpenLead}:{lo
    <label>{t.due}<input aria-label={t.due} type="datetime-local" required value={due} onChange={e=>{setDue(e.target.value);changed();}}/></label><p>{t.zone} <b>{Intl.DateTimeFormat().resolvedOptions().timeZone}</b></p>
    <label>{t.priority}<select aria-label={t.priority} value={priority} onChange={e=>{setPriority(e.target.value);changed();}}><option value="LOW">{t.low}</option><option value="NORMAL">{t.normal}</option><option value="HIGH">{t.high}</option></select></label>
    <label>{t.note}<textarea aria-label={t.note} maxLength={4000} value={note} onChange={e=>{setNote(e.target.value);changed();}}/></label>
-   {role==='AGENT'?<p>{t.self}</p>:<><label>{t.owner}<select aria-label={t.owner} value={owner} onChange={e=>{setOwner(e.target.value);setOwnerName(owners.find(o=>o.id===e.target.value)?.name??'');changed();}}><option value="">{t.default}</option>{owner&&!owners.some(o=>o.id===owner)&&<option value={owner}>{ownerName}</option>}{owners.map(o=><option key={o.id} value={o.id}>{o.name} · {o.role}</option>)}</select></label><div className="actions"><button type="button" onClick={()=>void loadOwners()}>{t.owners}</button><button type="button" onClick={()=>void loadOwners()}>{t.first}</button>{cursor&&<button type="button" onClick={()=>void loadOwners(cursor)}>{t.more}</button>}</div></>}
+   {role==='AGENT'?<p>{t.self}</p>:<><label>{t.owner}<select aria-label={t.owner} value={owner} onChange={e=>{setOwner(e.target.value);setOwnerName(owners.find(o=>o.id===e.target.value)?.name??'');changed();}}><option value="">{t.default}</option>{owner&&!owners.some(o=>o.id===owner)&&<option value={owner}>{ownerName}</option>}{owners.map(o=><option key={o.id} value={o.id}>{o.name} · {stateText(o.role,locale)}</option>)}</select></label><div className="actions"><button type="button" onClick={()=>void loadOwners()}>{t.owners}</button><button type="button" onClick={()=>void loadOwners()}>{t.first}</button>{cursor&&<button type="button" onClick={()=>void loadOwners(cursor)}>{t.more}</button>}</div></>}
    <button disabled={busy||ownerBusy||!selected.length||selected.length>50}>{t.apply}</button>
   </fieldset></form>{retry&&<button disabled={busy} onClick={()=>void resend()}>{t.retry}</button>}
-  {!!results.length&&<div data-bulk-followup-results role="status"><h4>{t.results}</h4>{results.map(r=><div key={r.id} data-bulk-followup-result={r.id}><p>{selected.find(l=>l.id===r.id)?.label??r.id}: {r.status}{r.error?' · '+r.error:''}</p>{r.followUpId&&<button type="button" onClick={()=>onOpenLead(r.id)}>{t.open}</button>}</div>)}</div>}
+  {!!results.length&&<div data-bulk-followup-results role="status"><h4>{t.results}</h4>{results.map(r=><div key={r.id} data-bulk-followup-result={r.id}><p>{selected.find(l=>l.id===r.id)?.label??r.id}: {stateText(r.status,locale)}{r.error?' · '+codeText(r.error,locale):''}</p>{r.followUpId&&<button type="button" onClick={()=>onOpenLead(r.id)}>{t.open}</button>}</div>)}</div>}
  </section>;
 }

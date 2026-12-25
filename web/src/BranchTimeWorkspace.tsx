@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ApiError } from './api.js';
 import { WorkingHoursEditor } from './WorkingHoursEditor.js';
 
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
@@ -35,11 +36,11 @@ export function BranchTimeWorkspace({id,locale,api,onChanged}:{id:string;locale:
     setBusy(true);setError('');
     try { await action(); }
     catch (failure) {
-      const code=failure instanceof Error?failure.message:String(failure);
-      if (/AUTH_REQUIRED|ACCESS_REVOKED|NOT_FOUND|FORBIDDEN/.test(code)) {
+      if (failure instanceof ApiError && /ACCESS_REVOKED|NOT_FOUND|FORBIDDEN/.test(failure.code)) {
         setDetail(null);setHistory(empty);setTimezone('');setReason('');
       }
-      setError(code);
+      const code = failure instanceof ApiError ? failure.code : '';
+      setError(code.endsWith('VERSION_CONFLICT') ? t.conflict : code === 'INVALID_TIMEZONE' ? t.invalid : String(failure));
     } finally { setBusy(false); }
   }
   async function readHistory(before?:number) {
@@ -61,7 +62,7 @@ export function BranchTimeWorkspace({id,locale,api,onChanged}:{id:string;locale:
     <section className="panel" data-branch-timezone aria-busy={busy}>
       <h3>{t.title}</h3><p>{t.help}</p>
       <button type="button" className="secondary" disabled={busy} onClick={()=>void run(read)}>{t.refresh}</button>
-      {error&&<p role="alert">{error.includes('VERSION_CONFLICT')?t.conflict:error.includes('INVALID_TIMEZONE')?t.invalid:t.error}</p>}
+      {error&&<p role="alert">{error}</p>}
       {detail&&<form className="workflow-form" onSubmit={event=>{event.preventDefault();void run(()=>save(detail));}}>
         <label>{t.timezone}<input dir="ltr" required maxLength={100} disabled={busy||!detail.active} value={timezone}
           onChange={event=>setTimezone(event.target.value)} /></label>

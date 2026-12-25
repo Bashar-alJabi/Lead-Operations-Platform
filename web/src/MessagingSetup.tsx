@@ -1,3 +1,6 @@
+import { entryError } from './api.js';
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useEffect, useState } from 'react';
 import { TemplateSetup } from './TemplateSetup';
 import { TemplateSamples } from './TemplateSamples';
@@ -113,8 +116,8 @@ export function MessagingSetup({ locale, role, branchId, branches, api, initialI
     try {
       const credentialsFilled = [form.accessToken, form.appSecret, form.verifyToken].every(Boolean);
       const credentialsEmpty = [form.accessToken, form.appSecret, form.verifyToken].every((value) => !value);
-      if (!credentialsFilled && !credentialsEmpty) throw new Error('All credential fields are required when replacing credentials');
-      if (!selected && !credentialsFilled) throw new Error('Credentials are required');
+      if (!credentialsFilled && !credentialsEmpty) throw entryError('CREDENTIALS_INCOMPLETE');
+      if (!selected && !credentialsFilled) throw entryError('CREDENTIALS_REQUIRED');
       const payload = { name: form.name, config: { wabaId: form.wabaId, graphVersion: form.graphVersion },
         ...(selected ? { version: selected.version } : role === 'SUPER_ADMIN' && form.branchId ? { branchId: form.branchId } : {}),
         ...(credentialsFilled ? { credentials: { accessToken: form.accessToken, appSecret: form.appSecret,
@@ -193,9 +196,9 @@ export function MessagingSetup({ locale, role, branchId, branches, api, initialI
     <button className="secondary" onClick={() => { setSelected(null); setEditing(true); setForm({ name: '', branchId: role === 'MANAGER' ? branchId ?? '' : '', wabaId: '', graphVersion: '', accessToken: '', appSecret: '', verifyToken: '' }); }}>{t.add}</button>
     <div className="table-scroll"><table><thead><tr><th>{t.name}</th><th>{t.scope}</th><th>{t.status}</th><th></th></tr></thead><tbody>{items.map((item) =>
       <tr key={item.id}><td>{item.name}</td><td>{item.branch_id ? branches.find((branch) => branch.id === item.branch_id)?.name ?? item.branch_id : t.organization}</td>
-        <td>{item.status}{item.last_error_code && <small>{item.last_error_code}</small>}</td><td><button className="link" onClick={() => void choose(item)}>{t.senders}</button></td></tr>)}</tbody></table></div>
+        <td>{stateText(item.status,locale)}{item.last_error_code && <small>{codeText(item.last_error_code,locale)}</small>}</td><td><button className="link" onClick={() => void choose(item)}>{t.senders}</button></td></tr>)}</tbody></table></div>
     {!items.length && <p>{t.noConnections}</p>}{cursor && <button className="secondary" onClick={() => void load(cursor).catch((failure) => setError(String(failure)))}>{t.more}</button>}
-    {selected && <div className="panel"><h3>{selected.name}</h3><p>{t.status}: {selected.status}</p>{selected.status === 'WARNING' && <p>{t.warning}</p>}
+    {selected && <div className="panel"><h3>{selected.name}</h3><p>{t.status}: {stateText(selected.status,locale)}</p>{selected.status === 'WARNING' && <p>{t.warning}</p>}
       {queueHealth && <div className="panel"><h4>{locale === 'ar' ? 'صحة طابور الإرسال' : locale === 'fr' ? 'File d’envoi' : 'Outbound queue health'}</h4>
         <p>{locale === 'ar' ? 'بانتظار الإرسال' : locale === 'fr' ? 'En attente' : 'Queued'}: {queueHealth.queued} · {locale === 'ar' ? 'قيد التنفيذ' : locale === 'fr' ? 'En cours' : 'Running'}: {queueHealth.running}</p>
         {queueHealth.oldest_queued_at && <p>{locale === 'ar' ? 'أقدم رسالة' : locale === 'fr' ? 'Plus ancien message' : 'Oldest queued'}: {new Date(queueHealth.oldest_queued_at).toLocaleString(locale)}</p>}
@@ -213,7 +216,7 @@ export function MessagingSetup({ locale, role, branchId, branches, api, initialI
         <button className="secondary" onClick={() => {
           setEditing(true); setForm({ name: selected.name, branchId: selected.branch_id ?? '', wabaId: selected.config.wabaId,
             graphVersion: selected.config.graphVersion, accessToken: '', appSecret: '', verifyToken: '' }); }}>{t.edit}</button></div>}
-      <h4>{t.senders}</h4><ul>{senders.map((sender) => <li key={sender.id}>{sender.display_name} ({sender.external_sender_id}) — {sender.health}
+      <h4>{t.senders}</h4><ul>{senders.map((sender) => <li key={sender.id}>{sender.display_name} ({sender.external_sender_id}) — {stateText(sender.health,locale)}
         {sender.provider_status.qualityRating && ` · ${sender.provider_status.qualityRating}`}
         {sender.cooldown_until && new Date(sender.cooldown_until) > new Date() &&
           ` · ${locale === 'ar' ? 'متوقف حتى' : locale === 'fr' ? 'Pause jusqu’à' : 'Paused until'} ${new Date(sender.cooldown_until).toLocaleString(locale)}`}

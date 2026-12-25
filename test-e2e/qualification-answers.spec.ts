@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { said } from './wording.js';
 
 test('Human qualification answers are collected through authorized typed Fields with current results, immutable history, duplicate protection and Arabic/French UI', async ({ browser }) => {
   const fixture = JSON.parse(await readFile(resolve('.local/e2e/fixture.json'), 'utf8')) as { password: string };
@@ -51,7 +52,7 @@ test('Human qualification answers are collected through authorized typed Fields 
     const untrusted = 'Availability <img src=x onerror="window.__qualificationXss=1"> ' + 'LongToken'.repeat(40);
     await unmapped.getByRole('textbox',{name:textPrompt,exact:true}).fill(untrusted); await panel.getByRole('button', { name: 'Save qualification answers', exact: true }).click();
     await expect(panel.locator('[data-qualification-result]')).toContainText('Qualification complete'); await expect(panel.locator('[data-qualification-result]')).toContainText('Campaign handoff criteria met');
-    await expect(mapped).toContainText('HUMAN'); await expect(unmapped).toContainText('HUMAN');
+    await expect(mapped).toContainText(said('HUMAN')); await expect(unmapped).toContainText(said('HUMAN'));
     expect((await (await manager.request.get('/api/leads/' + lead.id)).json()).lead.lifecycle).toBe('OPEN');
     expect((await (await manager.request.get('/api/leads/' + lead.id + '/fields')).json()).items.find((f: { id: string }) => f.id === field.id).value).toBe(false);
     const fields=page.locator('.lead-fields').filter({has:page.getByRole('heading',{name:'Campaign fields',exact:true})});
@@ -92,7 +93,7 @@ test('Human qualification answers are collected through authorized typed Fields 
     const groups=managerAnalytics.locator('[data-analytics-groups]');
     await groups.getByRole('combobox',{name:'Group by',exact:true}).selectOption('SOURCE');
     await groups.getByRole('button',{name:'Refresh analytics',exact:true}).click();
-    const manualGroup=groups.locator('article').filter({has:manager.getByRole('heading',{name:'MANUAL',exact:true})});
+    const manualGroup=groups.locator('article').filter({has:manager.getByRole('heading',{name:said('MANUAL'),exact:true})});
     await expect(manualGroup.locator('strong')).toHaveText(['1','0']);
     await manualGroup.getByRole('button',{name:'Filter this group',exact:true}).click();
     await expect(managerAnalytics.getByRole('combobox',{name:'Source',exact:true})).toHaveValue('MANUAL');
@@ -104,7 +105,7 @@ test('Human qualification answers are collected through authorized typed Fields 
     const current = (await (await manager.request.get('/api/leads/' + lead.id)).json()).lead;
     expect((await manager.request.post('/api/leads/' + lead.id + '/assignment', { headers: { origin }, data: { version: current.version, agentId: other.id, reason: 'Reassignment preserves collected history' } })).status()).toBe(200);
     expect((await page.request.get(root)).status()).toBe(404); expect((await page.request.get(root + '/answers/' + free + '/history')).status()).toBe(404);
-    await panel.getByRole('button', { name: 'تحديث الإجابات المحفوظة', exact: true }).click(); await expect(panel.getByRole('alert')).toContainText('LEAD_NOT_FOUND'); await expect(unmapped).toHaveCount(0);
+    await panel.getByRole('button', { name: 'تحديث الإجابات المحفوظة', exact: true }).click(); await expect(panel.getByRole('alert')).toContainText(said('LEAD_NOT_FOUND')); await expect(unmapped).toHaveCount(0);
     await second.getByRole('button', { name: 'My performance', exact: true }).click();
     const ownerAnalytics = second.locator('[data-analytics-workspace]');
     await ownerAnalytics.getByRole('button',{name:/cohort/i}).click();

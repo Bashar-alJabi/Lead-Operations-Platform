@@ -1,4 +1,5 @@
 import { useEffect,useState } from 'react';
+import { ApiError } from './api.js';
 
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Locale='ar'|'en'|'fr';
@@ -40,11 +41,10 @@ export function AgentProfileWorkspace({id,locale,api,onChanged}:{id:string;local
     setBusy(true);setError('');
     try { await action(); }
     catch (failure) {
-      const code=failure instanceof Error?failure.message:String(failure);
-      if (/AUTH_REQUIRED|ACCESS_REVOKED|NOT_FOUND|FORBIDDEN/.test(code)) {
+      if (failure instanceof ApiError && /ACCESS_REVOKED|NOT_FOUND|FORBIDDEN/.test(failure.code)) {
         setProfile(null);setHistory(empty);setName('');setCapacity('');setReason('');
       }
-      setError(code);
+      setError(failure instanceof ApiError && failure.code.endsWith('VERSION_CONFLICT') ? t.conflict : String(failure));
     } finally { setBusy(false); }
   }
   async function readHistory(before?:number) {
@@ -68,7 +68,7 @@ export function AgentProfileWorkspace({id,locale,api,onChanged}:{id:string;local
   return <section className="panel" data-agent-profile aria-busy={busy}>
     <h3>{t.title}</h3>
     <button type="button" className="secondary" disabled={busy} onClick={()=>void run(read)}>{t.refresh}</button>
-    {error&&<p role="alert">{error.includes('VERSION_CONFLICT')?t.conflict:t.error}</p>}
+    {error&&<p role="alert">{error}</p>}
     {profile&&<>
       <p>{profile.active?(profile.credential_state==='INVITED'?t.invited:t.active):t.inactive}</p>
       <p>{t.open}{' · '}<strong>{profile.openLeadCount}</strong></p>

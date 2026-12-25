@@ -1,4 +1,7 @@
+import { stateText } from './state-text.js';
+import { codeText } from './error-text.js';
 import { useEffect,useRef,useState } from 'react';
+import { entryError } from './api.js';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Asset={ id:string;label:string;mime_type:string;size_bytes:number;state:string;version:number;attempt_count:number;error_code:string|null;decision:string|null;approval_reason:string|null;scanner_version:string|null;extracted_text?:string|null };
 const words={ title:['ملفات المعرفة المعتمدة','Approved knowledge files','Fichiers de connaissances approuvés'],note:['TXT نص UTF-8 حتى 32KB؛ PDF وPNG/JPEG حتى الحد المعروض. الملفات تُفحص ثم تُراجع صراحة. رفعها أو نجاح الفحص لا ينشرها. النص بيانات غير موثوقة؛ الملفات الثنائية مراجع دون OCR تلقائي.',
@@ -19,18 +22,18 @@ export function CampaignKnowledgeAssets({ campaignId,locale,api,selected,onChang
       <label>{t('file')}<input ref={input} aria-label={t('file')} type="file" accept=".txt,.pdf,.png,.jpg,.jpeg" disabled={busy || disabled} onChange={(e)=>{ setFile(e.target.files?.[0] ?? null);uploadKey.current=crypto.randomUUID(); }} /></label>
       <button type="button" disabled={busy || disabled || !file || !label.trim()} onClick={()=>void run(async()=> {
         const ext=file!.name.split('.').pop()?.toLowerCase(),mime=({ txt:'text/plain',pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg' } as Record<string,string>)[ext ?? ''];
-        if(!mime || file!.size>max || mime==='text/plain' && file!.size>32768)throw new Error('KNOWLEDGE_ASSET_SIZE_OR_TYPE_INVALID');
+        if(!mime || file!.size>max || mime==='text/plain' && file!.size>32768)throw entryError('MEDIA_TYPE_OR_SIZE_INVALID');
         await api(root+'?'+new URLSearchParams({ label,mime,key:uploadKey.current }),{ method:'POST',headers:{ 'Content-Type':'application/octet-stream' },body:file });setFile(null);if(input.current)input.current.value='';uploadKey.current=crypto.randomUUID();await load();
       })}>{t('upload')}</button></div>
     <button type="button" disabled={busy} onClick={()=>void run(async()=>{ await load();if(viewed)await view(viewed.id); })}>{t('refresh')}</button>
-    <ul>{rows.map((a)=><li key={a.id} data-knowledge-asset={a.id}><strong>{a.label}</strong> · {a.mime_type} · {a.size_bytes} bytes · {a.decision ?? a.state} · {a.error_code}
+    <ul>{rows.map((a)=><li key={a.id} data-knowledge-asset={a.id}><strong>{a.label}</strong> · {a.mime_type} · {a.size_bytes} bytes · {stateText(a.decision ?? a.state,locale)} · {codeText(a.error_code,locale)}
       <button type="button" disabled={busy} onClick={()=>void run(()=>view(a.id))}>{t('view')}</button>
       {(a.decision==='APPROVED' || selected.includes(a.id)) && <label><input type="checkbox" aria-label={t('include')+' '+a.label} disabled={busy || disabled || !selected.includes(a.id) && selected.length>=10} checked={selected.includes(a.id)} onChange={(e)=>onChange(e.target.checked ? [...selected,a.id] : selected.filter((id)=>id!==a.id))} />{t('include')}</label>}
     </li>)}</ul>{next && <button type="button" disabled={busy} onClick={()=>void run(()=>load(next))}>{t('more')}</button>}
-    {viewed && <section data-knowledge-asset-review><h4>{viewed.label}</h4><p>{viewed.decision ?? viewed.state} · {viewed.scanner_version} · {viewed.error_code}</p>{viewed.extracted_text ? <pre className="knowledge-content">{viewed.extracted_text}</pre> : <p>{t('binary')}</p>}
+    {viewed && <section data-knowledge-asset-review><h4>{viewed.label}</h4><p>{stateText(viewed.decision ?? viewed.state,locale)} · {viewed.scanner_version} · {codeText(viewed.error_code,locale)}</p>{viewed.extracted_text ? <pre className="knowledge-content">{viewed.extracted_text}</pre> : <p>{t('binary')}</p>}
       {viewed.state==='REVIEW' && viewed.decision!=='REJECTED' && <a href={root+'/'+viewed.id+'/download'} download>{t('download')}</a>}
       {viewed.state==='REVIEW' && !viewed.decision && <><label>{t('reason')}<input aria-label={t('reason')} maxLength={500} disabled={busy || disabled} value={reason} onChange={(e)=>setReason(e.target.value)} /></label>{(['APPROVED','REJECTED'] as const).map((decision)=><button key={decision} type="button" disabled={busy || disabled || reason.trim().length<3} onClick={()=>void run(async()=>{ await api(root+'/'+viewed.id+'/review',{ method:'POST',body:JSON.stringify({ decision,version:viewed.version,reason }) });await load();await view(viewed.id); })}>{t(decision==='APPROVED' ? 'approve' : 'reject')}</button>)}</>}
-      <p>{viewed.approval_reason}</p><h5>{t('history')}</h5><ul>{history.map((h)=><li key={h.version}>{h.version} · {h.state} · {h.attempt} · {h.error_code}</li>)}</ul>{before && <button type="button" disabled={busy} onClick={()=>void run(()=>histories(viewed.id,before))}>{t('moreHistory')}</button>}
+      <p>{viewed.approval_reason}</p><h5>{t('history')}</h5><ul>{history.map((h)=><li key={h.version}>{h.version} · {stateText(h.state,locale)} · {h.attempt} · {codeText(h.error_code,locale)}</li>)}</ul>{before && <button type="button" disabled={busy} onClick={()=>void run(()=>histories(viewed.id,before))}>{t('moreHistory')}</button>}
     </section>}
   </section>;
 }

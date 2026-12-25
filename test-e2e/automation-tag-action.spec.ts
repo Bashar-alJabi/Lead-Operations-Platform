@@ -3,6 +3,7 @@ import { verifyAccountMenu } from './account-menu.js';
 import {expect,test} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import { said } from './wording.js';
 
 test('Add tags from Automations merges the approved tags with the Lead’s existing tags',async({page,request})=>{
  const fixture=JSON.parse(await readFile('.local/e2e/fixture.json','utf8')) as {password:string;testToken:string};
@@ -55,5 +56,5 @@ test('Add tags from Automations merges the approved tags with the Lead’s exist
  const fields=page.locator('.lead-fields').filter({has:page.getByRole('heading',{name:'Campaign fields',exact:true})});
  await fields.locator('.lead-field').filter({hasText:'Campaign tags fixture'})
   .getByRole('button',{name:'History',exact:true}).click();
- await expect(fields.locator('.timeline li').filter({hasText:'AUTOMATION'})).toContainText('New value: original, keep, priority');
+ await expect(fields.locator('.timeline li').filter({hasText:said('AUTOMATION')})).toContainText('New value: original, keep, priority');
 });

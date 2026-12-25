@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from './api.js';
 
@@ -134,7 +135,7 @@ export function LeadFields({ leadId, locale, api }: { leadId: string; locale: Lo
         <button type="button" className="secondary" onClick={()=>dialog.current?.close()}>{words.close}</button>
       </header>
       {history&&
-      <ul className="timeline">{history.items.map((item) => <li key={item.id}><span>{t.old}: {formatValue(item.old_value)} → {t.next}: {formatValue(item.new_value)}<small>{t.source}: {item.source}</small></span>
+      <ul className="timeline">{history.items.map((item) => <li key={item.id}><span>{t.old}: {formatValue(item.old_value)} → {t.next}: {formatValue(item.new_value)}<small>{t.source}: {stateText(item.source, locale)}</small></span>
         <time>{new Date(item.created_at).toLocaleString(locale)}</time></li>)}</ul>}
     </dialog>
   </section>;

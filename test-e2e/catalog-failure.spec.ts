@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { campaignRow } from './campaign-table.js';
+import { said } from './wording.js';
 test('Independent startup catalogs retain authorized branches and campaigns when Users network request fails, show failure and recover explicitly',async({ browser })=> {
   const fixture=JSON.parse(await readFile(resolve('.local/e2e/fixture.json'),'utf8')) as { password:string;leadId:string };
   const context=await browser.newContext({ extraHTTPHeaders:{ 'x-e2e-rate-scope':randomUUID() } }),page=await context.newPage();let fail=true;
@@ -16,7 +17,7 @@ test('Independent startup catalogs retain authorized branches and campaigns when
       return route.continue({url:url.href});
     });
     await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await page.getByLabel('Email',{ exact:true }).fill('admin@browser.test');await page.getByLabel('Password',{ exact:true }).fill(fixture.password);await page.getByRole('button',{ name:'Sign in',exact:true }).click();
-    await verifyAccountMenu(page);await expect(page.getByRole('alert')).toContainText('Failed to fetch');
+    await verifyAccountMenu(page);await expect(page.getByRole('alert')).toContainText(said('NETWORK_UNREACHABLE'));
     await visitWorkspace(page,'Leads');
     const search=page.locator('.lead-search-form');
     await search.getByRole('textbox',{name:'Name, phone, email or lead ID',exact:true}).fill(fixture.leadId);

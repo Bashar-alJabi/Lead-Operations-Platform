@@ -1,3 +1,4 @@
+import { stateText } from './state-text.js';
 import { useEffect,useRef,useState } from 'react';
 type Locale='ar'|'en'|'fr';type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Option={ id:string;name:string;status?:string;active?:boolean };
@@ -77,7 +78,7 @@ export function PaymentMethods({ locale,role,branches,api }: { locale:Locale;rol
         setBranchId(e.target.value);setConnectionId('');setAgents({ mode:'ALL',ids:[] });setCampaigns({ mode:'ALL',ids:[] }); }}><option value="">{t.choose}</option>
         {branches.map((b)=><option value={b.id} key={b.id}>{b.name}</option>)}</select></label>
       <label>{t.connection}<select aria-label={t.connection} value={connectionId} required disabled={busy || !branchId} onChange={(e)=>setConnectionId(e.target.value)}><option value="">{t.choose}</option>
-        {connectionChoices.map((item)=><option key={item.id} value={item.id}>{item.name} · {item.status}</option>)}</select></label>
+        {connectionChoices.map((item)=><option key={item.id} value={item.id}>{item.name} · {stateText(item.status,locale)}</option>)}</select></label>
       {optionCursors.CONNECTION && <button type="button" className="secondary" disabled={busy} onClick={()=>void loadOptions('CONNECTION',optionCursors.CONNECTION!).catch((e)=>setError(String(e)))}>{t.connectionsMore}</button>}
       <label>{t.currencies}<input aria-label={t.currencies} required maxLength={200} value={currencies} disabled={busy} placeholder="USD, EUR" list="payment-currency-codes" onChange={(e)=>setCurrencies(e.target.value)} /></label>
       <datalist id="payment-currency-codes">{currencyCodes.map((code)=><option key={code} value={code} />)}</datalist>

@@ -1,3 +1,4 @@
+import { codeOf } from './api.js';
 import { useState } from 'react';
 
 type Locale='ar'|'en'|'fr';
@@ -30,7 +31,7 @@ export function UserPasswordReset({id,email,locale,api}:{id:string;email:string;
       const result=await api<{delivery:Delivery}>(`/api/users/${id}/password-reset`,{method:'POST',body:JSON.stringify({reason})});
       setDelivery(result.delivery);setReason('');
     } catch (failure) {
-      setError(String(failure).includes('IDENTITY_EMAIL_UNAVAILABLE')?t.unavailable:t.error);
+      setError(codeOf(failure)==='IDENTITY_EMAIL_UNAVAILABLE'?t.unavailable:t.error);
     } finally { setBusy(false); }
   }
 
