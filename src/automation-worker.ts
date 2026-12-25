@@ -1,15 +1,14 @@
 import {recordWorkerPulse} from './worker-health.js';
+import {runWorkerSteps} from './worker-isolation.js';
 import {createDatabase} from './db.js';
 import {processOneAutomationMatch,processOneAutomationExecution} from './automation.js';
 const batch=Number(process.env.AUTOMATION_WORKER_BATCH??25),poll=Number(process.env.AUTOMATION_WORKER_POLL_MS??2000);
 if(!Number.isInteger(batch)||batch<1||batch>100||!Number.isInteger(poll)||poll<250||poll>60000)throw new Error('Invalid automation worker capacity settings');
-const db=createDatabase();let running=false,stopping=false,matchNext=true;
+const db=createDatabase();let running=false,stopping=false;
 async function tick(){if(running||stopping)return;running=true;
- try{for(let n=0;n<batch&&!stopping;n++){
-  const first=matchNext?processOneAutomationMatch:processOneAutomationExecution,second=matchNext?processOneAutomationExecution:processOneAutomationMatch;matchNext=!matchNext;
-  if(!await first(db)&&!await second(db))break;
- }
-    await recordWorkerPulse(db,'automation-worker',true);
+ try{
+  const successful=await runWorkerSteps([['MATCH',()=>processOneAutomationMatch(db)],['EXECUTION',()=>processOneAutomationExecution(db)]],Math.ceil(batch/2),()=>stopping);
+    await recordWorkerPulse(db,'automation-worker',successful);
   }catch{
     await recordWorkerPulse(db,'automation-worker',false);
     process.stderr.write(JSON.stringify({level:'error',event:'automation_worker_cycle_failed'})+'\n');}

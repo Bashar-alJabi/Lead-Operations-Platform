@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { processOneIntegrationEvent } from './event-processing.js';
+import { attachAcceptedSend, lockMessageConversation } from './send-outcome.js';
 
 export type DeliveryStatus = { senderExternalId: string; providerMessageId: string;
   recipient: string; status: 'sent'|'delivered'|'read'|'failed'; providerTimestamp: string };
@@ -10,19 +11,40 @@ const state: Record<DeliveryStatus['status'], string> = {
   sent: 'SENT', failed: 'FAILED', delivered: 'DELIVERED', read: 'READ',
 };
 
-export function providerEventId(kind: 'DELIVERY_STATUS'|'INBOUND_MESSAGE', values: string[]): string {
+export type MessagingEventKind = 'DELIVERY_STATUS'|'INBOUND_MESSAGE'|'CONTACT_PREFERENCE'|'UNRECOGNIZED';
+export function providerEventId(kind: MessagingEventKind, values: string[]): string {
   return createHash('sha256').update(JSON.stringify([kind, ...values])).digest('hex');
+}
+
+type DeliveryPayload = { senderExternalId: string; providerMessageId: string; status: DeliveryStatus['status'];
+  providerTimestamp: string; callbackId?: string; errorCode?: number };
+
+function deliveryMessage(tx: postgres.TransactionSql, connectionId: string, providerMessageId: string) {
+  return tx`SELECT m.id, m.sender_id, m.conversation_id, m.delivery_state,
+      m.delivery_rank, m.delivery_provider_at, cv.participant_ref
+    FROM conversation_message m JOIN conversation cv ON cv.id = m.conversation_id
+    WHERE m.connection_id = ${connectionId} AND m.provider_message_id = ${providerMessageId}`;
+}
+
+// A signed callback that returns our own random reference proves which uncertain attempt the provider accepted.
+async function reconcileUncertainSend(tx: postgres.TransactionSql, event: postgres.Row, senderId: string,
+  value: DeliveryPayload): Promise<'RECONCILED'|'PARTICIPANT_MISMATCH'|null> {
+  if (!value.callbackId) return null;
+  const found = (await tx`SELECT a.id, a.message_id, cv.participant_ref
+    FROM outbound_send_attempt a JOIN conversation_message m ON m.id=a.message_id JOIN conversation cv ON cv.id=m.conversation_id
+    WHERE a.callback_id=${value.callbackId} AND a.state='UNKNOWN' AND m.connection_id=${event.connection_id}
+      AND m.sender_id=${senderId} AND m.delivery_state='UNKNOWN'`)[0];
+  if (!found) return null;
+  if (event.participant_ref !== null && event.participant_ref !== found.participant_ref) return 'PARTICIPANT_MISMATCH';
+  return await attachAcceptedSend(tx, { attemptId: found.id, messageId: found.message_id,
+    providerMessageId: value.providerMessageId, eventId: event.id }) ? 'RECONCILED' : null;
 }
 
 export async function applyDeliveryEvent(tx: postgres.TransactionSql, eventId: string): Promise<string> {
   const event = (await tx`SELECT id, connection_id, sender_id, participant_ref, payload, state
     FROM integration_event WHERE id = ${eventId} FOR UPDATE`)[0];
   if (!event || event.state === 'PROCESSED') return 'PROCESSED';
-  // Serialize state mutations for a connection before locking its messages/senders.
-  // Compatible with FK key-share locks; no provider I/O runs under this lock.
-  await tx`SELECT id FROM integration_connection WHERE id = ${event.connection_id} FOR NO KEY UPDATE`;
-  const value = event.payload as { senderExternalId: string; providerMessageId: string;
-    status: DeliveryStatus['status']; providerTimestamp: string };
+  const value = event.payload as DeliveryPayload;
   let senderId = event.sender_id as string | null;
   if (!senderId) {
     const sender = (await tx`SELECT id FROM messaging_sender WHERE connection_id = ${event.connection_id}
@@ -37,11 +59,22 @@ export async function applyDeliveryEvent(tx: postgres.TransactionSql, eventId: s
       WHERE id = ${event.id}`;
     return 'NEEDS_ATTENTION';
   }
-  const message = (await tx`SELECT m.id, m.sender_id, m.conversation_id, m.delivery_state,
-      m.delivery_rank, m.delivery_provider_at, cv.participant_ref
-    FROM conversation_message m JOIN conversation cv ON cv.id = m.conversation_id
-    WHERE m.connection_id = ${event.connection_id}
-      AND m.provider_message_id = ${value.providerMessageId} FOR UPDATE OF m`)[0];
+  let known = (await deliveryMessage(tx, event.connection_id, value.providerMessageId))[0];
+  if (!known) {
+    const outcome = await reconcileUncertainSend(tx, event, senderId, value);
+    if (outcome === 'PARTICIPANT_MISMATCH') {
+      await tx`UPDATE integration_event SET state = 'NEEDS_ATTENTION', failure_code = 'PARTICIPANT_MISMATCH'
+        WHERE id = ${event.id}`;
+      return 'NEEDS_ATTENTION';
+    }
+    if (outcome) known = (await deliveryMessage(tx, event.connection_id, value.providerMessageId))[0];
+  }
+  // Lead, Conversation, Message: the same order as staff actions. Connection and Sender rows are not held here.
+  if (known) {
+    await lockMessageConversation(tx, known.id);
+    await tx`SELECT id FROM conversation_message WHERE id = ${known.id} FOR UPDATE`;
+  }
+  const message = known ? (await deliveryMessage(tx, event.connection_id, value.providerMessageId))[0] : undefined;
   const attempt = message ? null : (await tx`SELECT id, sender_id, recipient_last4,
       delivery_state, delivery_provider_at
     FROM messaging_connection_test_send WHERE connection_id = ${event.connection_id}
@@ -56,12 +89,13 @@ export async function applyDeliveryEvent(tx: postgres.TransactionSql, eventId: s
       WHERE id = ${event.id}`;
     return 'NEEDS_ATTENTION';
   }
-  if (message && message.participant_ref !== event.participant_ref) {
+  // Some callbacks identify the recipient only by a business-scoped ID. The immutable provider message ID already matched.
+  if (message && event.participant_ref !== null && message.participant_ref !== event.participant_ref) {
     await tx`UPDATE integration_event SET state = 'NEEDS_ATTENTION', failure_code = 'PARTICIPANT_MISMATCH'
       WHERE id = ${event.id}`;
     return 'NEEDS_ATTENTION';
   }
-  if (attempt && !String(event.participant_ref).endsWith(attempt.recipient_last4)) {
+  if (attempt && event.participant_ref !== null && !String(event.participant_ref).endsWith(attempt.recipient_last4)) {
     await tx`UPDATE integration_event SET state = 'NEEDS_ATTENTION', failure_code = 'PARTICIPANT_MISMATCH'
       WHERE id = ${event.id}`;
     return 'NEEDS_ATTENTION';
@@ -86,7 +120,8 @@ export async function applyDeliveryEvent(tx: postgres.TransactionSql, eventId: s
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action,
         target_type, target_id, detail)
         SELECT l.organization_id, COALESCE(t.source_branch_id,l.branch_id), NULL, 'MESSAGE_DELIVERY_UPDATED', 'MESSAGE',
-          ${message.id}, ${tx.json({ status: state[value.status], eventId: event.id })}
+          ${message.id}, ${tx.json({ status: state[value.status], eventId: event.id,
+            ...(value.status === 'failed' && value.errorCode !== undefined ? { providerErrorCode: value.errorCode } : {}) })}
         FROM conversation cv JOIN lead l ON l.id = cv.lead_id
         LEFT JOIN lead_branch_transfer t ON (t.lead_id,t.source_version)=(cv.lead_id,cv.archived_transfer_version)
         WHERE cv.id = ${message.conversation_id}`;
@@ -95,8 +130,10 @@ export async function applyDeliveryEvent(tx: postgres.TransactionSql, eventId: s
     await tx`UPDATE messaging_connection_test_send SET delivery_state = ${state[value.status]},
       delivery_provider_at = ${incomingAt}, updated_at = now() WHERE id = ${attempt!.id}`;
   }
+  // Never wait for a Sender row while holding Conversation rows. The next delivered callback repeats this if it is busy.
   if (advance && (value.status === 'delivered' || value.status === 'read'))
-    await tx`UPDATE messaging_sender SET health = 'HEALTHY' WHERE id = ${senderId}`;
+    await tx`UPDATE messaging_sender SET health = 'HEALTHY' WHERE id = (SELECT id FROM messaging_sender
+      WHERE id = ${senderId} AND health <> 'HEALTHY' FOR NO KEY UPDATE SKIP LOCKED)`;
   await tx`UPDATE integration_event SET state = 'PROCESSED', failure_code = NULL WHERE id = ${event.id}`;
   return 'PROCESSED';
 }

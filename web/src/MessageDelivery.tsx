@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { reasonText } from './reason-text';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Detail = { deliveryState: string; errorCode: string | null; providerMessageId: string | null;
   sentAt: string | null; providerUpdatedAt: string | null; recoveryVersion: number;
@@ -83,21 +84,22 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
     } catch (failure) { if (request === generation.current) setError(String(failure)); }
     finally { if (request === generation.current) setBusy(false); }
   }
+  const queueReason = detail?.queue ? detail.queue.currentSenderBlock ?? detail.queue.errorCode : null;
   return <div className={detail ? 'panel' : undefined}>
     <button type="button" className="secondary" disabled={busy} onClick={() => void load()}>{detail ? t.refresh : t.open}</button>
     {error && <p role="alert" className="error">{error}</p>}
     {detail && <>
-      <p>{detail.deliveryState} · {detail.errorCode ?? '—'} · {detail.providerMessageId ?? '—'}</p>
+      <p>{detail.deliveryState} · {detail.errorCode ? reasonText(detail.errorCode, locale) : '—'} · {detail.providerMessageId ?? '—'}</p>
       {detail.sentAt && <p>{locale === 'ar' ? 'قبول الإرسال' : locale === 'fr' ? 'Envoi accepté' : 'Send accepted'}:
         {' '}{new Date(detail.sentAt).toLocaleString(locale)}</p>}
       {detail.providerUpdatedAt && <p>{locale === 'ar' ? 'آخر تحديث للمزود' : locale === 'fr' ? 'Mise à jour fournisseur' : 'Provider update'}:
         {' '}{new Date(detail.providerUpdatedAt).toLocaleString(locale)}</p>}
-      {detail.queue && <p>{t.queue}: {detail.queue.state} · {detail.queue.currentSenderBlock ?? detail.queue.errorCode ?? '—'}<br />
+      {detail.queue && <p>{t.queue}: {detail.queue.state} · {queueReason ? reasonText(queueReason, locale) : '—'}<br />
         {t.count}: {detail.queue.attempts} / {detail.queue.maxAttempts}<br />
         {t.next}: {new Date(detail.queue.availableAt).toLocaleString(locale)}</p>}
       <h5>{t.attempts}</h5><p>{t.dispatch}</p>
       {attempts.items.length ? <ul>{attempts.items.map((a) => <li key={a.id}>
-        {a.attempt_number} · {a.state} · {a.error_code ?? '—'} · {new Date(a.started_at).toLocaleString(locale)}
+        {a.attempt_number} · {a.state} · {a.error_code ? reasonText(a.error_code, locale) : '—'} · {new Date(a.started_at).toLocaleString(locale)}
         {a.finished_at && ` → ${new Date(a.finished_at).toLocaleString(locale)}`} {a.provider_message_id ?? ''}
       </li>)}</ul> : <p>{t.empty}</p>}
       {attempts.nextBefore && <button type="button" disabled={busy} onClick={() => void more('attempts', attempts.nextBefore!)}>{t.more}</button>}
@@ -107,7 +109,7 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
       {events.nextBefore && <button type="button" disabled={busy} onClick={() => void more('delivery-events', events.nextBefore!)}>{t.more}</button>}
       <h5>{t.recoveries}</h5>
       {recoveries.items.length ? <ul>{recoveries.items.map((r) => <li key={r.id}>{r.recovery_version} · {r.requester_name}
-        {' · '}{r.previous_error_code ?? '—'} · {new Date(r.created_at).toLocaleString(locale)}<p>{r.reason}</p></li>)}</ul> : <p>{t.empty}</p>}
+        {' · '}{r.previous_error_code ? reasonText(r.previous_error_code, locale) : '—'} · {new Date(r.created_at).toLocaleString(locale)}<p>{r.reason}</p></li>)}</ul> : <p>{t.empty}</p>}
       {recoveries.nextBefore && <button type="button" disabled={busy} onClick={() => void more('recoveries', recoveries.nextBefore!)}>{t.more}</button>}
       <p>{t.scope} {t.policy}</p>
       {detail.canRequestRecovery ? <form onSubmit={(e) => { e.preventDefault(); void retry(); }}>

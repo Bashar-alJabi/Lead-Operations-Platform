@@ -10,9 +10,10 @@ if (!url || new URL(url).pathname!=='/lead_operations_test') throw new Error('Is
 test('source webhook durably preserves authenticated notifications and subscription setup enforces scope, replay, atomic batches, history and current leases',async(t)=> {
   process.env.APP_ORIGIN='http://127.0.0.1:5173';process.env.CREDENTIAL_ENCRYPTION_KEY=randomBytes(32).toString('hex');
   const db=createDatabase(url);const credentials={ accessToken:'synthetic-root-source-token',appSecret:'synthetic-source-secret',verifyToken:'synthetic-source-verify' };
-  let mode='ok';let calls=0;let wait:Promise<void>|undefined;let entered:(()=>void)|undefined;
+  let mode='ok';let calls=0;let extraPage=false;let wait:Promise<void>|undefined;let entered:(()=>void)|undefined;
   const app=await buildApp(db,{ logger:false,globalRateLimitMax:10000,
-    leadSourceCatalogAdapter:{ discoverPages:async()=>[{ externalId:'11',name:'Page',accessToken:'synthetic-page-token' },{ externalId:'12',name:'Other Page',accessToken:'synthetic-other-page-token' }],discoverForms:async()=>[] },
+    leadSourceCatalogAdapter:{ discoverPages:async()=>[{ externalId:'11',name:'Page',accessToken:'synthetic-page-token' },{ externalId:'12',name:'Other Page',accessToken:'synthetic-other-page-token' },
+      ...(extraPage ? [{ externalId:'13',name:'Late Page',accessToken:'synthetic-late-page-token' }] : [])],discoverForms:async()=>[] },
     leadSourceSubscriptionAdapter:{ check:async(input)=> {
       calls++;assert.equal(input.page.accessToken,'synthetic-page-token');assert.equal(input.appSecret,credentials.appSecret);assert.equal(input.config.appId,'777');entered?.();await wait;
       if (mode==='auth') throw new SourceProviderError('SOURCE_PROVIDER_AUTH_FAILED');
@@ -53,19 +54,52 @@ test('source webhook durably preserves authenticated notifications and subscript
   const send=(payload:unknown,valid=true)=> { const raw=JSON.stringify(payload);return app.inject({ method:'POST',url:callback,payload:raw,headers:{ 'content-type':'application/json',
     'x-hub-signature-256':'sha256='+createHmac('sha256',valid ? credentials.appSecret : 'wrong').update(raw).digest('hex') },remoteAddress:`127.1.0.${ip++}` }); };
   assert.equal((await send(notification(),false)).statusCode,403);assert.equal((await send({ object:'page',entry:[] })).statusCode,400);
-  assert.equal((await send(notification('901','101','13'))).statusCode,403);
+  // A signed notification for a Page that was not discovered yet waits for it instead of being refused.
+  assert.equal((await send(notification('901','101','13'))).statusCode,200);
+  const held=async()=>(await api('GET',base+'/webhook-exceptions')).json().items as { id:string;reason:string;external_lead_id:string|null;external_page_id:string|null }[];
+  assert.deepEqual((await held()).map((x)=>[x.reason,x.external_lead_id,x.external_page_id]),[['SOURCE_PAGE_UNKNOWN','901','13']]);
+  assert.equal((await db`SELECT count(*)::integer AS n FROM source_webhook_event`)[0]!.n,0);
+  const alerts=()=>db`SELECT condition FROM operational_notification_source WHERE connection_id=${id} AND event_type='INTEGRATION_ALERT' ORDER BY ordinal`;
+  assert.equal((await alerts()).at(-1)!.condition,'WARNING');const alertCount=(await alerts()).length;
   const result=await Promise.all([send(notification()),send(notification()),send(notification())]);assert.ok(result.every((r)=>r.statusCode===200));
   assert.equal((await db`SELECT count(*)::integer AS n FROM source_webhook_event`)[0]!.n,1);
   const original=(await db`SELECT * FROM source_webhook_event`)[0]!;assert.equal(original.source_created_at.toISOString(),'2023-11-14T22:13:19.000Z');assert.equal(original.raw_notification.change.value.adgroup_id,'77');
-  assert.equal((await send(notification('900','102'))).statusCode,409);
-  const batch={ object:'page',entry:[...notification('902').entry,...notification('903','101','13').entry] };assert.equal((await send(batch)).statusCode,403);
-  assert.equal((await db`SELECT count(*)::integer AS n FROM source_webhook_event`)[0]!.n,1);
-  assert.equal((await send(notification('904','unknown'))).statusCode,400); // IDs are validated; unknown but valid numeric Forms are preserved.
+  // The same lead number under another Form never replaces the saved one.
+  assert.equal((await send(notification('900','102'))).statusCode,200);
+  assert.equal((await db`SELECT external_form_id FROM source_webhook_event WHERE external_lead_id='900'`)[0]!.external_form_id,'101');
+  // One unknown Page and one unreadable item no longer discard the valid lead beside them.
+  const batch={ object:'page',entry:[...notification('902').entry,...notification('903','101','13').entry,...notification('904','unknown').entry,
+    { id:'11',time:1700000000,changes:[{ field:'feed',value:{ message:'private comment' } }] }] };
+  assert.equal((await send(batch)).statusCode,200);assert.equal((await send(batch)).statusCode,200);
+  assert.deepEqual((await db`SELECT external_lead_id FROM source_webhook_event ORDER BY external_lead_id`).map((r)=>r.external_lead_id),['900','902']);
+  assert.deepEqual((await held()).map((x)=>x.reason).sort(),['SOURCE_IDENTITY_CONFLICT','SOURCE_ITEM_INVALID','SOURCE_PAGE_UNKNOWN','SOURCE_PAGE_UNKNOWN']);
+  assert.equal((await alerts()).length,alertCount,'one alert covers every waiting notification');
+  assert.equal((await db`SELECT count(*)::integer AS n FROM source_webhook_exception WHERE raw_notification::text LIKE '%private comment%'`)[0]!.n,0);
+  assert.equal((await api('GET',base+'/webhook')).json().exceptions,4);assert.equal((await api('GET',base+'/webhook')).json().unknownPageExceptions,2);
+  assert.equal((await api('GET',base+'/webhook-exceptions',undefined,'agent')).statusCode,403);assert.equal((await api('GET',base+'/webhook-exceptions',undefined,'other')).statusCode,404);
+  const unreadable=(await held()).find((x)=>x.reason==='SOURCE_ITEM_INVALID')!;const dismiss=base+'/webhook-exceptions/'+unreadable.id+'/dismiss';
+  assert.equal((await api('POST',dismiss,{ reason:'Test form without numbers' },'other')).statusCode,404);assert.equal((await api('POST',dismiss,{ reason:'   ' })).statusCode,400);
+  assert.equal((await api('POST',dismiss,{ reason:'Test form without numbers' })).statusCode,200);
+  assert.equal((await api('POST',dismiss,{ reason:'Test form without numbers' })).statusCode,409);
+  await assert.rejects(db`UPDATE source_webhook_exception SET reason='SOURCE_ITEM_INVALID' WHERE external_lead_id='901'`,/IMMUTABLE/);
+  await assert.rejects(db`DELETE FROM source_webhook_exception`,/RETAINED/);
+  // Discovering the Page continues its saved notifications by itself. Nothing has to be sent again.
+  extraPage=true;assert.equal((await api('POST',base+'/discover',{ version:1 })).statusCode,200);
+  assert.deepEqual((await db`SELECT external_lead_id FROM source_webhook_event WHERE external_page_id='13' ORDER BY external_lead_id`).map((r)=>r.external_lead_id),['901','903']);
+  assert.equal((await db`SELECT count(*)::integer AS n FROM source_retrieval_job j JOIN source_webhook_event e ON e.id=j.event_id WHERE e.external_page_id='13' AND j.state='PENDING'`)[0]!.n,2);
+  assert.deepEqual((await held()).map((x)=>x.reason),['SOURCE_IDENTITY_CONFLICT']);
+  assert.equal((await api('POST',base+'/webhook-exceptions/'+(await held())[0]!.id+'/dismiss',{ reason:'Duplicate number from a copied test form' })).statusCode,200);
+  assert.equal((await alerts()).at(-1)!.condition,null);assert.equal((await api('GET',base+'/webhook')).json().exceptions,0);
+  // Discovery raised the Page version, so the subscription checks below continue from the current one.
+  input.pageVersion=(await db`SELECT version FROM source_resource WHERE id=${page.id}`)[0]!.version;
+  // Unsigned and oversized bodies are refused before any processing.
+  assert.equal((await app.inject({ method:'POST',url:callback,payload:'{}',headers:{ 'content-type':'application/json' },remoteAddress:'127.2.0.1' })).statusCode,403);
+  assert.equal((await send({ object:'page',entry:[],pad:'x'.repeat(3*1024*1024) })).statusCode,413);
   assert.equal((await send(notification('904','99999'))).statusCode,200);
   const dto=(await api('GET',base+'/webhook-events?limit=1')).json();assert.ok(dto.nextCursor);assert.ok(!JSON.stringify(dto).includes('raw_notification'));assert.ok(!JSON.stringify(dto).includes('<img'));
-  const next=(await api('GET',base+'/webhook-events?limit=1&cursor='+encodeURIComponent(dto.nextCursor))).json();assert.equal(next.items[0].id,original.id);
+  const next=(await api('GET',base+'/webhook-events?limit=1&cursor='+encodeURIComponent(dto.nextCursor))).json();assert.equal(next.items.length,1);
   await assert.rejects(db`UPDATE source_webhook_event SET raw_notification='{}'::jsonb WHERE id=${original.id}`);await assert.rejects(db`DELETE FROM source_webhook_event WHERE id=${original.id}`);
-  health=(await api('GET',base+'/webhook')).json();assert.equal(health.pending,2);assert.equal(health.handshakeVerified,true);assert.equal(health.signedCallbackVerified,true);
+  health=(await api('GET',base+'/webhook')).json();assert.equal(health.pending,5);assert.equal(health.handshakeVerified,true);assert.equal(health.signedCallbackVerified,true);
   mode='auth';assert.equal((await api('POST',base+'/subscription',input)).statusCode,502);
   assert.equal((await db`SELECT status FROM integration_connection WHERE id=${id}`)[0]!.status,'AUTH_EXPIRED');assert.equal((await send(notification('905'))).statusCode,200);
   mode='retry';assert.equal((await api('POST',base+'/subscription',input)).statusCode,503);
@@ -89,7 +123,7 @@ test('source webhook durably preserves authenticated notifications and subscript
   wait=new Promise<void>((resolve)=> { release=resolve; });const disablingStarted=new Promise<void>((resolve)=> { entered=resolve; });
   const disabled=api('POST',base+'/subscription',fresh);await disablingStarted;await api('POST',base+'/disable',{ version:1 });release();assert.equal((await disabled).statusCode,409);wait=undefined;entered=undefined;
   assert.equal((await send(notification('906'))).statusCode,409);assert.equal((await app.inject({ method:'GET',url:handshake() })).statusCode,409);
-  assert.equal((await api('GET',base+'/webhook')).json().handshakeVerified,false);assert.equal((await api('GET',base+'/webhook-events')).json().items.length,3);
+  assert.equal((await api('GET',base+'/webhook')).json().handshakeVerified,false);assert.equal((await api('GET',base+'/webhook-events')).json().items.length,6);
   assert.equal((await db`SELECT count(*)::integer AS n FROM lead`)[0]!.n,0);assert.equal((await db`SELECT count(*)::integer AS n FROM source_submission`)[0]!.n,0);
   const audit=await db`SELECT action,detail FROM audit_log WHERE target_id=${id}`;assert.ok(audit.some((r)=>r.action==='SOURCE_SUBSCRIPTION_FAILED'));assert.ok(!JSON.stringify(audit).includes('synthetic-'));assert.ok(calls>5);
 });

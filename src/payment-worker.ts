@@ -1,4 +1,5 @@
 import {recordWorkerPulse} from './worker-health.js';
+import {runWorkerSteps} from './worker-isolation.js';
 import { createDatabase } from './db.js';
 import { processOnePaymentDispatch } from './payments/dispatch-worker.js';
 import { processOnePaymentReceipt } from './payments/confirmation-worker.js';
@@ -8,12 +9,10 @@ import { processOneBankSettlement } from './payments/bank-worker.js';
 const db=createDatabase();let running=false;let stopping=false;
 async function tick() {
   if(running || stopping)return;running=true;
-  try { for(let i=0;i<10 && !stopping;i++) {
-    const receipt=await processOnePaymentReceipt(db);const read=await processOneIndependentPaymentRead(db);
-    const bank=await processOneBankSettlement(db);
-    const dispatch=await processOnePaymentDispatch(db);const capture=await processOnePaymentCapture(db);if(!receipt && !read && !bank && !dispatch && !capture)break;
-  }
-    await recordWorkerPulse(db,'payment-worker',true);
+  try {
+    const successful=await runWorkerSteps([['RECEIPT',()=>processOnePaymentReceipt(db)],['INDEPENDENT_READ',()=>processOneIndependentPaymentRead(db)],
+      ['BANK_SETTLEMENT',()=>processOneBankSettlement(db)],['DISPATCH',()=>processOnePaymentDispatch(db)],['CAPTURE',()=>processOnePaymentCapture(db)]],10,()=>stopping);
+    await recordWorkerPulse(db,'payment-worker',successful);
   }catch {
     await recordWorkerPulse(db,'payment-worker',false);
      process.stderr.write('Payment worker cycle failed; durable leases will recover.\n'); }

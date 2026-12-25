@@ -332,8 +332,8 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
         throw new HttpError(409,'AI_RETURN_PARTICIPANT_CHANGED');
       const [consent]=await tx`SELECT status,do_not_contact FROM messaging_consent WHERE contact_id=${lead.contact_id} AND channel='WHATSAPP' FOR SHARE`;
       if(consent?.status!=='GRANTED'||consent.do_not_contact) throw new HttpError(409,'AI_RETURN_CONSENT_REQUIRED');
-      await tx`SELECT s.id FROM messaging_sender s JOIN integration_connection ic ON ic.id=s.connection_id
-        WHERE s.id=${cv.sender_id} AND ic.id=${cv.connection_id} FOR SHARE OF s,ic`;
+      await tx`SELECT s.id FROM integration_connection ic JOIN messaging_sender s ON s.connection_id=ic.id
+        WHERE s.id=${cv.sender_id} AND ic.id=${cv.connection_id} FOR SHARE OF ic,s`;
       const sender=await resolveConfiguredSender(tx,{organizationId:actor.organizationId,branchId:lead.branch_id,
         campaignId:lead.campaign_id,pinnedSenderId:cv.sender_id});
       if(!sender.sender||sender.sender.connectionId!==cv.connection_id) throw new HttpError(409,'AI_RETURN_SENDER_UNAVAILABLE');

@@ -156,7 +156,7 @@ export async function processOneStaffMessagingDispatch(db:Database,transports:St
     if(error.kind==='RETRYABLE'&&error.code==='PROVIDER_RATE_LIMITED'){
      const delay=Math.min(3600,Math.max(1,Number.isFinite(error.retryAfterSeconds)?error.retryAfterSeconds!:30));
      outcome={state:job.attempts<3?'WAITING':'REJECTED',code:'PROVIDER_RATE_LIMITED',retryAfter:delay};
-    } else if(error.kind==='REJECTED')outcome={state:'REJECTED',code:error.code==='PROVIDER_AUTH_FAILED'?error.code:'PROVIDER_SEND_REJECTED'};
+    } else if(error.kind==='REJECTED'||error.code==='PROVIDER_RECIPIENT_RATE_LIMITED')outcome={state:'REJECTED',code:error.code==='PROVIDER_AUTH_FAILED'?error.code:'PROVIDER_SEND_REJECTED'};
    }
   }
  }

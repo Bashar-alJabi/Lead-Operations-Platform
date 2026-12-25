@@ -168,13 +168,31 @@ test('Source intake atomically creates scoped Leads, matches optional Contacts, 
   const rollback=await submit({ phone:'+15550005555',name:'rollback candidate' });const before=await row(rollback.id);
   await db`CREATE FUNCTION test_intake_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='SOURCE_LEAD_CREATED' THEN RAISE EXCEPTION 'synthetic failure' USING ERRCODE='40001'; END IF; RETURN NEW; END; $$`;
   await db`CREATE TRIGGER test_intake_failure BEFORE INSERT ON lead_activity FOR EACH ROW EXECUTE FUNCTION test_intake_failure()`;
-  try { await assert.rejects(processOneSourceIntake(db),/synthetic failure/); }
+  const kept=async(id:string)=>(await db`SELECT failures,error_code,parked_at IS NOT NULL AS held,retry_at>now() AS waiting FROM worker_record_failure WHERE queue='SOURCE_INTAKE' AND record_id=${id}`)[0];
+  try { assert.equal(await processOneSourceIntake(db),true);assert.deepEqual({ ...await kept(rollback.id) },{ failures:0,error_code:'DATABASE_40001',held:false,waiting:true });
+    assert.equal(await processOneSourceIntake(db),false,'the record waits for its next try'); }
   finally { await db`DROP TRIGGER test_intake_failure ON lead_activity`;await db`DROP FUNCTION test_intake_failure()`; }
   assert.equal((await row(rollback.id)).version,before.version);assert.equal((await row(rollback.id)).state,'VALIDATED');
   assert.equal((await db`SELECT count(*)::integer AS n FROM contact WHERE phone_normalized='+15550005555'`)[0]!.n,0);
   assert.equal((await db`SELECT count(*)::integer AS n FROM lead_field_value WHERE source_submission_id=${rollback.id}`)[0]!.n,0);
   assert.equal((await db`SELECT count(*)::integer AS n FROM audit_log WHERE target_id=${rollback.id} AND action='SOURCE_INTAKE_EXECUTED'`)[0]!.n,0);
+  await db`UPDATE worker_record_failure SET retry_at=now()`;
   assert.equal(await processOneSourceIntake(db),true);assert.equal(await processOneSourceIntake(db),false);assert.deepEqual((await row(rollback.id)).raw_payload,rollback.raw);
+  assert.equal(await kept(rollback.id),undefined,'success clears the earlier failure');
+  // One submission that always fails must not hold back the submissions behind it. After five tries a person decides.
+  const poisoned=await submit({ phone:'+15550004441',name:'always fails' });const behind=[await submit({ phone:'+15550004442' }),await submit({ phone:'+15550004443' }),await submit({ phone:'+15550004444' })];
+  await db.unsafe(`CREATE FUNCTION test_poisoned_intake() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id='${poisoned.id}' AND NEW.lead_id IS NOT NULL THEN RAISE EXCEPTION 'private detail +15550004441'; END IF; RETURN NEW; END; $$`);
+  await db`CREATE TRIGGER test_poisoned_intake BEFORE UPDATE ON source_submission FOR EACH ROW EXECUTE FUNCTION test_poisoned_intake()`;
+  try {
+    for (let n=0;n<4;n++) assert.equal(await processOneSourceIntake(db),true);
+    for (const s of behind) assert.equal((await row(s.id)).state,'PROCESSED');
+    assert.deepEqual({ ...await kept(poisoned.id) },{ failures:1,error_code:'DATABASE_P0001',held:false,waiting:true });assert.equal((await row(poisoned.id)).state,'VALIDATED');
+    for (let n=2;n<=5;n++) { assert.equal(await processOneSourceIntake(db),false);await db`UPDATE worker_record_failure SET retry_at=now()`;assert.equal(await processOneSourceIntake(db),true); }
+  } finally { await db`DROP TRIGGER test_poisoned_intake ON source_submission`;await db`DROP FUNCTION test_poisoned_intake()`; }
+  const stopped=await row(poisoned.id);assert.equal(stopped.state,'NEEDS_ATTENTION');assert.equal(stopped.error_code,'SOURCE_PROCESSING_FAILED');assert.equal(stopped.lead_id,null);assert.deepEqual(stopped.raw_payload,poisoned.raw);
+  assert.equal(await kept(poisoned.id),undefined);assert.equal((await db`SELECT count(*)::integer AS n FROM contact WHERE phone_normalized='+15550004441'`)[0]!.n,0);
+  const failureAudit=await db`SELECT detail FROM audit_log WHERE action='SOURCE_PROCESSING_FAILED' AND target_id=${poisoned.id}`;assert.equal(failureAudit.length,1);assert.ok(!JSON.stringify(failureAudit).includes('private detail'));
+  await reprocess(poisoned.id);assert.equal(await processOneSourceIntake(db),true);assert.ok((await row(poisoned.id)).lead_id,'the normal review action finishes it once the cause is gone');
   const second=await setup();const concurrentA=await submit({ phone:'+15550003333' });const concurrentB=await submit({ phone:'+15550003333' },second.conn);
   assert.deepEqual(await Promise.all([processOneSourceIntake(db),processOneSourceIntake(db)]),[true,true]);
   assert.equal((await row(concurrentA.id)).resolution_contact_id,(await row(concurrentB.id)).resolution_contact_id);

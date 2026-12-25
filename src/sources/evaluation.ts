@@ -1,4 +1,6 @@
+import type postgres from 'postgres';
 import type { Database } from '../db.js';
+import { isolatedStep,notHeldBack } from '../worker-isolation.js';
 import { HttpError } from '../security.js';
 import { resolveSourceContext,type BindingContext } from './bindings.js';
 import { sourceCatalogHash,mappingTargetHash,sourceRuntimeTargets,previewSourceMapping,type MappingEntry,type MappingTarget,type SourceValue } from './field-mapping.js';
@@ -127,17 +129,19 @@ export async function evaluateSource(db:Database,connection:Record<string,any>,s
 }
 // Connection first, then submission/processing/campaign/definitions. All effects commit together or remain PENDING on DB failure.
 export async function processOneSourceEvaluation(db:Database):Promise<boolean> {
-  return db.begin(async(tx)=> {
+  return isolatedStep(db,'SOURCE_EVALUATION',(mark)=>db.begin(async(tx)=> {
+    const ready=tx`p.state='PENDING' AND ${notHeldBack(tx,'SOURCE_EVALUATION',tx`p.submission_id`)}`;
     const sql=tx as unknown as Database;
     const [connection]=await tx`SELECT c.* FROM integration_connection c WHERE
       ((c.kind,c.provider) IN (('META','META_LEAD_ADS'),('GENERIC_SOURCE','SIGNED_WEBHOOK')))
-      AND EXISTS (SELECT 1 FROM source_processing p WHERE p.connection_id=c.id AND p.state='PENDING')
-      ORDER BY (SELECT min(p.updated_at) FROM source_processing p WHERE p.connection_id=c.id AND p.state='PENDING'),c.id
+      AND EXISTS (SELECT 1 FROM source_processing p WHERE p.connection_id=c.id AND ${ready})
+      ORDER BY (SELECT min(p.updated_at) FROM source_processing p WHERE p.connection_id=c.id AND ${ready}),c.id
       FOR UPDATE OF c SKIP LOCKED LIMIT 1`;
     if (!connection) return false;
-    const [pending]=await tx`SELECT p.* FROM source_processing p WHERE p.connection_id=${connection.id} AND p.state='PENDING'
+    const [pending]=await tx`SELECT p.* FROM source_processing p WHERE p.connection_id=${connection.id} AND ${ready}
       ORDER BY p.updated_at,p.submission_id FOR UPDATE SKIP LOCKED LIMIT 1`;
     if (!pending) return false;
+    mark(pending.submission_id);
     const [submission]=await tx`SELECT * FROM source_submission WHERE id=${pending.submission_id} FOR UPDATE`;
     if (!submission || submission.lead_id) throw new HttpError(409,'SOURCE_SUBMISSION_ALREADY_PROCESSED');
     const outcome=await evaluateSource(sql,connection,submission);
@@ -151,5 +155,19 @@ export async function processOneSourceEvaluation(db:Database):Promise<boolean> {
       VALUES (${submission!.organization_id},${outcome.branchId ?? connection.branch_id},'SOURCE_EVALUATED','SOURCE_SUBMISSION',${submission!.id},
         ${tx.json({ state:outcome.state,errorCode:outcome.errorCode,bindingId:outcome.bindingId,mappingVersion:outcome.mappingVersion })})`;
     return true;
-  });
+  }),holdSourceSubmission);
+}
+// Processing this submission failed repeatedly for a reason of its own. It joins the existing source review, where a
+// manager can process it again after the cause is fixed. Its saved answers are unchanged.
+export async function holdSourceSubmission(tx:postgres.TransactionSql,submissionId:string):Promise<void> {
+  const code='SOURCE_PROCESSING_FAILED';
+  await tx`SELECT c.id FROM integration_connection c JOIN source_processing p ON p.connection_id=c.id WHERE p.submission_id=${submissionId} FOR UPDATE OF c`;
+  const [held]=await tx`UPDATE source_processing SET state='NEEDS_ATTENTION',error_code=${code},codes=${tx.json([code])},version=version+1,
+    actor_user_id=NULL,generic_reprocess_session_id=NULL,reason=${code},updated_at=now()
+    WHERE submission_id=${submissionId} AND state IN ('PENDING','VALIDATED') RETURNING branch_id,connection_id`;
+  if (!held) return;
+  await tx`UPDATE source_submission SET state='NEEDS_ATTENTION',failure_code=${code} WHERE id=${submissionId}`;
+  await tx`INSERT INTO audit_log (organization_id,branch_id,action,target_type,target_id,detail)
+    SELECT organization_id,COALESCE(${held.branch_id},branch_id),${code},'SOURCE_SUBMISSION',${submissionId},${tx.json({ errorCode:code })}
+    FROM integration_connection WHERE id=${held.connection_id}`;
 }

@@ -4,6 +4,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError,lockCurrentSession,requireRole,type Principal } from '../security.js';
 import { openSecret,openOpaque,sealOpaque } from '../credentials.js';
+import { replayDiscoveredPages } from './webhook.js';
 import { SourceProviderError,validateSourcePages,validateSourceForms,type LeadSourceCatalogAdapter,type SourceConfig,type SourceCredentials } from './meta-provider.js';
 
 export async function managedSourceConnection(db:Database,actor:Principal,id:string) {
@@ -82,13 +83,14 @@ export async function syncSourceCatalog(db:Database,actor:Principal,request:Fast
       }
       if (kind==='PAGE') await tx`UPDATE source_resource f SET active=false,version=f.version+1 FROM source_resource p
         WHERE f.parent_id=p.id AND p.connection_id=${connectionId} AND NOT p.active AND f.active`;
+      const replayed=kind==='PAGE' ? await replayDiscoveredPages(tx,connectionId,current.version) : 0;
       await tx`UPDATE source_resource_sync SET state='SUCCEEDED',resource_count=${resources.length},finished_at=now() WHERE id=${operationId}`;
       await tx`UPDATE integration_connection SET status=${resources.length ? 'CONNECTED' : 'WARNING'},last_success_at=now(),updated_at=now(),
         last_error_code=${resources.length ? null : 'SOURCE_NO_RESOURCES'},
         capabilities=(capabilities-'intakeReady') || ${tx.json({ catalogDiscovered:true })} WHERE id=${connectionId}`;
       await tx`INSERT INTO audit_log (organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
         VALUES (${actor.organizationId},${connection.branch_id},${actor.id},'SOURCE_CATALOG_SYNC_SUCCEEDED','CONNECTION',${connectionId},
-          ${tx.json({ operationId,kind,resourceCount:resources.length })})`;
+          ${tx.json({ operationId,kind,resourceCount:resources.length,...(replayed ? { replayedNotifications:replayed } : {}) })})`;
       return { operationId,resourceCount:resources.length,status:resources.length ? 'CONNECTED' : 'WARNING',processingAvailable:true };
     });
   } catch (error) {

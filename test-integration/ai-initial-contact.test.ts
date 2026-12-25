@@ -101,6 +101,9 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  assert.equal((await db`SELECT assigned_agent_id FROM lead WHERE id=${first.lead}`)[0]!.assigned_agent_id,null);
  assert.equal(await processOneAIInitialContact(db),false);assert.equal(sends,0);
  assert.equal((await api('GET','/api/leads/'+first.lead+'/ai-followups')).json().items.length,0);
+ // An uncertain send pauses its sender for a few minutes. The fixture ends that pause instead of waiting.
+ const resumeSending=async()=>{assert.equal((await db`SELECT status FROM integration_connection WHERE id=${mc}`)[0]!.status,'CONNECTED');
+  await db`UPDATE messaging_sender SET cooldown_until=NULL,unknown_outcome_streak=0 WHERE connection_id=${mc}`;await db`UPDATE integration_connection SET cooldown_until=NULL,unknown_outcome_streak=0 WHERE id=${mc}`;};
  const dispatch=()=>processOneMessagingJob(db,{...metaWhatsAppSendAdapter},{syntheticAI:true});assert.equal(await dispatch(),true);assert.equal(sends,1);
  assert.equal((await db`SELECT delivery_state FROM conversation_message WHERE id=${action.message_id}`)[0]!.delivery_state,'SENT');assert.equal((await db`SELECT state FROM conversation WHERE id=${action.conversation_id}`)[0]!.state,'AI_WAITING_FOR_LEAD');
  const schedulePath='/api/leads/'+first.lead+'/ai-followups',waiting=(await api('GET',schedulePath)).json().items[0];
@@ -131,9 +134,9 @@ test('Initial contact config to actual trusted intake, durable worker, central p
  const uncertain=await intake();await processOneAIInitialContact(db);mode='UNKNOWN';await dispatch();assert.equal(sends,2);const ua=(await db`SELECT message_id FROM ai_initial_send_action WHERE admission_id=${uncertain.admission}`)[0]!;
  assert.equal((await db`SELECT delivery_state FROM conversation_message WHERE id=${ua.message_id}`)[0]!.delivery_state,'UNKNOWN');assert.equal(await dispatch(),false);assert.equal(sends,2);
  assert.equal((await api('GET','/api/leads/'+uncertain.lead+'/ai-followups')).json().items.length,0);
- // Explicit synthetic fixture reset after the separate UNKNOWN case; production never auto-clears provider health.
+ // The uncertain message itself is never cleared or repeated; only new sends resume after the pause.
  await db`UPDATE messaging_sender SET health='HEALTHY' WHERE id=${sender}`;
- await db`UPDATE integration_connection SET status='CONNECTED' WHERE id=${mc}`;
+ await resumeSending();
  // Current policy/version changes block queued original sources; workers cannot grant a new template to old admissions.
  const stale=await intake();assert.equal((await api('PUT',root,{version:1,definition,reason:'New explicit approval revision'})).statusCode,200);await processOneAIInitialContact(db);assert.equal((await db`SELECT state FROM ai_initial_send_action WHERE admission_id=${stale.admission}`)[0]!.state,'BLOCKED');
  const failed=await intake();await db`CREATE FUNCTION reject_initial_flow_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='AI_INITIAL_CONTACT_APPLIED' THEN RAISE EXCEPTION 'SyntheticInitialFlowRollback';END IF;RETURN NEW;END $$`;
@@ -401,7 +404,7 @@ test('Initial contact config to actual trusted intake, durable worker, central p
   const timingPath='/api/ai/campaigns/'+campaign+'/followup-policy';
   assert.equal((await api('PUT',timingPath,{version:3,definition:{...recurringPolicy,enabled:false},reason:'Pause automatic follow-up scheduling'})).statusCode,200);
   await db`UPDATE messaging_sender SET health='HEALTHY' WHERE id=${sender}`;
-  await db`UPDATE integration_connection SET status='CONNECTED' WHERE id=${mc}`;
+  await resumeSending();
   const eligible=await intake(),replyLead=await intake(),uncertainLead=await intake();
   for(const [index,item] of [eligible,replyLead,uncertainLead].entries()){
    assert.equal(await processOneAIInitialContact(db),true);
@@ -411,7 +414,7 @@ test('Initial contact config to actual trusted intake, durable worker, central p
   }
   mode='ACK';
   await db`UPDATE messaging_sender SET health='HEALTHY' WHERE id=${sender}`;
-  await db`UPDATE integration_connection SET status='CONNECTED' WHERE id=${mc}`;
+  await resumeSending();
   const enabled=await api('PUT',timingPath,{version:4,definition:{...recurringPolicy,delaysSeconds:[1,1]},reason:'Enable the two approved follow-up steps'});
   assert.equal(enabled.statusCode,200,enabled.body);
   for(let index=0;index<200&&await processOneAutomationMatch(db);index++);

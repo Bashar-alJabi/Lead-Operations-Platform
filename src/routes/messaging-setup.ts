@@ -5,6 +5,7 @@ import type { Database } from '../db.js';
 import { openSecret, sealSecret } from '../credentials.js';
 import { HttpError, principalFromRequest, requireBranch, requireRole, type Principal } from '../security.js';
 import { decodeCursor, timestampPage } from '../pagination.js';
+import { connectionPauseAfter } from '../messaging/send-outcome.js';
 import { metaWhatsAppAdapter, type MessagingConnectionConfig, type MessagingCredentials,
   type MessagingProviderAdapter } from '../messaging/providers.js';
 
@@ -244,8 +245,10 @@ export function registerMessagingSetupRoutes(app: FastifyInstance, db: Database,
   }, async (request) => {
     const actor = await principalFromRequest(request, db);
     await visibleConnection(db, actor, request.params.id);
-    const connection = (await db`SELECT status, cooldown_until, last_error_code
-      FROM integration_connection WHERE id = ${request.params.id}`)[0]!;
+    const connection = (await db`SELECT status, cooldown_until, last_error_code, unknown_outcome_streak,
+        (SELECT count(*)::integer FROM messaging_sender s WHERE s.connection_id = c.id AND s.active
+          AND s.cooldown_until > now()) AS paused_senders
+      FROM integration_connection c WHERE id = ${request.params.id}`)[0]!;
     const depth = (await db`SELECT
         count(*) FILTER (WHERE j.status = 'QUEUED')::integer AS queued,
         count(*) FILTER (WHERE j.status = 'RUNNING')::integer AS running,
@@ -257,6 +260,8 @@ export function registerMessagingSetupRoutes(app: FastifyInstance, db: Database,
         AND j.status IN ('QUEUED','RUNNING') AND m.connection_id = ${request.params.id}
         AND (${actor.role === 'SUPER_ADMIN'} OR l.branch_id = ${actor.branchId})`)[0]!;
     return { status: connection.status, cooldownUntil: connection.cooldown_until,
-      lastErrorCode: connection.last_error_code, ...depth };
+      lastErrorCode: connection.last_error_code, pausedSenders: connection.paused_senders,
+      pausedAfterUncertainty: connection.status === 'CONNECTED'
+        && connection.unknown_outcome_streak >= connectionPauseAfter, ...depth };
   });
 }

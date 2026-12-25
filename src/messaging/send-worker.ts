@@ -16,8 +16,11 @@ import { type MediaStorage, configuredMediaStorage } from '../media/storage.js';
 import { mediaMaxBytes, validateMedia, MediaError, mediaMimeTypes } from '../media/validation.js';
 import { mediaCaptionAllowed } from '../media/outbound-policy.js';
 import { validateMetaOutboundMedia } from '../media/meta-outbound.js';
+import { isolatedStep, notHeldBack } from '../worker-isolation.js';
+import { attachAcceptedSend, connectionPauseAfter, lockMessageConversation, recordSendHealth, saveDispatchedOutcome,
+  type SendResult } from './send-outcome.js';
 
-type Claimed = { jobId: string; messageId: string; senderId: string; attemptNo: number; recovered?: boolean };
+type Claimed = { jobId: string; messageId: string; senderId: string; attemptNo: number; recovered?: boolean; stale?: boolean };
 
 async function auditWorkerEvent(tx: postgres.TransactionSql, messageId: string, action: string,
   detail: { reason?: string; attempt?: number }): Promise<void> {
@@ -31,7 +34,7 @@ async function auditWorkerEvent(tx: postgres.TransactionSql, messageId: string, 
 async function claimOne(db: Database): Promise<Claimed | null> {
   return db.begin(async (tx) => {
     const candidates = await tx`SELECT j.id AS job_id, j.status, j.attempts, j.max_attempts,
-        m.id AS message_id, m.sender_id, m.conversation_id, m.delivery_state, m.message_kind,m.attachment_id
+        m.id AS message_id, m.sender_id, m.connection_id, m.delivery_state, m.attachment_id, c.unknown_outcome_streak
       FROM background_job j JOIN outbound_delivery_job link ON link.job_id = j.id
       JOIN conversation_message m ON m.id = link.message_id
       JOIN messaging_sender s ON s.id = m.sender_id
@@ -41,7 +44,7 @@ async function claimOne(db: Database): Promise<Claimed | null> {
           AND c.status = 'CONNECTED' AND (c.cooldown_until IS NULL OR c.cooldown_until <= now())
           AND s.active AND s.operator_enabled AND s.health IN ('HEALTHY','DEGRADED')
           AND (s.cooldown_until IS NULL OR s.cooldown_until <= now())) OR
-          (j.status = 'RUNNING' AND j.locked_until < now()))
+          (j.status = 'RUNNING' AND j.locked_until < now() AND ${notHeldBack(tx, 'OUTBOUND_SETTLEMENT', tx`j.id`)}))
         AND NOT EXISTS (SELECT 1 FROM sender_outbound_lease lease
           WHERE lease.sender_id = m.sender_id AND lease.locked_until > now())
       ORDER BY j.run_after, j.created_at FOR UPDATE OF j SKIP LOCKED LIMIT 20`;
@@ -56,21 +59,9 @@ async function claimOne(db: Database): Promise<Claimed | null> {
       if (row.status === 'RUNNING') {
         const prepared = (await tx`SELECT id FROM outbound_send_attempt
           WHERE job_id = ${row.job_id} AND state = 'PREPARED' LIMIT 1`)[0];
-        if (prepared) {
-          await tx`UPDATE outbound_send_attempt SET state = 'UNKNOWN',
-            error_code = 'SEND_OUTCOME_UNKNOWN', finished_at = now() WHERE id = ${prepared.id}`;
-          await tx`UPDATE conversation_message SET delivery_state = 'UNKNOWN',
-            last_error_code = 'SEND_OUTCOME_UNKNOWN' WHERE id = ${row.message_id} AND delivery_state = 'QUEUED'`;
-          await tx`UPDATE conversation SET needs_attention_reason = 'SEND_OUTCOME_UNKNOWN'
-            WHERE id = ${row.conversation_id}`;
-          await tx`UPDATE background_job SET status = 'DEAD', last_error_code = 'SEND_OUTCOME_UNKNOWN',
-            locked_until = NULL, updated_at = now() WHERE id = ${row.job_id}`;
-          await auditWorkerEvent(tx, row.message_id, 'OUTBOUND_SEND_OUTCOME_UNKNOWN',
-            { reason: 'LEASE_EXPIRED_AFTER_DISPATCH', attempt: row.attempts });
-          await tx`DELETE FROM sender_outbound_lease WHERE sender_id = ${row.sender_id} AND job_id = ${row.job_id}`;
-          return { jobId: row.job_id, messageId: row.message_id, senderId: row.sender_id,
-            attemptNo: row.attempts, recovered: true };
-        }
+        // The Conversation must be locked before the Job, so this outcome is settled in its own transaction.
+        if (prepared) return { jobId: row.job_id, messageId: row.message_id, senderId: row.sender_id,
+          attemptNo: row.attempts, stale: true };
       }
       if (row.attempts >= row.max_attempts) {
         await tx`UPDATE conversation_message SET delivery_state = 'FAILED',
@@ -83,6 +74,13 @@ async function claimOne(db: Database): Promise<Claimed | null> {
         await tx`DELETE FROM sender_outbound_lease WHERE sender_id = ${row.sender_id} AND job_id = ${row.job_id}`;
         return { jobId: row.job_id, messageId: row.message_id, senderId: row.sender_id,
           attemptNo: row.attempts, recovered: true };
+      }
+      if (row.unknown_outcome_streak >= connectionPauseAfter) {
+        // After repeated uncertainty one message at a time tests the whole connection. Others wait for its answer.
+        const trial = await tx`SELECT c.id FROM integration_connection c WHERE c.id = ${row.connection_id}
+          AND NOT EXISTS (SELECT 1 FROM sender_outbound_lease lease JOIN messaging_sender s ON s.id = lease.sender_id
+            WHERE s.connection_id = c.id AND lease.locked_until > now()) FOR NO KEY UPDATE SKIP LOCKED`;
+        if (!trial.length) continue;
       }
       const leaseSeconds = row.attachment_id ? 180 : 60;
       const lease = await tx`INSERT INTO sender_outbound_lease (sender_id, job_id, locked_until)
@@ -101,8 +99,29 @@ async function claimOne(db: Database): Promise<Claimed | null> {
   });
 }
 
+// The process stopped between the provider call and saving its answer. Never resend; hold the message for review.
+async function settleStaleDispatch(db: Database, claimed: Claimed): Promise<void> {
+  await db.begin(async (tx) => {
+    const { conversationId } = await lockMessageConversation(tx, claimed.messageId);
+    const job = (await tx`SELECT status, attempts, locked_until < now() AS expired FROM background_job
+      WHERE id = ${claimed.jobId} FOR UPDATE`)[0];
+    if (!job || job.status !== 'RUNNING' || job.attempts !== claimed.attemptNo || !job.expired) return;
+    await tx`UPDATE outbound_send_attempt SET state = 'UNKNOWN',
+      error_code = 'SEND_OUTCOME_UNKNOWN', finished_at = now() WHERE job_id = ${claimed.jobId} AND state = 'PREPARED'`;
+    await tx`UPDATE conversation_message SET delivery_state = 'UNKNOWN',
+      last_error_code = 'SEND_OUTCOME_UNKNOWN' WHERE id = ${claimed.messageId} AND delivery_state = 'QUEUED'`;
+    await tx`UPDATE conversation SET needs_attention_reason = 'SEND_OUTCOME_UNKNOWN' WHERE id = ${conversationId}`;
+    await tx`UPDATE background_job SET status = 'DEAD', last_error_code = 'SEND_OUTCOME_UNKNOWN',
+      locked_until = NULL, updated_at = now() WHERE id = ${claimed.jobId}`;
+    await auditWorkerEvent(tx, claimed.messageId, 'OUTBOUND_SEND_OUTCOME_UNKNOWN',
+      { reason: 'LEASE_EXPIRED_AFTER_DISPATCH', attempt: claimed.attemptNo });
+    await tx`DELETE FROM sender_outbound_lease WHERE sender_id = ${claimed.senderId} AND job_id = ${claimed.jobId}`;
+  });
+}
+
 async function finishWithoutSend(db: Database, claimed: Claimed, code: string): Promise<void> {
   await db.begin(async (tx) => {
+    await lockMessageConversation(tx, claimed.messageId);
     const job = (await tx`SELECT status, attempts FROM background_job WHERE id = ${claimed.jobId} FOR UPDATE`)[0];
     if (!job || job.status !== 'RUNNING' || job.attempts !== claimed.attemptNo) return;
     await tx`UPDATE conversation_message SET delivery_state = 'FAILED', last_error_code = ${code}
@@ -236,14 +255,16 @@ async function prepare(db: Database, claimed: Claimed, media?: LoadedMedia, medi
       catch { return { blocked: 'CONNECTION_CREDENTIAL_UNAVAILABLE' }; }
       if (!credentials || typeof credentials.accessToken !== 'string' || !credentials.accessToken)
         return { blocked: 'CONNECTION_CREDENTIAL_UNAVAILABLE' };
+      let callbackId: string | undefined;
       if (!message.attachment_id || mediaDispatch) {
         const [attempt]=await tx`INSERT INTO outbound_send_attempt (message_id, job_id, attempt_number, state)
-          VALUES (${claimed.messageId}, ${claimed.jobId}, ${claimed.attemptNo}, 'PREPARED') RETURNING id`;
+          VALUES (${claimed.messageId}, ${claimed.jobId}, ${claimed.attemptNo}, 'PREPARED') RETURNING id, callback_id`;
+        callbackId=attempt!.callback_id;
         if(dispatchApproval!==null) await tx`INSERT INTO ai_runtime_dispatch_evidence(attempt_id,campaign_id,approval_version)
           VALUES(${attempt!.id},${configuration!.campaignId},${dispatchApproval})`;
       }
       const common = { config: connection.config as MessagingConnectionConfig, credentials,
-        externalSenderId: connection.external_sender_id, recipient: decision.recipient };
+        externalSenderId: connection.external_sender_id, recipient: decision.recipient, ...(callbackId ? { callbackId } : {}) };
       if (message.message_kind === 'ATTACHMENT') {
         if (!media) return { blocked: 'ATTACHMENT_NOT_READY' };
         return { kind: 'ATTACHMENT', input: { ...common, ...media, caption: message.body },
@@ -280,15 +301,26 @@ async function deferClaim(db: Database, claimed: Claimed, until: Date | null, re
   });
 }
 
-async function finishAttempt(db: Database, claimed: Claimed, connectionId: string,
-  result: { providerMessageId: string } | ProviderSendError): Promise<void> {
-  await db.begin(async (tx) => {
-    // Connection health is updated below: acquire its write lock before message/job locks,
-    // matching callbacks and avoiding a shared-lock upgrade or reversed lock order.
-    await tx`SELECT id FROM integration_connection WHERE id = ${connectionId} FOR NO KEY UPDATE`;
+function retryDelay(claimed: Claimed, result: SendResult): number {
+  return 'providerMessageId' in result ? 0 : Math.min(3600, Math.max(result.retryAfterSeconds ?? 30,
+    30 * 2 ** Math.min(claimed.attemptNo, 6)));
+}
+
+// No Connection or Sender row is locked here: waiting for one while holding a Conversation could deadlock with
+// incoming messages. Provider health is recorded afterwards, on its own.
+async function saveAttempt(db: Database, claimed: Claimed, result: SendResult): Promise<boolean> {
+  return db.begin(async (tx) => {
+    const { conversationId } = await lockMessageConversation(tx, claimed.messageId);
     const job = (await tx`SELECT status, attempts, max_attempts FROM background_job
       WHERE id = ${claimed.jobId} FOR UPDATE`)[0];
-    if (!job || job.status !== 'RUNNING' || job.attempts !== claimed.attemptNo) return;
+    if (!job || job.status !== 'RUNNING' || job.attempts !== claimed.attemptNo) {
+      // The lease expired and the outcome was held as unknown, but this process still knows the provider's answer.
+      const late = 'providerMessageId' in result ? (await tx`SELECT id FROM outbound_send_attempt
+        WHERE job_id = ${claimed.jobId} AND attempt_number = ${claimed.attemptNo} AND state = 'UNKNOWN'`)[0] : null;
+      if (late && 'providerMessageId' in result) await attachAcceptedSend(tx, { attemptId: late.id,
+        messageId: claimed.messageId, providerMessageId: result.providerMessageId, eventId: null });
+      return false;
+    }
     if ('providerMessageId' in result) {
       await tx`UPDATE conversation_message SET provider_message_id = ${result.providerMessageId},
         delivery_state = 'SENT', delivery_rank = 1, attempt_count = ${claimed.attemptNo},
@@ -298,10 +330,6 @@ async function finishAttempt(db: Database, claimed: Claimed, connectionId: strin
         WHERE job_id = ${claimed.jobId} AND attempt_number = ${claimed.attemptNo}`;
       await tx`UPDATE background_job SET status = 'SUCCEEDED', locked_until = NULL,
         last_error_code = NULL, updated_at = now() WHERE id = ${claimed.jobId}`;
-      await tx`UPDATE integration_connection SET last_success_at = now(), last_error_code = NULL
-        WHERE id = ${connectionId}`;
-      await tx`UPDATE messaging_sender SET last_provider_error_code = NULL
-        WHERE id = ${claimed.senderId}`;
       await auditWorkerEvent(tx, claimed.messageId, 'OUTBOUND_MESSAGE_SENT',
         { attempt: claimed.attemptNo });
       await tx`UPDATE conversation cv SET state='AI_WAITING_FOR_LEAD' FROM conversation_message m,ai_customer_send_action a
@@ -315,40 +343,30 @@ async function finishAttempt(db: Database, claimed: Claimed, connectionId: strin
     } else {
       const retry = result.kind === 'RETRYABLE' && claimed.attemptNo < job.max_attempts;
       const unknown = result.kind === 'UNKNOWN';
-      const delay = Math.min(3600, Math.max(result.retryAfterSeconds ?? 30,
-        30 * 2 ** Math.min(claimed.attemptNo, 6)));
-      if (result.code === 'PROVIDER_RATE_LIMITED') {
-        await tx`UPDATE integration_connection SET cooldown_until = GREATEST(
-          COALESCE(cooldown_until, now()), now() + (${delay} * interval '1 second'))
-          WHERE id = ${connectionId}`;
-        await tx`UPDATE messaging_sender SET cooldown_until = GREATEST(
-          COALESCE(cooldown_until, now()), now() + (${delay} * interval '1 second')),
-          last_provider_error_code = ${result.code} WHERE id = ${claimed.senderId}`;
-      }
-      if (result.code === 'PROVIDER_AUTH_FAILED') {
-        await tx`UPDATE messaging_sender SET health = 'UNKNOWN',
-          last_provider_error_code = ${result.code} WHERE connection_id = ${connectionId}`;
-      }
       await tx`UPDATE outbound_send_attempt SET state = ${unknown ? 'UNKNOWN' : 'REJECTED'},
-        error_code = ${result.code}, finished_at = now()
+        error_code = ${result.code}, provider_error_code = ${result.providerCode}, finished_at = now()
         WHERE job_id = ${claimed.jobId} AND attempt_number = ${claimed.attemptNo}`;
       await tx`UPDATE conversation_message SET delivery_state = ${retry ? 'QUEUED' : unknown ? 'UNKNOWN' : 'FAILED'},
         attempt_count = ${claimed.attemptNo}, last_error_code = ${result.code}
         WHERE id = ${claimed.messageId} AND delivery_state = 'QUEUED'`;
       await tx`UPDATE background_job SET status = ${retry ? 'QUEUED' : 'DEAD'},
-        run_after = now() + (${delay} * interval '1 second'), locked_until = NULL,
+        run_after = now() + (${retryDelay(claimed, result)} * interval '1 second'), locked_until = NULL,
         last_error_code = ${result.code}, updated_at = now() WHERE id = ${claimed.jobId}`;
       if (unknown) await tx`UPDATE conversation SET needs_attention_reason = 'SEND_OUTCOME_UNKNOWN'
-        WHERE id = (SELECT conversation_id FROM conversation_message WHERE id = ${claimed.messageId})`;
-      await tx`UPDATE integration_connection SET last_failure_at = now(), last_error_code = ${result.code},
-        status = CASE WHEN ${result.code === 'PROVIDER_AUTH_FAILED'} THEN 'AUTH_EXPIRED'
-          WHEN ${unknown} THEN 'WARNING' ELSE status END WHERE id = ${connectionId}`;
+        WHERE id = ${conversationId}`;
       await auditWorkerEvent(tx, claimed.messageId,
         unknown ? 'OUTBOUND_SEND_OUTCOME_UNKNOWN' : retry ? 'OUTBOUND_SEND_RETRY_SCHEDULED' : 'OUTBOUND_MESSAGE_FAILED',
         { reason: result.code, attempt: claimed.attemptNo });
     }
-    await tx`DELETE FROM sender_outbound_lease WHERE sender_id = ${claimed.senderId} AND job_id = ${claimed.jobId}`;
+    return true;
   });
+}
+
+async function finishAttempt(db: Database, claimed: Claimed, connectionId: string, result: SendResult): Promise<void> {
+  if (!await saveDispatchedOutcome(() => saveAttempt(db, claimed, result))) return;
+  // The message is settled. If health cannot be saved, the sender lease simply expires and the next answer updates it.
+  await saveDispatchedOutcome(() => recordSendHealth(db, { ...claimed, connectionId }, result, retryDelay(claimed, result)), 10_000)
+    .catch(() => { process.stderr.write(JSON.stringify({ event: 'messaging_health_unavailable' }) + '\n'); });
 }
 
 export async function processOneMessagingJob(db: Database,
@@ -360,6 +378,8 @@ export async function processOneMessagingJob(db: Database,
   const claimed = await claimOne(db);
   if (!claimed) return false;
   if (claimed.recovered) return true;
+  if (claimed.stale) return isolatedStep(db, 'OUTBOUND_SETTLEMENT', async (mark) => {
+    mark(claimed.jobId); await settleStaleDispatch(db, claimed); return true; });
   let media: LoadedMedia | undefined;
   const file = (await db`SELECT m.message_kind, m.connection_id, m.conversation_id, m.body,
     a.upload_conversation_id, a.state, a.media_kind, a.mime_type, a.storage_key, a.storage_backend,
@@ -426,7 +446,7 @@ export async function processOneMessagingJob(db: Database,
       ? await adapter.sendTemplate!({ ...dispatch.input,mediaHeader:{ kind:media!.mediaKind as TemplateMediaKind,
         providerMediaId:uploaded.providerMediaId,filename:media!.filename } })
       : await adapter.sendMedia!({ config: dispatch.input.config, credentials: dispatch.input.credentials,
-      recipient: dispatch.input.recipient, externalSenderId: dispatch.input.externalSenderId,
+      recipient: dispatch.input.recipient, externalSenderId: dispatch.input.externalSenderId, callbackId: dispatch.input.callbackId,
       providerMediaId: uploaded.providerMediaId, caption: dispatch.input.caption,
       mediaKind: dispatch.input.mediaKind, filename: dispatch.input.filename }); }
     catch (error) { mediaResult = error instanceof ProviderSendError ? error

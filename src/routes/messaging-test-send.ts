@@ -166,9 +166,9 @@ export function registerMessagingTestSendRoutes(app: FastifyInstance, db: Databa
         if (ready) {
           await tx`UPDATE integration_connection SET status = 'CONNECTED',
             capabilities = capabilities || ${tx.json({ outboundAccepted: true, webhookVerified: false })}::jsonb,
-            last_success_at = now(), last_error_code = 'WEBHOOK_NOT_TESTED', updated_at = now()
+            last_success_at = now(), last_error_code = 'WEBHOOK_NOT_TESTED', unknown_outcome_streak = 0, updated_at = now()
             WHERE id = ${connection.id}`;
-          await tx`UPDATE messaging_sender SET health = 'DEGRADED', last_provider_error_code = NULL
+          await tx`UPDATE messaging_sender SET health = 'DEGRADED', last_provider_error_code = NULL, unknown_outcome_streak = 0
             WHERE id = ${input.senderId}`;
         } else if (validVersion && state !== 'SUCCEEDED') {
           await tx`UPDATE integration_connection SET last_failure_at = now(), last_error_code = ${errorCode},
@@ -176,7 +176,7 @@ export function registerMessagingTestSendRoutes(app: FastifyInstance, db: Databa
             updated_at = now() WHERE id = ${connection.id}`;
           if (providerFailure?.code === 'PROVIDER_RATE_LIMITED') {
             const delay = Math.min(3600, Math.max(1, providerFailure.retryAfterSeconds ?? 30));
-            await tx`UPDATE integration_connection SET cooldown_until = GREATEST(
+            if (providerFailure.scope === 'CONNECTION') await tx`UPDATE integration_connection SET cooldown_until = GREATEST(
               COALESCE(cooldown_until, now()), now() + (${delay} * interval '1 second'))
               WHERE id = ${connection.id}`;
             await tx`UPDATE messaging_sender SET cooldown_until = GREATEST(

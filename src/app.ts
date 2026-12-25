@@ -173,6 +173,12 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
       reply.code(400).send({ error: 'INVALID_REQUEST' });
       return;
     }
+    // Text the database cannot store, such as a NUL character. The request is at fault, not the service.
+    if (error instanceof Error && 'code' in error && ['22P05','22021'].includes(String(error.code))) {
+      request.log.warn({ code: String(error.code), route: request.routeOptions.url }, 'request text not storable');
+      reply.code(400).send({ error: 'INVALID_REQUEST' });
+      return;
+    }
     request.log.error({ ...safeErrorDiagnostics(error), route: request.routeOptions.url, statusCode: 500 }, 'request failed');
     reply.header('X-Request-Id', request.id).code(500).send({ error: 'INTERNAL_ERROR' });
   });

@@ -1,4 +1,5 @@
 import {recordWorkerPulse} from './worker-health.js';
+import {runWorkerSteps} from './worker-isolation.js';
 import { createDatabase } from './db.js';
 import { processOneInboundAttachment } from './media/inbound-worker.js';
 import { processOneTemplateSample } from './media/template-sample-worker.js';
@@ -8,13 +9,10 @@ let running = false; let stopping = false;
 async function tick() {
   if (running || stopping) return;
   running = true;
-  try { for (let i = 0; i < 5 && !stopping; i++) {
-    const inbound=await processOneInboundAttachment(db);
-    const sample=!stopping && await processOneTemplateSample(db);
-    const knowledge=!stopping && await processOneKnowledgeAsset(db);
-    if (!inbound && !sample && !knowledge) break;
-  }
-    await recordWorkerPulse(db,'media-worker',true);
+  try {
+    const successful=await runWorkerSteps([['INBOUND_ATTACHMENT',()=>processOneInboundAttachment(db)],
+      ['TEMPLATE_SAMPLE',()=>processOneTemplateSample(db)],['KNOWLEDGE_ASSET',()=>processOneKnowledgeAsset(db)]],5,()=>stopping);
+    await recordWorkerPulse(db,'media-worker',successful);
   }
   catch {
     await recordWorkerPulse(db,'media-worker',false);

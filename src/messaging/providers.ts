@@ -1,4 +1,5 @@
 import { boundedResponse } from '../media/meta-provider.js';
+import { classifyMetaSendError, ProviderSendError } from './provider-errors.js';
 import { mediaMimeTypes, type MediaKind } from '../media/validation.js';
 import { mediaCaptionAllowed } from '../media/outbound-policy.js';
 import { validateMetaOutboundMedia } from '../media/meta-outbound.js';
@@ -13,7 +14,9 @@ export interface MessagingProviderAdapter {
 }
 
 export type SendTextInput = { config: MessagingConnectionConfig; credentials: MessagingCredentials;
-  externalSenderId: string; recipient: string; body: string };
+  externalSenderId: string; recipient: string; body: string;
+  // Random reference of this attempt. Meta returns it in signed delivery callbacks; it names no person.
+  callbackId?: string };
 export type SendTemplateInput = Omit<SendTextInput, 'body'> & { templateName: string;
   templateLanguage: string; bodyParameters?: string[];headerParameter?:string;urlButton?:{ index:number;suffix:string };quickReplyButtons?:{ index:number;payload:string }[];
   mediaHeader?:{ kind:'image'|'video'|'document';providerMediaId:string;filename:string } };
@@ -26,10 +29,7 @@ export interface MessagingSendAdapter {
   sendMedia?(input: SendMediaInput): Promise<{ providerMessageId: string }>;
   uploadMedia?(input: UploadMediaInput): Promise<{ providerMediaId: string }>;
 }
-export class ProviderSendError extends Error {
-  constructor(public kind: 'REJECTED'|'RETRYABLE'|'UNKNOWN', public code: string,
-    public retryAfterSeconds?: number) { super(code); }
-}
+export { ProviderSendError };
 
 async function sendMetaMessage(input: Omit<SendTextInput, 'body'>, content: object) {
     if (!/^\d{1,30}$/.test(input.externalSenderId) || !/^v\d{1,2}\.\d{1,2}$/.test(input.config.graphVersion)
@@ -41,21 +41,13 @@ async function sendMetaMessage(input: Omit<SendTextInput, 'body'>, content: obje
       response = await fetch(url, { method: 'POST', headers: {
         Authorization: `Bearer ${input.credentials.accessToken}`, 'Content-Type': 'application/json',
       }, body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual',
-        to: input.recipient.slice(1), ...content }),
+        to: input.recipient.slice(1), ...(input.callbackId ? { biz_opaque_callback_data: input.callbackId } : {}), ...content }),
       signal: AbortSignal.timeout(10000) });
     } catch { throw new ProviderSendError('UNKNOWN', 'PROVIDER_SEND_OUTCOME_UNKNOWN'); }
-    if (response.status === 429) {
-      const parsed = Number(response.headers.get('retry-after'));
-      const retryAfter = Number.isFinite(parsed) && parsed >= 1 && parsed <= 3600 ? parsed : 30;
-      throw new ProviderSendError('RETRYABLE', 'PROVIDER_RATE_LIMITED', retryAfter);
-    }
-    if (response.status === 401 || response.status === 403)
-      throw new ProviderSendError('REJECTED', 'PROVIDER_AUTH_FAILED');
-    if (response.status >= 500) throw new ProviderSendError('UNKNOWN', 'PROVIDER_SEND_OUTCOME_UNKNOWN');
-    if (!response.ok) throw new ProviderSendError('REJECTED', 'PROVIDER_SEND_REJECTED');
-    let payload: unknown;
-    try { payload = await response.json(); }
-    catch { throw new ProviderSendError('UNKNOWN', 'PROVIDER_RESPONSE_AMBIGUOUS'); }
+    let payload: unknown = null;
+    try { payload = JSON.parse((await boundedResponse(response, 65536)).toString('utf8')); }
+    catch { if (response.ok) throw new ProviderSendError('UNKNOWN', 'PROVIDER_RESPONSE_AMBIGUOUS'); }
+    if (!response.ok) throw classifyMetaSendError(response.status, payload, response.headers.get('retry-after'));
     const id = (payload as { messages?: { id?: unknown }[] } | null)?.messages?.[0]?.id;
     if (typeof id !== 'string' || !id || id.length > 255)
       throw new ProviderSendError('UNKNOWN', 'PROVIDER_RESPONSE_AMBIGUOUS');

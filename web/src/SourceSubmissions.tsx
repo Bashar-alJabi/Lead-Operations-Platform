@@ -1,4 +1,5 @@
 import { useEffect,useRef,useState } from 'react';
+import { reasons,reasonText } from './reason-text';
 type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 type Locale='ar'|'fr'|'en';
 type Item={ submission_id:string;external_event_id:string;state:string;version:number;evaluations:number;error_code:string|null;codes:string[];
@@ -53,7 +54,7 @@ export function SourceSubmissions({ connectionId,campaignId,locale,api }: { conn
     <button className="secondary" disabled={busy} onClick={()=>void run(()=>load())}>{t.refresh}</button>{!items.length && <p>{t.empty}</p>}
     {items.map((item)=><section className="panel" key={item.submission_id} data-submission-id={item.submission_id}><h5>Lead {item.external_event_id}</h5>
       <p>{item.state} · v{item.version} · {item.source_timestamp} · #{item.evaluations}</p><p>{item.submission_id}</p>
-      {item.error_code && <p>{item.error_code}</p>}<ul>{item.codes.map((code)=><li key={code}>{code}</li>)}</ul>
+      {item.error_code && <p>{reasons[item.error_code] ? reasonText(item.error_code,locale) : item.error_code}</p>}<ul>{item.codes.map((code)=><li key={code}>{code}</li>)}</ul>
       <p>Mapping v{item.mapping_version ?? '—'} · Binding v{item.binding_version ?? '—'} · {t.fields}: {item.mapped_fields} · {t.contact}: {item.mapped_contact_fields}</p>
       {item.lead_id && <p>{mt.created}: {item.lead_id}</p>}
       {item.error_code==='CONTACT_AMBIGUOUS' && <button disabled={busy} onClick={()=>setReviewId(item.submission_id)}>{mt.review}</button>}

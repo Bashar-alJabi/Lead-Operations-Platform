@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessagingEventProcessing, type ProcessingEvent } from './MessagingEventProcessing';
+import { reasonText } from './reason-text';
 
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Info = { callbackPath: string; handshakeVerified: boolean; signedCallbackVerified: boolean;
   needsAttention: number; pending: number; failed: number; oldestPendingAt: string | null; lastProcessedAt: string | null };
 type Event = ProcessingEvent & { event_kind: string;
-  participant_last4: string; received_at: string };
+  participant_last4: string | null; received_at: string };
 const labels = {
   ar: { title: 'Webhook للرسائل', guide: 'في إعداد Meta App → Webhooks، استخدم Callback URL أدناه ورمز Verify Token الذي حفظته عند إنشاء الاتصال، ثم اشترك في حقل messages لـWhatsApp Business Account. لا تُعرض قيمة الرمز بعد حفظها؛ يمكن استبدالها من تعديل الاتصال. يجب وصول حدث موقّع قبل اعتبار الاستقبال متحققاً.',
     handshake: 'تحقق عنوان Callback', signed: 'حدث موقّع مستلم', yes: 'نعم', no: 'لم يتحقق',
@@ -18,10 +19,19 @@ const labels = {
     events: 'Message events', attention: 'Needs attention', refresh: 'Refresh', more: 'More', empty: 'No events yet', },
 } as const;
 
+const eventLabels = {
+  ar: { INBOUND_MESSAGE: 'رسالة واردة', DELIVERY_STATUS: 'حالة تسليم', CONTACT_PREFERENCE: 'تفضيل تواصل', UNRECOGNIZED: 'إشعار غير مقروء أو غير مستخدم',
+    RECEIVED: 'محفوظ', PROCESSED: 'عولج', NEEDS_ATTENTION: 'يحتاج مراجعة', IGNORED: 'لا يتطلب إجراء', FAILED: 'فشلت المعالجة' },
+  fr: { INBOUND_MESSAGE: 'Message entrant', DELIVERY_STATUS: 'Statut de distribution', CONTACT_PREFERENCE: 'Préférence de contact', UNRECOGNIZED: 'Avis illisible ou non utilisé',
+    RECEIVED: 'Enregistré', PROCESSED: 'Traité', NEEDS_ATTENTION: 'À examiner', IGNORED: 'Aucune action requise', FAILED: 'Échec du traitement' },
+  en: { INBOUND_MESSAGE: 'Incoming message', DELIVERY_STATUS: 'Delivery status', CONTACT_PREFERENCE: 'Contact preference', UNRECOGNIZED: 'Unreadable or unused notice',
+    RECEIVED: 'Saved', PROCESSED: 'Processed', NEEDS_ATTENTION: 'Needs review', IGNORED: 'No action needed', FAILED: 'Processing failed' },
+} as const;
+
 export function MessagingWebhookSetup({ connectionId, locale, api }: {
   connectionId: string; locale: 'ar'|'fr'|'en'; api: Api;
 }) {
-  const t = labels[locale];
+  const t = labels[locale]; const names: Record<string, string> = eventLabels[locale];
   const [info, setInfo] = useState<Info | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
   const [before, setBefore] = useState<string | null>(null);
@@ -60,9 +70,9 @@ export function MessagingWebhookSetup({ connectionId, locale, api }: {
     </select></label>
     <h4>{t.events}</h4>{!events.length && <p>{t.empty}</p>}
     {events.length > 0 && <ul>{events.map((event) => <li key={event.id}>
-      {new Date(event.received_at).toLocaleString(locale)} · {event.event_kind} · {event.state}
+      {new Date(event.received_at).toLocaleString(locale)} · {names[event.event_kind] ?? event.event_kind} · {names[event.state] ?? event.state}
       {event.participant_last4 && ` · …${event.participant_last4}`}
-      {event.failure_code && ` · ${event.failure_code}`}
+      {event.failure_code && ` · ${reasonText(event.failure_code, locale)}`}
       <MessagingEventProcessing key={`${event.id}:${event.processing_version}`} connectionId={connectionId}
         event={event} locale={locale} api={api} refresh={load} />
     </li>)}</ul>}

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { HttpError, principalFromRequest, requireRole, type Principal } from '../security.js';
-import { activeConversations, candidateLeads, hasSourceReferenceContext, processInboundEvent } from '../messaging/inbound-events.js';
+import { activeConversations, candidateLeads, hasSourceReferenceContext, processInboundEvent, providerUserPattern } from '../messaging/inbound-events.js';
 import { parseMetaSourceReference, type SourceReference } from '../messaging/source-reference.js';
 import { publicAttachment } from './messaging-attachments.js';
 
@@ -20,6 +20,13 @@ async function managedConnection(db: Database, actor: Principal, id: string) {
   return connection;
 }
 
+function targets(leads: readonly Record<string, unknown>[], conversations: readonly Record<string, unknown>[]) {
+  return { leads: leads.map((lead) => ({ id: lead.id, branchId: lead.branch_id, campaignName: lead.campaign_name,
+      branchName: lead.branch_name, contactName: lead.contact_name })),
+    conversations: conversations.map((cv) => ({ id: cv.id, leadId: cv.lead_id, state: cv.state,
+      contactName: cv.contact_name, campaignName: cv.campaign_name, branchName: cv.branch_name })) };
+}
+
 export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: Database): void {
   app.get<{ Params: { id: string }; Querystring: { limit?: number; before?: string } }>(
     '/api/messaging/connections/:id/inbound-review', { schema: { params: connectionParams,
@@ -30,12 +37,12 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
       const actor = await principalFromRequest(request, db);
       const connection = await managedConnection(db, actor, request.params.id);
       const limit = request.query.limit ?? 30;
-      const rows = await db`SELECT e.id, e.sender_id, e.failure_code, e.received_at,
+      const rows = await db`SELECT e.id, e.event_kind, e.sender_id, e.failure_code, e.received_at,
           right(e.participant_ref, 4) AS participant_last4
           FROM integration_event e WHERE e.connection_id = ${connection.id}
           AND (${actor.role==='SUPER_ADMIN'} OR (e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'
             AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))
-          AND e.event_kind = 'INBOUND_MESSAGE' AND e.state = 'NEEDS_ATTENTION'
+          AND e.event_kind IN ('INBOUND_MESSAGE','UNRECOGNIZED') AND e.state = 'NEEDS_ATTENTION'
           AND (${request.query.before ?? null}::uuid IS NULL OR (e.received_at, e.id) <
             (SELECT received_at, id FROM integration_event WHERE id = ${request.query.before ?? null}::uuid
               AND connection_id = ${connection.id}))
@@ -50,10 +57,10 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
       const actor = await principalFromRequest(request, db);
       const connection = await managedConnection(db, actor, request.params.id);
       return db.begin(async (tx) => {
-        const event = (await tx`SELECT id, connection_id, sender_id, participant_ref, payload,
+        const event = (await tx`SELECT id, event_kind, connection_id, sender_id, participant_ref, payload,
             state, failure_code, review_note, lead_id, conversation_id, received_at
           FROM integration_event e WHERE id = ${request.params.eventId}
-            AND connection_id = ${connection.id} AND event_kind = 'INBOUND_MESSAGE'
+            AND connection_id = ${connection.id} AND event_kind IN ('INBOUND_MESSAGE','UNRECOGNIZED')
             AND (${actor.role==='SUPER_ADMIN'} OR (e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'
               AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))`)[0];
         if (!event) throw new HttpError(404, 'INBOUND_EVENT_NOT_FOUND');
@@ -72,25 +79,46 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
         const conversations = (await activeConversations(tx,{ sender_id:event.sender_id,connection_id:connection.id,
           participant_ref:event.participant_ref },knownReference ? sourceReference : null))
           .filter((cv)=>actor.role==='SUPER_ADMIN' || cv.branch_id===actor.branchId);
-        return { event: { id: event.id, state: event.state, failureCode: event.failure_code,
+        return { event: { id: event.id, eventKind: event.event_kind, state: event.state, failureCode: event.failure_code,
           reviewNote: event.review_note, senderId: event.sender_id,
-          participantLast4: String(event.participant_ref).slice(-4),
+          participantLast4: event.participant_ref?.slice(-4) ?? null,
+          phoneRequired: event.event_kind === 'INBOUND_MESSAGE' && !event.participant_ref
+            && typeof message?.from_user_id === 'string' && providerUserPattern.test(message.from_user_id),
           messageType: message?.type ?? null, body: text, attachment: attachment ? publicAttachment(attachment) : null,
           sourceReference,sourceReferenceInvalid,
           receivedAt: event.received_at,
           leadId: event.lead_id, conversationId: event.conversation_id },
-          leads: leads.map((lead) => ({ id: lead.id, branchId: lead.branch_id,
-            campaignName: lead.campaign_name, branchName: lead.branch_name,
-            contactName: lead.contact_name })),
-          conversations: conversations.map((cv) => ({ id: cv.id, leadId: cv.lead_id,
-            state: cv.state,contactName:cv.contact_name,campaignName:cv.campaign_name,branchName:cv.branch_name })) };
+          ...targets(leads, conversations) };
       });
     });
 
-  app.post<{ Params: { id: string; eventId: string }; Body: { leadId?: string; conversationId?: string } }>(
+  // The confirmed phone stays in the body: it must not appear in addresses, logs or browser history.
+  app.post<{ Params: { id: string; eventId: string }; Body: { phone: string } }>(
+    '/api/messaging/connections/:id/inbound-review/:eventId/candidates', { schema: { params: eventParams,
+      body: { type: 'object', additionalProperties: false, required: ['phone'], properties: {
+        phone: { type: 'string', pattern: '^\\+[1-9][0-9]{7,14}$' } } } },
+      config: { rateLimit: { max: 30, timeWindow: '15 minutes' } } }, async (request) => {
+      const actor = await principalFromRequest(request, db);
+      const connection = await managedConnection(db, actor, request.params.id);
+      return db.begin(async (tx) => {
+        const event = (await tx`SELECT id, sender_id FROM integration_event WHERE id = ${request.params.eventId}
+          AND connection_id = ${connection.id} AND event_kind = 'INBOUND_MESSAGE' AND state = 'NEEDS_ATTENTION'
+          AND participant_ref IS NULL`)[0];
+        if (!event) throw new HttpError(404, 'INBOUND_EVENT_NOT_FOUND');
+        const target = { sender_id: event.sender_id as string | null, connection_id: connection.id as string,
+          participant_ref: request.body.phone };
+        const visible = (row: { branch_id?: string }) => actor.role === 'SUPER_ADMIN' || row.branch_id === actor.branchId;
+        return targets((await candidateLeads(tx, target)).filter(visible), (await activeConversations(tx, target)).filter(visible));
+      });
+    });
+
+  app.post<{ Params: { id: string; eventId: string }; Body: { leadId?: string; conversationId?: string;
+    participant?: { phone: string; reason: string } } }>(
     '/api/messaging/connections/:id/inbound-review/:eventId/resolve', { schema: { params: eventParams,
       body: { type: 'object', additionalProperties: false, properties: {
         leadId: { type: 'string', format: 'uuid' }, conversationId: { type: 'string', format: 'uuid' },
+        participant: { type: 'object', additionalProperties: false, required: ['phone','reason'], properties: {
+          phone: { type: 'string', pattern: '^\\+[1-9][0-9]{7,14}$' }, reason: { type: 'string', minLength: 3, maxLength: 500 } } },
       } } } }, async (request, reply) => {
       const actor = await principalFromRequest(request, db);
       await managedConnection(db, actor, request.params.id);
@@ -103,7 +131,7 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
             AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))`)[0];
         if (!event) throw new HttpError(404, 'INBOUND_EVENT_NOT_FOUND');
         return processInboundEvent(tx, event.id, { actor,
-          leadId: request.body.leadId, conversationId: request.body.conversationId });
+          leadId: request.body.leadId, conversationId: request.body.conversationId, participant: request.body.participant });
       });
       if (result.state !== 'PROCESSED') reply.code(409);
       return result;
@@ -120,7 +148,7 @@ export function registerMessagingInboundReviewRoutes(app: FastifyInstance, db: D
       return db.begin(async (tx) => {
         const event = (await tx`SELECT id, state, review_note FROM integration_event e
           WHERE id = ${request.params.eventId} AND connection_id = ${connection.id}
-            AND event_kind = 'INBOUND_MESSAGE'
+            AND event_kind IN ('INBOUND_MESSAGE','UNRECOGNIZED')
             AND (${actor.role==='SUPER_ADMIN'} OR (e.failure_code IS DISTINCT FROM 'TRANSFERRED_CONVERSATION'
               AND NOT EXISTS(SELECT 1 FROM conversation c WHERE c.id=e.conversation_id AND c.archived_transfer_version IS NOT NULL)))
           FOR UPDATE`)[0];

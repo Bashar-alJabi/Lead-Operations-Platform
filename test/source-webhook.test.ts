@@ -10,12 +10,24 @@ test('source notifications verify exact raw bytes, reject unsafe shapes and pres
   verifySourceSignature(raw,signature,'synthetic-secret');
   for (const invalid of [undefined,'sha256=zz','sha256='+'0'.repeat(64),[signature]]) assert.throws(()=>verifySourceSignature(raw,invalid,'synthetic-secret'),/SIGNATURE_INVALID/);
   assert.throws(()=>verifySourceSignature(Buffer.concat([raw,Buffer.from(' ')]),signature,'synthetic-secret'),/SIGNATURE_INVALID/);
-  const parsed=parseSourceWebhook(event);assert.equal(parsed[0]!.createdAt,'2023-11-14T22:13:19.000Z');assert.equal(parsed[0]!.raw.change,event.entry[0]!.changes[0]);
+  const parsed=parseSourceWebhook(event).events;assert.equal(parsed[0]!.createdAt,'2023-11-14T22:13:19.000Z');assert.equal(parsed[0]!.raw.change,event.entry[0]!.changes[0]);
   assert.equal(Object.hasOwn(parsed[0]!.raw,'adsetId'),false);
   for (const value of [null,[],{ ...event,object:'whatsapp_business_account' },{ ...event,entry:[] },
-    { ...event,entry:[{ ...event.entry[0],id:11 }] },{ ...event,entry:[{ ...event.entry[0],time:'1700000000' }] },
-    { ...event,entry:[{ ...event.entry[0],changes:[{ field:'leadgen',value:{ ...event.entry[0]!.changes[0]!.value,page_id:'12' } }] }] },
-    { ...event,entry:[{ ...event.entry[0],changes:Array(101).fill(event.entry[0]!.changes[0]) }] }]) assert.throws(()=>parseSourceWebhook(value),/SOURCE_WEBHOOK_/);
+    { ...event,entry:Array.from({ length:1001 },(_,n)=>({ ...event.entry[0],id:String(n+1) })) }]) assert.throws(()=>parseSourceWebhook(value),/SOURCE_WEBHOOK_/);
+});
+test('one unusable source notification is held on its own and never refuses the notifications beside it',()=> {
+  const good=event.entry[0]!;const value=good.changes[0]!.value;
+  const change=(extra:object)=>({ ...good,changes:[{ field:'leadgen',value:{ ...value,...extra } }] });
+  const { events,exceptions }=parseSourceWebhook({ object:'page',entry:[good,good,{ ...change({ leadgen_id:'1000' }),id:11 },
+    { ...change({ leadgen_id:'1001' }),time:'1700000000' },change({ leadgen_id:'1002',page_id:'12' }),change({ leadgen_id:'abc' }),
+    change({ leadgen_id:'1003',custom:'bad \u0000 text' }),change({ leadgen_id:'1004',custom:'x'.repeat(40000) }),{ id:'11',time:1 },
+    { ...good,changes:[{ field:'feed',value:{ message:'private comment' } }] },change({ leadgen_id:'1005' })] });
+  assert.deepEqual(events.map((e)=>e.leadId),['999','1005']); // The exact duplicate is kept once.
+  assert.deepEqual(exceptions.map((e)=>e.reason),[...Array(7).fill('SOURCE_ITEM_INVALID'),'SOURCE_FIELD_UNSUPPORTED']);
+  assert.equal(new Set(exceptions.map((e)=>e.itemHash)).size,8);
+  // Oversized, unstorable and unrelated content is identified by digest, not kept.
+  for (const index of [4,5,7]) { assert.ok(!('change' in exceptions[index]!.raw));assert.match(String(exceptions[index]!.raw.sha256),/^[a-f0-9]{64}$/); }
+  assert.ok(!JSON.stringify(exceptions).includes('private comment'));
 });
 const input={ config:{ graphVersion:'v25.0',appId:'777' },page:{ externalId:'11',accessToken:'synthetic-page-token' },appSecret:'synthetic-app-secret',subscribe:true };
 test('Meta subscription proves app identity, preserves other subscribed fields and verifies the mutation over confined Graph requests',async(t)=> {

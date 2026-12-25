@@ -6,6 +6,7 @@ import { attentionReasonLabel } from './notification-attention.js';
 import { ExternalContact } from './ExternalContact.js';
 import { VoiceRecorder } from './VoiceRecorder.js';
 import { MessageDelivery } from './MessageDelivery';
+import { reasonText } from './reason-text';
 import { TemplateButtons, type TemplateButton } from './TemplateButtons';
 import { MessageSourceReference, type SourceReference } from './MessageSourceReference';
 import { ConversationSummarySource } from './ConversationSummarySource';
@@ -433,7 +434,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       <ul className="conversation-messages">{messages.slice().reverse().map((message) => <li key={message.id} id={'message-'+message.id} data-direction={message.direction} data-author={message.author_type}>
         <div className="message-meta">
         <strong>{message.direction === 'INBOUND' ? t.customer : leadLabel(message.author_type,locale)}</strong>
-        {' · '}{leadLabel(message.delivery_state,locale)}{role!=='AGENT'&&message.last_error_code && ` · ${message.last_error_code}`}
+        {' · '}{leadLabel(message.delivery_state,locale)}{message.last_error_code && ` · ${reasonText(message.last_error_code,locale)}`}
         {' · '}<time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString(locale)}</time></div>
         <p className="message-body" dir="auto">{message.body}</p>
         <MessageSourceReference reference={message.source_reference} locale={locale} />

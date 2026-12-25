@@ -6,6 +6,7 @@
 //
 // Compiled files in dist/ are used, so build first (the npm scripts do).
 import EmbeddedPostgres from 'embedded-postgres';
+import postgres from 'postgres';
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {appendFileSync,cpSync,createWriteStream,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,statSync,writeFileSync} from 'node:fs';
@@ -35,19 +36,39 @@ const run=(argv,env,log)=>new Promise(done=>{const child=spawn(process.execPath,
   child.on('exit',code=>{out?.end();done(code??1);});});
 const server=(dir,port)=>{let log='';const pg=new EmbeddedPostgres({databaseDir:dir,user,password,port,persistent:true,
   initdbFlags:['--encoding=UTF8','--locale-provider=builtin','--builtin-locale=C.UTF-8','--locale=C'],onLog(m){log=(log+m).slice(-4000);},onError(){}});
-  return {pg,async start(){try{await pg.start();}catch(error){throw Error('PostgreSQL did not start: '+log,{cause:error});}}};};
+  return {async start(){try{await pg.start();}catch(error){throw Error('PostgreSQL did not start: '+log,{cause:error});}},
+    initialise:()=>pg.initialise(),createDatabase:name=>pg.createDatabase(name),stop:()=>stopServer(pg,dir)};};
 
+// On Windows embedded-postgres ends the server by force. That can lose the last asynchronous commits and can leave a
+// helper process behind that keeps this runner waiting. Ask the server to shut down first, as it does elsewhere.
+async function stopServer(pg,dir){
+  const main=pg.process,control=join('node_modules','@embedded-postgres','windows-'+process.arch,'native','bin','pg_ctl.exe');
+  if(process.platform!=='win32'||!main||main.exitCode!==null||!existsSync(control))return pg.stop();
+  const gone=new Promise(done=>main.once('exit',done));
+  const code=await new Promise(done=>spawn(control,['stop','-D',dir,'-m','fast','-w','-t','30'],{windowsHide:true,stdio:'ignore'}).on('error',()=>done(1)).on('exit',done));
+  if(code)return pg.stop();
+  await gone;pg.process=undefined; // nothing is left for the library's own exit hook
+}
+// Prove that every migration is present before any test may use this database.
+async function settle(port){
+  const db=postgres(url(port),{max:1,onnotice(){}});
+  try{
+    const applied=new Set((await db`SELECT version FROM schema_migration`).map(row=>row.version));
+    const missing=readdirSync('migrations').filter(name=>/^\d+_.*\.sql$/.test(name)&&!applied.has(name));
+    if(missing.length)throw Error('Migrations missing after a successful run: '+missing.join(', '));
+  }finally{await db.end();}
+}
 async function template(){
   const hash=createHash('sha256');hash.update(readFileSync('dist/scripts/migrate.js'));
   for(const f of readdirSync('migrations').sort())hash.update(f).update(readFileSync(join('migrations',f)));
   const dir=join(root,'template-'+hash.digest('hex').slice(0,16));
   if(existsSync(dir))return dir;
-  const work=mkdtempSync(join(root,'building-')),data=join(work,'data'),port=await freePort(),{pg,start}=server(data,port);
+  const work=mkdtempSync(join(root,'building-')),data=join(work,'data'),port=await freePort(),pg=server(data,port);
   await pg.initialise();
   appendFileSync(join(data,'postgresql.conf'),"\nlisten_addresses='127.0.0.1'\nfsync=off\nsynchronous_commit=off\nfull_page_writes=off\n");
-  await start();
+  await pg.start();
   let code=1;
-  try{await pg.createDatabase(database);code=await run(['dist/scripts/migrate.js'],cleanEnv(port),join(work,'migrate.txt'));}
+  try{await pg.createDatabase(database);code=await run(['dist/scripts/migrate.js'],cleanEnv(port),join(work,'migrate.txt'));if(!code)await settle(port);}
   finally{await pg.stop();}
   if(code)throw Error('Migration failed: '+readFileSync(join(work,'migrate.txt'),'utf8').slice(-2000));
   try{renameSync(data,dir);}catch(error){if(!existsSync(dir))throw error;}
@@ -56,7 +77,7 @@ async function template(){
 }
 async function withDatabase(base,label,use){
   const dir=mkdtempSync(join(session,label+'-')),data=join(dir,'data');cpSync(base,data,{recursive:true});
-  const port=await freePort(),{pg,start}=server(data,port);await start();
+  const port=await freePort(),pg=server(data,port);await pg.start();
   try{return await use(port);}finally{await pg.stop();rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
 }
 

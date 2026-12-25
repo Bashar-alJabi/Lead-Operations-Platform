@@ -1,4 +1,5 @@
 import {recordWorkerPulse} from './worker-health.js';
+import {runWorkerSteps} from './worker-isolation.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createDatabase } from './db.js';
 import { processOnePendingDeliveryEvent } from './messaging/delivery-events.js';
@@ -11,13 +12,9 @@ async function tick() {
   running = true;
   try {
     // Alternating queues keeps both inbound and callbacks progressing during a burst.
-    for (let i = 0; i < options.batchSize && !stopping; i++) {
-      const callback = await processOnePendingDeliveryEvent(db);
-      const inbound = !stopping && await processOneInboundEvent(db);
-      if (!callback && !inbound) break;
-    }
-
-    await recordWorkerPulse(db,'messaging-events-worker',true);
+    const successful = await runWorkerSteps([['DELIVERY_STATUS', () => processOnePendingDeliveryEvent(db)],
+      ['INBOUND_MESSAGE', () => processOneInboundEvent(db)]], options.batchSize, () => stopping);
+    await recordWorkerPulse(db,'messaging-events-worker',successful);
   } catch {
     await recordWorkerPulse(db,'messaging-events-worker',false);
 

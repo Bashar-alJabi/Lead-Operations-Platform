@@ -155,7 +155,12 @@ test('message delivery observability and recovery preserve acceptance, authoriza
     assert.equal((await api('POST',path(unknown.id)+'/retry','agent',retryBody)).json().error,'SEND_ACCEPTANCE_NOT_EXCLUDED');
     await db`UPDATE conversation_message SET delivery_state='UNKNOWN' WHERE id=${unknown.id}`;
     await acknowledge('SEND_OUTCOME_UNKNOWN');
-    await db`UPDATE integration_connection SET status='CONNECTED' WHERE id=${connection}`;
+    // One uncertain answer pauses its Sender for a short time. The Connection keeps serving other Senders.
+    const paused=(await db`SELECT c.status,c.cooldown_until IS NULL AS open,s.cooldown_until>now() AS paused,s.unknown_outcome_streak AS streak
+      FROM integration_connection c JOIN messaging_sender s ON s.connection_id=c.id WHERE s.id=${sender}`)[0]!;
+    assert.deepEqual({ ...paused },{ status:'CONNECTED',open:true,paused:true,streak:1 });
+    const resume=()=>db`UPDATE messaging_sender SET cooldown_until=NULL WHERE id=${sender}`;
+    await resume();
     // PREPARED dispatch cannot be recovered while the call is in flight, or after the lease expires into UNKNOWN.
     const flight = await enqueue(); let release = () => {}; let started = () => {};
     const barrier = new Promise<void>((resolve)=> { started=resolve; });
@@ -172,7 +177,7 @@ test('message delivery observability and recovery preserve acceptance, authoriza
       });
     } finally { release(); await running; }
     await acknowledge('SEND_OUTCOME_UNKNOWN');
-    await db`UPDATE integration_connection SET status='CONNECTED' WHERE id=${connection}`;
+    await resume();
 
     // Pre-dispatch block has no provider attempt and may recover only after current policy allows it.
     const blocked = await enqueue(); await db`UPDATE messaging_consent SET do_not_contact=true WHERE contact_id=${contact}`;
@@ -263,25 +268,24 @@ test('message delivery observability and recovery preserve acceptance, authoriza
     assert.equal((await api('POST',path(reassigned.id)+'/retry','agent',retryBody)).statusCode,404);
     assert.equal((await api('POST',path(reassigned.id)+'/retry','second',retryBody)).json().error,'ORIGINAL_AUTHOR_REQUIRED');
     await db`UPDATE lead SET assigned_agent_id=${identities.agent!.id} WHERE id=${lead}`;
-    // If reassignment commits while a retry waits for the connection, it must recheck Lead access after the wait.
+    // If reassignment commits while a retry waits for the Lead, it must recheck access after the wait.
     let releaseLock = () => {}; let locked = () => {};
     const lockStarted = new Promise<void>((resolve)=> { locked=resolve; });
     const lockRelease = new Promise<void>((resolve)=> { releaseLock=resolve; });
-    const connectionLock = db.begin(async (tx)=> {
-      await tx`SELECT id FROM integration_connection WHERE id=${connection} FOR NO KEY UPDATE`; locked(); await lockRelease;
+    const reassignment = db.begin(async (tx)=> {
+      await tx`UPDATE lead SET assigned_agent_id=${identities.second!.id} WHERE id=${lead}`; locked(); await lockRelease;
     });
     await lockStarted; const staleRetry = api('POST',path(reassigned.id)+'/retry','agent',retryBody);
     try {
       let waiting = false;
       for (let poll=0;poll<100;poll++) {
         waiting = (await db`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
-          AND wait_event_type='Lock' AND query LIKE '%FROM integration_connection WHERE id%FOR NO KEY UPDATE%') AS waiting`)[0]!.waiting;
+          AND wait_event_type='Lock' AND query LIKE '%lead%') AS waiting`)[0]!.waiting;
         if (waiting) break;
         await delay(10);
       }
-      assert.equal(waiting,true,'retry must wait for the held connection before reassignment');
-      await db`UPDATE lead SET assigned_agent_id=${identities.second!.id} WHERE id=${lead}`;
-    } finally { releaseLock(); await connectionLock; }
+      assert.equal(waiting,true,'retry must wait for the reassignment to finish');
+    } finally { releaseLock(); await reassignment; }
     assert.equal((await staleRetry).statusCode,404);
     await db`UPDATE lead SET assigned_agent_id=${identities.agent!.id} WHERE id=${lead}`;
     await db`UPDATE user_account SET active=false WHERE id=${identities.agent!.id}`;

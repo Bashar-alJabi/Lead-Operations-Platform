@@ -1,5 +1,6 @@
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
+import { contentionError, infrastructureError } from '../worker-isolation.js';
 
 export function eventWorkerOptions(env: NodeJS.ProcessEnv = process.env) {
   const bounded = (name: string, fallback: number, min: number, max: number) => {
@@ -13,7 +14,7 @@ export function eventWorkerOptions(env: NodeJS.ProcessEnv = process.env) {
 export function eventProcessingFailure(error: unknown): string {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
   return code === '40P01' ? 'PROCESSING_DEADLOCK' : code === '40001' ? 'PROCESSING_SERIALIZATION'
-    : code === '57014' ? 'PROCESSING_TIMEOUT' : 'EVENT_PROCESSING_FAILED';
+    : code === '55P03' ? 'PROCESSING_LOCK_TIMEOUT' : code === '57014' ? 'PROCESSING_TIMEOUT' : 'EVENT_PROCESSING_FAILED';
 }
 export function eventProcessingDelay(failures: number): number {
   return Math.min(1800, 30 * 2 ** Math.max(0, Math.min(failures - 1, 6)));
@@ -26,14 +27,21 @@ export async function processOneIntegrationEvent(db: Database, kind: 'DELIVERY_S
         e.processing_attempts, e.processing_failures FROM integration_event e
       WHERE e.event_kind = ${kind} AND e.processing_available_at <= now()
         AND e.event_kind IN ('DELIVERY_STATUS','INBOUND_MESSAGE') AND (e.state = 'RECEIVED' OR
-          (e.state = 'NEEDS_ATTENTION' AND e.failure_code IN ('INBOUND_PROCESSING_NOT_READY','MESSAGE_NOT_FOUND')))
+          (e.state = 'NEEDS_ATTENTION' AND e.failure_code IN ('INBOUND_PROCESSING_NOT_READY','MESSAGE_NOT_FOUND','PARTICIPANT_PHONE_UNAVAILABLE')))
         AND ((e.state = 'RECEIVED') OR
           (${kind === 'INBOUND_MESSAGE'} AND e.state = 'NEEDS_ATTENTION' AND e.failure_code = 'INBOUND_PROCESSING_NOT_READY') OR
+          (${kind === 'INBOUND_MESSAGE'} AND e.state = 'NEEDS_ATTENTION' AND e.failure_code = 'PARTICIPANT_PHONE_UNAVAILABLE'
+            AND EXISTS (SELECT 1 FROM messaging_participant_identity i WHERE i.connection_id = e.connection_id
+              AND i.provider_user_id = e.payload->'message'->>'from_user_id' AND i.conflicted_at IS NULL)) OR
           (${kind === 'DELIVERY_STATUS'} AND e.state = 'NEEDS_ATTENTION' AND e.failure_code = 'MESSAGE_NOT_FOUND'
             AND (EXISTS (SELECT 1 FROM conversation_message m WHERE m.connection_id = e.connection_id
                 AND m.provider_message_id = e.payload->>'providerMessageId')
               OR EXISTS (SELECT 1 FROM messaging_connection_test_send r WHERE r.connection_id = e.connection_id
-                AND r.provider_message_id = e.payload->>'providerMessageId'))))
+                AND r.provider_message_id = e.payload->>'providerMessageId')
+              OR EXISTS (SELECT 1 FROM outbound_send_attempt a JOIN conversation_message m ON m.id = a.message_id
+                WHERE a.callback_id = CASE WHEN e.payload->>'callbackId' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                  THEN (e.payload->>'callbackId')::uuid END AND a.state = 'UNKNOWN'
+                  AND m.delivery_state = 'UNKNOWN' AND m.connection_id = e.connection_id))))
       ORDER BY e.processing_available_at, e.received_at, e.id FOR UPDATE OF e SKIP LOCKED LIMIT 1`)[0];
     if (!event) return false;
     const attempt = Number(event.processing_attempts) + 1;
@@ -50,12 +58,16 @@ export async function processOneIntegrationEvent(db: Database, kind: 'DELIVERY_S
         processing_last_error = NULL, processing_version = processing_version + 1,
         last_processed_at = now() WHERE id = ${event.id}`;
     } catch (error) {
-      const failures = Number(event.processing_failures) + 1; const failed = failures >= 5;
+      // An unavailable database is not a fault of this event. Leave it untouched for the next cycle.
+      if (infrastructureError(error)) throw error;
+      // Losing a lock race is retried soon and never counts toward parking the event.
+      const contention = contentionError(error);
+      const failures = Number(event.processing_failures) + (contention ? 0 : 1); const failed = failures >= 5;
       errorCode = eventProcessingFailure(error); outcome = failed ? 'FAILED' : 'RETRY';
       await tx`UPDATE integration_event SET processing_attempts = ${attempt}, processing_failures = ${failures},
         processing_last_error = ${errorCode}, processing_version = processing_version + 1,
         state = ${failed ? 'FAILED' : event.state}, failure_code = ${failed ? 'EVENT_PROCESSING_FAILED' : event.failure_code},
-        processing_available_at = now() + ${eventProcessingDelay(failures)} * interval '1 second',
+        processing_available_at = now() + ${contention ? 5 : eventProcessingDelay(failures)} * interval '1 second',
         last_processed_at = now() WHERE id = ${event.id}`;
     }
     await tx`INSERT INTO integration_event_processing_attempt (event_id, attempt_number, outcome, error_code)

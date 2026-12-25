@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { createHmac,randomUUID } from 'node:crypto';
 import { testPayPalHeaders,testPayPalEvent } from '../test/paypal-test-support.js';
 import { campaignRow } from './campaign-table.js';
+import { reasonText } from '../web/src/reason-text.js';
 type Fixture = { password:string;testToken:string;leadId:string;conversationId:string;untrusted:string;mediaLeadId:string;mediaConversationId:string;sourceCampaignId:string;noContactLeadId:string };
 let fixture:Fixture;
 let agentStorageState:Awaited<ReturnType<BrowserContext['storageState']>>|undefined;
@@ -101,7 +102,7 @@ test('real browser composes, recovers a confirmed failure, shows history and enf
     expect(disabled.status(),await disabled.text()).toBe(200);
     try {
       await message().getByRole('button',{name:'Send details and attempts',exact:true}).click();
-      await expect(message()).toContainText('PINNED_SENDER_DISABLED');
+      await expect(message()).toContainText(reasonText('PINNED_SENDER_DISABLED','en'));
       expect((await control(page,{process:true,mode:'accept'})).providerCalls).toBe(0);
     } finally {
       const {version} = await disabled.json();
@@ -738,6 +739,15 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
     await control(page,{ sourceNotification:connectionId });await control(page,{ sourceNotification:connectionId });await webhook.getByRole('button',{ name:'Refresh Webhook status',exact:true }).click();
     await expect(webhook).toContainText('Saved events awaiting processing: 1');await expect(webhook).toContainText('Meta Callback verification: Verified');await expect(webhook).toContainText('Valid signed event received: Verified');
     expect((await page.request.get(`/api/sources/meta/connections/${connectionId}/webhook-events`)).ok()).toBeTruthy();
+    // An undiscovered Page is kept for review; it neither rejects the callback nor blocks the known Page.
+    const unknownPage=JSON.stringify({ object:'page',entry:[{ id:'987654321',time:Math.floor(Date.now()/1000),changes:[{ field:'leadgen',value:{ leadgen_id:'300777',form_id:'200777',page_id:'987654321',created_time:Math.floor(Date.now()/1000) } }] }] });
+    const provider=await browser.newContext(); // Meta has no session here
+    const unknownResult=await provider.request.post(callback,{ data:unknownPage,headers:{ 'content-type':'application/json','x-hub-signature-256':'sha256='+createHmac('sha256','synthetic-browser-webhook-secret').update(unknownPage).digest('hex') } });
+    expect(unknownResult.status(),await unknownResult.text()).toBe(200);await provider.close();await webhook.getByRole('button',{ name:'Refresh Webhook status',exact:true }).click();
+    const held=webhook.locator('.source-exceptions > li');await expect(held).toHaveCount(1);await expect(held).toContainText(reasonText('SOURCE_PAGE_UNKNOWN','en'));await expect(held).toContainText('987654321');
+    await webhook.locator('.source-exceptions').screenshot({ path:'.local/e2e/source-exceptions-en.png' });
+    await held.getByRole('button',{ name:'Close notification',exact:true }).click();await expect(held.getByRole('button',{ name:'Close notification',exact:true })).toBeDisabled();
+    await held.getByLabel('Reason to close',{ exact:true }).fill('Page belongs to another organization');await held.getByRole('button',{ name:'Close notification',exact:true }).click();await expect(held).toHaveCount(0);
     await control(page,{ sourceSubscriptionFailure:true });await webhook.getByRole('button',{ name:'Test Page subscription',exact:true }).click();await expect(webhook.getByRole('alert')).toContainText('SOURCE_PROVIDER_AUTH_FAILED');
     await expect(webhook).toContainText('FAILED');await control(page,{ sourceSubscriptionFailure:false });await webhook.getByRole('button',{ name:'Test Page subscription',exact:true }).click();
     await expect(webhook.getByText('Selected Page subscription: Subscribed',{ exact:true })).toBeVisible();await expect(webhook.getByRole('alert')).toHaveCount(0);
@@ -893,7 +903,7 @@ test('source referral picks the proven Campaign over another active thread, pres
   await page.getByRole('row').filter({ hasText:'Browser Media Connection' }).getByRole('button').click();
   const review=page.locator('.inbound-review');
   await review.getByRole('button',{ name:'Refresh',exact:true }).click();
-  await review.locator('li').filter({ hasText:'SOURCE_REFERENCE_UNRESOLVED' }).getByRole('button',{ name:'Details',exact:true }).click();
+  await review.locator('li').filter({ hasText:reasonText('SOURCE_REFERENCE_UNRESOLVED','en') }).getByRole('button',{ name:'Details',exact:true }).click();
   await expect(review).toContainText('999999');await expect(review.locator('img')).toHaveCount(0);
   await expect(review.getByRole('button',{ name:'Resolve',exact:true })).toBeDisabled();
   await review.getByLabel('Attach to',{ exact:true }).selectOption('lead:'+attached.lead_id);
@@ -903,7 +913,7 @@ test('source referral picks the proven Campaign over another active thread, pres
   const history=(await (await page.request.get(`/api/conversations/${attached.conversation_id}/messages`)).json()).items;
   expect(history.find((item:{ body:string })=>item.body==='Browser source referral UNKNOWN').source_reference.externalId).toBe('999999');
   await control(page,{ sourceReferral:'INVALID' });await review.getByRole('button',{ name:'Refresh',exact:true }).click();
-  await review.locator('li').filter({ hasText:'INBOUND_SOURCE_REFERENCE_INVALID' }).getByRole('button',{ name:'Details',exact:true }).click();
+  await review.locator('li').filter({ hasText:reasonText('INBOUND_SOURCE_REFERENCE_INVALID','en') }).getByRole('button',{ name:'Details',exact:true }).click();
   await review.getByLabel('Attach to',{ exact:true }).selectOption('lead:'+attached.lead_id);
   await expect(review.getByRole('button',{ name:'Resolve',exact:true })).toBeDisabled();
   await page.setViewportSize({ width:390,height:844 });await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');

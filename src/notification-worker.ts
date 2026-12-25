@@ -1,4 +1,5 @@
 import {recordWorkerPulse} from './worker-health.js';
+import {runWorkerSteps} from './worker-isolation.js';
 import {createDatabase} from './db.js';
 import {processOneFollowUpNotification} from './follow-up-notifications.js';
 import {processOneConversationAttentionNotification} from './conversation-attention-notifications.js';
@@ -16,16 +17,21 @@ const processors=[processOneConversationAttentionNotification,processOneFollowUp
  processOneStaffMessagingPublication,(database:typeof db)=>processOneStaffMessagingDispatch(database,staffTransports)];
 let next=0;
 async function tick(){if(running||stopping)return;running=true;
+ let successful=true;const failed=new Set<number>();
  try{for(let n=0;n<batch&&!stopping;n++){
   const start=next;
   let handled=false;
   for(let step=0;step<processors.length;step++){
    const index=(start+step)%processors.length;
-   if(await processors[index]!(db)){next=(index+1)%processors.length;handled=true;break;}
+   if(failed.has(index))continue;
+   let worked=false;
+   // A failing notification type sits out the rest of this cycle; the other types continue.
+   if(!await runWorkerSteps([['NOTIFICATION_'+index,async()=>worked=await processors[index]!(db)]],1,()=>stopping)){successful=false;failed.add(index);}
+   if(worked){next=(index+1)%processors.length;handled=true;break;}
   }
   if(!handled)break;
  }
-    await recordWorkerPulse(db,'notification-worker',true);
+    await recordWorkerPulse(db,'notification-worker',successful);
   }
  catch{
     await recordWorkerPulse(db,'notification-worker',false);

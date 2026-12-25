@@ -53,5 +53,10 @@ export async function workerHealth(db:Database,thresholdSeconds=300) {
   const failed=pulses.filter(row=>!row.successful).map(row=>row.name);
   const stale=pulses.filter(row=>row.stale).map(row=>row.name);
   const overdue=queues.filter(row=>row.seconds>=thresholdSeconds);
-  return {missing,failed,stale,queues,ok:!missing.length&&!failed.length&&!stale.length&&!overdue.length};
+  // Records that keep failing are held aside so the queue behind them moves. Held ones wait for a person.
+  const records=await db<{queue:string;retrying:number;held:number}[]>`
+    SELECT queue,count(*) FILTER (WHERE parked_at IS NULL)::integer AS retrying,count(*) FILTER (WHERE parked_at IS NOT NULL)::integer AS held
+    FROM worker_record_failure GROUP BY queue ORDER BY queue`;
+  return {missing,failed,stale,queues,records,
+    ok:!missing.length&&!failed.length&&!stale.length&&!overdue.length&&!records.some(row=>row.held)};
 }

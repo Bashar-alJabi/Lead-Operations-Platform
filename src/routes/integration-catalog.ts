@@ -1,5 +1,6 @@
 import type {FastifyInstance} from 'fastify';
 import type {Database} from '../db.js';
+import {connectionPauseAfter} from '../messaging/send-outcome.js';
 import {decodeCursor,encodeCursor} from '../pagination.js';
 import {HttpError,lockCurrentSession,principalFromRequest,requireBranch,requireRole} from '../security.js';
 
@@ -25,13 +26,15 @@ export function registerIntegrationCatalogRoutes(app:FastifyInstance,db:Database
   return db.begin(async tx=>{
    if(!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'INTEGRATION_ACCESS_REVOKED');
    const rows=await tx`WITH page AS MATERIALIZED (
-    SELECT id,branch_id,kind,provider,name,status,created_at,updated_at,last_success_at,last_failure_at,last_error_code
+    SELECT id,branch_id,kind,provider,name,status,created_at,updated_at,last_success_at,last_failure_at,last_error_code,
+     status='CONNECTED' AND unknown_outcome_streak>=${connectionPauseAfter} AS paused
     FROM integration_connection
     WHERE organization_id=${actor.organizationId}
      AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${actor.branchId})
      AND (${branchId??null}::uuid IS NULL OR branch_id=${branchId??null})
      AND (${kind??null}::text IS NULL OR kind=${kind??null})
-     ${alertsOnly ? tx`AND status IN ${tx(integrationAlertStatuses)}` : tx``}
+     ${alertsOnly ? tx`AND (status IN ${tx(integrationAlertStatuses)}
+      OR (status='CONNECTED' AND unknown_outcome_streak>=${connectionPauseAfter}))` : tx``}
      AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY created_at DESC,id DESC LIMIT ${limit+1}
    )
@@ -40,10 +43,10 @@ export function registerIntegrationCatalogRoutes(app:FastifyInstance,db:Database
       WHERE e.organization_id=${actor.organizationId} AND e.connection_id=c.id)
      THEN 'IDENTITY_EMAIL' WHEN c.kind='PAYMENT' AND c.provider='BANK_TRANSFER' THEN 'BANK_TRANSFER'
      ELSE c.kind END AS workspace,
-    CASE WHEN c.status='CONNECTED' AND c.last_success_at IS NOT NULL THEN 'HEALTHY'
-     WHEN c.status='WARNING' THEN 'DEGRADED' WHEN c.status IN ('ERROR','AUTH_EXPIRED') THEN 'UNHEALTHY'
+    CASE WHEN c.paused OR c.status='WARNING' THEN 'DEGRADED' WHEN c.status='CONNECTED' AND c.last_success_at IS NOT NULL THEN 'HEALTHY'
+     WHEN c.status IN ('ERROR','AUTH_EXPIRED') THEN 'UNHEALTHY'
      ELSE 'UNKNOWN' END AS health,
-    CASE c.status WHEN 'CONNECTED' THEN NULL WHEN 'DISABLED' THEN 'ENABLE' WHEN 'NOT_CONFIGURED' THEN 'CONFIGURE'
+    CASE c.status WHEN 'CONNECTED' THEN CASE WHEN c.paused THEN 'REVIEW' END WHEN 'DISABLED' THEN 'ENABLE' WHEN 'NOT_CONFIGURED' THEN 'CONFIGURE'
      WHEN 'AUTH_EXPIRED' THEN 'RECONNECT' WHEN 'DISCONNECTED' THEN 'RECONNECT' ELSE 'REVIEW' END AS "requiredAction",
     greatest(c.updated_at,c.last_success_at,c.last_failure_at) AS "lastActivityAt",
     CASE c.kind WHEN 'META' THEN (SELECT s.finished_at FROM source_resource_sync s

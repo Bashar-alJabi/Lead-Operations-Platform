@@ -4,6 +4,7 @@ import { TemplateSamples } from './TemplateSamples';
 import { MessagingTestSend } from './MessagingTestSend';
 import { MessagingWebhookSetup } from './MessagingWebhookSetup';
 import { MessagingInboundReview } from './MessagingInboundReview';
+import { reasonText } from './reason-text';
 
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Locale = 'ar'|'fr'|'en';
@@ -15,7 +16,7 @@ type Sender = { id: string; external_sender_id: string; display_name: string; he
   operator_enabled: boolean; staff_only: boolean; version: number; bindings: { branchId: string; allowSharedFallback: boolean }[];
   provider_status: { qualityRating?: string | null }; cooldown_until: string | null;
   last_provider_error_code: string | null };
-type QueueHealth = { status: string; cooldownUntil: string | null; lastErrorCode: string | null;
+type QueueHealth = { status: string; cooldownUntil: string | null; lastErrorCode: string | null; pausedSenders: number; pausedAfterUncertainty: boolean;
   queued: number; running: number; oldest_queued_at: string | null };
 type AvailableSender = { id: string; display_name: string; connection_name: string; active: boolean;
   operator_enabled: boolean; connection_status: string };
@@ -200,7 +201,11 @@ export function MessagingSetup({ locale, role, branchId, branches, api, initialI
         {queueHealth.oldest_queued_at && <p>{locale === 'ar' ? 'أقدم رسالة' : locale === 'fr' ? 'Plus ancien message' : 'Oldest queued'}: {new Date(queueHealth.oldest_queued_at).toLocaleString(locale)}</p>}
         {queueHealth.cooldownUntil && new Date(queueHealth.cooldownUntil) > new Date() &&
           <p>{locale === 'ar' ? 'توقف المزود مؤقتًا حتى' : locale === 'fr' ? 'Pause du fournisseur jusqu’à' : 'Provider cooldown until'} {new Date(queueHealth.cooldownUntil).toLocaleString(locale)}</p>}
-        {queueHealth.lastErrorCode && <p>{queueHealth.lastErrorCode}</p>}
+        {queueHealth.pausedAfterUncertainty && <p role="status">{locale === 'ar' ? 'لم يؤكد المزود نتيجة ثلاث رسائل متتالية، فتوقف هذا الاتصال مؤقتًا. بعد المهلة تُختبر رسالة واحدة، ثم يستأنف الإرسال تلقائيًا عند نجاحها.'
+          : locale === 'fr' ? 'Le fournisseur n’a pas confirmé trois envois consécutifs ; cette connexion est en pause. Ensuite un seul message sert d’essai, puis l’envoi reprend automatiquement s’il réussit.'
+            : 'The provider did not confirm three sends in a row, so this connection is paused. After the pause one message is tried, then sending resumes automatically if it succeeds.'}</p>}
+        {queueHealth.pausedSenders > 0 && <p>{locale === 'ar' ? 'أرقام إرسال متوقفة مؤقتًا' : locale === 'fr' ? 'Numéros d’envoi en pause' : 'Senders paused for now'}: {queueHealth.pausedSenders}</p>}
+        {queueHealth.lastErrorCode && <p>{reasonText(queueHealth.lastErrorCode, locale)}</p>}
         <button className="secondary" onClick={() => void choose(selected)}>{locale === 'ar' ? 'تحديث' : locale === 'fr' ? 'Actualiser' : 'Refresh'}</button>
       </div>}
       {(role === 'SUPER_ADMIN' || selected.branch_id === branchId) && <div className="actions"><button disabled={busy || selected.status === 'DISABLED'} onClick={() => void action(selected, 'test')}>{t.test}</button>
@@ -212,7 +217,7 @@ export function MessagingSetup({ locale, role, branchId, branches, api, initialI
         {sender.provider_status.qualityRating && ` · ${sender.provider_status.qualityRating}`}
         {sender.cooldown_until && new Date(sender.cooldown_until) > new Date() &&
           ` · ${locale === 'ar' ? 'متوقف حتى' : locale === 'fr' ? 'Pause jusqu’à' : 'Paused until'} ${new Date(sender.cooldown_until).toLocaleString(locale)}`}
-        {sender.last_provider_error_code && ` · ${sender.last_provider_error_code}`}
+        {sender.last_provider_error_code && ` · ${reasonText(sender.last_provider_error_code, locale)}`}
         {!sender.staff_only && (role === 'SUPER_ADMIN' || selected.branch_id === branchId) && <button className="link" disabled={busy}
           onClick={() => void senderAction(sender, sender.operator_enabled ? 'disable' : 'enable')}>
           {sender.operator_enabled ? t.senderDisable : t.senderEnable}</button>}

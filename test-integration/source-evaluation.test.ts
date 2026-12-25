@@ -120,10 +120,11 @@ test('Source runtime evaluates current publications atomically with scope, revie
   await reprocess(first.id);const beforeFailure=await row(first.id);const historyCount=(await db`SELECT count(*)::integer AS n FROM source_processing_history WHERE submission_id=${first.id}`)[0]!.n;
   await db.unsafe("CREATE FUNCTION fail_source_evaluation_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.state='VALIDATED' THEN RAISE EXCEPTION 'synthetic' USING ERRCODE='40001'; END IF; RETURN NEW; END $$");
   await db.unsafe('CREATE TRIGGER fail_source_evaluation_test BEFORE INSERT ON source_processing_history FOR EACH ROW EXECUTE FUNCTION fail_source_evaluation_test()');
-  try { await assert.rejects(processOneSourceEvaluation(db));assert.equal((await row(first.id)).version,beforeFailure.version);
+  try { assert.equal(await processOneSourceEvaluation(db),true);assert.equal(await processOneSourceEvaluation(db),false);assert.equal((await row(first.id)).version,beforeFailure.version);
     assert.equal((await db`SELECT count(*)::integer AS n FROM source_processing_history WHERE submission_id=${first.id}`)[0]!.n,historyCount);
   } finally { await db.unsafe('DROP TRIGGER fail_source_evaluation_test ON source_processing_history');await db.unsafe('DROP FUNCTION fail_source_evaluation_test()'); }
-  await check(first.id,null);assert.equal(await processOneSourceEvaluation(db),false);
+  assert.equal((await db`SELECT failures FROM worker_record_failure WHERE queue='SOURCE_EVALUATION' AND record_id=${first.id}`)[0]!.failures,0,'a lost lock race is never counted');
+  await db`UPDATE worker_record_failure SET retry_at=now()`;await check(first.id,null);assert.equal((await db`SELECT count(*)::integer AS n FROM worker_record_failure`)[0]!.n,0);assert.equal(await processOneSourceEvaluation(db),false);
   assert.equal((await db`SELECT count(*)::integer AS n FROM lead`)[0]!.n,0);assert.equal((await db`SELECT count(*)::integer AS n FROM contact`)[0]!.n,0);
   assert.equal((await db`SELECT count(*)::integer AS n FROM lead_field_value`)[0]!.n,0);
   const audit=await db`SELECT action,detail FROM audit_log WHERE target_type='SOURCE_SUBMISSION'`;assert.ok(audit.some((a)=>a.action==='SOURCE_REPROCESS_REQUESTED'));

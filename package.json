@@ -12,6 +12,7 @@
     "web:typecheck": "tsc -p web/tsconfig.json",
     "start": "node dist/src/server.js",
     "health:operations": "node dist/scripts/operation-health.js",
+    "release:records": "node dist/scripts/release-held-records.js",
     "worker:imports": "node dist/src/import-worker.js",
     "worker:google": "node dist/src/google-capture-worker.js",
     "worker:google-exports": "node dist/src/google-export-worker.js",

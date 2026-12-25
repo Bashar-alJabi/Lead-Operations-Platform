@@ -1,11 +1,12 @@
 import {recordWorkerPulse} from './worker-health.js';
+import {runWorkerSteps} from './worker-isolation.js';
 import {createDatabase} from './db.js';import {processOneGoogleExportPreparation} from './google/export-preparation.js';
 import {processOneGoogleExportDelivery} from './google/export-delivery-worker.js';
 const batch=Number(process.env.GOOGLE_EXPORT_BATCH??2),poll=Number(process.env.GOOGLE_EXPORT_POLL_MS??2000),once=process.env.GOOGLE_EXPORT_ONCE==='1';
 if(!Number.isInteger(batch)||batch<1||batch>20||!Number.isInteger(poll)||poll<250||poll>60000)throw Error('Invalid Google export capacity');
 const db=createDatabase();let running=false,stopping=false;
-async function tick(){if(running||stopping)return;running=true;try{for(let i=0;i<batch&&!stopping;i++){const prepared=await processOneGoogleExportPreparation(db),delivered=await processOneGoogleExportDelivery(db);if(!prepared&&!delivered)break;}
-    await recordWorkerPulse(db,'google-export-worker',true);
+async function tick(){if(running||stopping)return;running=true;try{const successful=await runWorkerSteps([['PREPARATION',()=>processOneGoogleExportPreparation(db)],['DELIVERY',()=>processOneGoogleExportDelivery(db)]],batch,()=>stopping);
+    await recordWorkerPulse(db,'google-export-worker',successful);
   }
  catch{
     await recordWorkerPulse(db,'google-export-worker',false);

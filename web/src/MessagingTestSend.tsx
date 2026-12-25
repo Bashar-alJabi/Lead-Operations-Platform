@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { reasonText } from './reason-text';
 
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Sender = { id: string; display_name: string; active: boolean; operator_enabled: boolean };
@@ -100,7 +101,7 @@ export function MessagingTestSend({ connectionId, status, senders, locale, api, 
     {attempts.length > 0 && <ul>{attempts.map((attempt) => <li key={attempt.id}>
       {new Date(attempt.created_at).toLocaleString(locale)} · …{attempt.recipient_last4} · {attempt.state}
       {attempt.delivery_state && ` · ${attempt.delivery_state}`}
-      {attempt.error_code && ` · ${attempt.error_code}`}
+      {attempt.error_code && ` · ${reasonText(attempt.error_code, locale)}`}
     </li>)}</ul>}
     {attemptBefore && <button className="secondary" onClick={() => void loadAttempts(attemptBefore).catch((failure) => setError(String(failure)))}>{t.more}</button>}
   </section>;

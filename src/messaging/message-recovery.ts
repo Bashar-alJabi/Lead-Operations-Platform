@@ -31,17 +31,16 @@ export async function recoverOutboundMessage(db: Database, input: {
     throw new HttpError(400, 'RECOVERY_REASON_REQUIRED');
   if (!Number.isSafeInteger(input.version) || input.version < 1) throw new HttpError(400, 'RECOVERY_VERSION_INVALID');
   const outcome = await db.begin(async (tx) => {
-    // Connection comes first, matching delivery callbacks and worker completion. No external I/O here.
-    const identity = (await tx`SELECT m.connection_id FROM conversation_message m
+    // Lead, Conversation, then Job: the order of delivery callbacks and worker completion. No external I/O here.
+    const identity = (await tx`SELECT m.id FROM conversation_message m
       JOIN operational_conversation cv ON cv.id = m.conversation_id JOIN lead l ON l.id = cv.lead_id
       WHERE m.id = ${input.messageId} AND m.conversation_id = ${input.conversationId}
         AND l.organization_id = ${input.actor.organizationId} AND (${input.actor.role === 'SUPER_ADMIN'} OR
           (${input.actor.role === 'MANAGER'} AND l.branch_id = ${input.actor.branchId}) OR
           (${input.actor.role === 'AGENT'} AND l.assigned_agent_id = ${input.actor.id}))`)[0];
     if (!identity) throw new HttpError(404, 'MESSAGE_NOT_FOUND');
-    await tx`SELECT id FROM integration_connection WHERE id = ${identity.connection_id} FOR NO KEY UPDATE`;
-    // Reject active jobs without taking Conversation locks: a pre-dispatch failure may hold Job then Conversation.
-    // DEAD cannot be claimed by workers; competing recovery and accepted completion use this Connection lock.
+    // Reject active jobs before taking any lock. DEAD cannot be claimed by workers; competing recovery and
+    // late completion are serialized by the Lead and Conversation locks taken next.
     const preliminary = (await tx`SELECT j.status, j.locked_until FROM conversation_message m
       JOIN operational_conversation cv ON cv.id = m.conversation_id JOIN lead l ON l.id = cv.lead_id
       LEFT JOIN outbound_delivery_job link ON link.message_id = m.id LEFT JOIN background_job j ON j.id = link.job_id

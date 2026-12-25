@@ -5,7 +5,9 @@ import { HttpError,principalFromRequest } from '../security.js';
 import { managedSourceConnection,requireSourceSession } from '../sources/catalog-sync.js';
 import { sourceCredentials,checkSourceSubscription } from '../sources/subscription.js';
 import { metaLeadSourceSubscriptionAdapter,type LeadSourceSubscriptionAdapter } from '../sources/meta-subscription.js';
-import { parseSourceWebhook,sourceSecretEqual,verifySourceSignature } from '../sources/webhook.js';
+import { parseSourceWebhook,sourceSecretEqual,sourceWebhookBodyLimit,storeSourceExceptions,storeSourceNotifications,verifySourceSignature,
+  type SourceException } from '../sources/webhook.js';
+import { webhookRateLimit } from '../webhook-limits.js';
 import { decodeCursor,timestampPage } from '../pagination.js';
 import { sourceConnectionRuntime } from '../sources/readiness.js';
 
@@ -32,7 +34,9 @@ export function registerMetaSourceWebhookRoutes(app:FastifyInstance,db:Database,
       count(*) FILTER (WHERE j.state='BLOCKED')::integer AS blocked,count(*) FILTER (WHERE j.state='SUCCEEDED')::integer AS retrieved,
       min(e.received_at) FILTER (WHERE j.state IN ('PENDING','RUNNING')) AS oldest_pending_at,max(e.received_at) AS last_incoming_at
       FROM source_webhook_event e JOIN source_retrieval_job j ON j.event_id=e.id WHERE e.connection_id=${connection.id}`)[0]!;
-    return { callbackPath:`/api/webhooks/sources/meta/${connection.id}`,handshakeVerified:capability.sourceHandshakeVerified===true,
+    const waiting=(await db`SELECT count(*)::integer AS total,count(*) FILTER (WHERE reason='SOURCE_PAGE_UNKNOWN')::integer AS unknown_page
+      FROM source_webhook_exception WHERE connection_id=${connection.id} AND resolved_at IS NULL AND reason<>'SOURCE_FIELD_UNSUPPORTED'`)[0]!;
+    return { exceptions:waiting.total,unknownPageExceptions:waiting.unknown_page, callbackPath:`/api/webhooks/sources/meta/${connection.id}`,handshakeVerified:capability.sourceHandshakeVerified===true,
       signedCallbackVerified:capability.sourceSignedCallbackVerified===true,handshakeAt:capability.sourceHandshakeAt ?? null,
       lastIncomingAt:health.last_incoming_at,pending:health.pending,oldestPendingAt:health.oldest_pending_at,
       running:health.running,failed:health.failed,blocked:health.blocked,retrieved:health.retrieved,
@@ -71,6 +75,36 @@ export function registerMetaSourceWebhookRoutes(app:FastifyInstance,db:Database,
         AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (e.received_at,e.id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
       ORDER BY e.received_at DESC,e.id DESC LIMIT ${limit+1}`;
     return timestampPage(rows,limit);
+  });
+  app.get<{ Params:{ id:string };Querystring:{ cursor?:string;limit?:number } }>(root+'/:id/webhook-exceptions',{
+    schema:{ params,querystring:{ type:'object',additionalProperties:false,properties:{ cursor:{ type:'string',maxLength:256 },limit:{ type:'integer',minimum:1,maximum:100 } } } },
+  },async(request)=> {
+    const actor=await principalFromRequest(request,db);const connection=await managedSourceConnection(db,actor,request.params.id);
+    const cursor=decodeCursor(request.query.cursor);const limit=request.query.limit ?? 20;
+    // Identifiers and reasons only. The stored notification itself never leaves this setup route.
+    const rows=await db`SELECT id,reason,external_page_id,external_form_id,external_lead_id,source_created_at,received_at,received_at::text AS cursor_at
+      FROM source_webhook_exception WHERE connection_id=${connection.id} AND resolved_at IS NULL AND reason<>'SOURCE_FIELD_UNSUPPORTED'
+        AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (received_at,id)<(${cursor?.timestamp ?? null}::text::timestamptz,${cursor?.id ?? null}::uuid))
+      ORDER BY received_at DESC,id DESC LIMIT ${limit+1}`;
+    return timestampPage(rows,limit);
+  });
+  app.post<{ Params:{ id:string;exceptionId:string };Body:{ reason:string } }>(root+'/:id/webhook-exceptions/:exceptionId/dismiss',{
+    schema:{ params:{ ...params,required:['id','exceptionId'],properties:{ ...params.properties,exceptionId:{ type:'string',format:'uuid' } } },
+      body:{ type:'object',additionalProperties:false,required:['reason'],properties:{ reason:{ type:'string',minLength:3,maxLength:500 } } } },
+  },async(request)=> {
+    const actor=await principalFromRequest(request,db);const connection=await managedSourceConnection(db,actor,request.params.id);
+    const reason=request.body.reason.trim();if (reason.length<3) throw new HttpError(400,'REVIEW_REASON_REQUIRED');
+    return db.begin(async(tx)=> {
+      await tx`SELECT id FROM integration_connection WHERE id=${connection.id} FOR UPDATE`;
+      await requireSourceSession(tx,actor,request);
+      const item=(await tx`SELECT id,resolution FROM source_webhook_exception WHERE id=${request.params.exceptionId} AND connection_id=${connection.id} FOR UPDATE`)[0];
+      if (!item) throw new HttpError(404,'SOURCE_EXCEPTION_NOT_FOUND');
+      if (item.resolution) throw new HttpError(409,'SOURCE_EXCEPTION_ALREADY_RESOLVED');
+      await tx`UPDATE source_webhook_exception SET resolved_at=clock_timestamp(),resolution='DISMISSED',resolved_by=${actor.id},review_note=${reason} WHERE id=${item.id}`;
+      await tx`INSERT INTO audit_log (organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
+        VALUES (${actor.organizationId},${connection.branch_id},${actor.id},'SOURCE_WEBHOOK_EXCEPTION_DISMISSED','CONNECTION',${connection.id},${tx.json({ exceptionId:item.id,reason })})`;
+      return { resolution:'DISMISSED' };
+    });
   });
   const eventParams={ ...params,required:['id','eventId'],properties:{ ...params.properties,eventId:{ type:'string',format:'uuid' } } } as const;
   app.get<{ Params:{ id:string;eventId:string };Querystring:{ beforeAttempt?:number;limit?:number } }>(root+'/:id/webhook-events/:eventId/attempts',{
@@ -125,29 +159,32 @@ export function registerMetaSourceWebhookRoutes(app:FastifyInstance,db:Database,
       });
       reply.type('text/plain').header('Cache-Control','no-store');return request.query['hub.challenge'];
     });
-    webhook.post<{ Params:{ id:string };Body:Buffer }>('/api/webhooks/sources/meta/:id',{ schema:{ params } },async(request)=> {
+    webhook.post<{ Params:{ id:string };Body:Buffer }>('/api/webhooks/sources/meta/:id',{ schema:{ params },
+      bodyLimit:sourceWebhookBodyLimit,config:{ rateLimit:webhookRateLimit },
+      // Refuse unsigned requests before their body is read.
+      onRequest:async(request)=> {
+        if (!/^sha256=[a-fA-F0-9]{64}$/.test(String(request.headers['x-hub-signature-256']))) throw new HttpError(403,'SOURCE_WEBHOOK_SIGNATURE_INVALID');
+      },
+    },async(request)=> {
       const connection=await callbackConnection(db,request.params.id);const credentials=await sourceCredentials(db,connection.id);
       if (!Buffer.isBuffer(request.body)) throw new HttpError(400,'SOURCE_WEBHOOK_PAYLOAD_INVALID');
       verifySourceSignature(request.body,request.headers['x-hub-signature-256'],credentials.appSecret);
       let body:unknown;try { body=JSON.parse(request.body.toString('utf8')); } catch { throw new HttpError(400,'SOURCE_WEBHOOK_PAYLOAD_INVALID'); }
-      const events=parseSourceWebhook(body);const hash=createHash('sha256').update(request.body).digest();
+      const { events,exceptions }=parseSourceWebhook(body);const hash=createHash('sha256').update(request.body).digest();
       return db.begin(async(tx)=> {
         const current=(await tx`SELECT version,status FROM integration_connection WHERE id=${connection.id} FOR UPDATE`)[0]!;
         if (current.version!==connection.version || current.status==='DISABLED') throw new HttpError(409,'SOURCE_CONFIGURATION_CHANGED');
         const pageIds=[...new Set(events.map((e)=>e.pageId))];
-        const pages=await tx`SELECT id,external_id FROM source_resource WHERE connection_id=${connection.id} AND resource_kind='PAGE' AND external_id IN ${tx(pageIds)}`;
-        const pageMap=new Map(pages.map((page)=>[page.external_id,page.id]));
-        // Previously discovered Pages remain known during credential/catalog repair. No guessing an unknown Page's owner.
-        if (pages.length!==pageIds.length) throw new HttpError(403,'SOURCE_WEBHOOK_PAGE_NOT_AUTHORIZED');
-        for (const event of events) {
-          const inserted=await tx`INSERT INTO source_webhook_event (connection_id,connection_version,page_id,external_page_id,external_form_id,external_lead_id,
-            source_created_at,raw_notification,envelope_hash) VALUES (${connection.id},${current.version},${pageMap.get(event.pageId)!},${event.pageId},
-              ${event.formId},${event.leadId},${event.createdAt},${tx.json(event.raw as Parameters<typeof tx.json>[0])},${hash}) ON CONFLICT (connection_id,external_lead_id) DO NOTHING RETURNING id`;
-          if (!inserted.length) {
-            const original=(await tx`SELECT external_page_id,external_form_id FROM source_webhook_event WHERE connection_id=${connection.id} AND external_lead_id=${event.leadId}`)[0]!;
-            if (original.external_page_id!==event.pageId || original.external_form_id!==event.formId) throw new HttpError(409,'SOURCE_WEBHOOK_IDENTITY_CONFLICT');
-          }
-        }
+        const pages=pageIds.length ? await tx`SELECT id,external_id FROM source_resource WHERE connection_id=${connection.id} AND resource_kind='PAGE' AND external_id IN ${tx(pageIds)}` : [];
+        const pageMap=new Map(pages.map((page)=>[page.external_id as string,page.id as string]));
+        // Previously discovered Pages remain known during credential/catalog repair. An unknown Page's owner is never guessed:
+        // its notifications wait until a manager discovers the Page, then continue by themselves.
+        const known=events.flatMap((event)=>pageMap.has(event.pageId) ? [{ ...event,pageRowId:pageMap.get(event.pageId)! }] : []);
+        const conflicts=await storeSourceNotifications(tx,{ id:connection.id,version:current.version },known,hash);
+        const held:SourceException[]=[...exceptions,
+          ...events.filter((event)=>!pageMap.has(event.pageId)).map((event)=>({ ...event,reason:'SOURCE_PAGE_UNKNOWN' as const })),
+          ...conflicts.map((event)=>({ ...event,reason:'SOURCE_IDENTITY_CONFLICT' as const }))];
+        await storeSourceExceptions(tx,{ id:connection.id,version:current.version },held,hash);
         await tx`UPDATE integration_connection SET capabilities=(capabilities-'intakeReady') || '{"sourceSignedCallbackVerified":true}'::jsonb WHERE id=${connection.id}`;
         return { received:true };
       });

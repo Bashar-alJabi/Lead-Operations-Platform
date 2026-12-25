@@ -12,9 +12,9 @@ import { enqueueCustomerProposal } from '../ai/customer-worker.js';
 import { reopenReturningConversation } from './returning-conversation.js';
 import { intakeReturningLead } from './returning-lead-intake.js';
 
-type InboundPayload = { senderExternalId: string; message: Record<string, unknown> };
+type InboundPayload = { senderExternalId: string; message: Record<string, unknown>; oversized?: { bytes: number } };
 type EventRow = { id: string; connection_id: string; sender_id: string | null;
-  participant_ref: string; payload: InboundPayload; state: string; failure_code: string | null;
+  participant_ref: string | null; payload: InboundPayload; state: string; failure_code: string | null;
   lead_id: string | null; conversation_id: string | null };
 
 async function attention(tx: postgres.TransactionSql, id: string, reason: string) {
@@ -24,8 +24,8 @@ async function attention(tx: postgres.TransactionSql, id: string, reason: string
 }
 
 export async function candidateLeads(tx: postgres.TransactionSql,
-  event: { sender_id: string | null; participant_ref: string }, reference: SourceReference|null = null) {
-  if (!event.sender_id) return [];
+  event: { sender_id: string | null; participant_ref: string | null }, reference: SourceReference|null = null) {
+  if (!event.sender_id || !event.participant_ref) return [];
   return tx`SELECT l.id, l.branch_id, l.campaign_id, l.assigned_agent_id, l.lifecycle,
       c.name AS contact_name, ca.name AS campaign_name, b.name AS branch_name
     FROM lead l JOIN contact c ON c.id = l.contact_id
@@ -48,8 +48,8 @@ export async function candidateLeads(tx: postgres.TransactionSql,
 }
 
 export async function activeConversations(tx: postgres.TransactionSql,
-  event: { sender_id: string|null; connection_id: string; participant_ref: string }, reference: SourceReference|null = null) {
-  if (!event.sender_id) return [];
+  event: { sender_id: string|null; connection_id: string; participant_ref: string|null }, reference: SourceReference|null = null) {
+  if (!event.sender_id || !event.participant_ref) return [];
   return tx`SELECT cv.id, cv.lead_id, cv.state, cv.controller_type, cv.participant_ref,
       l.branch_id,c.name AS contact_name,ca.name AS campaign_name,b.name AS branch_name
     FROM operational_conversation cv JOIN lead l ON l.id = cv.lead_id
@@ -73,7 +73,7 @@ export async function hasSourceReferenceContext(tx: postgres.TransactionSql, con
       AND (ic.branch_id IS NULL OR c.branch_id=ic.branch_id) LIMIT 1`).length > 0;
 }
 
-function closedConversations(tx: postgres.TransactionSql, event: EventRow, reference: SourceReference|null) {
+function closedConversations(tx: postgres.TransactionSql, event: EventRow & { sender_id: string; participant_ref: string }, reference: SourceReference|null) {
   return tx`SELECT cv.id,cv.lead_id FROM operational_conversation cv JOIN lead l ON l.id=cv.lead_id
     JOIN integration_connection ic ON ic.id=cv.connection_id AND ic.organization_id=l.organization_id
     WHERE (cv.connection_id,cv.sender_id,cv.participant_ref)=(${event.connection_id},${event.sender_id},${event.participant_ref})
@@ -83,40 +83,91 @@ function closedConversations(tx: postgres.TransactionSql, event: EventRow, refer
     LIMIT 2`;
 }
 
+const e164 = /^\+[1-9]\d{7,14}$/;
+export const providerUserPattern = /^[A-Za-z0-9._-]{3,160}$/;
+
+// Some callbacks name the customer only by a business-scoped ID. The phone comes from an earlier signed event that
+// carried both, or from a manager who confirmed it. It is never guessed.
+async function resolveParticipant(tx: postgres.TransactionSql, event: EventRow,
+  decision?: InboundDecision): Promise<string | null> {
+  const user = event.payload?.message?.from_user_id;
+  if (event.participant_ref || typeof user !== 'string' || !providerUserPattern.test(user)) return event.participant_ref;
+  let link = (await tx`SELECT participant_ref,conflicted_at FROM messaging_participant_identity
+    WHERE connection_id=${event.connection_id} AND provider_user_id=${user} FOR SHARE`)[0];
+  if (decision?.participant) {
+    if (!e164.test(decision.participant.phone)) throw new HttpError(400, 'INBOUND_PHONE_INVALID');
+    if (decision.participant.reason.trim().length < 3) throw new HttpError(400, 'REVIEW_REASON_REQUIRED');
+    if (!link) {
+      link = (await tx`INSERT INTO messaging_participant_identity(connection_id,provider_user_id,participant_ref,method,source_event_id,confirmed_by)
+        VALUES(${event.connection_id},${user},${decision.participant.phone},'STAFF_CONFIRMED',${event.id},${decision.actor.id})
+        ON CONFLICT DO NOTHING RETURNING participant_ref,conflicted_at`)[0];
+      if (link) await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
+        SELECT organization_id,branch_id,${decision.actor.id},'INBOUND_PARTICIPANT_CONFIRMED','INTEGRATION_EVENT',${event.id},
+          ${tx.json({ participantLast4: decision.participant.phone.slice(-4), reason: decision.participant.reason.trim() })}
+        FROM integration_connection WHERE id=${event.connection_id}`;
+    }
+    if (!link || link.conflicted_at || link.participant_ref !== decision.participant.phone)
+      throw new HttpError(409, 'INBOUND_PHONE_CONFLICT');
+  }
+  if (!link || link.conflicted_at) return null;
+  await tx`UPDATE integration_event SET participant_ref=${link.participant_ref} WHERE id=${event.id}`;
+  return link.participant_ref;
+}
+async function rememberParticipant(tx: postgres.TransactionSql, event: EventRow & { participant_ref: string }): Promise<void> {
+  const user = event.payload?.message?.from_user_id;
+  if (typeof user !== 'string' || !providerUserPattern.test(user)) return;
+  const inserted = await tx`INSERT INTO messaging_participant_identity(connection_id,provider_user_id,participant_ref,method,source_event_id)
+    VALUES(${event.connection_id},${user},${event.participant_ref},'SIGNED_EVENT',${event.id}) ON CONFLICT DO NOTHING RETURNING 1`;
+  // Two phones for one ID: stop using the link. Messages without a phone go to review instead of a guess.
+  if (!inserted.length) await tx`UPDATE messaging_participant_identity SET conflicted_at=clock_timestamp()
+    WHERE connection_id=${event.connection_id} AND provider_user_id=${user} AND participant_ref<>${event.participant_ref}
+      AND conflicted_at IS NULL`;
+}
+
+export type InboundDecision = { actor: Principal; leadId?: string; conversationId?: string;
+  participant?: { phone: string; reason: string } };
 export async function processInboundEvent(tx: postgres.TransactionSql, eventId: string,
-  decision?: { actor: Principal; leadId?: string; conversationId?: string }): Promise<{
+  decision?: InboundDecision): Promise<{
     state: string; reason?: string; leadId?: string; conversationId?: string; messageId?: string; existing?: boolean;
   }> {
-  const event = (await tx`SELECT id, connection_id, sender_id, participant_ref, payload,
+  const stored = (await tx`SELECT id, connection_id, sender_id, participant_ref, payload,
       event_kind, state, failure_code, lead_id, conversation_id
     FROM integration_event WHERE id = ${eventId} FOR UPDATE`)[0] as (EventRow & { event_kind: string }) | undefined;
-  if (!event || event.event_kind !== 'INBOUND_MESSAGE') throw new HttpError(404, 'INBOUND_EVENT_NOT_FOUND');
-  if (event.state === 'PROCESSED') {
-    if (decision && decision.conversationId && decision.conversationId !== event.conversation_id)
+  if (!stored || stored.event_kind !== 'INBOUND_MESSAGE') throw new HttpError(404, 'INBOUND_EVENT_NOT_FOUND');
+  if (stored.state === 'PROCESSED') {
+    if (decision && decision.conversationId && decision.conversationId !== stored.conversation_id)
       throw new HttpError(409, 'INBOUND_ALREADY_RESOLVED');
-    if (decision && decision.leadId && decision.leadId !== event.lead_id)
+    if (decision && decision.leadId && decision.leadId !== stored.lead_id)
       throw new HttpError(409, 'INBOUND_ALREADY_RESOLVED');
-    return { state: 'PROCESSED', leadId: event.lead_id!, conversationId: event.conversation_id!, existing: true };
+    return { state: 'PROCESSED', leadId: stored.lead_id!, conversationId: stored.conversation_id!, existing: true };
   }
-  if (event.state === 'IGNORED') throw new HttpError(409, 'INBOUND_ALREADY_IGNORED');
-  if (event.state === 'FAILED') throw new HttpError(409, 'EVENT_RETRY_REQUIRED');
-  if (!event.sender_id || !/^\+[1-9]\d{7,14}$/.test(event.participant_ref))
-    return attention(tx, event.id, 'SENDER_OR_PARTICIPANT_UNRESOLVED');
+  if (stored.state === 'IGNORED') throw new HttpError(409, 'INBOUND_ALREADY_IGNORED');
+  if (stored.state === 'FAILED') throw new HttpError(409, 'EVENT_RETRY_REQUIRED');
+  if (!stored.sender_id) return attention(tx, stored.id, 'SENDER_OR_PARTICIPANT_UNRESOLVED');
+  const participant = await resolveParticipant(tx, stored, decision);
+  // Only a customer with a provider ID can be linked to a confirmed phone. Without either, nobody can be named safely.
+  if (!participant) return attention(tx, stored.id, stored.payload.message?.from_user_id
+    ? 'PARTICIPANT_PHONE_UNAVAILABLE' : 'SENDER_OR_PARTICIPANT_UNRESOLVED');
+  if (!e164.test(participant)) return attention(tx, stored.id, 'SENDER_OR_PARTICIPANT_UNRESOLVED');
+  const event = { ...stored, sender_id: stored.sender_id, participant_ref: participant };
   const organization = (await tx`SELECT organization_id FROM integration_connection WHERE id=${event.connection_id}`)[0];
   if (!organization) return attention(tx, event.id, 'SENDER_OR_PARTICIPANT_UNRESOLVED');
   // Same identity mutex as Contact edits and Source intake; re-read authority after any wait.
   for (const key of identityLockKeys(organization.organization_id, normalizeSourceContact({ phone:event.participant_ref })!))
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${key},0))`;
+  // Rows are locked in the order of the OF list: Connection before Sender, everywhere.
   const sender = (await tx`SELECT s.id, s.connection_id, s.active, s.operator_enabled,
       ic.organization_id, ic.branch_id, ic.status AS connection_status
-    FROM messaging_sender s JOIN integration_connection ic ON ic.id = s.connection_id
-    WHERE s.id = ${event.sender_id} AND s.connection_id = ${event.connection_id} FOR SHARE OF s,ic`)[0];
+    FROM integration_connection ic JOIN messaging_sender s ON s.connection_id = ic.id
+    WHERE s.id = ${event.sender_id} AND ic.id = ${event.connection_id} FOR SHARE OF ic,s`)[0];
   if (!sender) return attention(tx, event.id, 'SENDER_OR_PARTICIPANT_UNRESOLVED');
+  await rememberParticipant(tx, event);
   if (sender.connection_status === 'DISABLED') return attention(tx, event.id, 'CONNECTION_DISABLED');
   if (!sender.active || !sender.operator_enabled) return attention(tx, event.id, 'SENDER_DISABLED');
   const message = event.payload?.message;
   if (!message || typeof message.id !== 'string' || !message.id || message.id.length > 255)
     return attention(tx, event.id, 'INBOUND_PAYLOAD_INVALID');
+  if (event.payload.oversized) return attention(tx, event.id, 'INBOUND_CONTENT_TOO_LARGE');
   let sourceReference: SourceReference|null;
   try { sourceReference=parseMetaSourceReference(message); }
   catch { return attention(tx,event.id,'INBOUND_SOURCE_REFERENCE_INVALID'); }

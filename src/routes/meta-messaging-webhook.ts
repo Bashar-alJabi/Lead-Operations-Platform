@@ -4,7 +4,8 @@ import type { Database } from '../db.js';
 import { openSecret } from '../credentials.js';
 import { HttpError, principalFromRequest, requireRole, type Principal } from '../security.js';
 import type { MessagingConnectionConfig, MessagingCredentials } from '../messaging/providers.js';
-import { providerEventId, type DeliveryStatus } from '../messaging/delivery-events.js';
+import { parseMessagingWebhook, webhookBodyLimit } from '../messaging/webhook-envelope.js';
+import { webhookRateLimit } from '../webhook-limits.js';
 
 const idParam = { type: 'object', additionalProperties: false, required: ['id'],
   properties: { id: { type: 'string', format: 'uuid' } } } as const;
@@ -39,58 +40,6 @@ function equalSecret(actual: string, expected: string): boolean {
   const a = Buffer.from(actual); const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
 }
-type WebhookEvent = { kind: 'DELIVERY_STATUS'; status: DeliveryStatus }
-  | { kind: 'INBOUND_MESSAGE'; senderExternalId: string; messageId: string;
-    participant: string; payload: Record<string, unknown> };
-
-function parseWebhook(body: unknown, wabaId: string): WebhookEvent[] {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-  const root = body as Record<string, unknown>;
-  if (root.object !== 'whatsapp_business_account' || !Array.isArray(root.entry)
-    || root.entry.length < 1 || root.entry.length > 100) throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-  const events: WebhookEvent[] = [];
-  for (const entry of root.entry) {
-    if (!entry || typeof entry !== 'object' || entry.id !== wabaId || !Array.isArray(entry.changes)
-      || entry.changes.length < 1 || entry.changes.length > 100) throw new HttpError(400, 'WEBHOOK_SCOPE_INVALID');
-    for (const change of entry.changes) {
-      const value = change?.value;
-      const sender = value?.metadata?.phone_number_id;
-      if (change?.field !== 'messages' || value?.messaging_product !== 'whatsapp'
-        || typeof sender !== 'string' || !/^\d{1,30}$/.test(sender))
-        throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-      if (value.statuses !== undefined && !Array.isArray(value.statuses)) throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-      if (value.messages !== undefined && !Array.isArray(value.messages)) throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-      if (!value.statuses && !value.messages) throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-      for (const item of value.statuses ?? []) {
-        if (!item || typeof item.id !== 'string' || !item.id || item.id.length > 255
-          || !['sent','delivered','read','failed'].includes(item.status)
-          || typeof item.timestamp !== 'string' || !/^\d{10,11}$/.test(item.timestamp)
-          || typeof item.recipient_id !== 'string' || !/^\d{8,15}$/.test(item.recipient_id))
-          throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-        const epoch = Number(item.timestamp);
-        if (epoch < 946684800 || epoch > 4102444800) throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-        events.push({ kind: 'DELIVERY_STATUS', status: { senderExternalId: sender,
-          providerMessageId: item.id, recipient: `+${item.recipient_id}`,
-          status: item.status, providerTimestamp: new Date(epoch * 1000).toISOString() } });
-      }
-      for (const item of value.messages ?? []) {
-        if (!item || typeof item.id !== 'string' || !item.id || item.id.length > 255
-          || typeof item.from !== 'string' || !/^\d{8,15}$/.test(item.from)
-          || typeof item.timestamp !== 'string' || !/^\d{10,11}$/.test(item.timestamp))
-          throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-        const epoch = Number(item.timestamp);
-        if (epoch < 946684800 || epoch > 4102444800) throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-        if (JSON.stringify(item).length > 20000) throw new HttpError(400, 'WEBHOOK_PAYLOAD_TOO_LARGE');
-        events.push({ kind: 'INBOUND_MESSAGE', senderExternalId: sender, messageId: item.id,
-          participant: `+${item.from}`, payload: item });
-      }
-      if (events.length > 100) throw new HttpError(400, 'WEBHOOK_PAYLOAD_TOO_LARGE');
-    }
-  }
-  if (!events.length) throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID');
-  return events;
-}
-
 export function registerMetaMessagingWebhookRoutes(app: FastifyInstance, db: Database): void {
   app.get<{ Params: { id: string } }>('/api/messaging/connections/:id/webhook', {
     schema: { params: idParam },
@@ -106,7 +55,7 @@ export function registerMetaMessagingWebhookRoutes(app: FastifyInstance, db: Dat
         AND failure_code = 'INBOUND_PROCESSING_NOT_READY')) AS oldest_pending_at,
       max(last_processed_at) AS last_processed_at
       FROM integration_event WHERE connection_id = ${connection.id}
-        AND event_kind IN ('DELIVERY_STATUS','INBOUND_MESSAGE')`)[0]!;
+        AND event_kind IN ('DELIVERY_STATUS','INBOUND_MESSAGE','CONTACT_PREFERENCE','UNRECOGNIZED')`)[0]!;
     return { callbackPath: `/api/webhooks/messaging/meta/${connection.id}`,
       handshakeVerified: connection.capabilities.webhookHandshakeVerified === true,
       signedCallbackVerified: connection.capabilities.webhookVerified === true,
@@ -129,7 +78,7 @@ export function registerMetaMessagingWebhookRoutes(app: FastifyInstance, db: Dat
           e.processing_available_at, e.processing_last_error, e.last_processed_at,
           e.received_at, right(coalesce(e.participant_ref,''), 4) AS participant_last4
         FROM integration_event e WHERE e.connection_id = ${connection.id}
-          AND e.event_kind IN ('DELIVERY_STATUS','INBOUND_MESSAGE')
+          AND e.event_kind IN ('DELIVERY_STATUS','INBOUND_MESSAGE','CONTACT_PREFERENCE','UNRECOGNIZED')
           AND (${request.query.state ?? null}::text IS NULL OR
             (${request.query.state ?? null} = 'FAILED' AND e.state = 'FAILED') OR
             (${request.query.state ?? null} = 'PENDING' AND (e.state = 'RECEIVED' OR
@@ -217,7 +166,12 @@ export function registerMetaMessagingWebhookRoutes(app: FastifyInstance, db: Dat
         return challenge;
       });
     scope.post<{ Params: { id: string } }>('/api/webhooks/messaging/meta/:id', {
-      schema: { params: idParam }, config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+      schema: { params: idParam }, bodyLimit: webhookBodyLimit, config: { rateLimit: webhookRateLimit },
+      // Refuse unsigned requests before their body is read.
+      onRequest: async (request) => {
+        if (!/^sha256=[a-f0-9]{64}$/.test(String(request.headers['x-hub-signature-256'])))
+          throw new HttpError(403, 'WEBHOOK_SIGNATURE_INVALID');
+      },
     }, async (request) => {
       const connection = await connectionFor(db, request.params.id);
       const credentials = await credentialsFor(db, connection.id);
@@ -230,29 +184,23 @@ export function registerMetaMessagingWebhookRoutes(app: FastifyInstance, db: Dat
       let parsed: unknown;
       try { parsed = JSON.parse(raw.toString('utf8')); }
       catch { throw new HttpError(400, 'WEBHOOK_PAYLOAD_INVALID'); }
-      const events = parseWebhook(parsed, (connection.config as MessagingConnectionConfig).wabaId);
+      const events = parseMessagingWebhook(parsed, (connection.config as MessagingConnectionConfig).wabaId);
       let created = 0;
       await db.begin(async (tx) => {
         const current = (await tx`SELECT version FROM integration_connection
           WHERE id = ${connection.id} FOR NO KEY UPDATE`)[0];
         if (!current || current.version !== connection.version)
           throw new HttpError(409, 'CONNECTION_VERSION_CONFLICT');
-        const senderIds = [...new Set(events.map((item) => item.kind === 'DELIVERY_STATUS'
-          ? item.status.senderExternalId : item.senderExternalId))];
-        const senderRows = await tx`SELECT s.id,s.external_sender_id,i.sender_id IS NOT NULL AS staff_only FROM messaging_sender s
+        const senderIds = [...new Set(events.flatMap((item) => item.senderExternalId ?? []))];
+        const senderRows = !senderIds.length ? [] : await tx`SELECT s.id,s.external_sender_id,i.sender_id IS NOT NULL AS staff_only FROM messaging_sender s
           LEFT JOIN staff_messaging_sender i ON i.sender_id=s.id WHERE s.connection_id=${connection.id}
             AND s.external_sender_id IN ${tx(senderIds)}`;
         const senderMap = new Map(senderRows.map((sender) => [sender.external_sender_id, sender]));
-        const classified = events.map((item) => {
-          const senderExternalId = item.kind === 'DELIVERY_STATUS' ? item.status.senderExternalId : item.senderExternalId;
-          const eventId = item.kind === 'DELIVERY_STATUS'
-            ? providerEventId('DELIVERY_STATUS', [senderExternalId, item.status.providerMessageId,
-              item.status.status, item.status.providerTimestamp, item.status.recipient])
-            : providerEventId('INBOUND_MESSAGE', [senderExternalId, item.messageId]);
-          return { item, senderExternalId, eventId, sender:senderMap.get(senderExternalId) };
-        });
-        const staffReceipts = classified.filter(row=>row.sender?.staff_only).map(row=>({
-          sender_id:row.sender!.id,provider_event_id:row.eventId,event_kind:row.item.kind,
+        const classified = events.map((item) => ({ item, sender: senderMap.get(item.senderExternalId) }));
+        // Staff notification senders keep a receipt only. Their unreadable items carry no customer work to review.
+        const staffReceipts = classified.filter(row=>row.sender?.staff_only
+          && ['DELIVERY_STATUS','INBOUND_MESSAGE'].includes(row.item.kind)).map(row=>({
+          sender_id:row.sender!.id,provider_event_id:row.item.eventId,event_kind:row.item.kind,
         }));
         if(staffReceipts.length) {
           const receipts=await tx`INSERT INTO staff_messaging_webhook_receipt(sender_id,provider_event_id,event_kind)
@@ -260,16 +208,9 @@ export function registerMetaMessagingWebhookRoutes(app: FastifyInstance, db: Dat
               (sender_id uuid,provider_event_id text,event_kind text) ON CONFLICT DO NOTHING RETURNING 1`;
           created+=receipts.length;
         }
-        const records = classified.filter(row=>!row.sender?.staff_only).map(({item,senderExternalId,eventId,sender}) => {
-          const payload = item.kind === 'DELIVERY_STATUS' ? {
-            senderExternalId, providerMessageId: item.status.providerMessageId,
-            status: item.status.status, providerTimestamp: item.status.providerTimestamp,
-          } : { senderExternalId, message: item.payload };
-          return { provider_event_id: eventId, event_kind: item.kind, sender_id: sender?.id ?? null,
-            participant_ref: item.kind === 'DELIVERY_STATUS' ? item.status.recipient : item.participant, payload,
-            state: item.kind === 'DELIVERY_STATUS' ? 'RECEIVED' : 'NEEDS_ATTENTION',
-            failure_code: item.kind === 'INBOUND_MESSAGE' ? 'INBOUND_PROCESSING_NOT_READY' : null };
-        });
+        const records = classified.filter(row=>!row.sender?.staff_only).map(({item,sender}) => ({
+          provider_event_id: item.eventId, event_kind: item.kind, sender_id: sender?.id ?? null,
+          participant_ref: item.participant, payload: item.payload, state: item.state, failure_code: item.failureCode }));
         // Persist a bounded batch atomically; callbacks are processed outside the webhook request.
         const inserted = !records.length ? [] : await tx`INSERT INTO integration_event (connection_id, provider_event_id,
           event_kind, sender_id, participant_ref, payload, state, failure_code)

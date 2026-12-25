@@ -213,7 +213,9 @@ test('Authenticated AI replies preserve native content/action/outbox proof, curr
   for (let i = 0; i < 3; i++) assert.equal(await dispatch(), false); assert.equal(calls, unknownCalls);
   assert.equal((await db.begin(tx => enqueueAICustomerReply(tx, unknown.id))).duplicate, true);
   // Repair only the synthetic Connection for a new episode. The uncertain historical intent stays terminal.
-  await db`UPDATE integration_connection SET status='CONNECTED',version=version+1 WHERE id=${mc}`;
+  assert.equal((await db`SELECT status FROM integration_connection WHERE id=${mc}`)[0]!.status, 'CONNECTED');
+  await db`UPDATE integration_connection SET version=version+1 WHERE id=${mc}`;
+  await db`UPDATE messaging_sender SET cooldown_until=NULL WHERE connection_id=${mc}`;
   assert.equal((await msg(unknownAction.message_id)).delivery_state, 'UNKNOWN'); assert.equal(await dispatch(), false);
   // Default transport remains off before decryption, even with a valid queued Action and synthetic credentials.
   mode = 'ACK'; const off = await source(); await processOneAICustomerSend(db); const offAction = await action(off.id), key = process.env.CREDENTIAL_ENCRYPTION_KEY;

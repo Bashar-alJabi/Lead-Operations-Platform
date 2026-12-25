@@ -4,7 +4,8 @@ import { HttpError,type Principal } from '../security.js';
 import { identityLockKeys,normalizeSourceContact,type NormalizedContact } from '../contacts.js';
 import { routeLead } from '../routing.js';
 import { recordLeadIntakeOrigin } from '../lead-intake-origin.js';
-import { evaluateSource,type Evaluation } from './evaluation.js';
+import { evaluateSource,holdSourceSubmission,type Evaluation } from './evaluation.js';
+import { isolatedStep,notHeldBack } from '../worker-isolation.js';
 import { campaignIntakeFlowReady } from './readiness.js';
 
 function identityPredicate(db:Database,organizationId:string,contact:NormalizedContact) {
@@ -91,17 +92,19 @@ async function saveIntakeResult(tx:postgres.TransactionSql,id:string,outcome:Eva
     actor_user_id=${actorId},reason=${reason},updated_at=now() WHERE submission_id=${id}`;
 }
 export async function processOneSourceIntake(db:Database):Promise<boolean> {
-  return db.begin(async(tx)=> {
+  return isolatedStep(db,'SOURCE_INTAKE',(mark)=>db.begin(async(tx)=> {
+    const ready=tx`p.state='VALIDATED' AND ${notHeldBack(tx,'SOURCE_INTAKE',tx`p.submission_id`)}`;
     const [connection]=await tx`SELECT c.* FROM integration_connection c WHERE
       ((c.kind,c.provider) IN (('META','META_LEAD_ADS'),('GENERIC_SOURCE','SIGNED_WEBHOOK')))
-      AND EXISTS (SELECT 1 FROM source_processing p WHERE p.connection_id=c.id AND p.state='VALIDATED')
-      ORDER BY (SELECT min(p.updated_at) FROM source_processing p WHERE p.connection_id=c.id AND p.state='VALIDATED'),c.id FOR UPDATE OF c SKIP LOCKED LIMIT 1`;
+      AND EXISTS (SELECT 1 FROM source_processing p WHERE p.connection_id=c.id AND ${ready})
+      ORDER BY (SELECT min(p.updated_at) FROM source_processing p WHERE p.connection_id=c.id AND ${ready}),c.id FOR UPDATE OF c SKIP LOCKED LIMIT 1`;
     if (!connection) return false;
-    const [processing]=await tx`SELECT * FROM source_processing WHERE connection_id=${connection.id} AND state='VALIDATED'
-      ORDER BY updated_at,submission_id FOR UPDATE SKIP LOCKED LIMIT 1`;
+    const [processing]=await tx`SELECT p.* FROM source_processing p WHERE p.connection_id=${connection.id} AND ${ready}
+      ORDER BY p.updated_at,p.submission_id FOR UPDATE SKIP LOCKED LIMIT 1`;
     if (!processing) return false;
+    mark(processing.submission_id);
     const [submission]=await tx`SELECT * FROM source_submission WHERE id=${processing.submission_id} FOR UPDATE`;
     if (!submission || submission.lead_id) throw new HttpError(409,'SOURCE_SUBMISSION_ALREADY_PROCESSED');
     await intakeSource(tx,connection,processing,submission);return true;
-  });
+  }),holdSourceSubmission);
 }

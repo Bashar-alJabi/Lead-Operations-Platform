@@ -757,6 +757,7 @@ test('Messaging setup encrypts credentials, scopes connections, and discovers se
   assert.equal((await db`SELECT delivery_state FROM conversation_message WHERE id = ${crashMessage.json().id}`)[0]!
     .delivery_state, 'UNKNOWN');
   await db`UPDATE integration_connection SET status = 'CONNECTED' WHERE id = ${orgConnection.json().id}`;
+  await db`UPDATE messaging_sender SET cooldown_until = NULL WHERE id = ${sharedSender}`;
   assert.equal(providerCalls, 3);
   assert.ok((await db`SELECT 1 FROM audit_log WHERE action = 'OUTBOUND_MESSAGE_QUEUED'
     AND target_id = ${queued.json().id}`).length);
