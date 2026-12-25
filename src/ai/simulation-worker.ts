@@ -5,13 +5,12 @@ import { openSecret } from '../credentials.js';
 import { effectiveCampaignContext } from './effective-context.js';
 import { AIInferenceError,type AIInferenceRegistry } from './inference-provider.js';
 import { assertAIReadTestTransport } from './read-transport.js';
-import { trustedCopilotSnapshot,type CopilotContext } from './copilot-context.js';
+import { copilotContextHash,trustedCopilotSnapshot,type CopilotContext } from './copilot-context.js';
 import { copilotProviderInput,copilotSafeReferences } from './copilot-summary.js';
 import { copilotExplanation,copilotExplanationPurpose,customerIntentReferences,type CopilotIntent } from './copilot-explanation.js';
 import { HttpError,type Principal } from '../security.js';
-import { effectiveConfigHash } from './operational-config.js';
 import { simulationProviderInput,simulationResult,type SimulationReference,type SimulationProposal } from './simulation.js';
-import { recordInferenceAuthenticationFailure,configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,reserveRuntimeInference,runtimeOutcome,
+import { recordInferenceConnectionFailure,configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,reserveRuntimeInference,runtimeOutcome,
   type AIRuntime,type RuntimeProfile } from './runtime-authorization.js';
 type ReadWorkerOptions={ adapters?:AIInferenceRegistry;runtime?:AIRuntime|null;leaseSeconds?:number;retryDelaySeconds?:number };
 export const processOneAISimulation=(db:Database,options:ReadWorkerOptions={})=>processOneAIReadExecution(db,'CAMPAIGN_SIMULATION',options);
@@ -34,17 +33,17 @@ async function processOneAIReadExecution(db:Database,kind:'CAMPAIGN_SIMULATION'|
       const invoker=row.context.invoker as { role:Principal['role'];branchId:string|null };
       let snapshot;try { snapshot=await trustedCopilotSnapshot(tx,{ id:row.actor_id,organizationId:row.organization_id,role:invoker.role,branchId:invoker.branchId,name:'',email:'' },row.conversation_id,row.session_id,explain); }
       catch(e){ if(e instanceof HttpError)return null;throw e; }
-      if(effectiveConfigHash(snapshot.context)!==effectiveConfigHash(row.context) || !(await tx`SELECT ai_simulation_current(s) AS current FROM ai_campaign_simulation s WHERE id=${row.id}`)[0]?.current)return null;
+      if(snapshot.hash!==copilotContextHash(row.context as CopilotContext) || !(await tx`SELECT ai_simulation_current(s) AS current FROM ai_campaign_simulation s WHERE id=${row.id}`)[0]?.current)return null;
       return (await tx`SELECT 1 FROM ai_campaign_simulation WHERE id=${row.id} AND state='RUNNING' AND lease_token=${token} AND lease_until>clock_timestamp() FOR SHARE`)[0] ? snapshot.context : null;
     }
     const initial=(await tx`SELECT branch_id FROM campaign WHERE id=${row.campaign_id}`)[0];if(!initial)return null;
     const b=(await tx`SELECT * FROM branch WHERE id=${initial.branch_id} FOR SHARE`)[0]!,c=(await tx`SELECT * FROM campaign WHERE id=${row.campaign_id} FOR SHARE`)[0]!;
     if(!(await tx`SELECT ai_simulation_current(s) AS current FROM ai_campaign_simulation s WHERE id=${row.id}`)[0]?.current)return null;
-    const current=await effectiveCampaignContext(tx,row.organization_id,c,b);if(current.hash!==row.context.hash || effectiveConfigHash(current)!==effectiveConfigHash(row.context))return null;
+    const current=await effectiveCampaignContext(tx,row.organization_id,c,b);if(current.hash!==row.context.hash)return null;
     const held=(await tx`SELECT 1 FROM ai_campaign_simulation WHERE id=${row.id} AND state='RUNNING' AND lease_token=${token} AND lease_until>clock_timestamp() FOR SHARE`)[0];return held ? current : null;
   };
   let result:ReturnType<typeof simulationResult>|null=null,intent:CopilotIntent|null=null,failure:AIInferenceError|null=null,blocked=false;
-  let invokedProfile:Parameters<typeof recordInferenceAuthenticationFailure>[1]|null=null;
+  let invokedProfile:Parameters<typeof recordInferenceConnectionFailure>[2]|null=null;
   let approvalVersion:number|null=null,outcome:'COMPLETED'|'REJECTED'|'UNKNOWN'='COMPLETED';
   const configuration=(current:Awaited<ReturnType<typeof authorize>>) => kind==='COPILOT_SUMMARY'
     ? (current as CopilotContext).campaignContext : current as Awaited<ReturnType<typeof effectiveCampaignContext>>;
@@ -65,7 +64,7 @@ async function processOneAIReadExecution(db:Database,kind:'CAMPAIGN_SIMULATION'|
       approvalVersion=input.version;
       invokedProfile=input.profile;
       const adapter=(options.adapters??runtime?.adapters)?.[input.profile.provider],refs=row.references_json as SimulationReference[];
-      const providerInput={ credential:input.credential,model:input.profile.model_id,maxOutputTokens:input.profile.max_output_tokens };
+      const providerInput={ credential:input.credential,model:input.profile.model_id,maxOutputTokens:input.profile.max_output_tokens,reasoningEffort:input.profile.reasoning_effort };
       const shape=(data:unknown)=>approvalVersion===null?{...providerInput,data}:managedInferenceInput({...providerInput,data});
       if (explain) {
         if (!adapter?.explain) throw new AIInferenceError('AI_MODEL_UNSUPPORTED');
@@ -101,7 +100,7 @@ async function processOneAIReadExecution(db:Database,kind:'CAMPAIGN_SIMULATION'|
     await tx`UPDATE ai_campaign_simulation SET state=${state},result=${state==='COMPLETED' ? tx.json(result!) : null},copilot_intent=${state==='COMPLETED'?intent:null},
       error_code=${blocked ? 'AI_SIMULATION_CONTEXT_REVOKED_OR_CHANGED' : failure?.code ?? null},
       completed_lease_token=${token},lease_token=NULL,lease_until=NULL,available_at=clock_timestamp()+(${delay ?? Math.min(300,2**held.attempt_count)}*interval '1 second'),version=version+1 WHERE id=${row.id}`;
-    if(invokedProfile && failure?.code==='AI_AUTH_FAILED')await recordInferenceAuthenticationFailure(tx,invokedProfile);
+    if(invokedProfile)await recordInferenceConnectionFailure(tx,failure,invokedProfile);
   });
   return true;
 }

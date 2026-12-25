@@ -7,6 +7,7 @@ import { useNotificationIndicator } from './useNotificationIndicator.js';
 import './style.css';
 import './workspaces.css';
 import { LeadFields, LeadCreationFields, formatValue } from './LeadFields.js';
+import { LeadCreationPermission } from './ContactPermission.js';
 import { ManualCampaignPicker } from './ManualCampaignPicker.js';
 import { LeadIntakeOrigin } from './LeadIntakeOrigin.js';
 import { campaignGuideLabels,type CampaignSetupStep } from './CampaignSetupGuide.js';
@@ -855,7 +856,8 @@ function App() {
         <form onSubmit={(event) => { event.preventDefault(); if (page === 'branches') void submit('/api/branches', { name: form.name, timezone: form.timezone });
           if (page === 'campaigns') void submit('/api/campaigns', { name: form.name, branchId: form.branchId, routingMethod: form.routingMethod || 'MANUAL' });
            if (page === 'leads' && leadCreationReady) void submit('/api/leads', keyedLead({ branchId: form.branchId, campaignId: form.campaignId, contact: { name: form.name, phone: form.phone || undefined, email: form.email || undefined },
-             fields: Object.entries(leadFieldValues).filter(([, value]) => value !== null && value !== undefined && value !== '').map(([fieldId, value]) => ({ fieldId, value })) }), () => {pendingIntake.current=null;setLeadFieldValues({});});
+             fields: Object.entries(leadFieldValues).filter(([, value]) => value !== null && value !== undefined && value !== '').map(([fieldId, value]) => ({ fieldId, value })),
+             ...(form.permitReply || form.permitMarketing ? { permission: { reply: Boolean(form.permitReply), marketing: Boolean(form.permitMarketing), evidence: (form.permitEvidence ?? '').trim() } } : {}) }), () => {pendingIntake.current=null;setLeadFieldValues({});});
           if (page === 'users') void submit('/api/users', { branchId: form.role === 'SUPER_ADMIN' ? undefined : form.branchId, role: form.role, name: form.name, email: form.email }); }}>
           {page === 'branches' && <>{field('name', t.name)}{field('timezone', t.timezone)}</>}
           {page === 'campaigns' && <>{field('name', t.name)}{select('branchId', t.branch, branchOptions)}{select('routingMethod', t.routing, ['MANUAL','ROUND_ROBIN','WEIGHTED','PERFORMANCE'].map((value) => ({ value, text: routingLabel(value,locale) })))}</>}
@@ -864,7 +866,8 @@ function App() {
            }}><option value="">{t.select}</option>{branches.filter(branch=>branch.active).map(branch=><option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
              {form.branchId && <ManualCampaignPicker key={form.branchId} branchId={form.branchId} campaignId={form.campaignId??''} onSelect={setCreationCampaign} label={t.campaign} locale={locale} api={api}/>}
              {field('name', t.contact)}{field('phone', t.phone, 'tel', false)}{field('email', t.email, 'email', false)}
-             {form.campaignId && <LeadCreationFields key={form.campaignId} campaignId={form.campaignId} locale={locale} api={api} values={leadFieldValues} onChange={setLeadFieldValues} onReady={setLeadCreationReady} />}</>}
+             {form.campaignId && <LeadCreationFields key={form.campaignId} campaignId={form.campaignId} locale={locale} api={api} values={leadFieldValues} onChange={setLeadFieldValues} onReady={setLeadCreationReady} />}
+             <LeadCreationPermission locale={locale} values={form} onChange={change=>setForm(current=>({...current,...change}))}/></>}
           {page === 'users' && <>{field('name', t.name)}{field('email', t.email, 'email')}{select('role', t.role, (isAdmin ? ['SUPER_ADMIN','MANAGER','AGENT'] : ['AGENT']).map((value) => ({ value, text: value })))}{form.role !== 'SUPER_ADMIN' && select('branchId', t.branch, branchOptions)}</>}
           <button disabled={busy || page==='leads' && (!form.branchId || !form.campaignId || !leadCreationReady)}>{t.save}</button></form></section>}
       <section className={page==='campaigns' ? 'campaign-catalog' : 'panel table-panel'}><div className={page==='campaigns' ? undefined : 'table-scroll'}><table role="table"><thead role="rowgroup"><tr role="row">{page === 'leads' ? <>{canManage && <th scope="col"><input type="checkbox" aria-label={{ar:'تحديد حتى 50 سجلًا ظاهرًا',en:'Select up to 50 shown',fr:'Sélectionner jusqu’à 50 lignes'}[locale]}

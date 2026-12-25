@@ -9,7 +9,7 @@ import { copilotSafeReferences, copilotSummaryPurpose } from './copilot-summary.
 import { simulationResult, type SimulationReference, type SimulationProposal } from './simulation.js';
 import { classificationResult, type ClassificationResult } from './automation-classification.js';
 import { scopedRuntimeContext } from './effective-context.js';
-import { recordInferenceAuthenticationFailure,configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,matchesRuntimeProfile,
+import { recordInferenceConnectionFailure,configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,matchesRuntimeProfile,
   reserveRuntimeInference,runtimeOutcome,runtimeProfile,type AIRuntime } from './runtime-authorization.js';
 
 // Refresh uses a real authorized employee; the initial admission is native and autonomous.
@@ -53,7 +53,7 @@ export async function processOneAIHandoffSummary(db: Database, options: { adapte
   const capability=row.automation_execution_id?'AUTOMATION':'COPILOT';
   const runtimeContext=(tx:postgres.TransactionSql)=>scopedRuntimeContext(tx,row.organization_id,row.branch_id,row.campaign_id);
   let result: ReturnType<typeof simulationResult> | ClassificationResult | null = null, failure: AIInferenceError | null = null, blocked = false;
-  let invokedProfile:Parameters<typeof recordInferenceAuthenticationFailure>[1]|null=null;
+  let invokedProfile:Parameters<typeof recordInferenceConnectionFailure>[2]|null=null;
   let approvalVersion:number|null=null,outcome:'COMPLETED'|'REJECTED'|'UNKNOWN'='COMPLETED';
   try {
     const input = await db.begin(async tx => {
@@ -69,7 +69,7 @@ export async function processOneAIHandoffSummary(db: Database, options: { adapte
       let credential: string;
       try { credential = openSecret(profile.connectionId, { ciphertext: secret.ciphertext, nonce: secret.nonce, authTag: secret.auth_tag, keyVersion: secret.key_version }); }
       catch { throw new AIInferenceError('AI_AUTH_FAILED'); }
-      return { profile, credential, version };
+      return { profile, effort: managed?.reasoning_effort ?? null, credential, version };
     });
     if (!input) blocked = true;
     else {
@@ -82,7 +82,7 @@ export async function processOneAIHandoffSummary(db: Database, options: { adapte
       const choices=classification ? copilotSafeReferences(row.context.classification.options as SimulationReference[]) : [];
       const data=classification ? { options:choices,references,language:row.context.language }
         : { purpose:copilotSummaryPurpose,references,language:row.context.language };
-      const invocation={credential:input.credential,model:input.profile.modelId,maxOutputTokens:input.profile.maxOutputTokens,data};
+      const invocation={credential:input.credential,model:input.profile.modelId,maxOutputTokens:input.profile.maxOutputTokens,reasoningEffort:input.effort,data};
       const proposed=classification && (!choices.length || !references.length) ? {optionId:null,referenceIds:[]}
         : await execute(approvalVersion===null?invocation:managedInferenceInput(invocation));
       try { result=classification ? classificationResult(proposed,choices,references) : simulationResult(proposed as SimulationProposal,references); }
@@ -109,7 +109,7 @@ export async function processOneAIHandoffSummary(db: Database, options: { adapte
     await tx`UPDATE ai_handoff_summary SET state=${state},result=${state === 'COMPLETED' ? tx.json(result!) : null},
       error_code=${blocked ? contextError : failure?.code ?? null},completed_lease_token=${token},lease_token=NULL,lease_until=NULL,
       available_at=clock_timestamp()+(${delay ?? Math.min(300, 2 ** held.attempt_count)}*interval '1 second'),version=version+1 WHERE id=${row.id}`;
-    if(invokedProfile && failure?.code==='AI_AUTH_FAILED')await recordInferenceAuthenticationFailure(tx,invokedProfile);
+    if(invokedProfile)await recordInferenceConnectionFailure(tx,failure,invokedProfile);
   });
   return true;
 }

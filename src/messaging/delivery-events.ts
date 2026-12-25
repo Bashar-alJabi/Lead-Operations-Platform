@@ -3,6 +3,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { processOneIntegrationEvent } from './event-processing.js';
 import { attachAcceptedSend, lockMessageConversation } from './send-outcome.js';
+import { recordMarketingRejection } from './marketing-stop.js';
 
 export type DeliveryStatus = { senderExternalId: string; providerMessageId: string;
   recipient: string; status: 'sent'|'delivered'|'read'|'failed'; providerTimestamp: string };
@@ -125,6 +126,7 @@ export async function applyDeliveryEvent(tx: postgres.TransactionSql, eventId: s
         FROM conversation cv JOIN lead l ON l.id = cv.lead_id
         LEFT JOIN lead_branch_transfer t ON (t.lead_id,t.source_version)=(cv.lead_id,cv.archived_transfer_version)
         WHERE cv.id = ${message.conversation_id}`;
+      if (value.status === 'failed' && value.errorCode === 131050) await recordMarketingRejection(tx, message.id, incomingAt);
     }
   } else if (advance) {
     await tx`UPDATE messaging_connection_test_send SET delivery_state = ${state[value.status]},

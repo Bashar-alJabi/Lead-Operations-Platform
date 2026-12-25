@@ -24,7 +24,7 @@ test('AI runtime approval is campaign-scoped, explicit, versioned and revocable 
   expect(tested.ok(),await tested.text()).toBeTruthy();
   expect((await tested.json()).state).toBe('VERIFIED');
   const profile=await page.request.post('/api/ai/profiles',{headers,data:{connectionId,name:'Approval summary',task:'SUMMARIZATION',
-    modelId:'Browser-synthetic-model-a',maxOutputTokens:512,active:true,reason:'Allow scoped local inference'}});
+    modelId:'Browser-synthetic-model-a',maxOutputTokens:20000,reasoningEffort:'low',active:true,reason:'Allow scoped local inference'}});
   expect(profile.status(),await profile.text()).toBe(201);
   const config=emptyAIOperationalConfig();config.profiles.SUMMARIZATION=(await profile.json()).id;
   const root=`/api/ai/campaigns/${campaignId}`;
@@ -37,6 +37,10 @@ test('AI runtime approval is campaign-scoped, explicit, versioned and revocable 
   const panel=page.locator('[data-campaign-ai-runtime]');
   await expect(panel).toContainText('Isolated synthetic transport');
   await expect(panel).toContainText('Human Copilot · Approval inactive');
+  // Each request reserves its full output limit, so the screen says how many requests an hour the budget really allows.
+  await expect(panel).toContainText('Each request reserves up to 20,000 tokens, so this limit allows about 1 requests an hour.');
+  await panel.getByLabel('Output tokens per hour').fill('100000');
+  await expect(panel).toContainText('this limit allows about 5 requests an hour.');
   const future=new Date(Date.now()+8*3600000);
   const local=new Date(future.getTime()-future.getTimezoneOffset()*60000).toISOString().slice(0,16);
   await panel.getByLabel('Approval expires',{exact:true}).fill(local);
@@ -44,6 +48,12 @@ test('AI runtime approval is campaign-scoped, explicit, versioned and revocable 
   await panel.getByRole('button',{name:'Approve inference',exact:true}).click();
   await expect(panel).toContainText('Human Copilot · Approval current');
   await expect(panel).toContainText('Operations analysis · Approval inactive');
+  // The server rules for a pause are covered in the integration test; here only its presentation is checked.
+  await page.route('**'+root+'/runtime',async route=>{const response=await route.fetch(),body=await response.json();
+    body.items[0].pausedReason='AI_PROFILE_NOT_READY';await route.fulfill({response,json:body});},{times:1});
+  await panel.getByRole('button',{name:'Refresh AI approvals',exact:true}).click();
+  await expect(panel.locator('[data-reason="AI_PROFILE_NOT_READY"]')).toContainText('Paused now: The chosen AI model is not available now.');
+  await expect(panel).toContainText('Human Copilot · Approval current');
   await panel.getByLabel('Decision reason',{exact:true}).fill('Withdraw this synthetic approval');
   await panel.getByRole('button',{name:'Revoke approval',exact:true}).click();
   await expect(panel).toContainText('Human Copilot · Approval inactive');

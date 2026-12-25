@@ -27,7 +27,7 @@ test('invalid explicit senders stop resolution even with a healthy lower-priorit
   const fallback = { ...sender('shared'), sharedFallbackBranchIds: ['a'] };
   const senders = [branch, disabled, fallback];
   assert.deepEqual(resolveSender({ branchId: 'a', campaignOverrideId: 'disabled', branchDefaultId: 'branch', senders }),
-    { sender: null, reason: 'SENDER_DISABLED' });
+    { sender: null, reason: 'SENDER_DISABLED', selected: disabled }); // The refusal still names the number that was chosen.
   assert.deepEqual(resolveSender({ branchId: 'a', branchDefaultId: 'missing', senders }),
     { sender: null, reason: 'CONFIGURED_SENDER_MISSING' });
   assert.equal(resolveSender({ branchId: 'a', campaignOverrideId: null, branchDefaultId: null, senders }).sender?.id, 'shared');

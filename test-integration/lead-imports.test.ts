@@ -96,6 +96,26 @@ test('Approved Import executes real typed routed Leads exactly once after raw pu
  await assert.rejects(db`UPDATE lead_import_attempt SET configuration_hash=repeat('f',64) WHERE submission_id=${first.submission_id}`,/IMPORT_ATTEMPT_IMMUTABLE/);
 });
 
+test('Approved import records the permissions its columns state, keeps earlier refusals and rejects unclear answers',async t=>{
+ const f=await fixture(t),{db,api}=f;const evidence='Signed enrolment sheet, January open day';
+ const refused=(await db`INSERT INTO contact(organization_id,name,phone,phone_normalized) VALUES(${f.org},'Refused before','+33120006004','+33120006004') RETURNING id`)[0]!.id;
+ await db`INSERT INTO lead(organization_id,branch_id,campaign_id,contact_id,source_kind) VALUES(${f.org},${f.branch},${f.campaign},${refused},'MANUAL')`;
+ await db`INSERT INTO messaging_consent(contact_id,channel,status,evidence,source) VALUES(${refused},'WHATSAPP','REVOKED','Asked to stop','CALL')`;
+ const file=await f.create({},csvBytes([['name','phone','may we answer','offers'],['Sara','+33120006001','true','false'],['Omar','+33120006002','TRUE','true'],['Lina','+33120006003','refused',null],['Refused before','+33120006004','true','true'],['Unclear','+33120006005','maybe','true']]));await f.work();
+ const entries=[{column:0,kind:'CONTACT_NAME'},{column:1,kind:'CONTACT_PHONE'},{column:2,kind:'REPLY_PERMISSION',evidence},{column:3,kind:'MARKETING_PERMISSION',evidence}],root='/api/lead-imports/'+file;
+ const mapping=(await api('GET',root+'/mapping?sheet=0')).json(),save={sheet:0,version:0,configurationHash:mapping.configurationHash,requestId:randomUUID()};
+ assert.equal((await api('POST',root+'/mapping',{...save,entries:entries.map(e=>e.column===2?{column:2,kind:'REPLY_PERMISSION'}:e)})).json().error,'IMPORT_PERMISSION_EVIDENCE_REQUIRED');
+ assert.equal((await api('POST',root+'/mapping',{...save,entries:entries.map(e=>e.column===1?{...e,evidence}:e)})).json().error,'IMPORT_MAPPING_TARGET_INVALID');
+ const a=await approvedIntake(f,[['name','phone','may we answer','offers'],['Sara','+33120006001','true','false'],['Omar','+33120006002','TRUE','true'],['Lina','+33120006003','refused',null],['Refused before','+33120006004','true','true'],['Unclear','+33120006005','maybe','true']],entries);
+ assert.equal((await api('POST',a.path+'/execute',{requestId:randomUUID()})).statusCode,202);for(let i=0;i<10;i++)await processOneImportIntake(db,{retryDelaySeconds:0});
+ const consent=await db`SELECT c.name,m.status,m.marketing_status,m.source,m.evidence,m.version FROM contact c LEFT JOIN messaging_consent m ON m.contact_id=c.id ORDER BY c.phone`;
+ assert.deepEqual(consent.map(r=>[r.name,r.status,r.marketing_status]),[['Sara','GRANTED','UNKNOWN'],['Omar','GRANTED','GRANTED'],['Lina','REVOKED','UNKNOWN'],['Refused before','REVOKED','UNKNOWN']]);
+ assert.equal(consent[0]!.evidence,evidence+' (may we answer: true)');assert.equal(consent[3]!.evidence,'Asked to stop');assert.equal(consent[3]!.version,1);
+ const captures=await db`SELECT p.scope,p.answer,p.outcome,p.origin,p.recorded_by FROM messaging_permission_capture p JOIN contact c ON c.id=p.contact_id WHERE c.id=${refused} ORDER BY p.scope`;
+ assert.deepEqual(captures.map(r=>[r.scope,r.answer,r.outcome,r.origin,r.recorded_by]),[['MARKETING','GRANTED','HELD_BY_REFUSAL','IMPORT',f.users.manager!.id],['REPLY','GRANTED','HELD_BY_REFUSAL','IMPORT',f.users.manager!.id]]);
+ await assert.rejects(db`UPDATE messaging_permission_capture SET outcome='APPLIED'`);
+});
+
 test('Import row failure rolls back Contact, Lead, Fields, routing, origin and history together, bounds retries and resumes through the compiled worker after explicit idempotent recovery',async t=>{
  const f=await fixture(t),{db,api}=f,field=await addImportField(f,'TEXT','failed_import');
  const a=await approvedIntake(f,[['name','phone','field'],['Failure original','+33123450123','typed']],[{column:0,kind:'CONTACT_NAME'},{column:1,kind:'CONTACT_PHONE'},{column:2,kind:'LEAD_FIELD',fieldId:field}]);

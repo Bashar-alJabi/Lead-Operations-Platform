@@ -26,7 +26,7 @@ Migration103 تضيف `ai_campaign_simulation` و`ai_simulation_history`،unique
 
 ## Durable worker
 
-`processOneAISimulation` و`npm run worker:ai` يستخدمان `FOR UPDATE SKIP LOCKED`. الحالاتQUEUED/RUNNING/COMPLETED/FAILED/BLOCKED. Default lease60s،provider timeout20s،خمسمحاولاتكحدتقني وexponential delay حتى300s. لاtransaction مفتوحة أثناءHTTP. Completion تحتاجنفسlease وغيرمنتهية؛ردWorker القديم يُهمل بعدreclaim. Auth/model/refusal/incomplete/invalid failures نهائية؛rate/network/5xx قابلةلـbounded retries. Restart لايفقدالطلبات. هذه inference للقراءة فقط؛recovery قدتعيدHTTP إذا ضاعتالنتيجة،لكنلاduplicate logical result أوBusiness action. لايمتدهذاالعقدإلىPayment/provider writes أوCustomer sends.
+`processOneAISimulation` و`npm run worker:ai` يستخدمان `FOR UPDATE SKIP LOCKED`. الحالاتQUEUED/RUNNING/COMPLETED/FAILED/BLOCKED. Default lease60s،provider timeout 45s،خمسمحاولاتكحدتقني وexponential delay حتى300s. لاtransaction مفتوحة أثناءHTTP. Completion تحتاجنفسlease وغيرمنتهية؛ردWorker القديم يُهمل بعدreclaim. Auth/model/refusal/incomplete/invalid failures نهائية؛rate/network/5xx قابلةلـbounded retries. Restart لايفقدالطلبات. هذه inference للقراءة فقط؛recovery قدتعيدHTTP إذا ضاعتالنتيجة،لكنلاduplicate logical result أوBusiness action. لايمتدهذاالعقدإلىPayment/provider writes أوCustomer sends.
 
 Backpressure: عشرمهامpending لكلactor/Campaign،معadvisory serialization لتزامنsubmit؛body32768B/question4000chars وsnapshot≤1MiB وprovider response≤1MiB و≤8selected references. هذهحدودimplementation لحمايةالموارد،وليستأرقامBusiness capacity. يلزمcapacity/load review ضمنfinal platform acceptance؛لاادعاءقياسProduction throughput.
 

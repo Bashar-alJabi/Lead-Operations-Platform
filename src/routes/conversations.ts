@@ -3,6 +3,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireLead, requireRole, type Principal } from '../security.js';
 import { answeredByHumanControl, recheckedOnHumanSend } from '../messaging/attention.js';
+import { stopRequestOpen } from '../messaging/consent.js';
 import { resolveConfiguredSender } from '../messaging/sender-resolution.js';
 import { decodeCursor, timestampPage } from '../pagination.js';
 import { metaMediaCapabilities } from '../media/meta-outbound.js';
@@ -338,6 +339,7 @@ export function registerConversationRoutes(app: FastifyInstance, db: Database): 
         throw new HttpError(409,'AI_RETURN_PARTICIPANT_CHANGED');
       const [consent]=await tx`SELECT status,do_not_contact FROM messaging_consent WHERE contact_id=${lead.contact_id} AND channel='WHATSAPP' FOR SHARE`;
       if(consent?.status!=='GRANTED'||consent.do_not_contact) throw new HttpError(409,'AI_RETURN_CONSENT_REQUIRED');
+      if(await stopRequestOpen(tx,lead.contact_id!)) throw new HttpError(409,'STOP_REQUEST_PENDING');
       await tx`SELECT s.id FROM integration_connection ic JOIN messaging_sender s ON s.connection_id=ic.id
         WHERE s.id=${cv.sender_id} AND ic.id=${cv.connection_id} FOR SHARE OF ic,s`;
       const sender=await resolveConfiguredSender(tx,{organizationId:actor.organizationId,branchId:lead.branch_id,

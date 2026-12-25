@@ -23,6 +23,8 @@ Formality/disclosure/handoff يمكنها وراثة Branch defaults؛Campaign o
 
 طلب موظف،نقص جواب مؤكد،سؤال خارج النطاق،شكوى،حالة حساسة،استثناء سعر،استثناء قانوني،مشكلة دفع،low-confidence guardrail وmanual takeover هي triggers لايمكن للـpolicy تعطيلها. Qualification milestone يعتمد علىcriteria الفعلية منQualification config الحالية؛لاشرط مكرر يغيّر حقيقتها. Campaign condition تحتاج rule/action مثبتة منالتطبيق،ولا يفسرModel نصًا حرًا كإذن تنفيذ.
 
+طلب التوقف يوقف المساعد. الطلب الواضح يُسجَّل رفضًا فورًا. الطلب المحتمل يمنع كل إرسال آلي إلى العميل حتى يقرر المدير. لا تعطّل أي سياسة هذا الشرط، ولا يعيد المساعد إذنًا بناءً على رسالة لاحقة. القاعدة في [قواعد العمل](02-business-rules-permissions.md#إذن-التواصل-وطلب-التوقف).
+
 عندhandoff بلاHuman مؤهل،decision تكون`WAITING_FOR_HUMAN` معManager attention؛لاrandom assignment ولاAI continuation لموضوع يحتاجHuman. إعداد initial contact withoutAgent يحتاج عندالتنفيذCampaign eligibility ومسارManager/attention موثوقًا؛القيمةtrue وحدها لا تبدأ التفاعل. Target/SLA يأتيان منoperational configuration الحالية،ويجب تطبيقtimezone/working-hours فيruntime/SLA worker الفعلية.
 
 Returning decision تتوقف علىcurrent trusted resolution/lifecycle/controller/state:

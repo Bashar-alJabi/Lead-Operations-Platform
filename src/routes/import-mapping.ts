@@ -3,7 +3,7 @@ import type {FastifyInstance} from 'fastify';
 import type {Database} from '../db.js';
 import {HttpError,principalFromRequest} from '../security.js';
 import {importAvailable,importFile,importScope,importAudit,type ImportFile} from '../imports/service.js';
-import {currentImportMapping,importMappingHash,importMappingTargets,validateImportMapping,mapImportRow,importContactMatches,type ImportMappingEntry} from '../imports/mapping.js';
+import {currentImportMapping,importMappingHash,importMappingTargets,validateImportMapping,mapImportRow,importMappingKinds,importContactMatches,type ImportMappingEntry} from '../imports/mapping.js';
 
 const uuid={type:'string',format:'uuid'} as const;
 const params={type:'object',additionalProperties:false,required:['id'],properties:{id:uuid}} as const;
@@ -37,7 +37,7 @@ export function registerImportMappingRoutes(app:FastifyInstance,db:Database){
   });
  });
  app.post<{Params:{id:string};Body:{sheet:number;version:number;configurationHash:string;requestId:string;entries:ImportMappingEntry[]}}>(root+'/mapping',{schema:{params,body:{type:'object',additionalProperties:false,required:['sheet','version','configurationHash','requestId','entries'],properties:{
-  sheet,version:{type:'integer',minimum:0},requestId:uuid,configurationHash:{type:'string',pattern:'^[a-f0-9]{64}$'},entries:{type:'array',minItems:1,maxItems:maxImportColumns,items:{type:'object',additionalProperties:false,required:['column','kind'],properties:{column:{type:'integer',minimum:0,maximum:maxImportColumns-1},kind:{type:'string',enum:['CONTACT_NAME','CONTACT_PHONE','CONTACT_EMAIL','LEAD_FIELD']},fieldId:uuid}}},
+  sheet,version:{type:'integer',minimum:0},requestId:uuid,configurationHash:{type:'string',pattern:'^[a-f0-9]{64}$'},entries:{type:'array',minItems:1,maxItems:maxImportColumns,items:{type:'object',additionalProperties:false,required:['column','kind'],properties:{column:{type:'integer',minimum:0,maximum:maxImportColumns-1},kind:{type:'string',enum:importMappingKinds},fieldId:uuid,evidence:{type:'string',minLength:10,maxLength:500}}}},
  }}}},async(request,reply)=>{
   const actor=await principalFromRequest(request,db);reply.header('Cache-Control','no-store');return db.begin(async tx=>{
    const j=await importFile(tx,actor,request,request.params.id,true);ready(j);const b=request.body,entries=[...b.entries].sort((a,b)=>a.column-b.column);

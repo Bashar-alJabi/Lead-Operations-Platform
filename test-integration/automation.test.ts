@@ -1186,7 +1186,8 @@ test('Automation bounds database failures, rolls back partial actions, recovers 
  assert.equal(attempts.filter(x=>x.statusCode===200).length,1);assert.equal(attempts.filter(x=>x.statusCode===409).length,7);
  const worker=spawn(process.execPath,[fileURLToPath(new URL('../src/automation-worker.js',import.meta.url))],{env:{...process.env,DATABASE_URL:url!,AUTOMATION_WORKER_BATCH:'1',AUTOMATION_WORKER_POLL_MS:'250'},stdio:['ignore','pipe','pipe']});
  let output='';worker.stdout.on('data',d=>output+=String(d));worker.stderr.on('data',()=>{});
- try{const until=Date.now()+12000;while(Date.now()<until&&(await db`SELECT state FROM automation_execution WHERE id=${e.id}`)[0]!.state!=='SUCCEEDED')await new Promise(resolve=>setTimeout(resolve,100));
+ // The worker reports its start after the first pass, so wait for both facts instead of a fixed short time.
+ try{const until=Date.now()+60000;while(Date.now()<until&&(!output.includes('automation_worker_started')||(await db`SELECT state FROM automation_execution WHERE id=${e.id}`)[0]!.state!=='SUCCEEDED'))await new Promise(resolve=>setTimeout(resolve,100));
   assert.equal((await db`SELECT state FROM automation_execution WHERE id=${e.id}`)[0]!.state,'SUCCEEDED');assert.match(output,/automation_worker_started/);
  }finally{worker.kill();await new Promise<void>(resolve=>{if(worker.exitCode!==null)resolve();else worker.once('exit',()=>resolve());});}
  assert.equal((await db`SELECT count(*)::int AS n FROM follow_up WHERE automation_execution_id=${e.id}`)[0]!.n,1);

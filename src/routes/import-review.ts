@@ -67,7 +67,7 @@ export function registerImportReviewRoutes(app:FastifyInstance,db:Database){
    const items=[];
    // Match once per sheet: row numbers alone are not unique across worksheets.
    for(const index of new Set(rows.slice(0,25).map(raw=>raw.sheet_index as number))){
-    const group=rows.slice(0,25).filter(raw=>raw.sheet_index===index),mapped=group.map(raw=>({rowNumber:raw.row_number,valid:raw.valid,contact:raw.contact,fields:raw.fields,errors:raw.errors})) as MappedRow[];
+    const group=rows.slice(0,25).filter(raw=>raw.sheet_index===index),mapped=group.map(raw=>({rowNumber:raw.row_number,valid:raw.valid,contact:raw.contact,fields:raw.fields,permissions:[],errors:raw.errors})) as MappedRow[];
     const matches=await importContactMatches(tx,actor,j,mapped);
     for(const raw of group)items.push({...raw,match:matches.get(raw.row_number)??{state:'NO_IDENTIFIER',restricted:false,candidates:[]}});
    }

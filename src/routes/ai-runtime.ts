@@ -3,11 +3,13 @@ import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireRole } from '../security.js';
 import { knowledgeCampaign } from './ai-knowledge.js';
-import { effectiveCampaignContext } from '../ai/effective-context.js';
-import { currentRuntimeApproval, runtimeCapabilities, runtimeProfile, type AIRuntime, type RuntimeCapability } from '../ai/runtime-authorization.js';
+import { effectiveCampaignContext, type EffectiveCampaignContext } from '../ai/effective-context.js';
+import { currentRuntimeApproval, runtimeCapabilities, runtimePause, runtimeProfile, type AIRuntime, type RuntimeCapability } from '../ai/runtime-authorization.js';
 type Edit = { version: number; enabled: boolean; contextHash?: string; expiresAt?: string; requestsPerHour?: number;
   tokensPerHour?: number; concurrency?: number; reason: string };
 const id = { type: 'string', format: 'uuid' } as const;
+const callProfile = (context: EffectiveCampaignContext, capability: RuntimeCapability) =>
+  runtimeProfile(context, capability) ?? (capability === 'AUTOMATION' ? runtimeProfile(context, capability, true) : null);
 const params = { type: 'object', required: ['id'], properties: { id } } as const;
 
 export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runtime: AIRuntime | null) {
@@ -28,7 +30,9 @@ export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runt
         const row = rows.find(item => item.capability === capability);
         const current = row && await currentRuntimeApproval(tx, runtime, context, capability);
         items.push({ capability, version: 0, enabled:false, ...row, current: !!current,
-          staleConfiguration: !!row?.enabled && row.contextHash !== context.hash });
+          staleConfiguration: !!row?.enabled && row.contextHash !== context.hash,
+          pausedReason: current ? runtimePause(context, capability) : null,
+          outputTokensPerCall: callProfile(context, capability)?.max_output_tokens ?? null });
       }
       return { contextHash: context.hash, transport: runtime?.mode ?? 'OFF', canManage:actor.role==='SUPER_ADMIN', items };
     });
@@ -46,7 +50,7 @@ export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runt
     const actor=await principalFromRequest(request,db),input=request.body,capability=request.params.capability;
     requireRole(actor,'SUPER_ADMIN');
     const reason=input.reason.trim();
-    const tokensPerHour=capability==='CUSTOMER_DISPATCH'?16384:input.tokensPerHour;
+    const tokensPerHour=capability==='CUSTOMER_DISPATCH'?32768:input.tokensPerHour;
     if (reason.length<3 || input.enabled && (!input.contextHash || !input.expiresAt ||
       !input.requestsPerHour || !tokensPerHour || !input.concurrency))
       throw new HttpError(400,'AI_RUNTIME_APPROVAL_INVALID');
@@ -61,7 +65,7 @@ export function registerAIRuntimeRoutes(app: FastifyInstance, db: Database, runt
       if ((prior?.version??0)!==input.version) throw new HttpError(409,'AI_RUNTIME_VERSION_CONFLICT');
       if (input.enabled) {
         if (context.hash!==input.contextHash) throw new HttpError(409,'AI_RUNTIME_CONTEXT_CHANGED');
-        const p=runtimeProfile(context,capability)??(capability==='AUTOMATION' ? runtimeProfile(context,capability,true) : null);
+        const p=callProfile(context,capability);
         if (!context.branchActive || !p || p.max_output_tokens>tokensPerHour! ||
           !(await tx`SELECT ${input.expiresAt!}::timestamptz>clock_timestamp() AS current`)[0]!.current ||
           capability==='SIMULATION' && !context.knowledge ||

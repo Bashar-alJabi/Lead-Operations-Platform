@@ -1,6 +1,6 @@
 import type postgres from 'postgres';
 import { HttpError, type Principal } from '../security.js';
-import { recheckedOnHumanSend } from './attention.js';
+import { recheckedOnHumanSend, staffMayAnswer } from './attention.js';
 import { evaluateSend, type SendAuthor } from './policy.js';
 import { resolveConfiguredSender } from './sender-resolution.js';
 
@@ -127,8 +127,13 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
     await tx`UPDATE operational_conversation SET needs_attention_reason = 'CONNECTION_SENDER_MISMATCH' WHERE id = ${conversation.id}`;
     return { allowed: false as const, reason: 'CONNECTION_SENDER_MISMATCH' };
   }
-  const consent = (await tx`SELECT status, do_not_contact FROM messaging_consent
+  const consent = (await tx`SELECT status, do_not_contact, marketing_status FROM messaging_consent
     WHERE contact_id = ${scope.contact_id} AND channel = 'WHATSAPP'`)[0];
+  const [limits] = await tx`SELECT
+    EXISTS(SELECT 1 FROM messaging_stop_request WHERE contact_id = ${scope.contact_id} AND decision IS NULL) AS stop_request,
+    EXISTS(SELECT 1 FROM provider_message_template WHERE id = ${templateId ?? null} AND category = 'MARKETING') AS marketing,
+    EXISTS(SELECT 1 FROM messaging_marketing_stop WHERE connection_id = ${conversation.connection_id}
+      AND participant_ref = ${conversation.participant_ref} AND stopped) AS marketing_stopped`;
   if (mediaKind) {
     const capability = (await tx`SELECT capabilities FROM messaging_sender WHERE id = ${conversation.sender_id}`)[0]?.capabilities;
     if (!Array.isArray(capability?.media) || !capability.media.includes(mediaKind))
@@ -158,7 +163,8 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
   const decision = evaluateSend({ author, actorUserId: actor?.id,
     controllerType: conversation.controller_type, controllerUserId: conversation.controller_user_id,
     conversationState: conversation.state, consentStatus: consent?.status ?? 'UNKNOWN',
-    doNotContact: consent?.do_not_contact ?? false, consentRequired: true,
+    doNotContact: consent?.do_not_contact ?? false, consentRequired: true, stopRequestOpen: limits!.stop_request,
+    marketing: limits!.marketing ? { permission: consent?.marketing_status ?? 'UNKNOWN', stoppedAtProvider: limits!.marketing_stopped } : null,
     sender: { ...resolved.sender, requiresTemplate: resolved.sender.requiresTemplate ||
       (connection.provider === 'META_WHATSAPP_CLOUD' && !withinMetaServiceWindow) },
     templateId,
@@ -181,7 +187,7 @@ export async function checkCurrentOutbound(tx: postgres.TransactionSql, locked: 
   if (recheck) {
     // Everything the reason was about has just been checked and is in order. A failed delivery still waiting for review returns here.
     const [cleared] = await tx`UPDATE operational_conversation SET needs_attention_reason = NULL WHERE id = ${conversation.id} RETURNING needs_attention_reason`;
-    if (cleared!.needs_attention_reason) return { allowed: false as const, reason: cleared!.needs_attention_reason as string };
+    if (cleared!.needs_attention_reason && !staffMayAnswer(cleared!.needs_attention_reason)) return { allowed: false as const, reason: cleared!.needs_attention_reason as string };
   }
   return { allowed: true as const, sender: resolved.sender, provider: connection.provider as string,
     recipient: conversation.participant_ref as string };

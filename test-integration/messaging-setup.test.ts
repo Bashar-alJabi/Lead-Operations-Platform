@@ -473,10 +473,11 @@ test('Messaging setup encrypts credentials, scopes connections, and discovers se
     VALUES (${organizationId}, ${branchB}, ${branchBCampaign.json().id}, ${contactId}, 'MANUAL') RETURNING id`)[0]!.id as string;
   assert.equal((await send('GET', `/api/leads/${branchBLeadId}/messaging-consent`, undefined, managerB))
     .json().do_not_contact, true);
-  assert.equal((await send('PUT', consentPath, { version: 2, status: 'REVOKED',
-    doNotContact: true, evidence: 'Customer request', source: 'CALL' }, managerA)).statusCode, 403);
+  // Either branch may record a refusal for a shared customer; neither may remove one (contact-permission.test.ts).
+  assert.equal((await send('PUT', consentPath, { version: 2, status: 'GRANTED',
+    doNotContact: false, evidence: 'New call', source: 'CALL' }, managerA)).json().error, 'CONTACT_SHARED_ACROSS_BRANCHES');
   assert.equal((await send('PUT', `/api/leads/${branchBLeadId}/messaging-consent`, { version: 2,
-    status: 'REVOKED', doNotContact: true, evidence: 'Customer request', source: 'CALL' }, managerB)).statusCode, 403);
+    status: 'GRANTED', doNotContact: false, evidence: 'New call', source: 'CALL' }, managerB)).json().error, 'CONTACT_SHARED_ACROSS_BRANCHES');
   assert.equal((await send('PUT', consentPath, { version: 2, status: 'UNKNOWN',
     doNotContact: true, evidence: 'Admin review', source: 'ADMIN' }, admin)).statusCode, 200);
   assert.equal((await db`SELECT count(*)::integer AS n FROM messaging_consent_history

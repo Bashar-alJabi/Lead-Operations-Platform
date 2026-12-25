@@ -10,7 +10,8 @@ import {recordLeadIntakeOrigin} from '../lead-intake-origin.js';
 import {lockSourceIdentities,sourceCandidatePage} from '../sources/intake.js';
 import {campaignIntakeFlowReady} from '../sources/readiness.js';
 import {importLimits,importSourceKind,type ImportFile} from './service.js';
-import {importMappingTargets,importMappingHash} from './mapping.js';
+import {importMappingTargets,importMappingHash,importPermissions} from './mapping.js';
+import {capturePermissions} from '../messaging/consent.js';
 import {lockReviewFields,missingImportFields} from './review.js';
 
 export type ImportResult={submission_id:string;execution_id:string;state:string;version:number;failure_count:number;lead_id:string|null;error_code:string|null};
@@ -92,6 +93,11 @@ export async function intakeApprovedImport(tx:postgres.TransactionSql,locked:Non
  }
  await tx`INSERT INTO lead_activity(lead_id,actor_user_id,event_type,detail) VALUES(${leadId},${choice?.actor.id??null},'IMPORT_LEAD_CREATED',
   ${tx.json({submissionId:r.submission_id,datasetId:row.dataset_id,sheet:row.sheet_index,row:row.row_number,mappingVersion:row.mapping_version})})`;
+ const [captured]=await tx`SELECT s.raw_payload->'row'->'cells' AS cells,m.entries,sh.headers,s.created_at FROM source_submission s
+  JOIN lead_import_dataset_sheet sh ON (sh.dataset_id,sh.sheet_index)=(s.import_dataset_id,s.import_sheet_index)
+  JOIN lead_import_mapping_revision m ON (m.file_id,m.sheet_index,m.version)=(sh.file_id,sh.sheet_index,sh.mapping_version) WHERE s.id=${r.submission_id}`;
+ await capturePermissions(tx,{organizationId:j.organization_id,branchId:j.branch_id,contactId,leadId,submissionId:r.submission_id,origin:'IMPORT',
+  source:j.label.trim().slice(0,100).padEnd(3,'.'),givenAt:captured!.created_at,actor:{id:j.actor_id,role:j.actor_role},answers:importPermissions(captured!.cells,captured!.entries,captured!.headers)});
  await routeLead(tx,j.campaign_id,j.branch_id,prepared.campaign.routing_method,prepared.campaign.timezone,leadId);
  await changeImportResult(tx,j,r,'IMPORTED',null,leadId,0);
  await recordLeadIntakeOrigin(tx,leadId,r.submission_id,{kind:'APPROVED_IMPORT'});

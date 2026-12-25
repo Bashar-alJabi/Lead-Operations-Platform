@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { ApiError } from './api';
 import { reasonText } from './reason-text';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
-type Detail = { deliveryState: string; errorCode: string | null; providerMessageId: string | null;
+type Detail = { deliveryState: string; outcome: keyof typeof outcomes | null; errorCode: string | null; providerMessageId: string | null;
   sentAt: string | null; providerUpdatedAt: string | null; recoveryVersion: number;
   canRequestRecovery: boolean; recoveryBlock: string | null;
   queue: { state: string; attempts: number; maxAttempts: number; availableAt: string;
@@ -12,6 +13,12 @@ type DeliveryEvent = { id: string; status: string; provider_timestamp: string; r
 type Recovery = { id: string; recovery_version: number; previous_error_code: string | null;
   attempts_before: number; requester_name: string; reason: string; created_at: string };
 type Page<T> = { items: T[]; nextBefore: string | null };
+const outcomes = {
+  WAITING: ['تنتظر الإرسال.', 'Waiting to be sent.', 'En attente d’envoi.'],
+  NOT_SENT: ['لم تُرسل. لم يصل شيء إلى العميل، والنص محفوظ. لا تُرسل تلقائيًا لاحقًا.', 'Not sent. The customer received nothing and the text is kept. It is never sent later by itself.', 'Non envoyé. Le client n’a rien reçu et le texte est conservé. Il ne partira jamais automatiquement.'],
+  ACCEPTED: ['قبلها المزوّد.', 'Accepted by the provider.', 'Accepté par le fournisseur.'],
+  UNCERTAIN: ['النتيجة غير مؤكدة. ربما وصلت إلى العميل، فلا يمكن إعادة إرسالها من هنا.', 'The outcome is uncertain. The customer may have received it, so it cannot be sent again from here.', 'Résultat incertain. Le client l’a peut-être reçu ; il ne peut pas être renvoyé d’ici.'],
+} as const;
 const labels = {
   ar: { open: 'تفاصيل الإرسال والمحاولات', refresh: 'تحديث', queue: 'قائمة الإرسال', next: 'متاح للعامل من',
     attempts: 'محاولات الإرسال إلى العميل', events: 'أحداث التسليم', recoveries: 'سجل الاسترداد',
@@ -47,6 +54,7 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   useEffect(() => () => { generation.current++; }, []);
   const path = `/api/conversations/${conversationId}/messages/${messageId}`;
+  const shown = (failure: unknown) => failure instanceof ApiError && failure.status !== 429 ? reasonText(failure.code, locale) : String(failure);
   async function load() {
     const request = ++generation.current; setBusy(true); setError('');
     try {
@@ -54,7 +62,7 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
         api<Page<DeliveryEvent>>(path + '/delivery-events'), api<Page<Recovery>>(path + '/recoveries')]);
       if (request !== generation.current) return;
       setDetail(d); setAttempts(a); setEvents(e); setRecoveries(r);
-    } catch (failure) { if (request === generation.current) setError(String(failure)); }
+    } catch (failure) { if (request === generation.current) setError(shown(failure)); }
     finally { if (request === generation.current) setBusy(false); }
   }
   async function more(kind: 'attempts'|'delivery-events'|'recoveries', before: string) {
@@ -71,7 +79,7 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
         const page = await api<Page<Recovery>>(query);
         if (request === generation.current) setRecoveries((old) => ({ ...page, items: [...old.items, ...page.items] }));
       }
-    } catch (failure) { if (request === generation.current) setError(String(failure)); }
+    } catch (failure) { if (request === generation.current) setError(shown(failure)); }
     finally { if (request === generation.current) setBusy(false); }
   }
   async function retry() {
@@ -81,7 +89,7 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
       await api(path + '/retry', { method: 'POST', body: JSON.stringify({ version: detail.recoveryVersion, reason }) });
       if (request !== generation.current) return;
       setReason(''); setConfirmed(false); await load(); await refresh();
-    } catch (failure) { if (request === generation.current) setError(String(failure)); }
+    } catch (failure) { if (request === generation.current) setError(shown(failure)); }
     finally { if (request === generation.current) setBusy(false); }
   }
   const queueReason = detail?.queue ? detail.queue.currentSenderBlock ?? detail.queue.errorCode : null;
@@ -89,6 +97,7 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
     <button type="button" className="secondary" disabled={busy} onClick={() => void load()}>{detail ? t.refresh : t.open}</button>
     {error && <p role="alert" className="error">{error}</p>}
     {detail && <>
+      {detail.outcome && <p data-outcome={detail.outcome}><strong>{outcomes[detail.outcome][{ ar: 0, en: 1, fr: 2 }[locale]]}</strong></p>}
       <p>{detail.deliveryState} · {detail.errorCode ? reasonText(detail.errorCode, locale) : '—'} · {detail.providerMessageId ?? '—'}</p>
       {detail.sentAt && <p>{locale === 'ar' ? 'قبول الإرسال' : locale === 'fr' ? 'Envoi accepté' : 'Send accepted'}:
         {' '}{new Date(detail.sentAt).toLocaleString(locale)}</p>}
@@ -118,7 +127,7 @@ export function MessageDelivery({ conversationId, messageId, locale, api, refres
         <label className="check-row"><input type="checkbox" required checked={confirmed} disabled={busy}
           onChange={(e) => setConfirmed(e.target.checked)} />{t.confirm}</label>
         <button disabled={busy || !confirmed || reason.trim().length < 10}>{t.retry}</button>
-      </form> : <p>{detail.recoveryBlock}</p>}
+      </form> : detail.outcome === 'NOT_SENT' && detail.recoveryBlock && <p data-reason={detail.recoveryBlock}>{reasonText(detail.recoveryBlock, locale)}</p>}
     </>}
   </div>;
 }

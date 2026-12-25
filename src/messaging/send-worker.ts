@@ -17,6 +17,7 @@ import { mediaMaxBytes, validateMedia, MediaError, mediaMimeTypes } from '../med
 import { mediaCaptionAllowed } from '../media/outbound-policy.js';
 import { validateMetaOutboundMedia } from '../media/meta-outbound.js';
 import { isolatedStep, notHeldBack } from '../worker-isolation.js';
+import { recordMarketingRejection } from './marketing-stop.js';
 import { attachAcceptedSend, connectionPauseAfter, lockMessageConversation, recordSendHealth, saveDispatchedOutcome,
   type SendResult } from './send-outcome.js';
 
@@ -354,6 +355,7 @@ async function saveAttempt(db: Database, claimed: Claimed, result: SendResult): 
         last_error_code = ${result.code}, updated_at = now() WHERE id = ${claimed.jobId}`;
       if (unknown) await tx`UPDATE conversation SET needs_attention_reason = 'SEND_OUTCOME_UNKNOWN'
         WHERE id = ${conversationId}`;
+      if (result.code === 'PROVIDER_MARKETING_OPT_OUT') await recordMarketingRejection(tx, claimed.messageId);
       await auditWorkerEvent(tx, claimed.messageId,
         unknown ? 'OUTBOUND_SEND_OUTCOME_UNKNOWN' : retry ? 'OUTBOUND_SEND_RETRY_SCHEDULED' : 'OUTBOUND_MESSAGE_FAILED',
         { reason: result.code, attempt: claimed.attemptNo });

@@ -11,7 +11,8 @@ export type Sender = {
   supportsTemplate?: boolean;
   requiresTemplate: boolean;
 };
-export type SenderSelection = { sender: Sender; reason: string } | { sender: null; reason: string };
+/** `selected` is the chosen number even while it cannot be used, so its identity can be told apart from its readiness. */
+export type SenderSelection = { sender: Sender; reason: string } | { sender: null; reason: string; selected?: Sender };
 
 function senderProblem(sender: Sender, branchId: string): string | null {
   if (!sender.branchIds.includes(branchId)) return 'SENDER_OUT_OF_SCOPE';
@@ -35,13 +36,13 @@ export function resolveSender(input: {
     const sender = byId(configured);
     if (!sender) return { sender: null, reason: input.pinnedSenderId ? 'PINNED_SENDER_MISSING' : 'CONFIGURED_SENDER_MISSING' };
     const problem = senderProblem(sender, input.branchId);
-    if (problem) return { sender: null, reason: input.pinnedSenderId ? `PINNED_${problem}` : problem };
+    if (problem) return { sender: null, reason: input.pinnedSenderId ? `PINNED_${problem}` : problem, selected: sender };
     return { sender, reason: input.pinnedSenderId ? 'PINNED' : input.campaignOverrideId ? 'CAMPAIGN_OVERRIDE' : 'BRANCH_DEFAULT' };
   }
   const shared = input.senders.filter((sender) => sender.sharedFallbackBranchIds.includes(input.branchId));
   if (shared.length !== 1) return { sender: null, reason: shared.length ? 'SHARED_FALLBACK_AMBIGUOUS' : 'NO_SENDER' };
   const problem = senderProblem(shared[0]!, input.branchId);
-  return problem ? { sender: null, reason: problem } : { sender: shared[0]!, reason: 'SHARED_FALLBACK' };
+  return problem ? { sender: null, reason: problem, selected: shared[0]! } : { sender: shared[0]!, reason: 'SHARED_FALLBACK' };
 }
 
 function localMinute(instant: Date, timezone: string): number {
@@ -72,6 +73,8 @@ export function evaluateSend(input: {
   consentStatus: 'GRANTED' | 'REVOKED' | 'UNKNOWN';
   doNotContact: boolean;
   consentRequired: boolean;
+  stopRequestOpen?: boolean;
+  marketing?: { permission: 'GRANTED' | 'REVOKED' | 'UNKNOWN'; stoppedAtProvider: boolean } | null;
   sender: Sender;
   templateId?: string | null;
   timezone: string;
@@ -95,6 +98,11 @@ export function evaluateSend(input: {
   }
   if (input.doNotContact || input.consentStatus === 'REVOKED') return { allowed: false, reason: 'DO_NOT_CONTACT' };
   if (input.consentRequired && input.consentStatus !== 'GRANTED') return { allowed: false, reason: 'CONSENT_REQUIRED' };
+  if (input.stopRequestOpen && input.author !== 'HUMAN') return { allowed: false, reason: 'STOP_REQUEST_PENDING' };
+  // Only a marketing template needs the second permission. The provider's own switch covers marketing alone.
+  if (input.marketing && (input.marketing.stoppedAtProvider || input.marketing.permission === 'REVOKED'))
+    return { allowed: false, reason: 'MARKETING_STOPPED_BY_CUSTOMER' };
+  if (input.marketing && input.marketing.permission !== 'GRANTED') return { allowed: false, reason: 'MARKETING_CONSENT_REQUIRED' };
   if (input.sender.requiresTemplate && !input.templateId) return { allowed: false, reason: 'TEMPLATE_REQUIRED' };
   if (input.templateId && !input.sender.supportsTemplate) return { allowed: false, reason: 'TEMPLATE_NOT_SUPPORTED' };
   if (!allowedAt(now, input.timezone, input.sendingWindow)) return { allowed: false, reason: 'OUTSIDE_SENDING_WINDOW' };

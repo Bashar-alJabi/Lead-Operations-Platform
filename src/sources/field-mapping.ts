@@ -3,9 +3,12 @@ import { HttpError,type Principal } from '../security.js';
 import type { Database } from '../db.js';
 import { validateFieldValue,type FieldType,type FieldOption,type FieldValidation } from '../fields.js';
 import type { SourceQuestion } from './meta-provider.js';
+import { plainText } from '../messaging/stop-request.js';
+import type { PermissionAnswer } from '../messaging/consent.js';
 export const sourceTransforms=['TEXT','NUMBER','BOOLEAN','LIST','CURRENCY'] as const;
 export type SourceTransform=typeof sourceTransforms[number];
-export type MappingEntry={ sourceKey:string;kind:'CONTACT_NAME'|'CONTACT_PHONE'|'CONTACT_EMAIL'|'LEAD_FIELD';fieldId?:string;
+export const sourceMappingKinds=['CONTACT_NAME','CONTACT_PHONE','CONTACT_EMAIL','LEAD_FIELD','REPLY_PERMISSION','MARKETING_PERMISSION'] as const;
+export type MappingEntry={ sourceKey:string;kind:typeof sourceMappingKinds[number];fieldId?:string;
   transform:SourceTransform;optionMap:{ source:string;target:string }[] };
 export type MappingTarget={ id:string;key:string;label:string;field_type:FieldType;value_mode:string;options:FieldOption[];
   validation:FieldValidation;version:number;binding_version:number;required_stage:string };
@@ -42,6 +45,13 @@ export function validateMappingEntries(entries:MappingEntry[],questions:SourceQu
     if (e.kind!=='LEAD_FIELD' && e.fieldId) throw new HttpError(400,'SOURCE_MAPPING_TARGET_INVALID');
     const key=e.kind==='LEAD_FIELD' ? 'FIELD:'+e.fieldId : e.kind;
     if (used.has(key)) throw new HttpError(400,'SOURCE_MAPPING_DUPLICATE_TARGET');used.add(key);
+    if (permissionScope(e)) {
+      // A permission is never guessed from an answer: whoever publishes the mapping states what each answer means.
+      if (e.transform!=='TEXT') throw new HttpError(400,'SOURCE_MAPPING_TRANSFORM_INVALID');
+      if (!e.optionMap.some((o)=>o.target==='GRANTED') || e.optionMap.some((o)=>!['GRANTED','REVOKED'].includes(o.target) || !plainText(o.source))
+        || new Set(e.optionMap.map((o)=>plainText(o.source))).size!==e.optionMap.length) throw new HttpError(400,'SOURCE_PERMISSION_ANSWERS_REQUIRED');
+      continue;
+    }
     const target=e.kind==='LEAD_FIELD' ? byId.get(e.fieldId!) : null;
     if (e.kind==='LEAD_FIELD' && (!target || !['SOURCE','MANUAL'].includes(target.value_mode) || target.field_type==='CALCULATED')) throw new HttpError(404,'SOURCE_MAPPING_TARGET_NOT_FOUND');
     const type=target?.field_type ?? (e.kind==='CONTACT_PHONE' ? 'PHONE' : e.kind==='CONTACT_EMAIL' ? 'EMAIL' : 'TEXT');
@@ -57,6 +67,7 @@ export function validateMappingEntries(entries:MappingEntry[],questions:SourceQu
   if (questions.some((q)=>q.key && !entries.some((e)=>e.sourceKey===q.key))) warnings.add('SOURCE_QUESTION_UNMAPPED');
   return [...warnings];
 }
+const permissionScope=(e:MappingEntry):PermissionAnswer['scope']|null=>e.kind==='REPLY_PERMISSION' ? 'REPLY' : e.kind==='MARKETING_PERMISSION' ? 'MARKETING' : null;
 export function suggestMapping(question:SourceQuestion,targets:MappingTarget[]):Pick<MappingEntry,'kind'|'fieldId'|'transform'>|null {
   if (!question.key) return null;const key=question.key.normalize('NFKC').toLowerCase().replace(/[\s-]+/g,'_');
   const contact:Record<string,MappingEntry['kind']>={ full_name:'CONTACT_NAME',name:'CONTACT_NAME',phone_number:'CONTACT_PHONE',phone:'CONTACT_PHONE',email:'CONTACT_EMAIL' };
@@ -77,11 +88,21 @@ function convert(entry:MappingEntry,values:string[],target:MappingTarget|null):u
   return entry.transform==='CURRENCY' ? { amount:Number(value),currency:target!.validation.currency } : Number(value);
 }
 export function previewSourceMapping(entries:MappingEntry[],questions:SourceQuestion[],targets:MappingTarget[],values:SourceValue[],requiredIds:string[]) {
-  const warnings=validateMappingEntries(entries,questions,targets);const source=new Map<string,string[]>();
+  const warnings=validateMappingEntries(entries,questions,targets);const permissions:PermissionAnswer[]=[];const source=new Map<string,string[]>();
   for (const v of values) { if (source.has(v.key)) throw new HttpError(400,'SOURCE_MAPPING_DUPLICATE_INPUT');source.set(v.key,v.values); }
   const byId=new Map(targets.map((t)=>[t.id,t]));const contact:Partial<Record<'name'|'phone'|'email',string>>={};
   const fields:{ fieldId:string;value:unknown }[]=[];const errors:{ sourceKey:string|null;code:string }[]=[];
   for (const entry of entries) {
+    const scope=permissionScope(entry);
+    if (scope) {
+      const given=(source.get(entry.sourceKey) ?? []).map((v)=>v.trim()).filter(Boolean);
+      const answers=new Set(given.map((v)=>entry.optionMap.find((o)=>plainText(o.source)===plainText(v))?.target));
+      const answer=answers.size===1 ? [...answers][0] : answers.has('REVOKED') ? 'REVOKED' : undefined;
+      if (answer) permissions.push({ scope,answer:answer as PermissionAnswer['answer'],
+        evidence:`${questions.find((q)=>q.key===entry.sourceKey)?.label ?? entry.sourceKey}: ${given.join(', ')}`.slice(0,2000) });
+      else if (given.length) warnings.push('SOURCE_PERMISSION_ANSWER_UNMAPPED');
+      continue;
+    }
     const target=entry.kind==='LEAD_FIELD' ? byId.get(entry.fieldId!)! : null;
     try {
       const converted=convert(entry,source.get(entry.sourceKey) ?? [],target);if (converted===null) continue;
@@ -92,5 +113,5 @@ export function previewSourceMapping(entries:MappingEntry[],questions:SourceQues
     } catch (error) { if (!(error instanceof HttpError)) throw error;errors.push({ sourceKey:entry.sourceKey,code:error.code }); }
   }
   if (requiredIds.some((id)=>!fields.some((f)=>f.fieldId===id))) errors.push({ sourceKey:null,code:'SOURCE_REQUIRED_VALUE_MISSING' });
-  return { valid:errors.length===0,contact,fields,errors,warnings };
+  return { valid:errors.length===0,contact,fields,permissions,errors,warnings };
 }

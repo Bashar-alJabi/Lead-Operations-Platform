@@ -17,6 +17,8 @@ export async function approvedConversationReadContext(tx:postgres.TransactionSql
   if(!user)throw new HttpError(403,'AI_COPILOT_ACCESS_REVOKED');
   return { b,c,lead,cv };
 }
+/** Campaign settings count by their approved fingerprint, so a momentary health change does not discard a summary. */
+export function copilotContextHash(context:{ campaignContext:{ hash:string } }) { return effectiveConfigHash({ ...context,campaignContext:context.campaignContext.hash }); }
 export async function trustedCopilotSnapshot(tx:postgres.TransactionSql,actor:Principal,conversationId:string,sessionId:string,explain=false) {
   const { b,c,lead,cv }=await approvedConversationReadContext(tx,actor,conversationId,sessionId);
   if(!b.active)throw new HttpError(409,'BRANCH_DISABLED');
@@ -27,6 +29,6 @@ export async function trustedCopilotSnapshot(tx:postgres.TransactionSql,actor:Pr
   const summaryContext=(await tx`SELECT ai_copilot_summary_context(${conversationId}) AS context`)[0]!.context;
   const context={ kind:'COPILOT_SUMMARY',invoker:{ id:actor.id,role:actor.role,branchId:actor.branchId },campaignContext,summaryContext,
     ...(explain ? {copilotTask:'EXPLAIN' as const} : {}) };
-  return { context,hash:effectiveConfigHash(context),lead,c,b,cv };
+  return { context,hash:copilotContextHash(context),lead,c,b,cv };
 }
 export type CopilotContext=Awaited<ReturnType<typeof trustedCopilotSnapshot>>['context'];

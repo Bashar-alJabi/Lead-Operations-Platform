@@ -4,13 +4,13 @@ import { HttpError,principalFromRequest,type Principal } from '../security.js';
 import { sourceCampaign,sourceFormForBranch,sourceFormAvailable,sourceBindingIssues } from '../sources/bindings.js';
 import { campaignIntakeFlowReady,sourceBindingRows } from '../sources/readiness.js';
 import { requireSourceSession } from '../sources/catalog-sync.js';
-import { sourceTransforms,sourceCatalogHash,mappingTargetHash,mappingTargets,validateMappingEntries,previewSourceMapping,suggestMapping,
+import { sourceMappingKinds,sourceTransforms,sourceCatalogHash,mappingTargetHash,mappingTargets,validateMappingEntries,previewSourceMapping,suggestMapping,
   type MappingEntry,type MappingTarget,type SourceValue } from '../sources/field-mapping.js';
 import type { SourceQuestion } from '../sources/meta-provider.js';
 const uuid={ type:'string',format:'uuid' } as const;
 const params={ type:'object',additionalProperties:false,required:['id','bindingId'],properties:{ id:uuid,bindingId:uuid } } as const;
 const entries={ type:'array',maxItems:100,items:{ type:'object',additionalProperties:false,required:['sourceKey','kind','transform','optionMap'],properties:{
-  sourceKey:{ type:'string',minLength:1,maxLength:200 },kind:{ enum:['CONTACT_NAME','CONTACT_PHONE','CONTACT_EMAIL','LEAD_FIELD'] },fieldId:uuid,
+  sourceKey:{ type:'string',minLength:1,maxLength:200 },kind:{ enum:sourceMappingKinds },fieldId:uuid,
   transform:{ enum:sourceTransforms },optionMap:{ type:'array',maxItems:100,items:{ type:'object',additionalProperties:false,required:['source','target'],
     properties:{ source:{ type:'string',minLength:1,maxLength:512 },target:{ type:'string',minLength:1,maxLength:100 } } } },
 } } } as const;

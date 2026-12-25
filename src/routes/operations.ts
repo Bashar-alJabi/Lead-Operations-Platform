@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, requireBranch, requireLead, requireRole } from '../security.js';
 import { routeLead } from '../routing.js';
+import { capturePermissions, manualPermissionAnswers, manualPermissionSchema, type ManualPermission } from '../messaging/consent.js';
 import { recordLeadIntakeOrigin } from '../lead-intake-origin.js';
 import { currentPaymentSession } from '../payments/access.js';
 import { decodeCursor, encodeCursor, timestampPage } from '../pagination.js';
@@ -59,7 +60,7 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
     reply.code(201); return { id: rows[0]!.id };
   });
 
-  app.post<{ Body: { requestId?: string; branchId: string; campaignId: string; contact: { name: string; phone?: string; email?: string }; fields?: ManualFieldInput[] } }>('/api/leads', {
+  app.post<{ Body: { requestId?: string; branchId: string; campaignId: string; contact: { name: string; phone?: string; email?: string }; fields?: ManualFieldInput[]; permission?: ManualPermission } }>('/api/leads', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['branchId','campaignId','contact'], properties: {
       requestId: { type:'string', format:'uuid' }, branchId: { type: 'string', format: 'uuid' }, campaignId: { type: 'string', format: 'uuid' },
       contact: { type: 'object', additionalProperties: false, required: ['name'], properties: {
@@ -68,11 +69,13 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
       fields: { type: 'array', maxItems: maxManualFields, items: { type: 'object', additionalProperties: false, required: ['fieldId','value'], properties: {
         fieldId: { type: 'string', format: 'uuid' }, value: {},
       } } },
+      permission: manualPermissionSchema,
     } } },
   }, async (request, reply) => {
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     requireBranch(actor, request.body.branchId);
+    const answers = manualPermissionAnswers(request.body.permission);
     const normalized = normalizeContact(request.body.contact);
     const result = await db.begin(async (tx) => {
       // Serialize intake against deactivation so a request checked earlier cannot create a lead afterward.
@@ -100,7 +103,7 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
         const review = await tx`INSERT INTO source_submission
           (organization_id, branch_id, campaign_id, source_kind, raw_payload, state, failure_code)
           VALUES (${actor.organizationId}, ${request.body.branchId}, ${campaign.id}, 'MANUAL',
-            ${tx.json({ contact: request.body.contact, fields: request.body.fields ?? [], candidateContactIds: matches.map((item) => item.id) })}, 'NEEDS_ATTENTION', ${reason})
+            ${tx.json({ contact: request.body.contact, fields: request.body.fields ?? [], permission: request.body.permission ?? null, candidateContactIds: matches.map((item) => item.id) })}, 'NEEDS_ATTENTION', ${reason})
           RETURNING id`;
         await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id, detail)
           VALUES (${actor.organizationId}, ${request.body.branchId}, ${actor.id}, 'CONTACT_MATCH_REVIEW_CREATED', 'SOURCE_SUBMISSION', ${review[0]!.id}, ${tx.json({ reason })})`;
@@ -120,6 +123,8 @@ export function registerOperationsRoutes(app: FastifyInstance, db: Database): vo
       await storeManualFieldValues(tx, leadId, actor.id, fieldValues);
       const intakeSubmission = (await tx`INSERT INTO source_submission (organization_id, branch_id, campaign_id, lead_id, source_kind, raw_payload, state)
         VALUES (${actor.organizationId}, ${request.body.branchId}, ${campaign.id}, ${leadId}, 'MANUAL', ${tx.json({ contact: request.body.contact, fields: request.body.fields ?? [] })}, 'PROCESSED') RETURNING id`)[0]!;
+      await capturePermissions(tx, { organizationId: actor.organizationId, branchId: request.body.branchId, contactId, leadId, submissionId: intakeSubmission.id,
+        origin: 'STAFF', source: 'MANUAL_ENTRY', givenAt: null, actor, answers });
       await tx`INSERT INTO lead_activity (lead_id, actor_user_id, event_type) VALUES (${leadId}, ${actor.id}, 'LEAD_CREATED')`;
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id)
         VALUES (${actor.organizationId}, ${request.body.branchId}, ${actor.id}, 'LEAD_CREATED', 'LEAD', ${leadId})`;

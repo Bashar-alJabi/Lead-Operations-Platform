@@ -3,6 +3,7 @@ import { changeLeadLifecycle } from '../lead-lifecycle.js';
 import type { Database } from '../db.js';
 import { HttpError, type Principal } from '../security.js';
 import { MediaError, parseInboundMedia } from '../media/validation.js';
+import { applyStopRequest } from './stop-request.js';
 import { processOneIntegrationEvent } from './event-processing.js';
 import { parseInboundQuickReply } from './quick-replies.js';
 import { parseTextTemplate } from './approved-template.js';
@@ -129,10 +130,27 @@ export type InboundDecision = { actor: Principal; leadId?: string; conversationI
   participant?: { phone: string; reason: string };
   // The reviewer's session, when the chosen Lead has ended and must be reopened in the same step.
   reopenSession?: string };
-export async function processInboundEvent(tx: postgres.TransactionSql, eventId: string,
-  decision?: InboundDecision): Promise<{
-    state: string; reason?: string; leadId?: string; conversationId?: string; messageId?: string; existing?: boolean;
-  }> {
+type InboundResult = { state: string; reason?: string; leadId?: string; conversationId?: string; messageId?: string; existing?: boolean };
+
+export async function processInboundEvent(tx: postgres.TransactionSql, eventId: string, decision?: InboundDecision): Promise<InboundResult> {
+  const result = await attachInboundEvent(tx, eventId, decision);
+  // A clear request to stop counts even while a manager still has to choose where the message belongs.
+  if (result.state === 'NEEDS_ATTENTION') await recordUnattachedStop(tx, eventId);
+  return result;
+}
+
+async function recordUnattachedStop(tx: postgres.TransactionSql, eventId: string): Promise<void> {
+  const [event] = await tx`SELECT e.participant_ref, e.payload->'message' AS message, ic.organization_id, ic.branch_id
+    FROM integration_event e JOIN integration_connection ic ON ic.id = e.connection_id WHERE e.id = ${eventId}`;
+  const body = event?.message?.type === 'button' ? event.message.button?.text : event?.message?.text?.body;
+  if (!event?.participant_ref || typeof body !== 'string') return;
+  const contacts = await tx`SELECT id FROM contact WHERE organization_id = ${event.organization_id}
+    AND phone_normalized = ${event.participant_ref} LIMIT 2`;
+  if (contacts.length === 1) await applyStopRequest(tx, { organizationId: event.organization_id, branchId: event.branch_id,
+    contactId: contacts[0]!.id, eventId, conversationId: null, messageId: null, body });
+}
+
+async function attachInboundEvent(tx: postgres.TransactionSql, eventId: string, decision?: InboundDecision): Promise<InboundResult> {
   const stored = (await tx`SELECT id, connection_id, sender_id, participant_ref, payload,
       event_kind, state, failure_code, lead_id, conversation_id
     FROM integration_event WHERE id = ${eventId} FOR UPDATE`)[0] as (EventRow & { event_kind: string }) | undefined;
@@ -431,8 +449,12 @@ export async function processInboundEvent(tx: postgres.TransactionSql, eventId: 
     resolved_at = now() WHERE id = ${event.id}`;
   if(returningLead)await tx`INSERT INTO messaging_returning_lead_reopen(event_id,conversation_id)
     VALUES(${event.id},${conversationId})`;
+  const messageId = inserted[0]?.id as string | undefined;
+  const subject = messageId ? (await tx`SELECT organization_id, branch_id, contact_id FROM lead WHERE id = ${leadId}`)[0]! : null;
+  const stopped = subject !== null && await applyStopRequest(tx, { organizationId: subject.organization_id, branchId: subject.branch_id,
+    contactId: subject.contact_id, eventId: event.id, conversationId, messageId: messageId!, body });
   // Preserve active AI only for a newly eligible implemented tool path. Diagnostic attention never grants execution.
-  const admission=(await tx`WITH source AS (SELECT ai_customer_proposal_context(${event.id}) AS context)
+  const admission=stopped ? {after_return:false,allowed:false} : (await tx`WITH source AS (SELECT ai_customer_proposal_context(${event.id}) AS context)
     SELECT ai_inbound_after_control_return(${event.id}) AS after_return,
       ai_qualification_admissible(context) OR ai_handoff_admissible(context) OR ai_send_admissible(context) AS allowed FROM source`)[0]!;
   if (admission.after_return && !admission.allowed) await tx`UPDATE operational_conversation SET

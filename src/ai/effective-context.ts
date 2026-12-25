@@ -25,11 +25,11 @@ export async function effectiveCampaignContext(tx:postgres.TransactionSql,organi
       if(!behavior.effective.handoff)blockers.push('AI_HANDOFF_POLICY_REQUIRED');
       // Missing returning-contact rules default to manual review.
       if(!b.active)blockers.push('BRANCH_DISABLED');if(!c.ai_config.enabled)blockers.push('AI_DISABLED');if(!effective.language)blockers.push('AI_LANGUAGE_REQUIRED');
-      const profiles:Record<string,unknown>={};
+      const profiles:Record<string,unknown>={},approvedProfiles:Record<string,unknown>={};
       for(const task of aiTasks) {
-        const pid=effective.profiles[task];if(!pid) { profiles[task]=null;if(task==='CONVERSATION')blockers.push('AI_CONVERSATION_PROFILE_REQUIRED');continue; }
+        const pid=effective.profiles[task];approvedProfiles[task]=pid ? await profileIdentity(tx,b.id,pid) : null;if(!pid) { profiles[task]=null;if(task==='CONVERSATION')blockers.push('AI_CONVERSATION_PROFILE_REQUIRED');continue; }
         if(!(await tx`SELECT ai_operational_profile_usable(${b.id},${pid},${task}) AS usable`)[0]!.usable) { profiles[task]={ id:pid,available:false };blockers.push('AI_PROFILE_UNAVAILABLE:'+task);continue; }
-        const row=(await tx`SELECT p.id,p.task,p.model_id,p.max_output_tokens,p.version AS profile_version,c.id AS connection_id,c.version AS connection_version,c.provider,c.capabilities->>'catalogVersion' AS catalog_version,p.branch_id IS NULL AS shared
+        const row=(await tx`SELECT p.id,p.task,p.model_id,p.max_output_tokens,p.reasoning_effort,p.version AS profile_version,c.id AS connection_id,c.version AS connection_version,c.provider,c.capabilities->>'catalogVersion' AS catalog_version,p.branch_id IS NULL AS shared
           FROM ai_model_profile p JOIN integration_connection c ON c.id=p.connection_id WHERE p.id=${pid}`)[0]!;
         const grant=row.shared ? (await tx`SELECT version FROM ai_connection_branch_use WHERE connection_id=${row.connection_id} AND branch_id=${b.id} AND active FOR SHARE`)[0]?.version : null;
         profiles[task]={ ...row,grant_version:grant,available:true,inferenceVerified:false };
@@ -61,7 +61,20 @@ export async function effectiveCampaignContext(tx:postgres.TransactionSql,organi
         behavior:{ ...behavior,branchVersion:behaviorBranch.version,campaignVersion:behaviorCampaign.version,mandatoryHandoffTriggers:aiMandatoryHandoffTriggers },
         messaging:{ timezone:c.follow_up_timezone??b.timezone,branchPolicyVersion:b.messaging_policy_version,campaignPolicyVersion:c.version,window:c.messaging_policy?.sendingWindow ?? (b.messaging_window?.start ? b.messaging_window : null),maxAttempts:c.messaging_policy?.maxAttempts ?? null,minIntervalSeconds:c.messaging_policy?.minIntervalSeconds ?? null,
           newConversationSender:sender.sender ?? null,resolutionReason:sender.reason,consentRequired:true },toolPolicy,allowedTools:toolPolicy.allowedTools,blockers };
-  return { ...snapshot,hash:effectiveConfigHash(snapshot),previewOnly:true,assistantReady:false,inferenceVerified:false };
+  // What a person approves is configuration that only an edit can change. Readiness (sender health, connection state,
+  // catalog checks) changes by itself with normal traffic, so it stays out of the fingerprint and is checked at every use.
+  const { blockers:_readiness,profiles:_available,messaging,handoffTarget,...configured }=snapshot;
+  const { newConversationSender:_sender,resolutionReason:_reason,...policy }=messaging,chosen=sender.sender ?? sender.selected;
+  const approved={ ...configured,schema:2,profiles:approvedProfiles,handoffTarget:handoffTarget && { id:handoffTarget.id,role:handoffTarget.role },
+    messaging:{ ...policy,sender:chosen ? { id:chosen.id,connectionId:chosen.connectionId,branchIds:chosen.branchIds,sharedFallbackBranchIds:chosen.sharedFallbackBranchIds,
+      supportsText:chosen.supportsText,supportsTemplate:chosen.supportsTemplate,requiresTemplate:chosen.requiresTemplate } : null } };
+  return { ...snapshot,hash:effectiveConfigHash(approved),previewOnly:true,assistantReady:false,inferenceVerified:false };
+}
+/** The chosen model setup by identity and version, whether or not it can be used at this moment. */
+async function profileIdentity(tx:postgres.TransactionSql,branchId:string,profileId:string) {
+  return (await tx`SELECT p.id,p.model_id,p.max_output_tokens,p.reasoning_effort,p.version,c.id AS connection_id,c.version AS connection_version,c.provider,g.version AS grant_version
+    FROM ai_model_profile p JOIN integration_connection c ON c.id=p.connection_id
+    LEFT JOIN ai_connection_branch_use g ON p.branch_id IS NULL AND g.connection_id=c.id AND g.branch_id=${branchId} WHERE p.id=${profileId}`)[0] ?? null;
 }
 export type EffectiveCampaignContext=Awaited<ReturnType<typeof effectiveCampaignContext>>;
 

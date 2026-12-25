@@ -1234,7 +1234,7 @@ test('browser prepares scoped payment messages without overwriting drafts, sends
   const origin='http://127.0.0.1:4100';const lr='/api/leads/'+fixture.mediaLeadId;const requests=lr+'/payment-link-requests';
   async function rootPost(path:string,data:object) { const r=await rootPage.request.post(path,{ data,headers:{ origin } });expect(r.ok(),await r.text()).toBe(true);return r.json(); }
   async function setDnc(value:boolean) { const c=(await (await rootPage.request.get(lr+'/messaging-consent')).json());
-    const r=await rootPage.request.put(lr+'/messaging-consent',{ data:{ version:c.version,status:'GRANTED',doNotContact:value,source:'TEST',evidence:'Browser payment policy check' },headers:{ origin } });expect(r.ok(),await r.text()).toBe(true); }
+    const r=await rootPage.request.put(lr+'/messaging-consent',{ data:{ version:c.version,status:'GRANTED',doNotContact:value,source:'TEST',evidence:'Browser payment policy check '+c.version },headers:{ origin } });expect(r.ok(),await r.text()).toBe(true); }
   try {
     await control(rootPage,{ paymentChargesEnabled:true });
     const lead=(await (await rootPage.request.get(lr)).json()).lead;

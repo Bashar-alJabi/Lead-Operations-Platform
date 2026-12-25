@@ -5,10 +5,13 @@ import {validateFieldValue,type FieldType,type FieldOption,type FieldValidation}
 import {normalizeSourceContact,type NormalizedContact} from '../contacts.js';
 import {HttpError,type Principal} from '../security.js';
 import type {ImportFile} from './service.js';
+import type {PermissionAnswer} from '../messaging/consent.js';
 
-export type ImportMappingEntry={column:number;kind:'CONTACT_NAME'|'CONTACT_PHONE'|'CONTACT_EMAIL'|'LEAD_FIELD';fieldId?:string};
+export const importMappingKinds=['CONTACT_NAME','CONTACT_PHONE','CONTACT_EMAIL','LEAD_FIELD','REPLY_PERMISSION','MARKETING_PERMISSION'] as const;
+// A permission column carries the importer's statement of where the customers' answers come from.
+export type ImportMappingEntry={column:number;kind:typeof importMappingKinds[number];fieldId?:string;evidence?:string};
 export type ImportMappingTarget={id:string;key:string;label:string;field_type:FieldType;value_mode:string;options:FieldOption[];validation:FieldValidation;required_stage:string};
-export type MappedRow={rowNumber:number;valid:boolean;contact:NormalizedContact|null;fields:{fieldId:string;value:postgres.JSONValue}[];errors:{column:number|null;code:string}[]};
+export type MappedRow={rowNumber:number;valid:boolean;contact:NormalizedContact|null;fields:{fieldId:string;value:postgres.JSONValue}[];permissions:PermissionAnswer[];errors:{column:number|null;code:string}[]};
 
 // Same typed domain validator as individual Fields and source intake. No locale guesses or formula evaluation.
 export function convertImportCell(raw:string|null,type:FieldType,validation:FieldValidation):unknown{
@@ -28,14 +31,24 @@ export function validateImportMapping(entries:ImportMappingEntry[],width:number,
  const columns=new Set<number>(),used=new Set<string>(),byId=new Map(targets.map(t=>[t.id,t]));
  for(const e of entries){
   if(!Number.isInteger(e.column)||e.column<0||e.column>=width||columns.has(e.column))throw new HttpError(400,'IMPORT_MAPPING_COLUMN_INVALID');columns.add(e.column);
-  if(!['CONTACT_NAME','CONTACT_PHONE','CONTACT_EMAIL','LEAD_FIELD'].includes(e.kind)||e.kind!=='LEAD_FIELD'&&e.fieldId)throw new HttpError(400,'IMPORT_MAPPING_TARGET_INVALID');
+  if(!importMappingKinds.includes(e.kind)||e.kind!=='LEAD_FIELD'&&e.fieldId||!permissionScope(e)&&e.evidence!==undefined)throw new HttpError(400,'IMPORT_MAPPING_TARGET_INVALID');
+  if(permissionScope(e)&&(e.evidence?.trim().length??0)<10)throw new HttpError(400,'IMPORT_PERMISSION_EVIDENCE_REQUIRED');
   const key=e.kind==='LEAD_FIELD'?'FIELD:'+e.fieldId:e.kind;if(used.has(key))throw new HttpError(400,'IMPORT_MAPPING_DUPLICATE_TARGET');used.add(key);
   if(e.kind==='LEAD_FIELD'&&!byId.has(e.fieldId!))throw new HttpError(404,'IMPORT_MAPPING_FIELD_NOT_AVAILABLE');
  }
 }
+const permissionScope=(e:ImportMappingEntry):PermissionAnswer['scope']|null=>e.kind==='REPLY_PERMISSION'?'REPLY':e.kind==='MARKETING_PERMISSION'?'MARKETING':null;
+// "false" or an empty cell only means that nothing was agreed. A customer who said no is written as "refused".
+export function importPermissions(cells:(string|null)[],entries:ImportMappingEntry[],headers:string[]=[]):PermissionAnswer[]{
+ return entries.flatMap(e=>{const scope=permissionScope(e),value=cells[e.column]?.trim().toLowerCase()??'';if(!scope||value===''||value==='false')return [];
+  if(value!=='true'&&value!=='refused')throw new HttpError(400,'IMPORT_PERMISSION_VALUE_INVALID');
+  return [{scope,answer:value==='true'?'GRANTED':'REVOKED',evidence:`${e.evidence!.trim()} (${headers[e.column]??e.column+1}: ${value})`}];});
+}
 export function mapImportRow(rowNumber:number,cells:(string|null)[],entries:ImportMappingEntry[],targets:ImportMappingTarget[],missingRequired:boolean):MappedRow{
- const byId=new Map(targets.map(t=>[t.id,t])),contact:Partial<Record<'name'|'phone'|'email',string>>={},fields:MappedRow['fields']=[],errors:MappedRow['errors']=[];
- for(const e of entries){const target=e.kind==='LEAD_FIELD'?byId.get(e.fieldId!)!:null;
+ const byId=new Map(targets.map(t=>[t.id,t])),contact:Partial<Record<'name'|'phone'|'email',string>>={},fields:MappedRow['fields']=[],permissions:PermissionAnswer[]=[],errors:MappedRow['errors']=[];
+ for(const e of entries){
+  if(permissionScope(e)){try{permissions.push(...importPermissions(cells,[e]));}catch(e2){if(!(e2 instanceof HttpError))throw e2;errors.push({column:e.column,code:e2.code});}continue;}
+  const target=e.kind==='LEAD_FIELD'?byId.get(e.fieldId!)!:null;
   try{
    const type=target?.field_type??(e.kind==='CONTACT_PHONE'?'PHONE':e.kind==='CONTACT_EMAIL'?'EMAIL':'TEXT');
    const validation=target?.validation??{maxLength:e.kind==='CONTACT_NAME'?200:e.kind==='CONTACT_PHONE'?50:320};
@@ -47,7 +60,7 @@ export function mapImportRow(rowNumber:number,cells:(string|null)[],entries:Impo
  }
  if(missingRequired||targets.some(t=>t.required_stage==='LEAD_CREATION'&&!fields.some(f=>f.fieldId===t.id)))errors.push({column:null,code:'IMPORT_REQUIRED_VALUE_MISSING'});
  let normalized:NormalizedContact|null=null;try{normalized=normalizeSourceContact(contact);}catch(e){if(!(e instanceof HttpError))throw e;errors.push({column:null,code:e.code});}
- return {rowNumber,valid:!errors.length,contact:normalized,fields,errors};
+ return {rowNumber,valid:!errors.length,contact:normalized,fields,permissions,errors};
 }
 export async function importMappingHash(tx:postgres.TransactionSql,fileId:string):Promise<string>{return(await tx`SELECT lead_import_mapping_config(j) hash FROM lead_import_file j WHERE id=${fileId}`)[0]!.hash;}
 export async function importMappingTargets(tx:postgres.TransactionSql,j:ImportFile,ids:string[]):Promise<ImportMappingTarget[]>{

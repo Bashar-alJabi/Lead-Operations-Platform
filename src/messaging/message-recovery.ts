@@ -24,6 +24,13 @@ export function messageRecoveryBlock(facts: RecoveryFacts, actorId: string): str
   return null;
 }
 
+/** What is known for certain: staff may send again only what never left. */
+export function messageOutcome(facts: RecoveryFacts): 'WAITING' | 'NOT_SENT' | 'ACCEPTED' | 'UNCERTAIN' {
+  if (facts.provider_message_id !== null || facts.sent_at !== null || facts.has_delivery_event) return 'ACCEPTED';
+  if (facts.delivery_state === 'QUEUED') return 'WAITING';
+  return facts.delivery_state === 'FAILED' && !facts.unsafe_attempt && facts.delivery_rank === 0 ? 'NOT_SENT' : 'UNCERTAIN';
+}
+
 export async function recoverOutboundMessage(db: Database, input: {
   actor: Principal; conversationId: string; messageId: string; version: number; reason: string;
 }): Promise<{ deliveryState: 'QUEUED'; recoveryVersion: number; recoveryId: string }> {

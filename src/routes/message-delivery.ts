@@ -3,7 +3,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError, lockCurrentSession, principalFromRequest, type Principal } from '../security.js';
 import { recheckedOnHumanSend } from '../messaging/attention.js';
-import { messageRecoveryBlock, recoverOutboundMessage, type RecoveryFacts } from '../messaging/message-recovery.js';
+import { messageOutcome, messageRecoveryBlock, recoverOutboundMessage, type RecoveryFacts } from '../messaging/message-recovery.js';
 import { resolveConfiguredSender } from '../messaging/sender-resolution.js';
 
 const params = { type: 'object', additionalProperties: false, required: ['id', 'messageId'], properties: {
@@ -55,6 +55,7 @@ export function registerMessageDeliveryRoutes(app: FastifyInstance, db: Database
         ? await resolveConfiguredSender(tx, {organizationId: actor.organizationId, branchId: cv.branch_id,
           campaignId: cv.campaign_id, pinnedSenderId: cv.sender_id}) : null;
       return { deliveryState: row.delivery_state, errorCode: row.last_error_code,
+        outcome: row.direction === 'OUTBOUND' ? messageOutcome(row as RecoveryFacts) : null,
         providerMessageId: row.provider_message_id, sentAt: row.sent_at, providerUpdatedAt: row.delivery_provider_at,
         queue: row.job_status ? { state: row.job_status, attempts: row.attempts, maxAttempts: row.max_attempts,
           availableAt: row.run_after, lockedUntil: row.locked_until, errorCode: row.queue_error_code,

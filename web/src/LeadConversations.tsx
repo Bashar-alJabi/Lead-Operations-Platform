@@ -6,6 +6,7 @@ import { attentionReasonLabel } from './notification-attention.js';
 import { ExternalContact } from './ExternalContact.js';
 import { VoiceRecorder } from './VoiceRecorder.js';
 import { MessageDelivery } from './MessageDelivery';
+import { ContactPermission, StopRequestNotice, type ContactConsent } from './ContactPermission';
 import { reasonText } from './reason-text';
 import { TemplateButtons, type TemplateButton } from './TemplateButtons';
 import { MessageSourceReference, type SourceReference } from './MessageSourceReference';
@@ -32,8 +33,6 @@ type Conversation = { id: string; sender_id: string; sender_name: string; partic
   controller_type: string; controller_user_id: string | null; controller_name: string | null; state: string; version: number;
   needs_attention_reason: string | null; attention_blocks_reply?: boolean; started_at: string; ai_control_enabled?:boolean;
   archived?:boolean; origin_branch?:string|null; origin_campaign?:string|null };
-type Consent = { status: 'GRANTED'|'REVOKED'|'UNKNOWN'; do_not_contact: boolean; evidence: string | null;
-  source: string | null; updated_at: string | null; version: number; editable: boolean;unavailable_reason?:string|null };
 type Message = { id: string; direction: 'INBOUND'|'OUTBOUND'; author_type: string; body: string;
   message_kind: 'TEXT'|'TEMPLATE'|'ATTACHMENT'; attachment: Attachment | null;
   delivery_state: string; last_error_code: string | null; created_at: string;templateButtons:TemplateButton[];
@@ -51,8 +50,6 @@ const paymentLabels={
 const labels = {
   ar: { title: 'محادثات العميل', open: 'فتح محادثة WhatsApp', explain: 'فتح المحادثة يثبت رقم الإرسال ولا يرسل رسالة للعميل.',
     empty: 'لا توجد محادثات.', sender: 'الرقم المثبت', controller: 'المتحكم', state: 'الحالة', attention: 'تحتاج مراجعة', more: 'المزيد',
-    consent: 'إذن التواصل عبر WhatsApp', dnc: 'عدم التواصل', source: 'مصدر الإذن', evidence: 'دليل/مرجع الإذن',
-    save: 'حفظ الحالة', updated: 'آخر تحديث', shared: 'تعديل حالة Contact مشتركة متاح للمسؤول الأعلى فقط.',
     messages: 'الرسائل', showMessages: 'عرض الرسائل', send: 'وضع الرسالة في قائمة الإرسال', draft: 'نص الرسالة',
     queued: 'QUEUED تعني أن الرسالة محفوظة ولم يؤكد المزود إرسالها بعد.', noMessages: 'لا رسائل بعد.',
     customer: 'العميل', sendBlocked: 'يلزم متحكم بشري نشط ومحادثة بلا سبب مراجعة.',
@@ -61,8 +58,6 @@ const labels = {
   fr: { title: 'Conversations client', open: 'Ouvrir une conversation WhatsApp',
     explain: 'L’ouverture fixe le numéro d’envoi sans envoyer de message au client.', empty: 'Aucune conversation.',
     sender: 'Expéditeur fixé', controller: 'Contrôleur', state: 'État', attention: 'À examiner', more: 'Plus',
-    consent: 'Consentement WhatsApp', dnc: 'Ne pas contacter', source: 'Source', evidence: 'Preuve/référence',
-    save: 'Enregistrer', updated: 'Dernière mise à jour', shared: 'Seul le super administrateur peut modifier un contact partagé.',
     messages: 'Messages', showMessages: 'Voir les messages', send: 'Mettre en file d’envoi', draft: 'Texte du message',
     queued: 'QUEUED signifie que le message est enregistré ; l’envoi n’est pas confirmé.', noMessages: 'Aucun message.',
     customer: 'Client', sendBlocked: 'Un contrôleur humain actif et aucune alerte sont requis.',
@@ -71,8 +66,6 @@ const labels = {
   en: { title: 'Customer conversations', open: 'Open WhatsApp conversation',
     explain: 'Opening pins the sender and sends no customer message.', empty: 'No conversations.',
     sender: 'Pinned sender', controller: 'Controller', state: 'State', attention: 'Needs attention', more: 'More',
-    consent: 'WhatsApp consent', dnc: 'Do not contact', source: 'Consent source', evidence: 'Evidence/reference',
-    save: 'Save state', updated: 'Last updated', shared: 'Only the super admin can edit a shared contact.',
     messages: 'Messages', showMessages: 'View messages', send: 'Queue message', draft: 'Message text',
     queued: 'QUEUED means saved, not confirmed sent by the provider.', noMessages: 'No messages yet.',
     customer: 'Customer', sendBlocked: 'An active human controller and no attention flag are required.',
@@ -87,11 +80,8 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [consent, setConsent] = useState<Consent | null>(null);
-  const [status, setStatus] = useState<Consent['status']>('UNKNOWN');
-  const [doNotContact, setDoNotContact] = useState(false);
-  const [source, setSource] = useState('');
-  const [evidence, setEvidence] = useState('');
+  const [consent, setConsent] = useState<ContactConsent | null>(null);
+
   const selectedRef = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -181,9 +171,7 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
     return page.items;
   }
   async function loadConsent() {
-    const current = await api<Consent>(`/api/leads/${leadId}/messaging-consent`);
-    setConsent(current); setStatus(current.status); setDoNotContact(current.do_not_contact);
-    setSource(current.source ?? ''); setEvidence(current.evidence ?? '');
+    setConsent(await api<ContactConsent>(`/api/leads/${leadId}/messaging-consent`));
   }
   useEffect(() => {
     let active=true;
@@ -357,18 +345,9 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       setCloseReason('');onClosed();await load();
     }catch(failure){setError(String(failure));}finally{setBusy(false);}
   }
-  async function saveConsent() {
-    if (!consent) return;
-    setBusy(true); setError('');
-    try {
-      await api(`/api/leads/${leadId}/messaging-consent`, { method: 'PUT', body: JSON.stringify({
-        version: consent.version, status, doNotContact, source, evidence: evidence || null,
-      }) });
-      await loadConsent();
-    } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
-  }
   return <section className="panel conversation-panel"><h3>{t.title}</h3><p>{t.explain}</p>
     {error && <p role="alert" className="error">{error}</p>}
+    {consent && <StopRequestNotice consent={consent} locale={locale} api={api} onDecided={async () => { await Promise.all([loadConsent(), load()]); }} />}
     {paymentIntentId && <div className="panel payment-message-selection" ref={paymentPanelRef}><h4>{paymentLabels[locale].title}</h4><p>{paymentLabels[locale].note}</p>
       {paymentLink && <><p>{paymentLink.methodName} · <bdi>{paymentLink.amount} {paymentLink.currency}</bdi></p>
         {paymentLink.customerUrl ? <p style={{ overflowWrap:'anywhere' }}><bdi>{paymentLink.customerUrl}</bdi></p> : <p role="status">{paymentLabels[locale].unavailable}</p>}</>}
@@ -560,19 +539,6 @@ export function LeadConversations({ leadId, lifecycle, role, actorId, locale, ap
       </aside>}
       </div>
     </div>}
-    {consent && <div className="panel"><h4>{t.consent}</h4>
-      <p>{consent.status} · {t.dnc}: {consent.do_not_contact ? '✓' : '—'} · {t.updated}: {consent.updated_at ?? '—'}</p>
-      {consent.editable ? <form className="workflow-form" onSubmit={(event) => { event.preventDefault(); void saveConsent(); }}>
-        <label>{t.consent}<select value={status} onChange={(event) => setStatus(event.target.value as Consent['status'])}>
-          <option value="UNKNOWN">UNKNOWN</option><option value="GRANTED">GRANTED</option><option value="REVOKED">REVOKED</option></select></label>
-        <label className="check-row"><input type="checkbox" checked={doNotContact}
-          onChange={(event) => setDoNotContact(event.target.checked)} />{t.dnc}</label>
-        <label>{t.source}<input required minLength={3} maxLength={100} value={source}
-          onChange={(event) => setSource(event.target.value)} /></label>
-        <label>{t.evidence}<input required={status === 'GRANTED'} maxLength={2000} value={evidence}
-          onChange={(event) => setEvidence(event.target.value)} /></label>
-        <button disabled={busy}>{t.save}</button>
-      </form> : <p>{consent.unavailable_reason==='CONTACT_REQUIRED' ? (locale==='ar' ? 'بيانات Contact مطلوبة لإدارة إذن التواصل.' : locale==='fr' ? 'Un Contact est requis pour gérer le consentement.' : 'Contact data is required to manage consent.') : t.shared}</p>}
-    </div>}
+    {consent && <ContactPermission leadId={leadId} consent={consent} locale={locale} api={api} onSaved={loadConsent} />}
   </section>;
 }

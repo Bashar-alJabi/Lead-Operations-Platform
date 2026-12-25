@@ -9,7 +9,7 @@ import { AIInferenceError,type AIInferenceRegistry } from '../ai/inference-provi
 import { effectiveCampaignContext } from '../ai/effective-context.js';
 import { effectiveConfigHash } from '../ai/operational-config.js';
 import { groupOperationsTopics, operationsTopicEvidence, operationsTopicQuestion, type OperationsExcerpt } from '../ai/operations-topics.js';
-import { currentRuntimeApproval,recordInferenceAuthenticationFailure,finishRuntimeInference,managedInferenceInput,reserveRuntimeInference,runtimeOutcome,
+import { currentRuntimeApproval,recordInferenceConnectionFailure,finishRuntimeInference,managedInferenceInput,reserveRuntimeInference,runtimeOutcome,
   type AIRuntime,type RuntimeProfile } from '../ai/runtime-authorization.js';
 
 const sampleLimit=40;
@@ -76,7 +76,7 @@ export async function analyzeOperationsTopics(db:Database,actor:Principal,reques
   if (baseline.input) {
     try {
       const {analyze,credential,profile}=baseline.input;
-      const invocation={credential,model:profile.model_id,maxOutputTokens:profile.max_output_tokens,
+      const invocation={credential,model:profile.model_id,maxOutputTokens:profile.max_output_tokens,reasoningEffort:profile.reasoning_effort,
         data:{references:baseline.snapshot.sample.map(({id,text})=>({id,text}))}};
       const raw=await analyze(baseline.input.approvalVersion===null?invocation:managedInferenceInput(invocation));
       try { topics=groupOperationsTopics(raw,baseline.snapshot.sample); }
@@ -99,7 +99,7 @@ export async function analyzeOperationsTopics(db:Database,actor:Principal,reques
     await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
       VALUES(${actor.organizationId},${baseline.snapshot.branch.id},${actor.id},${err?'AI_OPERATIONS_TOPICS_UNAVAILABLE':'AI_OPERATIONS_TOPICS_COMPLETED'},
         'CAMPAIGN',${baseline.snapshot.campaign.id},${tx.json({...baseline.trace,errorCode:err?.code??null})})`;
-    if(failure?.code==='AI_AUTH_FAILED' && baseline.input)await recordInferenceAuthenticationFailure(tx,baseline.input?.profile);
+    if(baseline.input)await recordInferenceConnectionFailure(tx,failure,baseline.input.profile);
     return err;
   });
   if (rejected) throw rejected;

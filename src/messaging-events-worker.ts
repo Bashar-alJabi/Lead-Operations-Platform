@@ -5,6 +5,7 @@ import { createDatabase } from './db.js';
 import { processOnePendingDeliveryEvent } from './messaging/delivery-events.js';
 import { processOneInboundEvent } from './messaging/inbound-events.js';
 import { eventWorkerOptions } from './messaging/event-processing.js';
+import { processOneContactPreference } from './messaging/marketing-stop.js';
 
 const options = eventWorkerOptions(); const db = createDatabase(); let running = false; let stopping = false;
 async function tick() {
@@ -13,7 +14,7 @@ async function tick() {
   try {
     // Alternating queues keeps both inbound and callbacks progressing during a burst.
     const successful = await runWorkerSteps([['DELIVERY_STATUS', () => processOnePendingDeliveryEvent(db)],
-      ['INBOUND_MESSAGE', () => processOneInboundEvent(db)]], options.batchSize, () => stopping);
+      ['INBOUND_MESSAGE', () => processOneInboundEvent(db)], ['CONTACT_PREFERENCE', () => processOneContactPreference(db)]], options.batchSize, () => stopping);
     await recordWorkerPulse(db,'messaging-events-worker',successful);
   } catch {
     await recordWorkerPulse(db,'messaging-events-worker',false);

@@ -1,7 +1,7 @@
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { HttpError } from '../security.js';
-import { AIInferenceError, aiInferenceAdapters, type AIInferenceInput, type AIInferenceRegistry } from './inference-provider.js';
+import { AIInferenceError, aiInferenceAdapters, type AIInferenceInput, type AIInferenceRegistry, type ReasoningEffort } from './inference-provider.js';
 import type { EffectiveCampaignContext } from './effective-context.js';
 import { scopedRuntimeContext } from './effective-context.js';
 
@@ -10,7 +10,7 @@ export type RuntimeCapability = typeof runtimeCapabilities[number];
 type InferenceCapability = Exclude<RuntimeCapability, 'CUSTOMER_DISPATCH'>;
 export type AIRuntime = { mode: 'SYNTHETIC' | 'LIVE'; adapters: AIInferenceRegistry };
 export type RuntimeProfile = { id: string; connection_id: string; provider: string; model_id: string; max_output_tokens: number;
-  profile_version: number; connection_version: number; available: boolean };
+  reasoning_effort: ReasoningEffort | null; profile_version: number; connection_version: number; available: boolean };
 type Approval = { campaign_id: string; capability: RuntimeCapability; version: number; requests_per_hour: number; tokens_per_hour: number; concurrency: number };
 
 export async function configuredAIRuntime(db: Database, synthetic?: AIInferenceRegistry): Promise<AIRuntime | null> {
@@ -36,6 +36,22 @@ export function matchesRuntimeProfile(profile: RuntimeProfile|null, approved: {i
     && profile.connection_id===approved.connectionId && profile.connection_version===approved.connectionVersion;
 }
 
+/** Why approved work cannot run at this moment, or null. The approval itself stays valid: nobody has to approve again. */
+export function runtimePause(context: EffectiveCampaignContext, capability: RuntimeCapability): string | null {
+  if (!context.branchActive) return 'BRANCH_DISABLED';
+  if (!runtimeProfile(context, capability) && !(capability === 'AUTOMATION' && runtimeProfile(context, capability, true)))
+    return 'AI_PROFILE_NOT_READY';
+  return capability.startsWith('CUSTOMER_') && !context.messaging.newConversationSender ? context.messaging.resolutionReason : null;
+}
+
+/** Null when the work is approved and can run now; otherwise the reason it cannot. */
+export async function runtimeBlock(tx: postgres.TransactionSql, runtime: AIRuntime | null, context: EffectiveCampaignContext | null,
+  capability: RuntimeCapability, notAfter: string | Date | null = null) {
+  if (!context || !await currentRuntimeApproval(tx, runtime, context, capability, notAfter)) return 'AI_LIVE_DATA_TRANSFER_DISABLED';
+  return runtimePause(context, capability);
+}
+
+/** A person's decision on this exact configuration. It says nothing about momentary readiness; see runtimePause. */
 export async function currentRuntimeApproval(tx: postgres.TransactionSql, runtime: AIRuntime | null,
   context: EffectiveCampaignContext, capability: RuntimeCapability, notAfter: string | Date | null = null, write = false) {
   if (!runtime || !context.branchActive) return null;
@@ -55,6 +71,8 @@ export async function reserveRuntimeInference(tx: postgres.TransactionSql, runti
   capability: InferenceCapability, profile: RuntimeProfile, operationId: string, notAfter: string | Date | null = null) {
   const approval = await currentRuntimeApproval(tx, runtime, context, capability, notAfter, true);
   if (!approval) throw new HttpError(409,'AI_LIVE_DATA_TRANSFER_DISABLED');
+  const pause = runtimePause(context, capability);
+  if (pause) throw new HttpError(409, pause);
   const prior = (await tx`SELECT state FROM ai_runtime_inference_attempt WHERE operation_id=${operationId}`)[0];
   if (prior) throw new HttpError(409,'AI_RUNTIME_ATTEMPT_ALREADY_RECORDED');
   await tx`UPDATE ai_runtime_inference_attempt SET state='UNKNOWN' WHERE campaign_id=${context.campaignId}
@@ -110,11 +128,15 @@ export function runtimeOutcome(error: unknown): 'REJECTED' | 'UNKNOWN' {
 
 // A provider refusal belongs to the exact credential revision used outside the transaction.
 // The status transition drives the same operational notification as an unsuccessful manual probe.
-export async function recordInferenceAuthenticationFailure(tx:postgres.TransactionSql,
+// Exhausted credit or a spending limit is handled the same way: every further call would fail until someone acts at the
+// provider, so the connection stops once, says why, and works again after a successful connection test.
+export async function recordInferenceConnectionFailure(tx:postgres.TransactionSql,failure:unknown,
   profile:Pick<RuntimeProfile,'connection_id'|'connection_version'>|{connectionId:string;connectionVersion:number}) {
   const id='connectionId' in profile?profile.connectionId:profile.connection_id;
   const version='connectionVersion' in profile?profile.connectionVersion:profile.connection_version;
-  await tx`UPDATE integration_connection SET status='AUTH_EXPIRED',last_error_code='AI_AUTH_FAILED',
+  const code=(failure as {code?:string}|null)?.code;
+  if(code!=='AI_AUTH_FAILED' && code!=='AI_PROVIDER_QUOTA_EXHAUSTED')return;
+  await tx`UPDATE integration_connection SET status=${code==='AI_AUTH_FAILED'?'AUTH_EXPIRED':'ERROR'},last_error_code=${code},
     last_failure_at=clock_timestamp(),capabilities='{}'
     WHERE kind='AI' AND id=${id} AND version=${version} AND status='CONNECTED'`;
 }

@@ -3,6 +3,7 @@ import type { Database } from '../db.js';
 import { HttpError,type Principal } from '../security.js';
 import { identityLockKeys,normalizeSourceContact,type NormalizedContact } from '../contacts.js';
 import { routeLead } from '../routing.js';
+import { capturePermissions } from '../messaging/consent.js';
 import { recordLeadIntakeOrigin } from '../lead-intake-origin.js';
 import { evaluateSource,holdSourceSubmission,type Evaluation } from './evaluation.js';
 import { isolatedStep,notHeldBack } from '../worker-isolation.js';
@@ -74,6 +75,8 @@ export async function intakeSource(tx:postgres.TransactionSql,connection:Record<
       lead_id=${leadId},resolution_contact_id=${contactId} WHERE id=${submission.id}`;
     await tx`INSERT INTO lead_activity (lead_id,actor_user_id,event_type,detail) VALUES (${leadId},${actor?.id ?? null},'SOURCE_LEAD_CREATED',
       ${tx.json({ submissionId:submission.id,bindingId:outcome.bindingId,mappingVersion:outcome.mappingVersion,contactResolution:choice ? 'REVIEW' : contactId ? 'MATCH_OR_CREATE' : 'UNAVAILABLE' })})`;
+    await capturePermissions(tx,{ organizationId:submission.organization_id,branchId:outcome.branchId!,contactId,leadId:leadId!,submissionId:submission.id,
+      origin:'FORM',source:(connection.name as string).trim().slice(0,100).padEnd(3,'.'),givenAt:submission.source_timestamp ?? submission.created_at,actor:null,answers:prepared!.permissions });
     await routeLead(tx,outcome.campaignId!,outcome.branchId!,prepared!.campaign.routing_method,prepared!.campaign.timezone,leadId!);
   } else await tx`UPDATE source_submission SET state='NEEDS_ATTENTION',failure_code=${failure} WHERE id=${submission.id}`;
   await saveIntakeResult(tx,submission.id,outcome,failure,actor?.id ?? null,choice?.reason ?? 'SOURCE_INTAKE_EXECUTED');

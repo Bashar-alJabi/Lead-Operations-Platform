@@ -8,7 +8,7 @@ import { assertAIReadTestTransport } from './read-transport.js';
 import { customerSafeEvidence, customerProviderInput, validateCustomerProposal, type CustomerEvidence, type CustomerProposal } from './customer-proposal.js';
 import { HttpError } from '../security.js';
 import { scopedRuntimeContext } from './effective-context.js';
-import { recordInferenceAuthenticationFailure,configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,matchesRuntimeProfile,
+import { recordInferenceConnectionFailure,configuredAIRuntime,currentRuntimeApproval,finishRuntimeInference,managedInferenceInput,matchesRuntimeProfile,
   reserveRuntimeInference,runtimeOutcome,runtimeProfile,type AIRuntime } from './runtime-authorization.js';
 
 // Only newly processed authenticated events may create work. No public enqueue, BLOCKED replay or Human principal.
@@ -58,7 +58,7 @@ export async function processOneAICustomerProposal(db: Database, options: { adap
     return (await tx`SELECT 1 FROM ai_customer_proposal WHERE id=${row.id} AND state='RUNNING' AND lease_token=${token} AND lease_until>clock_timestamp() FOR SHARE`)[0] ? current : null;
   };
   let result: CustomerProposal | null = null, failure: AIInferenceError | null = null, block: string | null = null, invoked = false;
-  let invokedProfile:Parameters<typeof recordInferenceAuthenticationFailure>[1]|null=null;
+  let invokedProfile:Parameters<typeof recordInferenceConnectionFailure>[2]|null=null;
   let approvalVersion:number|null=null,outcome:'COMPLETED'|'REJECTED'|'UNKNOWN'='COMPLETED';
   const runtimeContext=(tx:postgres.TransactionSql)=>scopedRuntimeContext(tx,row.organization_id,row.branch_id,row.campaign_id);
   try {
@@ -76,14 +76,14 @@ export async function processOneAICustomerProposal(db: Database, options: { adap
       if (!secret) throw new AIInferenceError('AI_AUTH_FAILED'); let credential: string;
       try { credential = openSecret(p.connectionId, { ciphertext: secret.ciphertext, nonce: secret.nonce, authTag: secret.auth_tag, keyVersion: secret.key_version }); }
       catch { throw new AIInferenceError('AI_AUTH_FAILED'); }
-      return { profile: p, evidence: safe, credential, version, data: customerProviderInput(safe, { language: current.operationalData.language, tone: current.operationalData.tone, prohibitedClaims: current.knowledgeData.content.prohibitedClaims }) };
+      return { profile: p, effort: managed?.reasoning_effort ?? null, evidence: safe, credential, version, data: customerProviderInput(safe, { language: current.operationalData.language, tone: current.operationalData.tone, prohibitedClaims: current.knowledgeData.content.prohibitedClaims }) };
     });
     if (prepared) {
       approvalVersion=prepared.version;
       invokedProfile=prepared.profile;
       const execute = (options.adapters??runtime?.adapters)?.[prepared.profile.provider]?.proposeCustomer;
       if (!execute) throw new AIInferenceError('AI_MODEL_UNSUPPORTED');
-      const invocation={credential:prepared.credential,model:prepared.profile.modelId,maxOutputTokens:prepared.profile.maxOutputTokens,data:prepared.data};
+      const invocation={credential:prepared.credential,model:prepared.profile.modelId,maxOutputTokens:prepared.profile.maxOutputTokens,reasoningEffort:prepared.effort,data:prepared.data};
       const payload=approvalVersion===null?invocation:managedInferenceInput(invocation);
       invoked = true;
       const proposal = await execute(payload);
@@ -120,7 +120,7 @@ export async function processOneAICustomerProposal(db: Database, options: { adap
           AND NOT (${state === 'PROPOSED' && result?.decision === 'HANDOFF'} AND EXISTS(SELECT 1 FROM ai_customer_handoff_admission WHERE proposal_id=${row.id}))
           AND NOT (${state === 'PROPOSED' && result?.decision === 'QUALIFICATION'} AND EXISTS(SELECT 1 FROM ai_customer_action_admission WHERE proposal_id=${row.id}))
           AND NOT (${state === 'PROPOSED' && (result?.decision === 'ANSWER' || result?.decision === 'QUESTION')} AND EXISTS(SELECT 1 FROM ai_customer_send_admission WHERE proposal_id=${row.id}))`;
-    if(invokedProfile && failure?.code==='AI_AUTH_FAILED')await recordInferenceAuthenticationFailure(tx,invokedProfile);
+    if(invokedProfile)await recordInferenceConnectionFailure(tx,failure,invokedProfile);
   });
   return true;
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { simulationQuestion,validateSimulationProposal,simulationResult,simulationProviderInput } from '../src/ai/simulation.js';
-import { openAIInferenceAdapter,simulationSystemInstruction } from '../src/ai/inference-provider.js';
+import { inferenceTimeoutMs,openAIInferenceAdapter,simulationSystemInstruction } from '../src/ai/inference-provider.js';
 import type { EffectiveCampaignContext } from '../src/ai/effective-context.js';
 test('AI simulation evidence boundary rejects invented text, tools, unknown/duplicate references and invalid questions; handoff cannot execute',()=> {
   const refs=[{ id:'section:prices',text:'Approved price 100 EUR <img literal>' }];
@@ -24,6 +24,22 @@ test('OpenAI simulation HTTP adapter uses managed model, stateless structured ou
     globalThis.fetch=async()=>new Response('PRIVATE_PROVIDER_BODY '+input.credential,{ status });await assert.rejects(openAIInferenceAdapter.simulate(input),(e:any)=>e.code===code && e.retryable===retry && !e.message.includes('PRIVATE'));
   }
   for(const [payload,code] of [[response({},'incomplete'),'AI_RESPONSE_INCOMPLETE'],[{ status:'completed',output:[{ type:'function_call',name:'MARK_PAID' }] },'AI_RESPONSE_INVALID'],[{ status:'completed',output:[{ type:'message',role:'assistant',status:'completed',content:[{ type:'refusal',refusal:'PRIVATE' }] }] },'AI_RESPONSE_REFUSED'],[{ status:'completed',output:[{ type:'message',role:'assistant',status:'completed',content:[{ type:'output_text',text:'invalid JSON' }] }] },'AI_RESPONSE_INVALID'],[{ status:'completed',output:null },'AI_RESPONSE_INVALID']] as const){ globalThis.fetch=async()=>new Response(JSON.stringify(payload));await assert.rejects(openAIInferenceAdapter.simulate(input),(e:any)=>e.code===code); }
+  // 429 also reports exhausted credit and spending limits; waiting does not resolve those.
+  for(const [error,code,retry] of [[{ type:'insufficient_quota',code:'credit_balance_exhausted' },'AI_PROVIDER_QUOTA_EXHAUSTED',false],[{ code:'insufficient_quota' },'AI_PROVIDER_QUOTA_EXHAUSTED',false],
+    [{ code:'project_spend_limit_exceeded' },'AI_PROVIDER_QUOTA_EXHAUSTED',false],[{ code:'organization_usage_limit_exceeded' },'AI_PROVIDER_QUOTA_EXHAUSTED',false],
+    [{ type:'requests',code:'rate_limit_exceeded' },'AI_RATE_LIMITED',true],[{ type:'rate_limit_error',code:'slow_down' },'AI_RATE_LIMITED',true],[{ code:'something_new' },'AI_RATE_LIMITED',true]] as const) {
+    globalThis.fetch=async()=>new Response(JSON.stringify({ error:{ ...error,message:'PRIVATE '+input.credential } }),{ status:429 });
+    await assert.rejects(openAIInferenceAdapter.simulate(input),(e:any)=>e.code===code && e.retryable===retry && !e.message.includes('PRIVATE'),JSON.stringify(error));
+  }
+  globalThis.fetch=async()=>new Response('',{ status:503,headers:{ 'x-should-retry':'false' } });await assert.rejects(openAIInferenceAdapter.simulate(input),(e:any)=>e.code==='AI_PROVIDER_UNAVAILABLE' && !e.retryable);
+  for(const [reason,code] of [['max_output_tokens','AI_RESPONSE_INCOMPLETE'],['content_filter','AI_RESPONSE_REFUSED']] as const) {
+    globalThis.fetch=async()=>new Response(JSON.stringify({ status:'incomplete',incomplete_details:{ reason },output:[] }));await assert.rejects(openAIInferenceAdapter.simulate(input),(e:any)=>e.code===code);
+  }
+  // The effort is sent only when a person chose one: accepted values differ per model.
+  assert.equal('reasoning' in body,false);
+  globalThis.fetch=async(_target,init)=>{ body=JSON.parse(init!.body as string);return new Response(JSON.stringify(response({ decision:'HANDOFF',referenceIds:[],handoffReason:'UNKNOWN_ANSWER' }))); };
+  await openAIInferenceAdapter.simulate({ ...input,maxOutputTokens:25000,reasoningEffort:'low' });assert.deepEqual(body.reasoning,{ effort:'low' });assert.equal(body.max_output_tokens,25000);
+  assert.ok(inferenceTimeoutMs('customer_proposal')<60000,'The worker lease must outlast the wait');assert.ok(inferenceTimeoutMs('copilot_rewrite')<inferenceTimeoutMs('customer_proposal'));
   globalThis.fetch=async()=>new Response('x'.repeat(1048577));await assert.rejects(openAIInferenceAdapter.simulate(input),(e:any)=>e.code==='AI_RESPONSE_INVALID');
   globalThis.fetch=async()=>{ throw Error('PRIVATE_NETWORK'); };await assert.rejects(openAIInferenceAdapter.simulate(input),(e:any)=>e.code==='AI_PROVIDER_UNAVAILABLE' && e.retryable);
   await assert.rejects(openAIInferenceAdapter.simulate({ ...input,model:'bad/model' }),(e:any)=>e.code==='AI_MODEL_UNSUPPORTED');

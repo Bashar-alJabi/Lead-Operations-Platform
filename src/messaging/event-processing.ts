@@ -20,19 +20,22 @@ export function eventProcessingDelay(failures: number): number {
   return Math.min(1800, 30 * 2 ** Math.max(0, Math.min(failures - 1, 6)));
 }
 // All work is short database work. Row locks fence competing workers; a crash rolls the transaction back.
-export async function processOneIntegrationEvent(db: Database, kind: 'DELIVERY_STATUS'|'INBOUND_MESSAGE',
+export async function processOneIntegrationEvent(db: Database, kind: 'DELIVERY_STATUS'|'INBOUND_MESSAGE'|'CONTACT_PREFERENCE',
   process: (tx: postgres.TransactionSql, id: string) => Promise<unknown>): Promise<boolean> {
   return db.begin(async (tx) => {
     const event = (await tx`SELECT e.id, e.connection_id, e.state, e.failure_code,
         e.processing_attempts, e.processing_failures FROM integration_event e
       WHERE e.event_kind = ${kind} AND e.processing_available_at <= now()
-        AND e.event_kind IN ('DELIVERY_STATUS','INBOUND_MESSAGE') AND (e.state = 'RECEIVED' OR
+        AND e.event_kind IN ('DELIVERY_STATUS','INBOUND_MESSAGE','CONTACT_PREFERENCE') AND (e.state = 'RECEIVED' OR
           (e.state = 'NEEDS_ATTENTION' AND e.failure_code IN ('INBOUND_PROCESSING_NOT_READY','MESSAGE_NOT_FOUND','PARTICIPANT_PHONE_UNAVAILABLE')))
         AND ((e.state = 'RECEIVED') OR
           (${kind === 'INBOUND_MESSAGE'} AND e.state = 'NEEDS_ATTENTION' AND e.failure_code = 'INBOUND_PROCESSING_NOT_READY') OR
           (${kind === 'INBOUND_MESSAGE'} AND e.state = 'NEEDS_ATTENTION' AND e.failure_code = 'PARTICIPANT_PHONE_UNAVAILABLE'
             AND EXISTS (SELECT 1 FROM messaging_participant_identity i WHERE i.connection_id = e.connection_id
               AND i.provider_user_id = e.payload->'message'->>'from_user_id' AND i.conflicted_at IS NULL)) OR
+          (${kind === 'CONTACT_PREFERENCE'} AND e.state = 'NEEDS_ATTENTION' AND e.failure_code = 'PARTICIPANT_PHONE_UNAVAILABLE'
+            AND EXISTS (SELECT 1 FROM messaging_participant_identity i WHERE i.connection_id = e.connection_id
+              AND i.provider_user_id = e.payload->>'providerUserId' AND i.conflicted_at IS NULL)) OR
           (${kind === 'DELIVERY_STATUS'} AND e.state = 'NEEDS_ATTENTION' AND e.failure_code = 'MESSAGE_NOT_FOUND'
             AND (EXISTS (SELECT 1 FROM conversation_message m WHERE m.connection_id = e.connection_id
                 AND m.provider_message_id = e.payload->>'providerMessageId')

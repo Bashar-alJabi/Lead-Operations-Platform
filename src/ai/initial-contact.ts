@@ -5,7 +5,7 @@ import { HttpError } from '../security.js';
 import { approvedBodyTemplate } from '../messaging/approved-template.js';
 import { checkOutboundAuthorityPolicy,lockOutboundAuthority } from '../messaging/authority.js';
 import { scopedRuntimeContext } from './effective-context.js';
-import { currentRuntimeApproval,type AIRuntime } from './runtime-authorization.js';
+import { runtimeBlock,type AIRuntime } from './runtime-authorization.js';
 
 export async function applyInitialContact(tx:postgres.TransactionSql,id:string,runtime?:AIRuntime|null){
   const a=(await tx`SELECT *,created_at::text AS approval_horizon FROM ai_initial_admission WHERE id=${id}`)[0]!;
@@ -16,8 +16,7 @@ export async function applyInitialContact(tx:postgres.TransactionSql,id:string,r
   else if(runtime!==undefined || process.env.NODE_ENV==='production') {
     const s=ctx.scope;
     const configuration=runtime?await scopedRuntimeContext(tx,s.organizationId,s.branchId,s.campaignId):null;
-    if(!configuration || !await currentRuntimeApproval(tx,runtime??null,configuration,'CUSTOMER_DISPATCH',a.approval_horizon))
-      error='AI_LIVE_DATA_TRANSFER_DISABLED';
+    error=await runtimeBlock(tx,runtime??null,configuration,'CUSTOMER_DISPATCH',a.approval_horizon);
   }
   if(!error){
     const l=(await tx`SELECT ct.phone_normalized FROM lead l JOIN contact ct ON ct.id=l.contact_id WHERE l.id=${ctx.scope.leadId}`)[0]!;

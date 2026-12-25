@@ -2,6 +2,7 @@ import type postgres from 'postgres';
 import type { Database } from '../db.js';
 import { isolatedStep,notHeldBack } from '../worker-isolation.js';
 import { HttpError } from '../security.js';
+import type { PermissionAnswer } from '../messaging/consent.js';
 import { resolveSourceContext,type BindingContext } from './bindings.js';
 import { sourceCatalogHash,mappingTargetHash,sourceRuntimeTargets,previewSourceMapping,type MappingEntry,type MappingTarget,type SourceValue } from './field-mapping.js';
 import { validateRetrievedLead } from './meta-lead.js';
@@ -31,7 +32,7 @@ export function sourceSubmissionData(connectionId:string,externalEventId:string,
 }
 export type Evaluation={ state:'VALIDATED'|'NEEDS_ATTENTION';errorCode:string|null;codes:string[];resourceId:string|null;campaignId:string|null;
   branchId:string|null;bindingId:string|null;bindingVersion:number|null;mappingVersion:number|null;connectionVersion:number;resourceVersion:number|null;
-  mappedFields:number;mappedContactFields:number;prepared?:{ contact:Partial<Record<'name'|'phone'|'email',string>>;fields:{ fieldId:string;value:unknown }[];campaign:Record<string,any> } };
+  mappedFields:number;mappedContactFields:number;prepared?:{ contact:Partial<Record<'name'|'phone'|'email',string>>;fields:{ fieldId:string;value:unknown }[];permissions:PermissionAnswer[];campaign:Record<string,any> } };
 type Failure=(code:string,codes?:string[])=>Evaluation;
 
 async function mappedEvaluation(db:Database,submission:Record<string,any>,campaign:Record<string,any>,mapping:Record<string,any>,
@@ -47,7 +48,7 @@ async function mappedEvaluation(db:Database,submission:Record<string,any>,campai
     const preview=previewSourceMapping(entries,questions,targets,values,required.map((r)=>r.field_id as string));
     if (!preview.valid) return fail('SOURCE_MAPPING_VALUE_INVALID',preview.errors.map((e)=>e.code));
     result.mappedFields=preview.fields.length;result.mappedContactFields=Object.keys(preview.contact).length;
-    return { ...result,state:'VALIDATED',errorCode:null,codes:preview.warnings,prepared:{ contact:preview.contact,fields:preview.fields,campaign } };
+    return { ...result,state:'VALIDATED',errorCode:null,codes:preview.warnings,prepared:{ contact:preview.contact,fields:preview.fields,permissions:preview.permissions,campaign } };
   } catch (error) { if (error instanceof HttpError) return fail(error.code);throw error; }
 }
 

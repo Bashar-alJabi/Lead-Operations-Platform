@@ -4,6 +4,7 @@ import type { Database } from '../db.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
 import { identityLockKeys, normalizeSourceContact } from '../contacts.js';
 import { routeLead } from '../routing.js';
+import { capturePermissions, manualPermissionAnswers } from '../messaging/consent.js';
 import { recordLeadIntakeOrigin } from '../lead-intake-origin.js';
 import { prepareManualFieldValues, storeManualFieldValues, type ManualFieldInput } from '../field-values.js';
 import { isImportCampaignSource } from '../intake-fields.js';
@@ -169,7 +170,7 @@ export function registerContactRoutes(app: FastifyInstance, db: Database): void 
     const actor = await principalFromRequest(request, db);
     requireRole(actor, 'SUPER_ADMIN', 'MANAGER');
     return db.begin(async (tx) => {
-      const found = await tx`SELECT id, branch_id, campaign_id, lead_id, resolution_contact_id, state, raw_payload FROM source_submission
+      const found = await tx`SELECT id, branch_id, campaign_id, lead_id, resolution_contact_id, state, raw_payload, created_at FROM source_submission
         WHERE id = ${request.params.id} AND organization_id = ${actor.organizationId} AND source_kind='MANUAL' AND raw_payload ? 'candidateContactIds' FOR UPDATE`;
       const submission = found[0];
       if (!submission) throw new HttpError(404, 'CONTACT_REVIEW_NOT_FOUND');
@@ -213,6 +214,8 @@ export function registerContactRoutes(app: FastifyInstance, db: Database): void 
       await tx`INSERT INTO audit_log (organization_id, branch_id, actor_user_id, action, target_type, target_id, detail)
         VALUES (${actor.organizationId}, ${submission.branch_id}, ${actor.id}, 'CONTACT_MATCH_REVIEW_RESOLVED', 'SOURCE_SUBMISSION', ${submission.id},
           ${tx.json({ contactId: request.body.contactId, leadId })})`;
+      await capturePermissions(tx, { organizationId: actor.organizationId, branchId: submission.branch_id, contactId: request.body.contactId, leadId, submissionId: submission.id,
+        origin: 'STAFF', source: 'MANUAL_ENTRY', givenAt: submission.created_at, actor, answers: manualPermissionAnswers(submission.raw_payload.permission ?? undefined) });
       await routeLead(tx, campaign.id, submission.branch_id, campaign.routing_method, campaign.timezone, leadId);
       await recordLeadIntakeOrigin(tx, leadId, submission.id, { kind: 'HUMAN_MANUAL', actorId: actor.id, sessionId: intakeSession });
       return { id: leadId, status: 'PROCESSED' };

@@ -8,13 +8,13 @@ import { readHumanQualificationState, humanQualificationDTO } from '../ai/human-
 import { enqueueHandoffSummary } from '../ai/handoff-summary.js';
 import { currentHandoffReception } from '../ai/handoff-reception.js';
 import { effectiveCampaignContext } from '../ai/effective-context.js';
-import { currentRuntimeApproval,type AIRuntime } from '../ai/runtime-authorization.js';
+import { runtimeBlock,type AIRuntime } from '../ai/runtime-authorization.js';
 
 async function transferStatus(tx:import('postgres').TransactionSql,runtime:AIRuntime|null,
   access:Awaited<ReturnType<typeof approvedConversationReadContext>>) {
   const context=runtime?await effectiveCampaignContext(tx,access.lead.organization_id,access.c,access.b):null;
   async function mode(capability:'CUSTOMER_INFERENCE'|'CUSTOMER_DISPATCH'|'COPILOT') {
-    return runtime && context && await currentRuntimeApproval(tx,runtime,context,capability) ? runtime.mode : 'OFF';
+    return runtime && !await runtimeBlock(tx,runtime,context,capability) ? runtime.mode : 'OFF';
   }
   return {inference:await mode('CUSTOMER_INFERENCE'),summary:await mode('COPILOT'),dispatch:await mode('CUSTOMER_DISPATCH')};
 }

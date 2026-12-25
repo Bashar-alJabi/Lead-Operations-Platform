@@ -28,7 +28,7 @@ New-event admission تتطلب inserting transaction غير ملتزمة ومر�
 
 Default worker يغلق التنفيذ قبلcredential access أوprovider payload/HTTP بـ`AI_LIVE_DATA_TRANSFER_DISABLED`. لاenvironment أوsetup toggle يسمحlive inference فيهذهالمرحلة. Explicit registry injection متاحةفقط فيnon-production isolated `lead_operations_test` وsynthetic HTTP mocks،وفق موافقةالمستخدم. Model DTO تحتويbounded attributable excerpts وapproved references/typed questions/language/tone فقط،ولاOrganization/Branch/Lead identifiers أوField storage IDs أوfinancial facts/secrets. Whole-excerpt omission تمنعأنماطcredential/card/IBAN المعروفة؛إذاالرسالة الحاليةحُجبت يُسجّل`AI_SENSITIVE_INPUT_OMITTED` دونHTTP. هذه technical safeguard وليستLive DLP guarantee.
 
-Responses adapter تستخدمmanaged model و`store:false` وstrict JSON schema و`tools:[]` و20s timeout و1MiB response limit وsafe failure codes. هذاstructured proposal contract؛approved tool executor المنفصل سيطبقcurrent authorization/business rules قبلأيaction. إرشادات [Structured Outputs الرسمية](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses) روجعت2026-10-10. اختيارevidence والتوصيةلايختزلانقدراتCustomer Agent المستقبلية إلىCopilot summary.
+Responses adapter تستخدمmanaged model و`store:false` وstrict JSON schema و`tools:[]` و45s timeout و1MiB response limit وsafe failure codes. هذاstructured proposal contract؛approved tool executor المنفصل سيطبقcurrent authorization/business rules قبلأيaction. إرشادات [Structured Outputs الرسمية](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses) روجعت2026-10-10. اختيارevidence والتوصيةلايختزلانقدراتCustomer Agent المستقبلية إلىCopilot summary.
 
 ## الواجهة والإثبات
 

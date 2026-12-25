@@ -29,7 +29,7 @@ Payload إلىModel يقتصر علىpurpose ثابتة،المقتطفات ال
 
 104–106 توسّعdurable readonly queue بـCOPILOT_SUMMARY وLead/Conversation identity وnative source/current dependencies/result/lease/immutable history/Audit. أدوات customer-facing المستقبلية لا تستعمل readonly result validator لإثبات mutation. `processOneAICopilotSummary` تستخدمshared lease/retry mechanics،لكنauthorize تعيد بناءfull current snapshot وتقارنcanonical كاملة قبلHTTP وقبلcompletion. تغييرcurrent owner/session/controller/profile/grant/Published/config/source يحجب النتيجة؛لاtransaction مفتوحة أثناءHTTP.
 
-Lease60s وtimeout20s وخمس محاولات بتأخير حتى300s؛auth/unsupported/refusal/incomplete/invalid output نهائية،rate/network/5xx قابلة لإعادة المحاولة بحد. Completion تحتاجlease الحالية غيرالمنتهية؛logical result وحيدة. عشرpending لكلactor/Campaign تشملreadonly kinds معًا. حدودimplementation قابلة للمراجعة بالقياس وليستBusiness capacity معلنة. Audit/history بذريان معrow؛Audit يحملAssistant action/User/Lead/Campaign/Conversation/Profile/KnowledgeVersion/context hash/result state/failure code،دوننصوص أوcredentials أوraw provider errors.
+Lease60s وtimeout 45s وخمس محاولات بتأخير حتى300s؛auth/unsupported/refusal/incomplete/invalid output نهائية،rate/network/5xx قابلة لإعادة المحاولة بحد. Completion تحتاجlease الحالية غيرالمنتهية؛logical result وحيدة. عشرpending لكلactor/Campaign تشملreadonly kinds معًا. حدودimplementation قابلة للمراجعة بالقياس وليستBusiness capacity معلنة. Audit/history بذريان معrow؛Audit يحملAssistant action/User/Lead/Campaign/Conversation/Profile/KnowledgeVersion/context hash/result state/failure code،دوننصوص أوcredentials أوraw provider errors.
 
 ## العرض والحقائق
 

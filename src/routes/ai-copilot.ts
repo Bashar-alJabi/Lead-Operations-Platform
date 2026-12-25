@@ -8,7 +8,7 @@ import { effectiveConfigHash } from '../ai/operational-config.js';
 import { copilotSafeReferences,copilotSummaryPurpose } from '../ai/copilot-summary.js';
 import { copilotExplanationPurpose, isCustomerExcerpt } from '../ai/copilot-explanation.js';
 import type { SimulationReference } from '../ai/simulation.js';
-import { currentRuntimeApproval,type AIRuntime } from '../ai/runtime-authorization.js';
+import { currentRuntimeApproval,runtimeBlock,type AIRuntime } from '../ai/runtime-authorization.js';
 import { effectiveCampaignContext } from '../ai/effective-context.js';
 const uuid={ type:'string',format:'uuid' } as const;
 const params={ type:'object',additionalProperties:false,required:['id'],properties:{ id:uuid } } as const;
@@ -41,7 +41,7 @@ export function registerAICopilotRoutes(app:FastifyInstance,db:Database,testTran
       const rows=await tx`SELECT id,state,version,error_code,created_at,updated_at,COALESCE(context->>'copilotTask','SUMMARY') AS task
         FROM ai_campaign_simulation WHERE kind='COPILOT_SUMMARY' AND lead_id=${access.lead.id} AND conversation_id=${request.params.id}
         AND (${cursor?.id ?? null}::uuid IS NULL OR (created_at,id)<(${cursor?.created_at ?? null}::timestamptz,${cursor?.id ?? null}::uuid)) ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`;
-      const available=testTransport || !!(runtime && await currentRuntimeApproval(tx,runtime,await effectiveCampaignContext(tx,actor.organizationId,access.c,access.b),'COPILOT'));
+      const available=testTransport || !!runtime && !await runtimeBlock(tx,runtime,await effectiveCampaignContext(tx,actor.organizationId,access.c,access.b),'COPILOT');
       return { items:rows.slice(0,limit),nextBefore:rows.length>limit ? rows[limit-1]!.id : null,executionAvailable:available };
     });
   });
@@ -57,7 +57,7 @@ export function registerAICopilotRoutes(app:FastifyInstance,db:Database,testTran
       const explain=row.context.copilotTask==='EXPLAIN';
       const eligible=explain?refs.filter(isCustomerExcerpt):refs;
       // Derived selection remains attributed. Trusted financial counts are current native facts, never model output.
-      const available=testTransport || !!(runtime && await currentRuntimeApproval(tx,runtime,await effectiveCampaignContext(tx,actor.organizationId,access.c,access.b),'COPILOT'));
+      const available=testTransport || !!runtime && !await runtimeBlock(tx,runtime,await effectiveCampaignContext(tx,actor.organizationId,access.c,access.b),'COPILOT');
       return { id:row.id,state:row.state,version:row.version,attempt_count:row.attempt_count,error_code:row.error_code,result:row.result,
         task:explain?'EXPLAIN':'SUMMARY',analysis:row.copilot_intent?{intent:row.copilot_intent}:null,
         created_at:row.created_at,generatedAt:row.state==='COMPLETED' ? row.updated_at : null,contextHash:row.context_hash,
