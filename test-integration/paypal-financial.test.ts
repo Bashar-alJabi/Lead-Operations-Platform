@@ -61,7 +61,7 @@ test('PayPal actual adapter completes scoped durable issuance/capture/trusted fi
   const requests='/api/leads/'+lead+'/payment-link-requests';
   const unsupported=await api('POST','/api/payments/methods',{ name:'Unsupported PayPal currency',branchId:branch,connectionId:conn,currencies:['AFN'],active:true,
     agents:{ mode:'ALL',ids:[] },campaigns:{ mode:'ALL',ids:[] },reason:'Reject unsupported protocol currency' });assert.equal(unsupported.statusCode,400);assert.equal(unsupported.json().error,'PAYMENT_CURRENCY_NOT_OFFERED');
-  const request=async(currency='USD',amount='25')=> { const result=await api('POST',requests,{ requestId:randomUUID(),methodId:method,methodVersion:1,amount,currency },'agent');
+  const request=async(currency='USD',amount='25')=> { const result=await api('POST',requests,{ requestId:randomUUID(),methodId:method,methodVersion:1,amount,currency,acknowledged:['PAYMENT_SAME_AMOUNT_PAID','PAYMENT_SAME_AMOUNT_OPEN'] },'agent');
     assert.equal(result.statusCode,201,result.body);return result.json().id as string; };
   const issued=async()=> { const id=await request();assert.equal(await processOnePaymentDispatch(db),true);return transport.orders.get(id)!; };
   const capture=async(o:SyntheticPayPalOrder,actor='agent')=>api('POST',requests+'/'+o.intentId+'/capture',{},actor);

@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { createHmac,randomUUID } from 'node:crypto';
 import { testPayPalHeaders,testPayPalEvent } from '../test/paypal-test-support.js';
 import { campaignRow } from './campaign-table.js';
+import { localTime } from './local-time.js';
 import { factLabel,factText } from '../web/src/policy-facts.js';
 import { reasonText } from '../web/src/reason-text.js';
 type Fixture = { password:string;testToken:string;leadId:string;conversationId:string;untrusted:string;mediaLeadId:string;mediaConversationId:string;sourceCampaignId:string;noContactLeadId:string };
@@ -1673,12 +1674,16 @@ test('browser issues Alma with an explicit plan and independently confirms enrol
     const requests='/api/leads/'+fixture.mediaLeadId+'/payment-link-requests';const plan={ installments:3,deferredMonths:0,deferredDays:0 };
     const open=async()=>{ await page.goto('/');await page.getByRole('combobox',{ name:'Language' }).selectOption('en');await openFixtureLead(page,fixture.mediaLeadId,'Browser Media Customer');await page.getByRole('tab',{name:'Payments and enrollment',exact:true}).click(); };
     await open();const panel=page.locator('.lead-payment-requests');
-    const save=async()=> {
+    const save=async(repeated=false)=> {
       await panel.getByLabel('Payment request method',{ exact:true }).selectOption(method.id);await panel.getByLabel('Payment request amount',{ exact:true }).fill('100');
       await expect(panel.getByRole('button',{ name:'Save payment link request',exact:true })).toBeDisabled();await expect(panel.getByLabel('Alma request plan',{ exact:true })).toHaveValue('');
       await panel.getByLabel('Alma request plan',{ exact:true }).selectOption(JSON.stringify(plan));
+      if(repeated) {
+        await panel.getByRole('button',{ name:'Save payment link request',exact:true }).click();
+        await expect(panel.locator('[data-payment-warning]')).toHaveAttribute('data-payment-warning','PAYMENT_SAME_AMOUNT_PAID');
+      }
       const submitted=page.waitForRequest((request)=>request.method()==='POST' && request.url().endsWith(requests));
-      await panel.getByRole('button',{ name:'Save payment link request',exact:true }).click();const body=(await submitted).postDataJSON();
+      await panel.getByRole('button',{ name:repeated ? 'Create the request anyway' : 'Save payment link request',exact:true }).click();const body=(await submitted).postDataJSON();
       await expect(panel.getByRole('status')).toContainText('Request saved once');const replay=await post(requests,body);expect(replay.duplicate).toBe(true);return replay.id as string;
     };
     const before=await control(page);const normal=await save();const normalRow=panel.locator(`[data-payment-request="${normal}"]`);
@@ -1699,7 +1704,7 @@ test('browser issues Alma with an explicit plan and independently confirms enrol
     await expect(normalRow.locator('[data-enrollment-evidence]')).toContainText('Independent payment provider verification');
     const enrollment=(await (await page.request.get(requests+'/'+normal)).json()).enrollmentId;await notify(normal);await control(page,{ paymentIndependentReads:true });expect((await (await page.request.get(requests+'/'+normal)).json()).enrollmentId).toBe(enrollment);
     await normalRow.getByRole('button',{ name:'Trusted financial read history',exact:true }).click();await expect(panel.locator('.lead-financial-history')).toContainText(said('COMPLETE')+' · '+said('PAID'));await expect(panel.locator('.lead-financial-history')).toContainText(said('OPEN')+' · '+said('UNPAID'));
-    await panel.getByLabel('Payment request method',{ exact:true }).selectOption('');await control(page,{ almaLoseResponse:true });const unknown=await save();const unknownRow=panel.locator(`[data-payment-request="${unknown}"]`);
+    await panel.getByLabel('Payment request method',{ exact:true }).selectOption('');await control(page,{ almaLoseResponse:true });const unknown=await save(true);const unknownRow=panel.locator(`[data-payment-request="${unknown}"]`);
     await expect.poll(async()=>{ await control(page,{ paymentDispatch:true });return (await (await page.request.get(requests+'/'+unknown)).json()).state; }).toBe('NEEDS_ATTENTION');await control(page,{ almaLoseResponse:false });
     const lostWrites=(await control(page)).almaWrites;expect(lostWrites).toBe(before.almaWrites+2);await control(page,{ paymentDispatch:true });expect((await control(page)).almaWrites).toBe(lostWrites);
     await notify(unknown);await control(page,{ paymentIndependentReads:true });await panel.getByRole('button',{ name:'Refresh payment requests',exact:true }).click();await expect(unknownRow).toContainText('Link recovered from an independent read');await expect(unknownRow).toContainText('Payment pending');await expect(unknownRow.getByRole('link',{ name:'Open payment link',exact:true })).toBeVisible();
@@ -1749,7 +1754,12 @@ test('Bank Transfer setup, authorized manual approval and signed durable feed ke
     const transfers=agent.locator('[data-bank-transfers]');await transfers.getByLabel('Transfer method',{ exact:true }).selectOption(method.id);await transfers.getByLabel('Transfer amount',{ exact:true }).fill('35.001');await transfers.getByLabel('Transfer currency',{ exact:true }).selectOption('EUR');
     await transfers.getByRole('button',{ name:'Create transfer request',exact:true }).click();await expect(transfers.getByRole('alert')).toContainText(said('PAYMENT_AMOUNT_PRECISION_INVALID'));
     await transfers.getByLabel('Transfer amount',{ exact:true }).fill('35.00');
-    async function createRequest() { const promise=agent.waitForResponse((r)=>r.request().method()==='POST' && r.url().endsWith('/bank-transfers'));await transfers.getByRole('button',{ name:'Create transfer request',exact:true }).click();const response=await promise;expect(response.status()).toBe(201);return { row:await response.json(),payload:response.request().postDataJSON() }; }
+    async function createRequest(warnings='') {
+      if(warnings) {
+        await transfers.getByRole('button',{ name:'Create transfer request',exact:true }).click();
+        await expect(transfers.locator('[data-payment-warning]')).toHaveAttribute('data-payment-warning',warnings);
+      }
+      const promise=agent.waitForResponse((r)=>r.request().method()==='POST' && r.url().endsWith('/bank-transfers'));await transfers.getByRole('button',{ name:warnings ? 'Create the request anyway' : 'Create transfer request',exact:true }).click();const response=await promise;expect(response.status()).toBe(201);return { row:await response.json(),payload:response.request().postDataJSON() }; }
     const first=await createRequest();const r=first.row;const card=transfers.locator(`[data-bank-transfer="${r.id}"]`);
     await expect(card).toContainText('Awaiting trusted reconciliation');await expect(card).toContainText('35.00 EUR');expect(r.payment_id).toBeNull();expect(r.enrollment_id).toBeNull();
     await expect(card.getByRole('button',{ name:'Authorized manual reconciliation',exact:true })).toHaveCount(0);await expect(card.locator('img')).toHaveCount(0);
@@ -1766,12 +1776,12 @@ test('Bank Transfer setup, authorized manual approval and signed durable feed ke
     const review=manager.locator('[data-bank-transfers]');await review.locator(`[data-bank-transfer="${r.id}"]`).getByRole('button',{ name:'Authorized manual reconciliation',exact:true }).click();const form=review.locator('[data-bank-approval]');
     await expect(form.getByRole('button',{ name:'Approve after bank verification',exact:true })).toBeDisabled();await form.getByLabel('Settled bank transaction ID',{ exact:true }).fill(approval.transactionId);
     const settlementTime=new Date(approval.settledAt);
-    const localSettlement=new Date(settlementTime.getTime()-settlementTime.getTimezoneOffset()*60_000).toISOString().slice(0,19);
+    const localSettlement=localTime(settlementTime);
     await form.getByLabel('Bank settlement time',{ exact:true }).fill(localSettlement);await form.getByLabel('Action reason',{ exact:true }).fill('Reviewed settled bank record <img literal>');await form.getByRole('checkbox').check();
     await form.getByRole('button',{ name:'Approve after bank verification',exact:true }).click();await expect(review.locator(`[data-bank-transfer="${r.id}"]`)).toContainText('Payment: '+said('CONFIRMED'));await expect(review.locator(`[data-bank-transfer="${r.id}"]`)).toContainText('Enrollment:');
     await expect(review.locator(`[data-bank-transfer="${r.id}"] [data-enrollment-evidence]`)).toContainText('Bank settlement verified by authorized staff');
     await transfers.getByRole('button',{ name:'Refresh transfers',exact:true }).click();await expect(card).toContainText('Authorized manual reconciliation');await expect(card.locator('img')).toHaveCount(0);
-    const second=await createRequest();const r2=second.row;const event={ eventId:'Browser-bank-event',transactionId:'Browser-auto-1',mode:'TEST',accountIdentifier:r2.account_identifier,reference:r2.reference,amount:r2.amount,currency:r2.currency,settledAt:new Date(Date.parse(r2.created_at)+1).toISOString(),status:'SETTLED' };
+    const second=await createRequest('PAYMENT_SAME_AMOUNT_PAID');const r2=second.row;const event={ eventId:'Browser-bank-event',transactionId:'Browser-auto-1',mode:'TEST',accountIdentifier:r2.account_identifier,reference:r2.reference,amount:r2.amount,currency:r2.currency,settledAt:new Date(Date.parse(r2.created_at)+1).toISOString(),status:'SETTLED' };
     const send=async(body:object,signed=true)=> { const raw=JSON.stringify(body),stamp=Math.floor(Date.now()/1000).toString();return manager.request.post(new URL(source.callbackUrl).pathname,{ headers:{ origin,'content-type':'application/json','x-bank-signature':`t=${stamp},v1=${signed ? createHmac('sha256',secret).update(stamp+'.'+raw).digest('hex') : '0'.repeat(64)}` },data:raw }); };
     expect((await send(event,false)).status()).toBe(400);expect((await send({ ...event,status:'PENDING' })).status()).toBe(400);expect((await send(event)).status()).toBe(200);
     await transfers.getByRole('button',{ name:'Refresh transfers',exact:true }).click();const autoCard=transfers.locator(`[data-bank-transfer="${r2.id}"]`);await expect(autoCard).toContainText('Awaiting trusted reconciliation');
@@ -1789,7 +1799,7 @@ test('Bank Transfer setup, authorized manual approval and signed durable feed ke
     const paid=(await (await agent.request.get(`/api/leads/${fixture.leadId}/bank-transfers`)).json()).items.find((x:{ id:string })=>x.id===r2.id);expect(paid.payment_id).toBeTruthy();expect(paid.enrollment_id).toBeTruthy();
     expect(await (await send(Object.fromEntries(Object.entries(event).reverse()))).json()).toEqual({accepted:true,duplicate:true});
     await control(manager,{ bankSettlements:true });const after=(await (await agent.request.get(`/api/leads/${fixture.leadId}/bank-transfers`)).json()).items.find((x:{ id:string })=>x.id===r2.id);expect(after.enrollment_id).toBe(paid.enrollment_id);
-    const third=await createRequest();expect((await send({ ...event,eventId:'Browser-bank-mismatch',transactionId:'Browser-auto-bad',reference:third.row.reference,amount:'34.00' })).status()).toBe(200);await control(manager,{ bankSettlements:true });
+    const third=await createRequest('PAYMENT_SAME_AMOUNT_PAID');expect((await send({ ...event,eventId:'Browser-bank-mismatch',transactionId:'Browser-auto-bad',reference:third.row.reference,amount:'34.00' })).status()).toBe(200);await control(manager,{ bankSettlements:true });
     const early={...event,eventId:'Browser-bank-predated',transactionId:'Browser-auto-predated',reference:third.row.reference,
       settledAt:new Date(Date.parse(third.row.created_at)-1).toISOString()};
     expect((await send(early)).status()).toBe(200);await control(manager,{bankSettlements:true});
@@ -1797,8 +1807,9 @@ test('Bank Transfer setup, authorized manual approval and signed durable feed ke
     const reviewed=review.locator(`[data-bank-transfer="${third.row.id}"]`);
     await reviewed.getByRole('button',{name:'Conflicting proof needs financial review',exact:true}).click();
     await expect(review.locator('[data-bank-settlement-conflicts]')).toContainText('Settlement predates the request');
+    await expect(review.locator('[data-bank-settlement-conflicts]')).toContainText('34.00 EUR');
     await expect(reviewed).toContainText('Awaiting trusted reconciliation');
-    const unpaid=(await createRequest()).row;
+    const unpaid=(await createRequest('PAYMENT_SAME_AMOUNT_PAID PAYMENT_SAME_AMOUNT_OPEN')).row;
     await expect(transfers.locator(`[data-bank-transfer="${unpaid.id}"]`).getByRole('button',{name:'Resolve as not settled',exact:true})).toHaveCount(0);
     await review.getByRole('button',{name:'Refresh transfers',exact:true}).click();
     const unpaidCard=review.locator(`[data-bank-transfer="${unpaid.id}"]`);
@@ -1808,7 +1819,7 @@ test('Bank Transfer setup, authorized manual approval and signed durable feed ke
     await resolution.getByLabel('Bank evidence reference',{exact:true}).fill('BANK-FINAL-BROWSER-941');
     const verifiedAt=new Date(Math.ceil(Date.parse(unpaid.created_at)/1000)*1000+1000);
     await expect.poll(()=>Date.now()).toBeGreaterThan(verifiedAt.getTime());
-    const localDate=new Date(verifiedAt.getTime()-verifiedAt.getTimezoneOffset()*60_000).toISOString().slice(0,19);
+    const localDate=localTime(verifiedAt);
     await resolution.getByLabel('Bank evidence time',{exact:true}).fill(localDate);
     await resolution.getByLabel('Action reason',{exact:true}).fill('Bank confirms the exact transfer cannot settle');
     await resolution.getByRole('checkbox').check();
@@ -1826,7 +1837,7 @@ test('Bank Transfer setup, authorized manual approval and signed durable feed ke
     await transfers.getByRole('button',{name:'Refresh transfers',exact:true}).click();
     await expect(transfers.locator(`[data-bank-transfer="${unpaid.id}"]`)).not.toContainText('BANK-FINAL-BROWSER-941');
     await manager.getByRole('button',{ name:'Back',exact:true }).click();await visitWorkspace(manager,'Payment setup');const fresh=manager.locator('[data-bank-setup]');await fresh.locator(`[data-bank-account="${account.id}"]`).getByRole('button',{ name:'History, source and events',exact:true }).click();
-    await expect(fresh).toContainText(said('BANK_CONFIRMATION_MISMATCH'));await expect(fresh.getByRole('button',{ name:'Retry reconciliation after fixing the cause',exact:true })).toBeVisible();
+    await expect(fresh).toContainText(said('BANK_CONFIRMATION_MISMATCH'));await expect(fresh.locator('[data-bank-event]').filter({ hasText:said('BANK_CONFIRMATION_MISMATCH') }).getByRole('button',{ name:'Retry reconciliation after fixing the cause',exact:true })).toHaveCount(0);
     await manager.getByRole('combobox',{ name:'Language' }).selectOption('fr');await expect(manager.locator('[data-bank-setup]')).toContainText('Configuration du virement');
     await manager.getByRole('combobox',{ name:'Language' }).selectOption('ar');await manager.setViewportSize({ width:390,height:844 });await expect(manager.locator('[data-bank-setup]')).toContainText('إعداد التحويل البنكي');
     await manager.screenshot({ path:'.local/e2e/bank-transfer-ar.png',fullPage:true });expect(await manager.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);expect(errors).toEqual([]);

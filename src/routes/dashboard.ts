@@ -5,6 +5,7 @@ import { awaitingStaffReply, customerWaitingSince, leadPredicate, prepareLeadFil
 import { agentFinancialLiveOnly,pendingPaymentLead } from '../payments/visibility.js';
 import { integrationAlertStatuses } from './integration-catalog.js';
 import { awaitingInboundReview } from '../messaging/inbound-review.js';
+import { bankEvidence } from '../payments/bank-evidence.js';
 import { HttpError, lockCurrentSession, principalFromRequest } from '../security.js';
 
 type DashboardQuery = { paymentMode?: 'LIVE' | 'TEST' };
@@ -118,10 +119,13 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
         coalesce((SELECT jsonb_agg(workload ORDER BY "openLeads"::bigint DESC,id) FROM workload),'[]') AS workload,
         coalesce((SELECT jsonb_agg(branch_groups ORDER BY leads::bigint DESC,id) FROM branch_groups),'[]') AS branches
       FROM day`;
+      // Bank evidence that confirmed nothing, counted exactly as the review page counts it.
+      const [bank] = personal ? [] : await tx`SELECT count(*)::text AS waiting,min(recorded_at) AS "waitingSince"
+        FROM ${bankEvidence(tx, actor, { branchId: actor.branchId, mode: paymentMode })} x WHERE reviewed_at IS NULL`;
       if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'DASHBOARD_ACCESS_REVOKED');
       await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
         VALUES(${actor.organizationId},${actor.branchId},${actor.id},'DASHBOARD_READ','USER',${actor.id},${tx.json({paymentMode})})`;
-      return { ...snapshot, paymentMode };
+      return { ...snapshot, bankReview: bank && bank.waiting !== '0' ? bank : null, paymentMode };
     });
   });
 }

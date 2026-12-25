@@ -54,7 +54,7 @@ test('Durable payment issuance and trusted confirmation preserve authorization, 
   const method=(await api('POST','/api/payments/methods',{ name:'Tuition <img src=x>',branchId:branch,connectionId:connection,currencies:['USD'],active:true,
     agents:{ mode:'ALL',ids:[] },campaigns:{ mode:'ALL',ids:[] },reason:'Approved financial method' })).json().id;
   const requests='/api/leads/'+lead+'/payment-link-requests';
-  const request=async(actor='agent',subject=lead)=> { const response=await api('POST','/api/leads/'+subject+'/payment-link-requests',{ requestId:randomUUID(),methodId:method,methodVersion:1,amount:'12.5',currency:'USD' },actor);
+  const request=async(actor='agent',subject=lead)=> { const response=await api('POST','/api/leads/'+subject+'/payment-link-requests',{ requestId:randomUUID(),methodId:method,methodVersion:1,amount:'12.5',currency:'USD',acknowledged:['PAYMENT_PROTECTED_HISTORY','PAYMENT_SAME_AMOUNT_PAID','PAYMENT_SAME_AMOUNT_OPEN'] },actor);
     assert.equal(response.statusCode,201,response.body);return response.json().id as string; };
   const snapshots=new Map<string,CheckoutSnapshot>();const inputs:CheckoutIntent[]=[];let reads=0;let createHook:((i:CheckoutIntent)=>Promise<void>)|null=null;
   let createError:PaymentCheckoutError|null=null;let retrievalError:PaymentCheckoutError|null=null;let retention=86400000;let expectedRetrievalKey=key;

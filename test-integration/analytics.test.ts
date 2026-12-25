@@ -133,7 +133,7 @@ test('Analytics computes scoped exact financial cohort totals from real trusted 
  const method=await api('POST','/api/payments/methods',{name:'Synthetic transfer',branchId:branch,connectionId:account.json().id,currencies:['EUR','JPY'],active:true,agents:{mode:'ALL',ids:[]},campaigns:{mode:'ALL',ids:[]},reason:'Synthetic payment method'});
  assert.equal(method.statusCode,201,method.body);
  const confirm=async(lead:string,amount:string,currency:string)=>{
-  const made=await api('POST','/api/leads/'+lead+'/bank-transfers',{requestId:randomUUID(),methodId:method.json().id,methodVersion:1,amount,currency},'agent');assert.equal(made.statusCode,201,made.body);const r=made.json();
+  const made=await api('POST','/api/leads/'+lead+'/bank-transfers',{requestId:randomUUID(),methodId:method.json().id,methodVersion:1,amount,currency,acknowledged:['PAYMENT_SAME_AMOUNT_PAID','PAYMENT_SAME_AMOUNT_OPEN']},'agent');assert.equal(made.statusCode,201,made.body);const r=made.json();
   // A saved request/customer claim cannot change financial facts.
   assert.equal((await api('POST','/api/leads/'+lead+'/bank-transfers',{requestId:randomUUID(),methodId:method.json().id,methodVersion:1,amount,currency,paid:true},'agent')).statusCode,400);
   const proof={transactionId:'ANALYTICS-'+randomUUID(),accountIdentifier:'SYNTHETIC-ANALYTICS',reference:r.reference,amount,currency,settledAt:new Date(Date.parse(r.created_at)+1).toISOString(),reason:'Synthetic settled bank record reviewed',bankVerified:true};

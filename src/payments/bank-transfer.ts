@@ -14,7 +14,8 @@ export function bankMoney(amount:string,currency:string) {
 }
 export type BankSettlement={ eventId:string;transactionId:string;mode:'TEST'|'LIVE';accountIdentifier:string;reference:string;
   amount:string;currency:string;settledAt:string;status:'SETTLED' };
-export const bankSettlementReviewCodes=['BANK_NON_SETTLEMENT_CONFLICT','BANK_SETTLEMENT_PREDATES_REQUEST'] as const;
+/** Real bank evidence that does not fit its request. Neither side can change, so trying again cannot help: it is kept for financial review and never confirms the payment. */
+export const bankFinancialReviewCodes:readonly string[]=['BANK_NON_SETTLEMENT_CONFLICT','BANK_SETTLEMENT_PREDATES_REQUEST','BANK_CONFIRMATION_MISMATCH'];
 export function parseBankSettlement(raw:Buffer,signature:string|undefined,secret:string,now=Date.now()) {
   const parts=/^t=([0-9]{10}),v1=([a-f0-9]{64})$/.exec(signature ?? '');
   if(!parts || Math.abs(now/1000-Number(parts[1]))>300)throw new HttpError(400,'BANK_SIGNATURE_INVALID');

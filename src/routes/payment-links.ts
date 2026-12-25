@@ -14,6 +14,7 @@ import { captureActorIntent } from '../payments/capture-worker.js';
 import { dispatchIssue } from '../payments/dispatch-worker.js';
 import { availablePaymentPlans,linkIntentDto, linkIntentRows, normalizedLinkRequest, paymentReturnTargets, paymentPreparation, type PaymentLinkRequest } from '../payments/link-intent.js';
 import { paymentMethodReadinessSql } from '../payments/readiness.js';
+import { acknowledgedWarnings,requireWarningsRead,type PaymentRequestWarning } from '../payments/request-warnings.js';
 import { almaEligibilityMoney,normalizePaymentPlan } from '../payments/eligibility.js';
 
 const params={ type:'object',additionalProperties:false,required:['id'],properties:{ id:{ type:'string',format:'uuid' } } } as const;
@@ -149,10 +150,10 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
       return pageResult(rows,limit,linkIntentDto);
     });
   });
-  app.post<{ Params:{ id:string };Body:PaymentLinkRequest }>('/api/leads/:id/payment-link-requests',{
+  app.post<{ Params:{ id:string };Body:PaymentLinkRequest&{ acknowledged?:PaymentRequestWarning[] } }>('/api/leads/:id/payment-link-requests',{
     schema:{ params,body:{ type:'object',additionalProperties:false,required:['requestId','methodId','methodVersion','amount','currency'],properties:{
       requestId:{ type:'string',format:'uuid' },methodId:{ type:'string',format:'uuid' },methodVersion:{ type:'integer',minimum:1 },
-      amount:{ type:'string',minLength:1,maxLength:32 },currency:{ type:'string',pattern:'^[A-Z]{3}$' },
+      amount:{ type:'string',minLength:1,maxLength:32 },currency:{ type:'string',pattern:'^[A-Z]{3}$' },acknowledged:acknowledgedWarnings,
       plan:{ type:'object',additionalProperties:false,required:['installments','deferredMonths','deferredDays'],properties:{ installments:{ type:'integer',minimum:1,maximum:65535 },deferredMonths:{ type:'integer',minimum:0,maximum:65535 },deferredDays:{ type:'integer',minimum:0,maximum:65535 } } } } } },
     config:{ rateLimit:{ max:30,timeWindow:'15 minutes' } },
   },async(request,reply)=> {
@@ -224,6 +225,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
       const session=(await tx`SELECT id FROM user_session WHERE user_id=${actor.id} AND token_hash=${sha256(request.cookies[sessionCookie]!)}
         AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR SHARE`)[0];
       if(!session || !await currentPaymentActor(tx,actor,request))throw new HttpError(403,'PAYMENT_ACCESS_REVOKED');
+      const warnings=await requireWarningsRead(tx,l.id,config.mode,normalized.money.amount,normalized.money.currency,input.acknowledged);
       const row=(await tx`INSERT INTO payment_link_intent(id,organization_id,branch_id,lead_id,campaign_id,assigned_agent_id,request_id,
         method_id,method_version,method_name,connection_id,connection_version,provider,config_snapshot,mode,account_ref,options_snapshot,webhook_id,webhook_version,selected_plan,notification_endpoint_id,notification_endpoint_version,notification_url,
         amount,currency,minor,scale,quantum,success_url,cancel_url,ciphertext,nonce,auth_tag,key_version,requester_id,requester_session_id,requester_role,requester_branch_id)
@@ -235,7 +237,7 @@ export function registerPaymentLinkRoutes(app:FastifyInstance,db:Database,adapte
       await tx`INSERT INTO lead_activity(lead_id,actor_user_id,event_type,detail) VALUES (${l.id},${actor.id},'PAYMENT_LINK_REQUESTED',
         ${tx.json({ intentId:id,methodName:m.name,amount:row.amount,currency:row.currency })})`;
       await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
-        VALUES (${actor.organizationId},${l.branch_id},${actor.id},'PAYMENT_LINK_REQUESTED','PAYMENT_LINK',${id},${tx.json({ methodVersion:m.version })})`;
+        VALUES (${actor.organizationId},${l.branch_id},${actor.id},'PAYMENT_LINK_REQUESTED','PAYMENT_LINK',${id},${tx.json({ methodVersion:m.version,...(warnings.length ? { warnings } : {}) })})`;
       return { ...linkIntentDto(row),duplicate:false };
     });reply.code(result.duplicate ? 200 : 201);return result;
   });

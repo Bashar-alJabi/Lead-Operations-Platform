@@ -177,7 +177,7 @@ select:disabled{cursor:not-allowed}
     select:not([multiple],[size]) optgroup{padding:var(--space-1)}
   }
 }
-input:is([type=checkbox],[type=radio]){accent-color:var(--action);inline-size:1rem;block-size:1rem}
+input:is([type=checkbox],[type=radio]){accent-color:var(--action);inline-size:1rem;block-size:1rem;flex:none}
 input::placeholder,textarea::placeholder{color:var(--muted)}
 textarea{min-height:6rem;resize:vertical}
 input:disabled,textarea:disabled,select:disabled{opacity:.65}

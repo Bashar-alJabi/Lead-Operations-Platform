@@ -27,7 +27,7 @@ function rateMessage(retryAfter:number|null) {
 
 /** A refused request. `code` is for decisions in the interface; the message is the sentence a person reads. */
 export class ApiError extends Error {
-  constructor(readonly status:number, readonly code:string, readonly retryAfter:number|null = null, detail = '', requestId = '') {
+  constructor(readonly status:number, readonly code:string, readonly retryAfter:number|null = null, readonly detail = '', requestId = '') {
     super(status === 429 && (retryAfter !== null || !errorKnown(code)) ? rateMessage(retryAfter)
       : errorText(status, code, currentLocale(), detail, requestId));
   }

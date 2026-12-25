@@ -76,7 +76,7 @@
 .lead-filter-lookup{min-inline-size:0;display:grid;gap:var(--space-1);align-self:start}
 .lead-filter-lookup>button{justify-self:start;min-block-size:22px;padding:0}
 .lead-lookup-search{display:grid;gap:var(--space-1)}
-.lead-quick-views button[aria-pressed=true],.lead-pagination button[aria-current=page]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.lead-quick-views button[aria-pressed=true],.bank-oversight button[aria-pressed=true],.lead-pagination button[aria-current=page]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .lead-active-filters{margin-block-start:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--line)}
 .lead-pagination{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-4);border-block-start:1px solid var(--line)}
 .lead-pagination label{flex-direction:row;align-items:center;gap:var(--space-2)}
@@ -284,3 +284,19 @@ button.compact-toggle { display:none }
 .reply-notice p{margin:0;overflow-wrap:anywhere}
 .conversation-arrived{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-block:0 .8rem;font-weight:650}
 .waiting-time{display:block;color:var(--warn);font-weight:650}
+.bank-oversight ul{list-style:none;padding:0;margin:0;display:grid;gap:.8rem}
+.bank-oversight .actions{margin-block:.9rem}
+[data-bank-confirmations] td:nth-child(3){min-inline-size:12rem}
+[data-bank-confirmations] td:nth-child(4){min-inline-size:15rem}
+[data-bank-confirmations] td:is(:nth-child(5),:nth-child(6)){min-inline-size:11rem}
+:is([data-bank-confirmations],[data-bank-accounts]) td strong{white-space:nowrap}
+.bank-exceptions>li{display:grid;gap:.7rem;padding:.9rem 1rem;border:1px solid var(--line);border-inline-start:3px solid var(--warn);border-radius:var(--radius-sm);background:var(--surface);overflow-wrap:anywhere}
+.bank-exceptions :is(h3,p){margin:0}
+.bank-exceptions dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(11rem,100%),1fr));gap:.6rem 1rem;margin:0}
+.bank-exceptions dt{color:var(--muted);font-size:.82rem}
+.bank-exceptions dd{margin:0;font-weight:600}
+.bank-exceptions dd .link{padding:0;text-align:start}
+.bank-exceptions form{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end}
+.bank-exceptions form label{flex:1 1 16rem}
+.bank-account-changes li{padding-block-end:.7rem;border-block-end:1px solid var(--line);overflow-wrap:anywhere}
+.bank-account-changes li:last-child{border-block-end:0;padding-block-end:0}

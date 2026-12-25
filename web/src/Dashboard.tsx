@@ -6,7 +6,7 @@ import { waitingText } from './waiting-time.js';
 type Locale = 'ar' | 'en' | 'fr';
 type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
-type Destination = 'leads' | 'followups' | 'analytics' | 'notifications' | 'integrationCatalog';
+type Destination = 'leads' | 'followups' | 'analytics' | 'notifications' | 'integrationCatalog' | 'bankOversight';
 export type DashboardDrillDown = {
   leadFilters?:Record<string,string>;
   bucket?:'OVERDUE'|'TODAY';
@@ -23,6 +23,7 @@ type Snapshot = {
   recent: LeadPreview[];
   needsHuman: (LeadPreview & { handoff: boolean; needsReply: boolean; waitingSince: string })[];
   inboundReview: { connectionId: string; name: string; waiting: string; waitingSince: string }[];
+  bankReview: { waiting: string; waitingSince: string } | null;
   nextTasks: { id: string; leadId: string; dueAt: string; priority: string; contactName: string | null; campaignName: string }[];
   workload: { id: string; name: string; openLeads: string }[];
   branches: { id: string; name: string; leads: string }[];
@@ -61,6 +62,11 @@ const matchingWords={
   ar:{title:'رسائل تنتظر الربط بعميل',help:'لم تُربط هذه الرسائل يقينًا بعميل محتمل واحد، ولن يراها أي موظف حتى تربطها.',open:'مراجعة الرسائل'},
   en:{title:'Messages waiting to be matched',help:'These messages had no certain match to one lead. No agent sees them until you match them.',open:'Review messages'},
   fr:{title:'Messages à associer',help:'Ces messages ne correspondent pas avec certitude à un seul prospect. Aucun agent ne les voit tant que vous ne les associez pas.',open:'Examiner les messages'},
+};
+const bankWords={
+  ar:{title:'تحويلات بنكية تحتاج مراجعة',help:'ظهرت هذه التحويلات في البنك ولم تؤكد أي دفعة.',open:'مراجعة التحويلات'},
+  en:{title:'Bank transfers to review',help:'The bank shows these transfers, and they confirmed no payment.',open:'Review transfers'},
+  fr:{title:'Virements à examiner',help:'La banque montre ces virements, qui n’ont confirmé aucun paiement.',open:'Examiner les virements'},
 };
 const priorityTitle={ar:'أولويات العمل',en:'Operational priorities',fr:'Priorités opérationnelles'};
 const snapshotTitle={ar:'حالة العمل',en:'Workload snapshot',fr:'Aperçu de l’activité'};
@@ -106,7 +112,7 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
   const number = (value: string) => new Intl.NumberFormat(locale).format(BigInt(value));
   const timing=new Intl.DateTimeFormat(locale,{timeZone:data?.timezone,dateStyle:'short',timeStyle:'short'});
   const time=(value:string)=>timing.format(new Date(value));
-  const destinations: Destination[] = ['leads', 'notifications', 'analytics'];
+  const destinations: Exclude<Destination,'bankOversight'>[] = ['leads', 'notifications', 'analytics'];
   if (!personal) destinations.push('integrationCatalog');
   const metrics: (keyof Snapshot['counts'])[] = personal ? [] : ['total','active','unassigned','integrationAlerts'];
   const financial: (keyof Snapshot['counts'])[] = personal ? ['pendingPayment','monthlyConfirmedPayments'] : ['pendingPayment','monthlyConfirmedPayments','monthlyEnrollments'];
@@ -206,6 +212,10 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
         </li>)}</ul>
         {matching&&data.inboundReview.some(queue=>queue.connectionId===matching)&&<MessagingInboundReview key={matching} connectionId={matching} locale={locale} api={api}/>}
       </section>}
+      {data.bankReview && <section className="panel dashboard-data" data-dashboard-bank><h2><Icon name="money"/>{bankWords[locale].title}</h2><p>{bankWords[locale].help}</p>
+        <ul className="dashboard-queue"><li><div><small className="waiting-time">{waitingText(data.bankReview.waitingSince,locale,Date.parse(data.asOf))}</small></div>
+          <span className="badge" data-tone="attention">{number(data.bankReview.waiting)}</span>
+          <button className="secondary" onClick={()=>onNavigate('bankOversight',{paymentMode:reportMode})}>{bankWords[locale].open}</button></li></ul></section>}
       <div className="dashboard-lanes">
       <section className="panel dashboard-data"><h2><Icon name="leads"/>{t.recent}</h2>
         {data.recent.length ? <div className="table-scroll"><table><thead><tr><th scope="col">{t.lead}</th><th scope="col">{t.time}</th></tr></thead>

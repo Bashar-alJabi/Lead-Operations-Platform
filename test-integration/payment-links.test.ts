@@ -45,7 +45,7 @@ test('Immutable Lead payment requests enforce current authorization, exact money
     agents:{ mode:'SELECTED',ids:[users.agent!.id] },campaigns:{ mode:'SELECTED',ids:[campaign] },reason:'Approved request availability' };
   const method=(await api('POST','/api/payments/methods',methodInput)).json().id;
   const root='/api/leads/'+lead;const requests=root+'/payment-link-requests';const methods=root+'/payment-link-options';
-  const body=()=>({ requestId:randomUUID(),methodId:method,methodVersion:1,amount:'12.5',currency:'USD' });
+  const body=()=>({ requestId:randomUUID(),methodId:method,methodVersion:1,amount:'12.5',currency:'USD',acknowledged:['PAYMENT_SAME_AMOUNT_PAID','PAYMENT_SAME_AMOUNT_OPEN'] });
   assert.equal((await api('GET',methods,undefined,'agent2')).statusCode,404);assert.equal((await api('GET',requests,undefined,'other')).statusCode,404);
   assert.equal((await api('POST',requests,body(),'foreign')).statusCode,404);
   assert.equal((await api('POST',requests,body(),'agent')).json().error,'PAYMENT_AUTHENTICATION_REQUIRED');
@@ -73,6 +73,10 @@ test('Immutable Lead payment requests enforce current authorization, exact money
   assert.equal((await api('POST',requests,{ ...firstBody,amount:'13.00' },'agent')).json().error,'PAYMENT_REQUEST_IDEMPOTENCY_CONFLICT');
   assert.equal((await api('POST',requests,firstBody)).json().error,'PAYMENT_REQUEST_IDEMPOTENCY_CONFLICT');
   assert.equal((await api('POST',requests,{ ...firstBody,amount:'12.50' },'agent')).statusCode,200);
+  // The same money asked for again stops once and creates nothing, until the person has read why.
+  const repeated=await api('POST',requests,{ ...body(),amount:'12.50',acknowledged:[] },'agent');
+  assert.equal(repeated.statusCode,409);assert.deepEqual(repeated.json(),{ error:'PAYMENT_SAME_AMOUNT_OPEN',message:'PAYMENT_SAME_AMOUNT_OPEN' });
+  assert.equal((await db`SELECT count(*)::integer AS n FROM payment_link_intent`)[0]!.n,1);
   const stored=(await db`SELECT * FROM payment_link_intent WHERE id=${id}`)[0]!;
   assert.equal(stored.account_ref,options.accountRef);assert.equal(stored.campaign_id,campaign);assert.equal(stored.requester_session_id,users.agent!.session);
   assert.equal(openOpaque('payment-link:'+id,{ ciphertext:stored.ciphertext,nonce:stored.nonce,authTag:stored.auth_tag,keyVersion:stored.key_version }),JSON.stringify({ apiKey:key }));

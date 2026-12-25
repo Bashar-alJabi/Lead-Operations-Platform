@@ -5,9 +5,10 @@ import type { Database } from '../db.js';
 import { HttpError,principalFromRequest,requireRole,type Principal } from '../security.js';
 import { openOpaque,sealOpaque } from '../credentials.js';
 import { currentPaymentSession } from '../payments/access.js';
-import { bankMoney,bankSettlementReviewCodes,bankText,parseBankSettlement } from '../payments/bank-transfer.js';
+import { bankFinancialReviewCodes,bankMoney,bankText,parseBankSettlement } from '../payments/bank-transfer.js';
 import { eligiblePaymentCurrencies } from '../payments/issuance-profile.js';
 import { persistBankPaymentState } from '../payments/payment-state.js';
+import { acknowledgedWarnings,requireWarningsRead,type PaymentRequestWarning } from '../payments/request-warnings.js';
 import { agentFinancialLiveOnly } from '../payments/visibility.js';
 import { decodeCursor,encodeCursor } from '../pagination.js';
 
@@ -18,7 +19,7 @@ const idParams={ type:'object',additionalProperties:false,required:['id'],proper
 const transferParams={ ...idParams,required:['id','transferId'],properties:{ id:uuid,transferId:uuid } } as const;
 type Page={ limit?:number;cursor?:string };
 type AccountInput={ name:string;branchId:string;mode:'TEST'|'LIVE';beneficiary:string;accountIdentifier:string;bankName:string;instructions:string;currencies:string[];active:boolean;reason:string };
-type Approval={ transactionId:string;accountIdentifier:string;reference:string;amount:string;currency:string;settledAt:string;reason:string;bankVerified:true };
+type Approval={ transactionId:string;accountIdentifier:string;reference:string;amount:string;currency:string;settledAt:string;reason:string;bankVerified:true;recordDifference?:true };
 type NonSettlement={ requestReference:string;evidenceSource:'BANK_PORTAL'|'BANK_ISSUED_DOCUMENT';evidenceReference:string;
   evidenceAt:string;reason:string;bankVerified:true;settlementUnavailable:true };
 async function session(tx:postgres.TransactionSql,actor:Principal,request:FastifyRequest) {
@@ -129,8 +130,8 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
   app.get<{ Params:{ id:string };Querystring:Page }>('/api/leads/:id/bank-transfers',{ schema:{ params:idParams,querystring:page } },async(request)=> {
     const actor=await principalFromRequest(request,db);return db.begin(async(tx)=> { await visibleLead(tx,actor,request.params.id);await session(tx,actor,request);return transferRows(tx,request.params.id,request.query,null,actor.role,agentFinancialLiveOnly(actor)); });
   });
-  app.post<{ Params:{ id:string };Body:{ requestId:string;methodId:string;methodVersion:number;amount:string;currency:string } }>('/api/leads/:id/bank-transfers',{
-    schema:{ params:idParams,body:{ type:'object',additionalProperties:false,required:['requestId','methodId','methodVersion','amount','currency'],properties:{ requestId:uuid,methodId:uuid,methodVersion:{ type:'integer',minimum:1 },amount:text(1,32),currency:{ type:'string',enum:Intl.supportedValuesOf('currency') } } } },
+  app.post<{ Params:{ id:string };Body:{ requestId:string;methodId:string;methodVersion:number;amount:string;currency:string;acknowledged?:PaymentRequestWarning[] } }>('/api/leads/:id/bank-transfers',{
+    schema:{ params:idParams,body:{ type:'object',additionalProperties:false,required:['requestId','methodId','methodVersion','amount','currency'],properties:{ requestId:uuid,methodId:uuid,methodVersion:{ type:'integer',minimum:1 },amount:text(1,32),currency:{ type:'string',enum:Intl.supportedValuesOf('currency') },acknowledged:acknowledgedWarnings } } },
   },async(request,reply)=> {
     const actor=await principalFromRequest(request,db);const p=request.body;const money=bankMoney(p.amount,p.currency);
     const liveOnly=agentFinancialLiveOnly(actor);
@@ -160,13 +161,14 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
         || !eligiblePaymentCurrencies(method.currencies,a.currencies).includes(p.currency)
         || (method.campaign_mode==='SELECTED' && !method.campaign_ids.includes(lead.campaign_id))
         || (actor.role==='AGENT' && method.agent_mode==='SELECTED' && !method.agent_ids.includes(actor.id)))throw new HttpError(409,'BANK_METHOD_NOT_AVAILABLE');
+      const warnings=await requireWarningsRead(tx,lead.id,a.mode,money.amount,money.currency,p.acknowledged);
       const id=randomUUID();const reference='BT-'+id.replaceAll('-','').toUpperCase();
       await tx`INSERT INTO bank_transfer_request(id,organization_id,branch_id,lead_id,method_id,method_version,method_name,account_id,account_version,
         beneficiary,account_identifier,bank_name,instructions,mode,request_id,requester_id,session_id,reference,amount,minor,currency,scale)
         VALUES (${id},${lead.organization_id},${lead.branch_id},${lead.id},${method.id},${method.version},${method.name},${a.id},${a.version},${a.beneficiary},${a.account_identifier},${a.bank_name},${a.instructions},${a.mode},
           ${p.requestId},${actor.id},${sessionId},${reference},${money.amount},${money.minor},${money.currency},${money.scale})`;
       await tx`INSERT INTO lead_activity(lead_id,actor_user_id,event_type,detail) VALUES (${lead.id},${actor.id},'BANK_TRANSFER_REQUESTED',${tx.json({ requestId:id,reference,amount:money.amount,currency:money.currency })})`;
-      await audit(tx,{ id,organization_id:lead.organization_id,branch_id:lead.branch_id },actor,'BANK_TRANSFER_REQUESTED',{ reference });
+      await audit(tx,{ id,organization_id:lead.organization_id,branch_id:lead.branch_id },actor,'BANK_TRANSFER_REQUESTED',{ reference,...(warnings.length ? { warnings } : {}) });
       return { duplicate:false,...(await transferRows(tx,lead.id,{},id)).items[0] };
     });reply.code(result.duplicate ? 200 : 201);return result;
   });
@@ -219,13 +221,13 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
         AND (${actor.role==='SUPER_ADMIN'} OR r.branch_id=${actor.branchId} AND NOT transferred_bank_reference(r.account_id,r.mode,r.reference))`;
       if(!r)throw new HttpError(404,'BANK_REQUEST_NOT_FOUND');
       const rows=await tx`WITH evidence AS (
-        SELECT e.id AS key,'TRUSTED_FEED' AS source,e.transaction_id,e.settled_at,e.received_at AS created_at,NULL::text AS reason,j.error_code AS review_code
+        SELECT e.id AS key,'TRUSTED_FEED' AS source,e.transaction_id,e.amount,e.currency,e.settled_at,e.received_at AS created_at,NULL::text AS reason,j.error_code AS review_code
         FROM bank_settlement_event e JOIN bank_settlement_job j ON j.event_id=e.id
         WHERE (e.account_id,e.mode,e.reference)=(${r.account_id}::uuid,${r.mode},${r.reference})
-          AND j.state='NEEDS_ATTENTION' AND j.error_code IN ${tx([...bankSettlementReviewCodes])}
+          AND j.state='NEEDS_ATTENTION' AND j.error_code IN ${tx([...bankFinancialReviewCodes])}
         UNION ALL
-        SELECT id,'AUTHORIZED_MANUAL',transaction_id,settled_at,created_at,reason,review_code
-        FROM bank_transfer_manual_conflict WHERE request_id=${r.id}
+        SELECT m.id,'AUTHORIZED_MANUAL',m.transaction_id,coalesce(m.amount,q.amount),coalesce(m.currency,q.currency),m.settled_at,m.created_at,m.reason,m.review_code
+        FROM bank_transfer_manual_conflict m JOIN bank_transfer_request q ON q.id=m.request_id WHERE m.request_id=${r.id}
       ) SELECT *,created_at::text AS cursor_at FROM evidence
         WHERE (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (created_at,key)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
         ORDER BY created_at DESC,key DESC LIMIT ${limit+1}`;
@@ -237,7 +239,7 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
   app.post<{ Params:{ id:string;transferId:string };Body:Approval }>('/api/leads/:id/bank-transfers/:transferId/confirm',{
     schema:{ params:transferParams,body:{ type:'object',additionalProperties:false,required:['transactionId','accountIdentifier','reference','amount','currency','settledAt','reason','bankVerified'],properties:{
       transactionId:text(1,200),accountIdentifier:text(3,200),reference:text(3,100),amount:text(1,32),currency:{ type:'string',enum:Intl.supportedValuesOf('currency') },
-      settledAt:{ type:'string',format:'date-time' },reason:text(3,500),bankVerified:{ const:true } } } },
+      settledAt:{ type:'string',format:'date-time' },reason:text(3,500),bankVerified:{ const:true },recordDifference:{ const:true } } } },
   },async(request,reply)=> {
     const actor=await principalFromRequest(request,db);requireRole(actor,'SUPER_ADMIN','MANAGER');const p=request.body;const money=bankMoney(p.amount,p.currency);
     if(Date.parse(p.settledAt)>Date.now()+60_000)throw new HttpError(400,'BANK_SETTLEMENT_TIME_INVALID');
@@ -249,7 +251,9 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
       await visibleLead(tx,actor,request.params.id);const sessionId=await session(tx,actor,request);
       if((await tx`SELECT 1 FROM transferred_financial_history WHERE bank_request_id=${r0.id}`).length)
         throw new HttpError(404,'BANK_REQUEST_NOT_FOUND');
-      if(r0.amount!==money.amount || r0.currency!==money.currency || r0.account_identifier!==bankText(p.accountIdentifier,3,200) || r0.reference!==bankText(p.reference))throw new HttpError(409,'BANK_CONFIRMATION_MISMATCH');
+      // The real amount is worth keeping when the bank shows another one, but only when the person says that is what they mean.
+      const differs=r0.amount!==money.amount || r0.currency!==money.currency;
+      if(differs && !p.recordDifference || r0.account_identifier!==bankText(p.accountIdentifier,3,200) || r0.reference!==bankText(p.reference))throw new HttpError(409,'BANK_CONFIRMATION_MISMATCH');
       const transactionId=bankText(p.transactionId),reason=bankText(p.reason,3,500);
       // A text parameter preserves microseconds that the driver's JavaScript Date serializer would truncate.
       const [chronology]=await tx`SELECT ${p.settledAt}::text::timestamptz<r.created_at AS predates_request,
@@ -264,15 +268,16 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
         if(!a.active || a.connection_status!=='CONNECTED')throw new HttpError(409,'BANK_ACCOUNT_DISABLED');
         if(!branch?.active)throw new HttpError(409,'BRANCH_DISABLED');
       }
-      if(chronology!.predates_request && chronology!.existing_proof)
+      if(chronology!.predates_request && chronology!.existing_proof && !differs)
         return {duplicate:true,...(await transferRows(tx,request.params.id,{},r0.id,actor.role)).items[0]};
-      if(chronology!.predates_request || chronology!.closed_unpaid) {
-        const reviewCode=chronology!.predates_request ? 'BANK_SETTLEMENT_PREDATES_REQUEST' : 'BANK_NON_SETTLEMENT_CONFLICT';
-        const [oldConflict]=await tx`SELECT settled_at=${p.settledAt}::text::timestamptz AND reason=${reason} AND review_code=${reviewCode} AS identical
+      if(chronology!.predates_request || chronology!.closed_unpaid || differs) {
+        const reviewCode=chronology!.predates_request ? 'BANK_SETTLEMENT_PREDATES_REQUEST' : chronology!.closed_unpaid ? 'BANK_NON_SETTLEMENT_CONFLICT' : 'BANK_CONFIRMATION_MISMATCH';
+        const [oldConflict]=await tx`SELECT settled_at=${p.settledAt}::text::timestamptz AND reason=${reason} AND review_code=${reviewCode}
+          AND (coalesce(amount,${r0.amount}),coalesce(currency,${r0.currency}))=(${money.amount},${money.currency}) AS identical
           FROM bank_transfer_manual_conflict WHERE request_id=${r0.id} AND transaction_id=${transactionId}`;
         if(oldConflict && !oldConflict.identical)throw new HttpError(409,'BANK_CONFLICT_EVIDENCE_MISMATCH');
-        if(!oldConflict)await tx`INSERT INTO bank_transfer_manual_conflict(request_id,transaction_id,settled_at,reason,bank_verified,actor_id,session_id,review_code)
-          VALUES(${r0.id},${transactionId},${p.settledAt}::text::timestamptz,${reason},${p.bankVerified},${actor.id},${sessionId},${reviewCode})`;
+        if(!oldConflict)await tx`INSERT INTO bank_transfer_manual_conflict(request_id,transaction_id,settled_at,reason,bank_verified,actor_id,session_id,review_code,amount,currency)
+          VALUES(${r0.id},${transactionId},${p.settledAt}::text::timestamptz,${reason},${p.bankVerified},${actor.id},${sessionId},${reviewCode},${money.amount},${money.currency})`;
         reply.code(202);
         return {duplicate:!!oldConflict,...(await transferRows(tx,request.params.id,{},r0.id,actor.role)).items[0]};
       }
@@ -346,7 +351,7 @@ export function registerBankTransferRoutes(app:FastifyInstance,db:Database) {
         WHERE e.id=${request.params.transferId} AND e.account_id=${a.id}
         AND (${actor.role==='SUPER_ADMIN'} OR NOT transferred_bank_reference(e.account_id,e.mode,e.reference)) FOR UPDATE OF j`)[0];
       if(!j)throw new HttpError(404,'BANK_EVENT_NOT_FOUND');
-      if(j.version!==request.body.version || j.state!=='NEEDS_ATTENTION' || j.attempts>=5 || bankSettlementReviewCodes.includes(j.error_code))
+      if(j.version!==request.body.version || j.state!=='NEEDS_ATTENTION' || j.attempts>=5 || bankFinancialReviewCodes.includes(j.error_code))
         throw new HttpError(409,'BANK_RETRY_NOT_ALLOWED');
       await tx`UPDATE bank_settlement_job SET state='RETRY',version=version+1,error_code=NULL,run_after=clock_timestamp() WHERE event_id=${j.event_id}`;
       await audit(tx,a,actor,'BANK_RECONCILIATION_RETRY',{ eventId:j.event_id,reason:bankText(request.body.reason,3,500) });return { queued:true };

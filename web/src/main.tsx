@@ -47,6 +47,7 @@ const ImportContactReviewWorkspace = lazy(() => import('./ImportContactReviewWor
 const ExportWorkspace = lazy(() => import('./ExportWorkspace.js').then(module => ({default:module.ExportWorkspace})));
 const AnalyticsWorkspace = lazy(() => import('./AnalyticsWorkspace.js').then(module => ({default:module.AnalyticsWorkspace})));
 const AIOperationsFacts = lazy(() => import('./AIOperationsFacts.js').then(module => ({default:module.AIOperationsFacts})));
+const BankOversight = lazy(() => import('./BankOversight.js').then(module => ({default:module.BankOversight})));
 const AuditWorkspace = lazy(() => import('./AuditWorkspace.js').then(module => ({default:module.AuditWorkspace})));
 const CampaignWorkspace = lazy(() => import('./CampaignWorkspace.js').then(module => ({default:module.CampaignWorkspace})));
 const MessagingSetup = lazy(() => import('./MessagingSetup.js').then(module => ({default:module.MessagingSetup})));
@@ -150,9 +151,9 @@ const contactLabels = {
   en: { contacts: 'Contacts', contactReviews: 'Match reviews', reviewSaved: 'Saved for review; no lead was created until a contact is selected.' },
 } as const;
 const fieldLabels = { ar: { fields: 'الحقول الديناميكية' }, fr: { fields: 'Champs dynamiques' }, en: { fields: 'Dynamic fields' } } as const;
-const workflowLabels = { ar: { dashboard:'لوحة العمل',followups: 'المتابعات',integrationCatalog:'التكاملات', messagingSetup: 'إعداد الرسائل',metaSources:'مصادر Meta',genericSources:'مصادر Webhook',paymentSetup:'إعداد الدفع',aiSetup:'إعداد AI',googleSetup:'اتصالات Google Sheets',analytics:'التحليلات',operationsAssistant:'مساعد العمليات',automations:'الأتمتة',notifications:'الإشعارات',audit:'سجل التدقيق' },
-  fr: { dashboard:'Tableau de bord',followups: 'Suivis',integrationCatalog:'Intégrations', messagingSetup: 'Messagerie',metaSources:'Sources Meta',genericSources:'Sources webhook',paymentSetup:'Configuration du paiement',aiSetup:'Configuration IA',googleSetup:'Connexions Google Sheets',analytics:'Analyses',operationsAssistant:'Assistant opérationnel',automations:'Automatisations',notifications:'Notifications',audit:'Journal d’audit' },
-  en: { dashboard:'Dashboard',followups: 'Follow-ups',integrationCatalog:'Integrations', messagingSetup: 'Messaging setup',metaSources:'Meta sources',genericSources:'Webhook sources',paymentSetup:'Payment setup',aiSetup:'AI setup',googleSetup:'Google Sheets connections',notifications:'Notifications',analytics:'Analytics',operationsAssistant:'Operations Assistant',automations:'Automations',audit:'Audit log' } } as const;
+const workflowLabels = { ar: { dashboard:'لوحة العمل',followups: 'المتابعات',integrationCatalog:'التكاملات', messagingSetup: 'إعداد الرسائل',metaSources:'مصادر Meta',genericSources:'مصادر Webhook',paymentSetup:'إعداد الدفع',aiSetup:'إعداد AI',googleSetup:'اتصالات Google Sheets',bankOversight:'مراجعة التحويلات البنكية',analytics:'التحليلات',operationsAssistant:'مساعد العمليات',automations:'الأتمتة',notifications:'الإشعارات',audit:'سجل التدقيق' },
+  fr: { dashboard:'Tableau de bord',followups: 'Suivis',integrationCatalog:'Intégrations', messagingSetup: 'Messagerie',metaSources:'Sources Meta',genericSources:'Sources webhook',paymentSetup:'Configuration du paiement',aiSetup:'Configuration IA',googleSetup:'Connexions Google Sheets',bankOversight:'Contrôle des virements',analytics:'Analyses',operationsAssistant:'Assistant opérationnel',automations:'Automatisations',notifications:'Notifications',audit:'Journal d’audit' },
+  en: { dashboard:'Dashboard',followups: 'Follow-ups',integrationCatalog:'Integrations', messagingSetup: 'Messaging setup',metaSources:'Meta sources',genericSources:'Webhook sources',paymentSetup:'Payment setup',aiSetup:'AI setup',googleSetup:'Google Sheets connections',bankOversight:'Bank transfer review',notifications:'Notifications',analytics:'Analytics',operationsAssistant:'Operations Assistant',automations:'Automations',audit:'Audit log' } } as const;
 type LabelKey = keyof typeof labels.en | keyof typeof profileLabels.en | keyof typeof managementLabels.en |
   keyof typeof identityLabels.en | keyof typeof deliveryLabels.en | keyof typeof contactLabels.en |
   keyof typeof fieldLabels.en | keyof typeof workflowLabels.en;
@@ -810,6 +811,8 @@ function App() {
       : page === 'googleSetup' && canManage ? <GoogleSetup key={currentDetailScope} locale={locale} user={{...user,role:user.role as 'SUPER_ADMIN'|'MANAGER'}} branches={branches} api={api} initialId={catalogTarget?.workspace==='GOOGLE'?catalogTarget.id:initialGoogleId} onImport={id=>{setInitialImportId(id);setSelectedLead(null);setPage('leads');}}/>
       : page === 'analytics' ? <AnalyticsWorkspace key={user.id} locale={locale} api={api} user={user} branches={branches} onOpenLead={openLead}
         initialView={dashboardDrillDown?.achievement?{basis:'ACHIEVEMENT',period:'MONTH',metric:dashboardDrillDown.achievement,paymentMode:dashboardDrillDown.paymentMode}:undefined}/>
+      : page === 'bankOversight' && canManage ? <BankOversight key={currentDetailScope} locale={locale} api={api} role={user.role as 'SUPER_ADMIN'|'MANAGER'} branches={branches}
+        initialMode={dashboardDrillDown?.paymentMode} onOpenLead={id=>openLead(id,'payment')}/>
       : page === 'operationsAssistant' ? <AIOperationsFacts key={currentDetailScope} locale={locale} api={api} branches={isAdmin?branches:[]}
         onOpenLead={id=>{openLead(id);}}/>
       : page === 'audit' && canManage ? <AuditWorkspace key={user.id+':'+user.role+':'+user.branchId} locale={locale} api={api} organizationAccess={isAdmin} branches={branches}/>

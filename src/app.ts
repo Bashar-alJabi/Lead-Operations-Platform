@@ -70,6 +70,7 @@ import { registerPaymentWebhookRoutes } from './routes/payment-webhooks.js';
 import { registerPaymentNotificationRoutes } from './routes/payment-notifications.js';
 import type { PaymentAdapterRegistry } from './payments/providers.js';
 import { registerPaymentLinkRoutes } from './routes/payment-links.js';
+import { registerBankOversightRoutes } from './routes/bank-oversight.js';
 import { registerBankTransferRoutes } from './routes/bank-transfers.js';
 import { registerAIConnectionRoutes } from './routes/ai-connections.js';
 import type { AIAdapterRegistry } from './ai/providers.js';
@@ -245,6 +246,7 @@ export async function buildApp(db: Database, options: { logger?: boolean; logStr
   registerPaymentNotificationRoutes(app,db);
   registerPaymentLinkRoutes(app,db);
   registerBankTransferRoutes(app,db);
+  registerBankOversightRoutes(app,db);
   registerAIKnowledgeRoutes(app,db);
   registerAIKnowledgeAssetRoutes(app,db,options.mediaStorage);
   registerAIQualificationRoutes(app,db);

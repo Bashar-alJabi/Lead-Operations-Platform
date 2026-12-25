@@ -1,5 +1,7 @@
 import { stateText } from './state-text.js';
 import { codeText } from './error-text.js';
+import { ApiError } from './api.js';
+import { isPaymentWarning, PaymentRequestWarning } from './PaymentRequestWarning';
 import { useFinancialRefresh } from './useFinancialRefresh.js';
 import { useEffect, useRef, useState } from 'react';
 import { approvalLabel,type ApprovalAction } from './paymentApproval.js';
@@ -43,7 +45,7 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage,revisio
   const [methodId,setMethodId]=useState('');const [amount,setAmount]=useState('');const [currency,setCurrency]=useState('');
   const [plan,setPlan]=useState('');const a=almaLabels[locale];const planKey=(p:Plan)=>JSON.stringify({ installments:p.installments,deferredMonths:p.deferredMonths,deferredDays:p.deferredDays });
   const [financialHistory,setFinancialHistory]=useState<FinancialHistory[]>([]);const [financialCursor,setFinancialCursor]=useState<string|null>(null);const [financialIntent,setFinancialIntent]=useState<string|null>(null);
-  const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState(false);
+  const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState(false);const [warnings,setWarnings]=useState<string[]>([]);
   const [copied,setCopied]=useState(false);const [attempts,setAttempts]=useState<{ number:number;state:string;error_code:string|null }[]>([]);
   const pending=useRef<{ fingerprint:string;requestId:string }|null>(null);const generation=useRef(0);
   const selected=methods.find((m)=>m.id===methodId);const root=`/api/leads/${leadId}`;
@@ -69,17 +71,21 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage,revisio
     if(version!==generation.current)return;
     setFinancialIntent(id);setFinancialHistory((p)=>cursor ? [...p,...result.items] : result.items);setFinancialCursor(result.nextCursor);
   }
-  async function save() {
+  // Any other request is a new question, so an earlier warning no longer applies.
+  useEffect(()=>setWarnings([]),[leadId,methodId,amount,currency,plan]);
+  async function save(acknowledged:string[]=[]) {
     if(!selected || !selected.preparationAvailable)return;
     if(selected.provider==='ALMA' && (!plan || !selected.plans.some((p)=>planKey(p)===plan)))return;
     const body={ methodId:selected.id,methodVersion:selected.version,amount,currency,...(selected.provider==='ALMA' ? { plan:JSON.parse(plan) as Plan } : {}) };const fingerprint=JSON.stringify(body);
     if(pending.current?.fingerprint!==fingerprint)pending.current={ fingerprint,requestId:crypto.randomUUID() };
-    await api(root+'/payment-link-requests',{ method:'POST',body:JSON.stringify({ ...body,requestId:pending.current!.requestId }) });
-    pending.current=null;setAmount('');setNotice(true);await loadRequests();await loadMethods();
+    try { await api(root+'/payment-link-requests',{ method:'POST',body:JSON.stringify({ ...body,requestId:pending.current!.requestId,...(acknowledged.length ? { acknowledged } : {}) }) }); }
+    catch(failure) { if(!(failure instanceof ApiError) || !isPaymentWarning(failure.code))throw failure;
+      setWarnings([...new Set([...acknowledged,...failure.detail.split(','),failure.code])].filter(isPaymentWarning));return; }
+    pending.current=null;setWarnings([]);setAmount('');setNotice(true);await loadRequests();await loadMethods();
   }
   return <section className="lead-payment-requests"><h3>{t.title}</h3><p>{t.note}</p>{(error||refreshError) && <p role="alert" className="error">{error||refreshError}</p>}{notice && <p role="status">{t.saved}</p>}
     <button className="secondary" disabled={busy} onClick={()=>void action(async()=>{ await loadMethods();await loadRequests(); })}>{t.refresh}</button>
-    <form onSubmit={(e)=>{ e.preventDefault();void action(save); }}><label>{t.method}<select aria-label={t.method} required disabled={busy} value={methodId}
+    <form onSubmit={(e)=>{ e.preventDefault();void action(()=>save()); }}><label>{t.method}<select aria-label={t.method} required disabled={busy} value={methodId}
       onChange={(e)=>{ const id=e.target.value;setMethodId(id);setPlan('');setCurrency(methods.find((m)=>m.id===id)?.currencies[0] ?? '');setNotice(false); }}>
       <option value="">{t.choose}</option>{methods.map((m)=><option key={m.id} value={m.id} disabled={!m.preparationAvailable}>{m.name} · {stateText(m.mode,locale)}{m.preparationAvailable ? '' : ' · '+t.unavailable}</option>)}</select></label>
       <label>{t.amount}<input aria-label={t.amount} inputMode="decimal" required maxLength={32} value={amount} disabled={busy} onChange={(e)=>{ setAmount(e.target.value);setNotice(false); }} /></label><p>{t.hint}</p>
@@ -87,7 +93,8 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage,revisio
         <option value="">—</option>{selected?.currencies.map((code)=><option key={code}>{code}</option>)}</select></label>
       {selected?.provider==='ALMA' && <><p>{a.note}</p><label>{a.plan}<select aria-label={a.plan} required disabled={busy} value={plan} onChange={(e)=>setPlan(e.target.value)}><option value="">{t.choose}</option>
         {selected.plans.map((p)=><option key={planKey(p)} value={planKey(p)}>{p.installments} {a.count} · {p.deferredMonths} {a.months} · {p.deferredDays} {a.days}</option>)}</select></label></>}
-      <button disabled={busy || !selected?.preparationAvailable || selected.provider==='ALMA' && !plan}>{t.prepare}</button></form>
+      {warnings.length ? <PaymentRequestWarning warnings={warnings} locale={locale} busy={busy} onStop={()=>setWarnings([])} onProceed={()=>void action(()=>save(warnings))}/>
+        : <button disabled={busy || !selected?.preparationAvailable || selected.provider==='ALMA' && !plan}>{t.prepare}</button>}</form>
     <ul>{methods.filter((m)=>!m.preparationAvailable).map((m)=><li key={m.id}>{m.name} · {stateText(m.mode,locale)}: {m.issues.map((issue)=><bdi key={issue}>{issue} </bdi>)}</li>)}</ul>
     {methodCursor && <button className="secondary" disabled={busy} onClick={()=>void action(()=>loadMethods(methodCursor))}>{t.moreMethods}</button>}
     {!items.length && !busy && !error && <p>{t.empty}</p>}<ul className="payment-request-history">{items.map((item)=><li key={item.id} data-payment-request={item.id}>

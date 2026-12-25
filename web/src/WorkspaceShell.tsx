@@ -9,6 +9,7 @@ const icons = {
   campaigns:'campaign', fields:'field', branches:'building', users:'people', automations:'bolt', analytics:'chart',
   operationsAssistant:'spark', aiSetup:'spark', integrationCatalog:'plug', emailSetup:'mail', identityEmail:'mail',
   messagingSetup:'chat', metaSources:'source', genericSources:'source', paymentSetup:'money', googleSetup:'table',
+  bankOversight:'money',
   audit:'shield', profile:'user',
 } satisfies Record<string,IconName>;
 export type WorkspacePage = keyof typeof icons;
@@ -24,9 +25,9 @@ const providerPages = ['messagingSetup','metaSources','genericSources','paymentS
 const contextual: Record<Role, Partial<Record<WorkspacePage, readonly WorkspacePage[]>>> = {
   AGENT:{},
   MANAGER:{contacts:['contactReviews'],campaigns:['fields','automations'],users:['branches','audit'],
-    analytics:['operationsAssistant'],integrationCatalog:providerPages},
+    analytics:['bankOversight','operationsAssistant'],integrationCatalog:providerPages},
   SUPER_ADMIN:{leads:['contacts','contactReviews','followups','campaigns','fields'],branches:['users'],
-    analytics:['operationsAssistant'],integrationCatalog:providerPages},
+    analytics:['bankOversight','operationsAssistant'],integrationCatalog:providerPages},
 };
 const words = {
   ar:{work:'العمل اليومي',manage:'الإدارة',intelligence:'التحليل والذكاء',connections:'الربط',account:'الحساب والأمان',

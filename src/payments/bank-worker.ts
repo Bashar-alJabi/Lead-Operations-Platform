@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from '../db.js';
+import { bankFinancialReviewCodes } from './bank-transfer.js';
 import { persistBankPaymentState } from './payment-state.js';
 
 export async function processOneBankSettlement(db:Database):Promise<boolean> {
@@ -29,7 +30,7 @@ export async function processOneBankSettlement(db:Database):Promise<boolean> {
         if(!error && r.predates_request)error='BANK_SETTLEMENT_PREDATES_REQUEST';
         if(!error && (await tx`SELECT 1 FROM bank_transfer_non_settlement WHERE request_id=${r.id}`).length)
           error='BANK_NON_SETTLEMENT_CONFLICT';
-        if(error==='BANK_NON_SETTLEMENT_CONFLICT' || error==='BANK_SETTLEMENT_PREDATES_REQUEST') {
+        if(error && bankFinancialReviewCodes.includes(error)) {
           await tx`INSERT INTO audit_log(organization_id,branch_id,action,target_type,target_id,detail)
             VALUES(${r.organization_id},${r.branch_id},'BANK_SETTLEMENT_CONFLICT_REQUIRES_REVIEW','BANK_TRANSFER',${r.id},
               ${tx.json({source:'TRUSTED_FEED',eventId:e.id,reviewCode:error})})`;
