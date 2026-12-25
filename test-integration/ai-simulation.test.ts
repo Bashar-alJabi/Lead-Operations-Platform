@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { expireLease } from './expire-lease.js';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { createDatabase } from '../src/db.js';
 import { buildApp } from '../src/app.js';
@@ -75,7 +76,7 @@ test('Campaign AI simulation executes durable scoped published inference, audite
   const working=processOneAISimulation(db,{ adapters:{ OPENAI:{ simulate:async()=>{ entered();await blocked;return { decision:'ANSWER',referenceIds:['section:prices'],handoffReason:null }; } } } });await barrier;
   const updated=await api('PUT','/api/ai/branches/'+branch+'/defaults',{ version:1,definition:{ ...config,tone:'Changed current context' },reason:'Change while inference pending' });assert.equal(updated.statusCode,200);release();await working;assert.equal((await api('GET',root+'/'+midflight.id)).json().state,'BLOCKED');
   const lease=await enqueue();let expiredEnter!:()=>void,expiredRelease!:()=>void;const expiredBarrier=new Promise<void>(r=>expiredEnter=r),expiredWait=new Promise<void>(r=>expiredRelease=r);
-  const slow=processOneAISimulation(db,{ leaseSeconds:0.1,adapters:{ OPENAI:{ simulate:async()=>{ expiredEnter();await expiredWait;return { decision:'ANSWER',referenceIds:['section:prices'],handoffReason:null }; } } } });await expiredBarrier;await new Promise(r=>setTimeout(r,140));await processOneAISimulation(db);expiredRelease();await slow;assert.equal((await api('GET',root+'/'+lease.id)).json().state,'COMPLETED');assert.equal((await api('GET',root+'/'+lease.id)).json().attempt_count,2);
+  const slow=processOneAISimulation(db,{ adapters:{ OPENAI:{ simulate:async()=>{ expiredEnter();await expiredWait;return { decision:'ANSWER',referenceIds:['section:prices'],handoffReason:null }; } } } });await expiredBarrier;await expireLease(db,'ai_campaign_simulation',lease.id);await processOneAISimulation(db);expiredRelease();await slow;assert.equal((await api('GET',root+'/'+lease.id)).json().state,'COMPLETED');assert.equal((await api('GET',root+'/'+lease.id)).json().attempt_count,2);
   await assert.rejects(db`UPDATE ai_campaign_simulation SET context='{}',version=version+1 WHERE id=${first.id}`,/IMMUTABLE_CONTEXT_VERSION/);await assert.rejects(db`DELETE FROM ai_campaign_simulation WHERE id=${first.id}`,/HISTORY_RETAINED/);await assert.rejects(db`UPDATE ai_simulation_history SET state='FAILED' WHERE simulation_id=${first.id}`,/HISTORY_IMMUTABLE/);
   const direct=await enqueue();await assert.rejects(db`UPDATE ai_campaign_simulation SET state='COMPLETED',result=${db.json(saved.result)},version=version+1 WHERE id=${direct.id}`,/LEASE_REQUIRED/);
   const raw=(await db`SELECT * FROM ai_campaign_simulation WHERE id=${direct.id}`)[0]!;

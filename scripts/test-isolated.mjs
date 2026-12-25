@@ -93,10 +93,11 @@ if(browser){
   if(!files.length)throw Error('No integration file matches: '+args.join(' '));
   const results=[];
   await Promise.all(Array.from({length:Math.min(jobs,files.length)},async()=>{
-    // One database per file: no scenario depends on data left by another one.
+    // One database per file: no scenario depends on data left by another one. The longest scenario needs about
+    // three minutes on an idle machine; the limit turns a scenario that waits forever into a visible failure.
     for(let file=files.shift();file;file=files.shift()){
       const at=Date.now(),log=join(session,file.name+'.txt');
-      const code=await withDatabase(base,'db',port=>run(['--test','--test-reporter=tap','dist/test-integration/'+file.name],cleanEnv(port),log));
+      const code=await withDatabase(base,'db',port=>run(['--test','--test-reporter=tap','--test-timeout=1200000','dist/test-integration/'+file.name],cleanEnv(port),log));
       const text=readFileSync(log,'utf8'),count=key=>Number(text.match(new RegExp('^# '+key+' (\\d+)$','m'))?.[1]??0);
       const result={file:file.name,code,pass:count('pass'),fail:count('fail')+count('cancelled'),skipped:count('skipped')+count('todo'),seconds:Math.round((Date.now()-at)/1000)};
       results.push(result);

@@ -20,10 +20,11 @@ export async function verifyAIOutboundAuthority(db: Database, app: FastifyInstan
     const r = await api('PUT', tools, { version: current.version, definition: { allowedTools }, reason: 'Synthetic explicit outbound tool approval' });
     assert.equal(r.statusCode, 200, r.body);
   };
+  // A refusal is lifted only by evidence recorded after it, so every grant here brings its own.
   const consent = async (status: 'GRANTED'|'REVOKED'|'UNKNOWN', doNotContact = false) => {
     const path = '/api/leads/' + lead + '/messaging-consent', current = (await api('GET', path)).json();
     const r = await api('PUT', path, { version: current.version, status, doNotContact,
-      evidence: status === 'GRANTED' ? 'Synthetic explicit consent evidence' : null, source: 'Synthetic test fixture' });
+      evidence: status === 'GRANTED' ? 'Synthetic explicit consent evidence ' + randomUUID() : null, source: 'Synthetic test fixture' }, 'admin');
     assert.equal(r.statusCode, 200, r.body);
   };
   const drain = async () => { for (let i = 0; i < 30 && await processOneAICustomerProposal(db); i++); };

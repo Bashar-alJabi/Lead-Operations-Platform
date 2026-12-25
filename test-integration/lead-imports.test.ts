@@ -1,5 +1,6 @@
 import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
+import { expireLease } from './expire-lease.js';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -494,7 +495,7 @@ test('Cancellation, expired leases, disabled actors and DB-clock expiry cannot p
  assert.equal((await status(id)).state,'CANCELLED');assert.equal((await db`SELECT count(*)::int n FROM lead_import_row`)[0]!.n,0);await cleanupImportStorage(db,storage);
  const revoked=await create();await work({scanner:{scan:async()=>{await db`UPDATE user_account SET active=false WHERE id=${users.manager!.id}`;return {clean:true,version:'Delayed/test'};}}});
  assert.equal((await db`SELECT state FROM lead_import_file WHERE id=${revoked}`)[0]!.state,'REVOKED');await db`UPDATE user_account SET active=true WHERE id=${users.manager!.id}`;await cleanupImportStorage(db,storage);
- const stale=await create();await work({leaseSeconds:0.1,scanner:{scan:async()=>{await new Promise(r=>setTimeout(r,150));return {clean:true,version:'Delayed/test'};}}});assert.equal((await status(stale)).state,'RUNNING');
+ const stale=await create();await work({scanner:{scan:async()=>{await expireLease(db,'lead_import_file',stale);return {clean:true,version:'Delayed/test'};}}});assert.equal((await status(stale)).state,'RUNNING');
  await work();assert.equal((await status(stale)).state,'REVIEW');
  const previous=process.env.IMPORT_RETENTION_SECONDS;cleanup.push(async()=>{if(previous===undefined)delete process.env.IMPORT_RETENTION_SECONDS;else process.env.IMPORT_RETENTION_SECONDS=previous;});process.env.IMPORT_RETENTION_SECONDS='2';
  const expiring=await create();await db`UPDATE user_session SET revoked_at=clock_timestamp() WHERE id=${users.manager!.session}`;await work();assert.equal((await db`SELECT state FROM lead_import_file WHERE id=${expiring}`)[0]!.state,'REVIEW');

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { expireLease } from './expire-lease.js';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createDatabase } from '../src/db.js';
 import { buildApp } from '../src/app.js';
@@ -138,7 +139,7 @@ test('Customer proposal worker uses authenticated autonomous scope, current fenc
   // Expired lease response cannot win after a successor reclaims it.
   const lost = (await inbound('lease-loss'))!; let entered!: () => void, resolve!: (p: object) => void; const ready = new Promise<void>(r => { entered = r; });
   const slow: AIInferenceRegistry = { OPENAI: { ...adapters.OPENAI!, proposeCustomer: async () => { entered(); return new Promise(r => { resolve = r; }); } } };
-  const old = run(slow, 0.1); await ready; await new Promise(r => setTimeout(r, 160)); assert.equal(await run(), true); resolve(handoff); await old;
+  const old = run(slow); await ready; await expireLease(db, 'ai_customer_proposal', lost.id); assert.equal(await run(), true); resolve(handoff); await old;
   assert.equal((await query(lost.id))[0]!.state, 'PROPOSED'); assert.equal((await query(lost.id))[0]!.result.decision, 'ANSWER'); assert.equal((await query(lost.id))[0]!.attempt_count, 2);
   // Human takeover during HTTP succeeds immediately and prevents the old proposal from completing.
   const takeover = (await inbound('takeover'))!; let started!: () => void, finish!: (p: object) => void; const active = new Promise<void>(r => { started = r; });

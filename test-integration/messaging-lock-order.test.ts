@@ -29,8 +29,10 @@ test('an accepted answer is saved while an incoming message for the same sender 
     WHERE e.event_kind='INBOUND_MESSAGE'`).map((r) => ({ ...r })), [{ outcome: 'PROCESSED', error_code: null }]);
 });
 
-test('sends, incoming messages, callbacks, reads and connection changes run together without a deadlock or a lost answer', { timeout: 90000 }, async (t) => {
-  const f = await messagingFixture(t); const { db } = f; const until = Date.now() + 9000; const running = () => Date.now() < until;
+test('sends, incoming messages, callbacks, reads and connection changes run together without a deadlock or a lost answer', { timeout: 150000 }, async (t) => {
+  const f = await messagingFixture(t); const { db } = f; const started = Date.now();
+  // At least nine seconds of load, and longer on a busy machine until enough sends reached the simulated provider.
+  const running = () => { const spent = Date.now() - started; return spent < 9000 || (sent < 20 && spent < 90000); };
   const accepted = new Map<string, number>(); const errors: string[] = []; const queue: string[] = []; let sent = 0;
   const deadlocks = async () => { await db`SELECT pg_stat_force_next_flush()`; await db`SELECT pg_stat_clear_snapshot()`;
     return Number((await db`SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()`)[0]!.deadlocks); };

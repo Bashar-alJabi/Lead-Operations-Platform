@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import { withSimulatedLeadScopeDrift } from './lead-scope-drift.js';
+import { expireLease } from './expire-lease.js';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createDatabase } from '../src/db.js';
@@ -185,12 +186,12 @@ test('Approved customer AI Handoff owns current authority, durable atomic transi
   // Expired inference cannot overwrite the result of a replacement worker.
   const expired = await refresh(); let releaseSummary!: () => void, summaryEntered!: () => void;
   const summaryReady = new Promise<void>(r => { summaryEntered = r; }), summaryRelease = new Promise<void>(r => { releaseSummary = r; });
-  const oldSummaryWorker = processOneAIHandoffSummary(db, { leaseSeconds: 0.1, adapters: { OPENAI: { ...summaryAdapters.OPENAI!, summarize: async input => {
+  const oldSummaryWorker = processOneAIHandoffSummary(db, { adapters: { OPENAI: { ...summaryAdapters.OPENAI!, summarize: async input => {
     summaryEntered(); await summaryRelease; return summaryAdapters.OPENAI!.summarize!(input);
   } } } });
   await summaryReady;
   try {
-    for (let i = 0; i < 50 && !(await db`SELECT lease_until<=clock_timestamp() AS expired FROM ai_handoff_summary WHERE id=${expired}`)[0]!.expired; i++) await new Promise(r => setTimeout(r, 20));
+    await expireLease(db, 'ai_handoff_summary', expired);
     assert.equal(await processOneAIHandoffSummary(db, { adapters: summaryAdapters }), true);
   } finally { releaseSummary(); }
   assert.equal(await oldSummaryWorker, true);
@@ -201,11 +202,11 @@ test('Approved customer AI Handoff owns current authority, durable atomic transi
   const auditSummary = await refresh();
   await db.unsafe(`CREATE FUNCTION test_summary_audit_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='AI_HANDOFF_SUMMARY_COMPLETED' THEN RAISE EXCEPTION 'TEST_SUMMARY_AUDIT_FAILURE';END IF;RETURN NEW;END $$;
     CREATE TRIGGER test_summary_audit_failure BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION test_summary_audit_failure()`);
-  try { await assert.rejects(processOneAIHandoffSummary(db, { adapters: summaryAdapters, leaseSeconds: 0.5 }), /TEST_SUMMARY_AUDIT_FAILURE/); }
+  try { await assert.rejects(processOneAIHandoffSummary(db, { adapters: summaryAdapters }), /TEST_SUMMARY_AUDIT_FAILURE/); }
   finally { await db.unsafe('DROP TRIGGER test_summary_audit_failure ON audit_log; DROP FUNCTION test_summary_audit_failure()'); }
   assert.equal((await db`SELECT state FROM ai_handoff_summary WHERE id=${auditSummary}`)[0]!.state, 'RUNNING');
   assert.equal((await db`SELECT count(*)::int AS n FROM ai_handoff_summary_history WHERE summary_id=${auditSummary} AND state='COMPLETED'`)[0]!.n, 0);
-  for (let i = 0; i < 50 && !(await db`SELECT lease_until<=clock_timestamp() AS expired FROM ai_handoff_summary WHERE id=${auditSummary}`)[0]!.expired; i++) await new Promise(r => setTimeout(r, 20));
+  await expireLease(db, 'ai_handoff_summary', auditSummary);
   assert.equal(await processOneAIHandoffSummary(db, { adapters: summaryAdapters }), true);
   // Whole sensitive excerpt omission applies to both payload and extractive output.
   assert.equal((await receive('handoff-sensitive', 'card_number: ٤٢٤٢٤٢٤٢٤٢٤٢٤٢٤٢')).statusCode, 200); assert.equal(await processOneInboundEvent(db), true);

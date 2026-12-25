@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { expireLease } from './expire-lease.js';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import { createDatabase } from '../src/db.js';
@@ -60,7 +61,7 @@ test('Knowledge assets enforce quarantine, trusted scan/review, immutable scoped
   const failed=(await api('GET',root+'/assets/'+unavailable)).json();assert.equal(failed.state,'FAILED');assert.equal(failed.attempt_count,5);assert.equal(await worker(),false);
   const corrupt=(await upload('integrity test')).json().id,corruptRow=(await db`SELECT storage_key FROM ai_knowledge_asset WHERE id=${corrupt}`)[0]!;objects.set(corruptRow.storage_key,Buffer.from('tampered'));await worker();assert.equal((await api('GET',root+'/assets/'+corrupt)).json().error_code,'KNOWLEDGE_STORAGE_INTEGRITY_FAILED');
   const late=(await upload('lease fence facts')).json().id;let release!:(value:{ clean:boolean;version:string })=>void,started!:()=>void;const ready=new Promise<void>((r)=>{ started=r; });
-  const oldWorker=processOneKnowledgeAsset(db,{ storage,leaseSeconds:0.1,scanner:{ scan:async()=>{ started();return new Promise((r)=>{ release=r; }); } } });await ready;await new Promise((r)=>setTimeout(r,150));await worker();release({ clean:true,version:'Obsolete scanner completion' });await oldWorker;
+  const oldWorker=processOneKnowledgeAsset(db,{ storage,scanner:{ scan:async()=>{ started();return new Promise((r)=>{ release=r; }); } } });await ready;await expireLease(db,'ai_knowledge_asset',late);await worker();release({ clean:true,version:'Obsolete scanner completion' });await oldWorker;
   const fenced=(await api('GET',root+'/assets/'+late)).json();assert.equal(fenced.scanner_version,'SyntheticScanner/test-only');assert.equal(fenced.attempt_count,2);
   const revoked=(await upload('authorization changes')).json().id;await db`UPDATE user_account SET active=false WHERE id=${users.manager!.id}`;await worker();assert.equal((await api('GET',root+'/assets/'+revoked,undefined,'admin')).json().error_code,'KNOWLEDGE_REQUESTER_ACCESS_REVOKED');await db`UPDATE user_account SET active=true WHERE id=${users.manager!.id}`;
   const awaiting=(await upload('native review session test')).json().id;await worker();await db`UPDATE user_session SET expires_at=now()-interval '1 second' WHERE id=${users.manager!.session}`;
