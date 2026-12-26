@@ -15,7 +15,7 @@ const labels = {
     disabled: 'Qualification is disabled for this campaign.', required: 'Required', source: 'Source', form: 'Submitted form', complete: 'Qualification complete', incomplete: 'Qualification incomplete',
     handoff: 'Campaign handoff criteria met', pending: 'Required answers missing', restricted: 'Result unavailable with the current field permissions or configuration.', version: 'Definition version',
     info: 'Completion follows current campaign rules. Saving an answer does not send a message or transfer conversation control.' },
-  ar: { yes: 'نعم', no: 'لا', title: 'تأهيل Lead', reload: 'تحديث الإجابات المحفوظة', save: 'حفظ الإجابة المجمعة', history: 'تاريخ الإجابة المجمعة', more: 'المزيد من تاريخ الإجابات',
+  ar: { yes: 'نعم', no: 'لا', title: 'تأهيل العميل المحتمل', reload: 'تحديث الإجابات المحفوظة', save: 'حفظ الإجابة المجمعة', history: 'تاريخ الإجابة المجمعة', more: 'المزيد من تاريخ الإجابات',
     disabled: 'التأهيل معطل لهذه الحملة.', required: 'مطلوب', source: 'المصدر', form: 'النموذج المرسل', complete: 'التأهيل مكتمل', incomplete: 'التأهيل غير مكتمل',
     handoff: 'تحققت شروط التحويل إلى موظف في الحملة', pending: 'إجابات مطلوبة ناقصة', restricted: 'النتيجة غير متاحة حسب صلاحيات الحقول أو الإعدادات الحالية.', version: 'نسخة التعريف',
     info: 'تُحسب النتيجة وفق قواعد الحملة الحالية. حفظ الإجابة لا يرسل رسالة ولا ينقل التحكم بالمحادثة.' },

@@ -53,6 +53,10 @@ test('Payment webhooks enforce current setup scope, immutable encrypted identiti
   const probe=()=>api('POST',webhook+'/test',{ version:2,connectionVersion:1 });
   assert.equal((await probe()).json().state,'VERIFIED');let detail=(await api('GET',webhook)).json();assert.equal(detail.endpointVerified,true);assert.equal(detail.signedDeliveryVerified,false);assert.equal(detail.webhookReady,false);
   behavior='WRONG_URL';assert.equal((await probe()).json().error,'PAYMENT_WEBHOOK_ENDPOINT_MISMATCH');assert.equal((await api('GET',webhook)).json().endpointVerified,false);behavior='OK';assert.equal((await probe()).statusCode,200);
+  // The dashboard number and the list behind it agree, and both drop this connection once it really works.
+  const alerts=async()=>{ const list=await api('GET','/api/integrations?alertsOnly=true');assert.equal(list.statusCode,200,list.body);
+    assert.equal(Number((await api('GET','/api/dashboard')).json().counts.integrationAlerts),list.json().items.length);return list.json().items.map((item:{ id:string })=>item.id); };
+  assert.equal((await api('POST',root+'/test',{ version:1 })).json().state,'VERIFIED');assert.deepEqual(await alerts(),[connection]);
   const event=(id='evt_SyntheticFirst123',extra:object={})=>({ id,object:'event',type:'checkout.session.completed',livemode:false,created:1234567890,
     data:{ object:{ id:'cs_test_Synthetic123',object:'checkout.session',payment_status:'unpaid',amount_total:1250,currency:'usd',customer_email:'private-customer@example.test' } },...extra });
   const send=(value:object|string,id=w.id,signedBy=secret,timestamp=Math.floor(Date.now()/1000),signature?:string)=> {
@@ -66,6 +70,9 @@ test('Payment webhooks enforce current setup scope, immutable encrypted identiti
   assert.equal((await db`SELECT count(*)::integer AS n FROM payment_webhook_event`)[0]!.n,0);
   const incoming=await Promise.all(Array.from({ length:8 },()=>send(event())));assert.deepEqual(incoming.map((r)=>r.statusCode),Array(8).fill(200));assert.equal(incoming.filter((r)=>!r.json().duplicate).length,1);
   detail=(await api('GET',webhook)).json();assert.equal(detail.webhookReady,true);assert.equal(detail.financialProcessingReady,true);
+  assert.deepEqual(await alerts(),[]);const listed=(await api('GET','/api/integrations')).json().items.find((item:{ id:string })=>item.id===connection);
+  assert.deepEqual([listed.health,listed.requiredAction,listed.lastErrorCode],['HEALTHY',null,null]);
+  behavior='WRONG_URL';await probe();assert.deepEqual(await alerts(),[connection]);behavior='OK';assert.equal((await probe()).statusCode,200);assert.deepEqual(await alerts(),[]);
   const original=(await db`SELECT * FROM payment_webhook_event`)[0]!;assert.equal(original.ciphertext.toString().includes('private-customer'),false);
   const decoded=openOpaque('payment-event:'+original.id,{ ciphertext:original.ciphertext,nonce:original.nonce,authTag:original.auth_tag,keyVersion:original.key_version });assert.equal(JSON.parse(decoded).data.object.payment_status,'unpaid');
   const replay={ ...event(),pending_webhooks:99 };assert.equal((await send(JSON.stringify(replay,null,2))).json().duplicate,true);

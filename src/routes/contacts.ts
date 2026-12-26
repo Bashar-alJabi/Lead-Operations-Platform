@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
 import type { Database } from '../db.js';
+import { manualReviewScope } from '../sources/review-queue.js';
 import { decodeCursor, encodeCursor } from '../pagination.js';
 import { identityLockKeys, normalizeSourceContact } from '../contacts.js';
 import { routeLead } from '../routing.js';
@@ -143,8 +144,7 @@ export function registerContactRoutes(app: FastifyInstance, db: Database): void 
       await tx`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`;
       if(!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'CONTACT_ACCESS_REVOKED');
       const rows = await tx`SELECT s.id, s.branch_id, s.campaign_id, s.raw_payload, s.created_at,s.created_at::text AS cursor_at
-        FROM source_submission s WHERE s.organization_id = ${actor.organizationId} AND s.source_kind='MANUAL' AND s.state = 'NEEDS_ATTENTION'
-          AND s.failure_code IN ('CONTACT_AMBIGUOUS','CONTACT_SCOPE_REVIEW') AND (${actor.role === 'SUPER_ADMIN'} OR s.branch_id = ${actor.branchId})
+        FROM source_submission s WHERE ${manualReviewScope(tx as unknown as Database, actor)}
           AND (${cursor?.timestamp ?? null}::text::timestamptz IS NULL OR (s.created_at, s.id) < (${cursor?.timestamp ?? null}::text::timestamptz, ${cursor?.id ?? null}::uuid))
         ORDER BY s.created_at DESC, s.id DESC LIMIT ${limit + 1}`;
       const items = rows.slice(0, limit);

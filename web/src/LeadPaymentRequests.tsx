@@ -15,7 +15,7 @@ type Intent={ id:string;mode:string;approvalAction:ApprovalAction|null;methodNam
   archived?:boolean;originBranch?:string|null;enrollmentConfirmation:EnrollmentConfirmation|null };
 type FinancialHistory={ id:string;session_id:string;session_status:string;payment_status:string;verified_at:string };
 const almaLabels={
-  ar:{ plan:'خطة طلب Alma',count:'أقساط',months:'شهور تأجيل',days:'أيام تأجيل',note:'اختر خطة صراحة؛ يُعاد فحص أهليتها للمبلغ قبل الإصدار. إشعار Alma غير الموقّع وعودة العميل لا يثبتان الدفع. القراءة المالية المستقلة المطابقة وحالة captured هما المطلوبان قبل تأكيد الاشتراك.',read:'حالة الفحص المستقل',history:'تاريخ الفحص المالي الموثوق',more:'فحوص مالية أقدم',recovered:'رابط مستعاد من قراءة مستقلة؛ لم يُنشأ دفع جديد.',review:'تحتاج المراجعة إلى Manager أوSuper Admin من إعداد الدفع؛ لا تعِد إنشاء الطلب عند نتيجة UNKNOWN.' },
+  ar:{ plan:'خطة طلب Alma',count:'أقساط',months:'شهور تأجيل',days:'أيام تأجيل',note:'اختر خطة صراحة؛ يُعاد فحص أهليتها للمبلغ قبل الإصدار. إشعار Alma غير الموقّع وعودة العميل لا يثبتان الدفع. القراءة المالية المستقلة المطابقة وحالة captured هما المطلوبان قبل تأكيد الاشتراك.',read:'حالة الفحص المستقل',history:'تاريخ الفحص المالي الموثوق',more:'فحوص مالية أقدم',recovered:'رابط مستعاد من قراءة مستقلة؛ لم يُنشأ دفع جديد.',review:'يراجعها مدير الفرع أو المسؤول العام من إعداد الدفع. لا تنشئ طلبًا جديدًا ما دامت النتيجة غير مؤكدة.' },
   en:{ plan:'Alma request plan',count:'installments',months:'deferred months',days:'deferred days',note:'Explicitly select a plan; amount eligibility is rechecked before issuance. Unsigned Alma notifications and customer returns do not prove payment. Matching independent financial reads and captured status are required before enrollment.',read:'Independent read status',history:'Trusted financial read history',more:'Older financial reads',recovered:'Link recovered from an independent read; no new payment was created.',review:'A Manager or Super Admin must review payment setup. Do not recreate the request after UNKNOWN.' },
   fr:{ plan:'Plan de la demande Alma',count:'échéances',months:'mois différés',days:'jours différés',note:'Choisissez explicitement un plan ; éligibilité du montant revérifiée avant émission. Notification Alma non signée et retour client ne prouvent pas le paiement. Lecture financière indépendante conforme et état captured requis avant inscription.',read:'État de lecture indépendante',history:'Historique des lectures financières fiables',more:'Lectures financières antérieures',recovered:'Lien récupéré par lecture indépendante ; aucun nouveau paiement créé.',review:'Un Manager ouSuper Admin doit examiner la configuration. Ne recréez pas la demande après UNKNOWN.' },
 };
@@ -25,11 +25,11 @@ const states={ ar:{ QUEUED:'بانتظار الإصدار',RUNNING:'جارٍ إ�
 const financeLabels={ ar:{ open:'فتح رابط الدفع',copy:'نسخ رابط الدفع',copied:'نُسخ الرابط.',expires:'انتهاء الرابط',payment:'حالة الدفع',enrolled:'اشتراك مؤكد',reference:'مرجع الدفع',history:'محاولات الإصدار' },
   en:{ open:'Open payment link',copy:'Copy payment link',copied:'Link copied.',expires:'Link expiry',payment:'Payment status',enrolled:'Enrollment confirmed',reference:'Payment reference',history:'Issuance attempts' },
   fr:{ open:'Ouvrir le lien de paiement',copy:'Copier le lien de paiement',copied:'Lien copié.',expires:'Expiration du lien',payment:'État du paiement',enrolled:'Inscription confirmée',reference:'Référence du paiement',history:'Tentatives d’émission' } };
-const captureLabels={ ar:{ action:'طلب تنفيذ PayPal capture',history:'محاولات PayPal capture',state:'حالة تنفيذ capture',note:'يقرأ Worker موافقة العميل من PayPal قبل التنفيذ. قبول capture لا يؤكد الدفع؛ التأكيد يحتاج إيصالًا موقّعًا وقراءة مالية مستقلة.',accepted:'قبِل المزود التنفيذ — بانتظار التأكيد المالي',expiry:'المزود لم يحدد انتهاء الرابط؛ لا تفترض بقاءه صالحًا.' },
+const captureLabels={ ar:{ action:'طلب تنفيذ PayPal capture',history:'محاولات PayPal capture',state:'حالة تنفيذ capture',note:'تتحقق المنصة من موافقة العميل لدى PayPal قبل التحصيل. لا يُعدّ الدفع مؤكدًا إلا بعد إيصال موقّع وتحقق مالي مستقل.',accepted:'قبِل المزود التنفيذ — بانتظار التأكيد المالي',expiry:'المزود لم يحدد انتهاء الرابط؛ لا تفترض بقاءه صالحًا.' },
   en:{ action:'Request PayPal capture',history:'PayPal capture attempts',state:'Capture execution status',note:'The worker reads buyer approval from PayPal before execution. Capture acceptance does not confirm payment; a signed receipt and independent financial reads are required.',accepted:'Provider accepted capture — awaiting financial confirmation',expiry:'The provider did not specify link expiry; continued validity is not guaranteed.' },
   fr:{ action:'Demander la capture PayPal',history:'Tentatives de capture PayPal',state:'État de la capture',note:'Le worker vérifie l’approbation auprès de PayPal avant exécution. La capture acceptée ne confirme pas le paiement ; un événement signé et une lecture financière indépendante sont requis.',accepted:'Capture acceptée — confirmation financière attendue',expiry:'Le fournisseur n’a pas indiqué d’expiration ; la validité du lien n’est pas garantie.' } };
 const labels={
-  ar:{ title:'طلبات روابط الدفع',note:'يصدر Worker الرابط بعد إعادة التحقق من الصلاحيات والطريقة والحساب ومصدر التأكيد. فتح الرابط أوصفحة النجاح لا يؤكد الدفع. يتطلب الاشتراك تحققًا ماليًا موثوقًا لدى المزود.',
+  ar:{ title:'طلبات روابط الدفع',note:'تُصدر المنصة الرابط بعد التحقق من صلاحيتك وطريقة الدفع والحساب. فتح الرابط أو ظهور صفحة النجاح لا يؤكدان الدفع. يتأكد الدفع من مزود الدفع نفسه.',
     method:'طريقة طلب الدفع',amount:'مبلغ طلب الدفع',currency:'عملة طلب الدفع',prepare:'حفظ طلب رابط الدفع',refresh:'تحديث طلبات الدفع',more:'طلبات دفع إضافية',moreMethods:'طرق طلب إضافية',choose:'اختر طريقة',
     empty:'لا توجد طلبات محفوظة.',saved:'حُفظ الطلب مرة واحدة. تابع حالة الإصدار أدناه.',unavailable:'طريقة غير جاهزة',hint:'أدخل المبلغ بأرقام إنجليزية ونقطة عشرية، دون تقريب أو فواصل الآلاف.',date:'تاريخ الطلب' },
   en:{ title:'Payment link requests',note:'The worker issues a link after rechecking access, method, account and confirmation source. Opening a link or success page does not confirm payment. Enrollment requires trusted financial verification with the provider.',
@@ -64,6 +64,16 @@ export function LeadPaymentRequests({ locale,leadId,api,onPrepareMessage,revisio
       .catch((e)=>{ if(version===generation.current)setError(String(e)); }).finally(()=>{ if(version===generation.current)setBusy(false); });
     return ()=>{ generation.current++; };
   },[leadId]);
+  // A link is usually issued within seconds, so the person who asked for it does not have to refresh. Later changes follow the summary.
+  const issuing=notice&&items.some(item=>item.state==='QUEUED'||item.state==='RUNNING');
+  useEffect(()=>{
+    if(!active||!issuing||busy)return;
+    const version=generation.current;
+    const timer=setInterval(()=>{ if(!document.hidden)void api<{ items:Intent[];nextCursor:string|null }>(root+'/payment-link-requests')
+      .then(page=>{ if(version===generation.current){ setItems(page.items);setCursor(page.nextCursor); } }).catch(()=>undefined); },3000);
+    const end=setTimeout(()=>clearInterval(timer),30000);
+    return ()=>{ clearInterval(timer);clearTimeout(end); };
+  },[active,issuing,busy,root]);
   async function action(run:()=>Promise<void>) { setBusy(true);setError('');try { await run(); }catch(e){ setError(String(e)); }finally{ setBusy(false); } }
   async function readFinancial(id:string,cursor?:string) {
     const version=generation.current;

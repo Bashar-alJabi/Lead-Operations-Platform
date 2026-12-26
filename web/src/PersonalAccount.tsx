@@ -49,7 +49,7 @@ const words={
   ar:{
     account:'حسابي',profile:'الملف الشخصي',security:'الأمان',notifications:'الإشعارات',preferences:'التفضيلات',
     name:'الاسم',email:'البريد الأساسي',role:'الدور',branch:'الفرع',timezone:'المنطقة الزمنية',scope:'نطاق الصلاحيات',
-    SUPER_ADMIN:'مسؤول النظام',MANAGER:'مدير',AGENT:'موظف',org:'المؤسسة بالكامل',local:'الفرع المعيّن',
+    SUPER_ADMIN:'المسؤول العام',MANAGER:'مدير',AGENT:'موظف',org:'المؤسسة بالكامل',local:'الفرع المعيّن',
     assigned:'العمل والعملاء المحتملون والمحادثات المسندة إليك',hours:'ساعات العمل',closed:'مغلق',unscheduled:'لا توجد ساعات عمل شخصية محددة.',
     picture:'تغيير الصورة الشخصية',pictureHelp:'اختر صورة JPEG أو PNG بحجم يصل إلى 5 ميغابايت.',removePicture:'إزالة الصورة الشخصية',
     pictureError:'تعذّر حفظ الصورة. اختر ملف JPEG أو PNG صالحًا.',scanner:'خدمة فحص الصور غير متاحة مؤقتًا. حاول مجددًا لاحقًا.',

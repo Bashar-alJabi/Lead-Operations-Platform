@@ -1,4 +1,5 @@
 import type {FastifyInstance} from 'fastify';
+import type postgres from 'postgres';
 import type {Database} from '../db.js';
 import {connectionPauseAfter} from '../messaging/send-outcome.js';
 import {decodeCursor,encodeCursor} from '../pagination.js';
@@ -7,7 +8,16 @@ import {HttpError,lockCurrentSession,principalFromRequest,requireBranch,requireR
 type ListQuery={branchId?:string;kind?:string;alertsOnly?:boolean;cursor?:string;limit?:number};
 type HistoryQuery={before?:string;limit?:number};
 const kinds=['META','GENERIC_SOURCE','MESSAGING','PAYMENT','AI','GOOGLE','EMAIL'];
-export const integrationAlertStatuses=['ERROR','WARNING','AUTH_EXPIRED','DISCONNECTED'] as const;
+const alertStatuses=['ERROR','WARNING','AUTH_EXPIRED','DISCONNECTED'] as const;
+// The authentication test always leaves a payment connection with a warning. The connection works once its receiving address
+// is verified and the provider has sent it a signed notice, so from then on the warning is no longer true.
+const paymentWorks=(tx:postgres.TransactionSql)=>tx`(kind='PAYMENT' AND status='WARNING' AND last_error_code IS NOT DISTINCT FROM 'PAYMENT_FLOW_NOT_READY'
+ AND EXISTS(SELECT 1 FROM payment_webhook w WHERE w.connection_id=integration_connection.id AND w.connection_version=integration_connection.version
+  AND w.mode=integration_connection.config->>'mode' AND w.state='CONFIGURED' AND w.last_signed_at IS NOT NULL
+  AND (SELECT p.state FROM payment_webhook_probe p WHERE p.webhook_id=w.id ORDER BY p.probe_number DESC LIMIT 1)='VERIFIED'))`;
+/** The connections somebody has to look at. The number on the dashboard and the filtered list share this condition. */
+export const connectionNeedsAttention=(tx:postgres.TransactionSql)=>tx`(status IN ${tx(alertStatuses)} AND NOT ${paymentWorks(tx)}
+ OR status='CONNECTED' AND unknown_outcome_streak>=${connectionPauseAfter})`;
 const limitSchema={type:'integer',minimum:1,maximum:50} as const;
 
 export function registerIntegrationCatalogRoutes(app:FastifyInstance,db:Database){
@@ -26,15 +36,15 @@ export function registerIntegrationCatalogRoutes(app:FastifyInstance,db:Database
   return db.begin(async tx=>{
    if(!await lockCurrentSession(tx,actor,request))throw new HttpError(403,'INTEGRATION_ACCESS_REVOKED');
    const rows=await tx`WITH page AS MATERIALIZED (
-    SELECT id,branch_id,kind,provider,name,status,created_at,updated_at,last_success_at,last_failure_at,last_error_code,
+    SELECT id,branch_id,kind,provider,name,CASE WHEN ${paymentWorks(tx)} THEN 'CONNECTED' ELSE status END AS status,created_at,updated_at,last_success_at,last_failure_at,
+     CASE WHEN NOT ${paymentWorks(tx)} THEN last_error_code END AS last_error_code,
      status='CONNECTED' AND unknown_outcome_streak>=${connectionPauseAfter} AS paused
     FROM integration_connection
     WHERE organization_id=${actor.organizationId}
      AND (${actor.role==='SUPER_ADMIN'} OR branch_id=${actor.branchId})
      AND (${branchId??null}::uuid IS NULL OR branch_id=${branchId??null})
      AND (${kind??null}::text IS NULL OR kind=${kind??null})
-     ${alertsOnly ? tx`AND (status IN ${tx(integrationAlertStatuses)}
-      OR (status='CONNECTED' AND unknown_outcome_streak>=${connectionPauseAfter}))` : tx``}
+     ${alertsOnly ? tx`AND ${connectionNeedsAttention(tx)}` : tx``}
      AND (${cursor?.timestamp??null}::text::timestamptz IS NULL OR (created_at,id)<(${cursor?.timestamp??null}::text::timestamptz,${cursor?.id??null}::uuid))
     ORDER BY created_at DESC,id DESC LIMIT ${limit+1}
    )

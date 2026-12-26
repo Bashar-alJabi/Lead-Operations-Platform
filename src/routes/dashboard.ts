@@ -3,9 +3,10 @@ import type { Database } from '../db.js';
 import { reportingPayments } from '../financial-reporting.js';
 import { awaitingStaffReply, customerWaitingSince, leadPredicate, prepareLeadFilter, requiresStaffHandoff } from '../lead-query.js';
 import { agentFinancialLiveOnly,pendingPaymentLead } from '../payments/visibility.js';
-import { integrationAlertStatuses } from './integration-catalog.js';
+import { connectionNeedsAttention } from './integration-catalog.js';
 import { awaitingInboundReview } from '../messaging/inbound-review.js';
 import { bankEvidence } from '../payments/bank-evidence.js';
+import { requestReviews } from '../sources/review-queue.js';
 import { HttpError, lockCurrentSession, principalFromRequest } from '../security.js';
 
 type DashboardQuery = { paymentMode?: 'LIVE' | 'TEST' };
@@ -108,9 +109,9 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
             (enrolled_at AT TIME ZONE day.timezone)::date BETWEEN date_trunc('month',day.now AT TIME ZONE day.timezone)::date AND (day.now AT TIME ZONE day.timezone)::date),
           'monthlyConfirmedPayments',(SELECT count(*)::text FROM reported_payments WHERE state='CONFIRMED' AND
             (confirmed_at AT TIME ZONE day.timezone)::date BETWEEN date_trunc('month',day.now AT TIME ZONE day.timezone)::date AND (day.now AT TIME ZONE day.timezone)::date),
-          'integrationAlerts',CASE WHEN ${!personal} THEN (SELECT count(*)::text FROM integration_connection ic
-            WHERE ic.organization_id=${actor.organizationId} AND (${organizationWide} OR ic.branch_id=${actor.branchId})
-              AND ic.status IN ${tx(integrationAlertStatuses)}) END
+          'integrationAlerts',CASE WHEN ${!personal} THEN (SELECT count(*)::text FROM integration_connection
+            WHERE organization_id=${actor.organizationId} AND (${organizationWide} OR branch_id=${actor.branchId})
+              AND ${connectionNeedsAttention(tx)}) END
         ) AS counts,
         coalesce((SELECT jsonb_agg(recent ORDER BY "updatedAt" DESC,id DESC) FROM recent),'[]') AS recent,
         coalesce((SELECT jsonb_agg(needs_human ORDER BY "waitingSince",id) FROM needs_human),'[]') AS "needsHuman",
@@ -122,10 +123,11 @@ export function registerDashboardRoutes(app: FastifyInstance, db: Database) {
       // Bank evidence that confirmed nothing, counted exactly as the review page counts it.
       const [bank] = personal ? [] : await tx`SELECT count(*)::text AS waiting,min(recorded_at) AS "waitingSince"
         FROM ${bankEvidence(tx, actor, { branchId: actor.branchId, mode: paymentMode })} x WHERE reviewed_at IS NULL`;
+      const requestReview = personal ? [] : await requestReviews(tx as unknown as Database, actor, previewSize);
       if (!await lockCurrentSession(tx, actor, request)) throw new HttpError(403, 'DASHBOARD_ACCESS_REVOKED');
       await tx`INSERT INTO audit_log(organization_id,branch_id,actor_user_id,action,target_type,target_id,detail)
         VALUES(${actor.organizationId},${actor.branchId},${actor.id},'DASHBOARD_READ','USER',${actor.id},${tx.json({paymentMode})})`;
-      return { ...snapshot, bankReview: bank && bank.waiting !== '0' ? bank : null, paymentMode };
+      return { ...snapshot, bankReview: bank && bank.waiting !== '0' ? bank : null, requestReview, paymentMode };
     });
   });
 }

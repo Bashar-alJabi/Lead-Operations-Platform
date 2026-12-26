@@ -4,18 +4,11 @@ import { HttpError,principalFromRequest,requireRole,sha256,type Principal } from
 import { decodeCursor,encodeCursor } from '../pagination.js';
 import { requireSourceSession } from '../sources/catalog-sync.js';
 import { evaluateSource } from '../sources/evaluation.js';
+import { sourceReviewScope as scope } from '../sources/review-queue.js';
 import { intakeSource,lockSourceIdentities,sourceCandidatePage } from '../sources/intake.js';
 import { normalizeSourceContact } from '../contacts.js';
 const uuid={ type:'string',format:'uuid' } as const;
 const params={ type:'object',additionalProperties:false,required:['id'],properties:{ id:uuid } } as const;
-// A Form grant alone never grants all submissions of an Organization connection.
-function scope(db:Database,actor:Principal) {
-  return db`c.organization_id=${actor.organizationId} AND s.organization_id=c.organization_id
-    AND ((c.kind='META' AND c.provider='META_LEAD_ADS' AND s.source_kind='META')
-      OR (c.kind='GENERIC_SOURCE' AND c.provider='SIGNED_WEBHOOK' AND s.source_kind='GENERIC_SOURCE' AND s.branch_id=c.branch_id))
-    AND (${actor.role==='SUPER_ADMIN'} OR c.branch_id=${actor.branchId} OR (c.branch_id IS NULL AND p.branch_id=${actor.branchId}
-      AND EXISTS (SELECT 1 FROM source_resource_access a WHERE a.resource_id=p.resource_id AND a.branch_id=${actor.branchId} AND a.active)))`;
-}
 async function accessible(db:Database,actor:Principal,id:string) {
   requireRole(actor,'SUPER_ADMIN','MANAGER');
   const [row]=await db`SELECT p.*,s.external_event_id,s.source_timestamp,s.created_at,s.lead_id,s.source_kind FROM source_processing p

@@ -66,6 +66,9 @@ test('requests received during a stop are kept, announced once and continued onl
   const notices = async () => { while (await processOneOperationalNotification(db)) { /* drain */ }
     return ((await ok('GET', '/api/notifications?eventType=INTEGRATION_ALERT')).items as { title: string; operational: { condition: string; current: boolean; campaignId: string; campaignName: string } }[])
       .filter((item) => item.operational.condition === 'CAMPAIGN_REQUESTS_WAITING'); };
+  // What the dashboard shows as requests that need a decision before they become leads.
+  const undecided = async (name = 'manager') => ((await ok('GET', '/api/dashboard', undefined, name)).requestReview as { campaignId: string | null; name: string | null; waiting: string }[])
+    .map((queue) => [queue.campaignId === campaign ? 'form' : queue.campaignId, queue.waiting]);
   assert.equal((await post(event(0))).json().error, 'SOURCE_WEBHOOK_INTAKE_NOT_READY', 'a campaign that never started accepts nothing');
   await ok('POST', `/api/campaigns/${campaign}/activate`); await ok('POST', `/api/campaigns/${campaign}/deactivate`);
 
@@ -77,6 +80,7 @@ test('requests received during a stop are kept, announced once and continued onl
   const rows = await db`SELECT p.state,p.error_code,s.lead_id,s.raw_payload->>'eventId' AS event FROM source_processing p JOIN source_submission s ON s.id=p.submission_id WHERE p.campaign_id=${campaign}`;
   assert.ok(rows.every((row) => row.state === 'NEEDS_ATTENTION' && row.error_code === 'SOURCE_CAMPAIGN_INACTIVE' && row.lead_id === null && row.event));
   const announced = await notices(); assert.equal(announced.length, 1);
+  assert.deepEqual(await undecided(), [], 'a stopped campaign holds its requests on purpose');
   assert.deepEqual([announced[0]!.operational.current, announced[0]!.operational.campaignId, announced[0]!.operational.campaignName], [true, campaign, 'Form campaign']);
   assert.match(announced[0]!.title, /waiting for a stopped campaign|تنتظر استئناف الحملة/);
   // Other people learn nothing and can do nothing. The owner of the scope still cannot continue before the campaign resumes.
@@ -86,6 +90,8 @@ test('requests received during a stop are kept, announced once and continued onl
 
   await ok('POST', `/api/campaigns/${campaign}/activate`);
   await drain(); assert.equal(await leads(), 0, 'resuming a campaign never releases old requests by itself');
+  assert.deepEqual(await undecided(), [['form', '3']]); assert.deepEqual(await undecided('admin'), [['form', '3']]);
+  assert.deepEqual(await undecided('other'), []); assert.deepEqual(await undecided('agent'), []);
   const clicks = await Promise.all([resume(), resume(), resume()]);
   assert.deepEqual(clicks.map((response) => response.json().continued).sort(), [0, 0, 3]);
   await drain();
@@ -93,6 +99,14 @@ test('requests received during a stop are kept, announced once and continued onl
   assert.equal((await post(repeated)).json().duplicate, true); await drain(); assert.equal(await leads(), 3);
   assert.equal((await db`SELECT count(*)::integer AS n FROM audit_log WHERE action='SOURCE_REPROCESS_REQUESTED' AND actor_user_id=${f.users.manager!.id}`)[0]!.n, 3);
   assert.equal((await db`SELECT count(*)::integer AS n FROM conversation_message m JOIN conversation cv ON cv.id=m.conversation_id JOIN lead l ON l.id=cv.lead_id WHERE l.campaign_id=${campaign}`)[0]!.n, 0);
+  // A request whose customer cannot be told apart becomes no lead, so the branch must find it without opening the campaign settings.
+  assert.deepEqual(await undecided(), []);
+  const [twin, namesake] = await db`INSERT INTO contact(organization_id,name,email,email_normalized,phone,phone_normalized) VALUES
+    (${f.org},'Twin one','twin@waiting.test','twin@waiting.test',NULL,NULL),(${f.org},'Twin two',NULL,NULL,'+15550001234','15550001234') RETURNING id`;
+  const manual = await call('POST', '/api/leads', { requestId: randomUUID(), branchId: f.branch, campaignId: f.campaign, contact: { name: 'Twin', email: 'twin@waiting.test', phone: '+15550001234' } });
+  assert.equal(manual.statusCode, 202, manual.body); assert.ok(twin && namesake);
+  assert.deepEqual(await undecided(), [[null, '1']]); assert.deepEqual(await undecided('admin'), [[null, '1']]); assert.deepEqual(await undecided('other'), []);
+  await ok('POST', `/api/contact-reviews/${manual.json().reviewId}/resolve`, { contactId: twin!.id }, 'admin'); assert.deepEqual(await undecided(), []);
   // A second stop is a new situation, so it is announced again.
   await ok('POST', `/api/campaigns/${campaign}/deactivate`); assert.equal((await post(event(4))).statusCode, 202); await drain();
   assert.deepEqual((await notices()).map((item) => item.operational.current), [true, true]);

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, WorkflowMotif, type IconName } from './WorkspaceIcons';
 import { MessagingInboundReview } from './MessagingInboundReview.js';
+import { SourceSubmissions } from './SourceSubmissions.js';
 import { waitingText } from './waiting-time.js';
 
 type Locale = 'ar' | 'en' | 'fr';
 type Role = 'SUPER_ADMIN' | 'MANAGER' | 'AGENT';
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
-type Destination = 'leads' | 'followups' | 'analytics' | 'notifications' | 'integrationCatalog' | 'bankOversight';
+type Destination = 'leads' | 'followups' | 'analytics' | 'notifications' | 'integrationCatalog' | 'bankOversight' | 'contactReviews';
 export type DashboardDrillDown = {
   leadFilters?:Record<string,string>;
   bucket?:'OVERDUE'|'TODAY';
@@ -24,6 +25,7 @@ type Snapshot = {
   needsHuman: (LeadPreview & { handoff: boolean; needsReply: boolean; waitingSince: string })[];
   inboundReview: { connectionId: string; name: string; waiting: string; waitingSince: string }[];
   bankReview: { waiting: string; waitingSince: string } | null;
+  requestReview: { campaignId: string | null; connectionId: string | null; name: string | null; waiting: string; waitingSince: string }[];
   nextTasks: { id: string; leadId: string; dueAt: string; priority: string; contactName: string | null; campaignName: string }[];
   workload: { id: string; name: string; openLeads: string }[];
   branches: { id: string; name: string; leads: string }[];
@@ -63,6 +65,11 @@ const matchingWords={
   en:{title:'Messages waiting to be matched',help:'These messages had no certain match to one lead. No agent sees them until you match them.',open:'Review messages'},
   fr:{title:'Messages à associer',help:'Ces messages ne correspondent pas avec certitude à un seul prospect. Aucun agent ne les voit tant que vous ne les associez pas.',open:'Examiner les messages'},
 };
+const requestWords={
+  ar:{title:'طلبات لم تصبح عملاء بعد',help:'تحتاج هذه الطلبات إلى قرار، مثل اختيار جهة الاتصال الصحيحة. لن يراها أي موظف حتى تُحسم.',manual:'عملاء أُدخلوا يدويًا',open:'مراجعة الطلبات'},
+  en:{title:'Requests that are not leads yet',help:'These requests need a decision, such as choosing the right contact. No agent sees them until then.',manual:'Leads entered by hand',open:'Review requests'},
+  fr:{title:'Demandes pas encore converties en prospects',help:'Ces demandes attendent une décision, par exemple le choix du bon contact. Aucun agent ne les voit avant.',manual:'Prospects saisis à la main',open:'Examiner les demandes'},
+};
 const bankWords={
   ar:{title:'تحويلات بنكية تحتاج مراجعة',help:'ظهرت هذه التحويلات في البنك ولم تؤكد أي دفعة.',open:'مراجعة التحويلات'},
   en:{title:'Bank transfers to review',help:'The bank shows these transfers, and they confirmed no payment.',open:'Review transfers'},
@@ -86,6 +93,7 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
   const [failed, setFailed] = useState(false);
   const [snapshotMode,setSnapshotMode]=useState<PaymentMode>();
   const [matching,setMatching]=useState<string>();
+  const [requests,setRequests]=useState<string>();
   const current = useRef<AbortController | null>(null);
   const personal = role === 'AGENT';
   const canChooseFinancialMode = !personal || testFinancialVisibility;
@@ -112,7 +120,7 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
   const number = (value: string) => new Intl.NumberFormat(locale).format(BigInt(value));
   const timing=new Intl.DateTimeFormat(locale,{timeZone:data?.timezone,dateStyle:'short',timeStyle:'short'});
   const time=(value:string)=>timing.format(new Date(value));
-  const destinations: Exclude<Destination,'bankOversight'>[] = ['leads', 'notifications', 'analytics'];
+  const destinations: Exclude<Destination,'bankOversight'|'contactReviews'>[] = ['leads', 'notifications', 'analytics'];
   if (!personal) destinations.push('integrationCatalog');
   const metrics: (keyof Snapshot['counts'])[] = personal ? [] : ['total','active','unassigned','integrationAlerts'];
   const financial: (keyof Snapshot['counts'])[] = personal ? ['pendingPayment','monthlyConfirmedPayments'] : ['pendingPayment','monthlyConfirmedPayments','monthlyEnrollments'];
@@ -211,6 +219,17 @@ export function Dashboard({ locale, role, name, branchName, api, onNavigate, onO
           <button className="secondary" aria-expanded={matching===queue.connectionId} onClick={()=>setMatching(open=>open===queue.connectionId?undefined:queue.connectionId)}>{matchingWords[locale].open}</button>
         </li>)}</ul>
         {matching&&data.inboundReview.some(queue=>queue.connectionId===matching)&&<MessagingInboundReview key={matching} connectionId={matching} locale={locale} api={api}/>}
+      </section>}
+      {data.requestReview.length>0 && <section className="panel dashboard-data" data-dashboard-requests><h2><Icon name="leads"/>{requestWords[locale].title}</h2>
+        <p>{requestWords[locale].help}</p>
+        <ul className="dashboard-queue">{data.requestReview.map(queue=>{const id=queue.campaignId??queue.connectionId;return <li key={id??'manual'}>
+          <div><bdi>{queue.name??requestWords[locale].manual}</bdi><small className="waiting-time">{waitingText(queue.waitingSince,locale,Date.parse(data.asOf))}</small></div>
+          <span className="badge" data-tone="attention">{number(queue.waiting)}</span>
+          {id?<button className="secondary" aria-expanded={requests===id} onClick={()=>setRequests(open=>open===id?undefined:id)}>{requestWords[locale].open}</button>
+            :<button className="secondary" onClick={()=>onNavigate('contactReviews')}>{requestWords[locale].open}</button>}
+        </li>;})}</ul>
+        {data.requestReview.filter(queue=>requests&&requests===(queue.campaignId??queue.connectionId)).map(queue=><SourceSubmissions key={requests} campaignId={queue.campaignId??undefined}
+          connectionId={queue.connectionId??undefined} initialState="NEEDS_ATTENTION" locale={locale} api={api}/>)}
       </section>}
       {data.bankReview && <section className="panel dashboard-data" data-dashboard-bank><h2><Icon name="money"/>{bankWords[locale].title}</h2><p>{bankWords[locale].help}</p>
         <ul className="dashboard-queue"><li><div><small className="waiting-time">{waitingText(data.bankReview.waitingSince,locale,Date.parse(data.asOf))}</small></div>

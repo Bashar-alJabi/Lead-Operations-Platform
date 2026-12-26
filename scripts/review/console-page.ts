@@ -1,0 +1,68 @@
+/** The review console: what customers, the bank and the card page do. The colours follow the platform; the page belongs to the tools, not to the product. */
+export const consolePage = (platform: string): string => `<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>لوحة بيئة المراجعة</title>
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#202138,#faf6ff);--muted:light-dark(#62657b,#bdb4cf);--surface:light-dark(#fff,#211d30);--soft:light-dark(#f6f5fa,#1b1729);--line:light-dark(#e6e5ef,#383049);--canvas:light-dark(#eaeaf4,#100d1c);
+--accent:light-dark(#6544c6,#c3a7ff);--on:light-dark(#fff,#241044);--ok:light-dark(#14765f,#7fe8bd);--danger:light-dark(#ad3e64,#ffabc8);--control:light-dark(#91899f,#736887)}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.6 "Segoe UI",Tahoma,sans-serif}
+header{padding:20px 24px 8px;max-width:1240px;margin:auto}h1{font-size:22px;margin:0}header p{margin:4px 0;color:var(--muted);max-width:80ch}
+main{max-width:1240px;margin:auto;padding:12px 24px 48px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:16px;align-items:start}
+section{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;min-width:0}section.wide{grid-column:1/-1}h2{font-size:16px;margin:0 0 4px}section>p{margin:0 0 12px;color:var(--muted);font-size:14px}
+label{display:block;font-weight:600;font-size:13px;margin:10px 0 4px}input,select,textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--control);border-radius:9px;padding:8px 10px;min-height:42px}textarea{min-height:74px;resize:vertical}
+button{font:inherit;font-weight:600;min-height:42px;padding:8px 16px;border-radius:9px;border:1px solid var(--accent);background:var(--accent);color:var(--on);cursor:pointer}button.plain{background:transparent;color:var(--accent)}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}li:first-child{border-top:0}li small{color:var(--muted);display:block}li pre{white-space:pre-wrap;font:inherit;margin:4px 0 0}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:start;padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}thead th{border-top:0;color:var(--muted);font-weight:600}.scroll{overflow-x:auto}bdi{unicode-bidi:isolate}
+code{font-family:Consolas,monospace;background:var(--soft);border-radius:6px;padding:2px 6px}#note{position:sticky;top:0;z-index:2;max-width:1240px;margin:auto;padding:0 24px}#note p{margin:8px 0;padding:10px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--ok);color:var(--ok)}#note p.bad{border-color:var(--danger);color:var(--danger)}
+.list{max-height:420px;overflow:auto}.cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:0 28px}h3{font-size:14px;margin:8px 0 0;color:var(--accent)}a{color:var(--accent)}
+</style></head><body>
+<header><h1>لوحة بيئة المراجعة</h1><p>من هنا تمثّل ما يفعله العميل والبنك وصفحة الدفع. كل ما في هذه الصفحة محاكاة على هذا الجهاز، ولا تصل أي رسالة أو عملية إلى خارجه.</p></header>
+<div id="note" role="status"></div>
+<main>
+<section class="wide"><h2>حسابات الدخول</h2><p>لكل دور عنوان مستقل، فيمكن فتح الأدوار الثلاثة معًا في المتصفح نفسه. تعمل هذه العناوين في Chrome وEdge وFirefox.</p><div class="scroll"><table><thead><tr><th>الدور</th><th>الاسم</th><th>الفرع</th><th>البريد</th><th>كلمة المرور</th><th>العنوان</th></tr></thead><tbody id="accounts"></tbody></table></div></section>
+<section class="wide"><h2>الحالات الجاهزة</h2><p>جُهزت هذه الحالات للمراجعة. الخطوات الكاملة في دليل بيئة المراجعة.</p><div class="cases" id="cases"></div></section>
+<section><h2>اكتب كعميل</h2><p>تصل الرسالة إلى المنصة كما تصل من واتساب.</p>
+<label for="customer">العميل</label><select id="customer"></select><label for="phone">رقم الهاتف (أرقام فقط مع رمز البلد)</label><input id="phone" inputmode="numeric" dir="ltr" autocomplete="off"><label for="name">اسم عميل جديد (اختياري)</label><input id="name" autocomplete="off">
+<label for="line">رقم الشركة</label><select id="line"></select><label for="text">الرسالة</label><textarea id="text"></textarea><label for="file">مرفق (اختياري)</label><select id="file"></select>
+<div class="row"><button id="send">إرسال الرسالة</button><button class="plain" id="stop">إيقاف العروض من واتساب</button><button class="plain" id="resume">السماح بالعروض من واتساب</button></div></section>
+<section><h2>أرسل نموذج موقع</h2><p>طلب جديد من نموذج على موقع الشركة.</p><label for="form">النموذج</label><select id="form"></select><div id="fields"></div><div class="row"><button id="submit">إرسال النموذج</button></div></section>
+<section><h2>إشعار من البنك</h2><p>إشعار موقّع بوصول تحويل. غيّر المبلغ أو التاريخ لتجربة الفروق.</p><label for="transfer">طلب التحويل</label><select id="transfer"></select><label for="amount">المبلغ الواصل</label><input id="amount" dir="ltr" autocomplete="off"><label for="settled">وقت وصوله</label><input id="settled" type="datetime-local"><div class="row"><button id="notice">إرسال الإشعار</button></div></section>
+<section><h2>صفحة الدفع بالبطاقة</h2><p>روابط الدفع في المنصة لا تفتح صفحة حقيقية. نفّذ خطوة العميل من هنا.</p><ul class="list" id="cards"></ul></section>
+<section><h2>نتيجة الإرسال التالي</h2><p>تُستعمل مرة واحدة للرسالة التالية التي ترسلها المنصة إلى أي عميل.</p><label for="result">النتيجة</label><select id="result"><option value="REJECT">يرفضها واتساب نهائيًا</option><option value="UNDELIVERED">يقبلها ثم يبلّغ أنها لم تصل</option><option value="UNKNOWN">ينقطع الاتصال ولا تُعرف النتيجة</option><option value="RATE_LIMIT">يطلب الانتظار ثم المحاولة</option></select><div class="row"><button id="queue">تطبيق على الرسالة التالية</button><button class="plain" id="clear">إلغاء الكل</button></div><p id="queued"></p></section>
+<section><h2>ما وصل إلى واتساب</h2><p>الرسائل التي خرجت فعلًا من المنصة. إذا لم تظهر رسالة هنا فهي لم تُرسل.</p><ul class="list" id="sent"></ul></section>
+<section><h2>البريد الوارد</h2><p>كل بريد ترسله المنصة: الدعوات واستعادة كلمة المرور والإشعارات.</p><ul class="list" id="mail"></ul></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let data;
+const node=(tag,text,props)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return Object.assign(e,props)};
+const when=at=>new Date(at).toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'});
+function note(text,bad){const p=node('p',text);if(bad)p.className='bad';$('note').replaceChildren(p);clearTimeout(note.timer);note.timer=setTimeout(()=>$('note').replaceChildren(),8000)}
+const problems={'phoneId is missing':'اختر رقم الشركة.','phone is missing':'أدخل رقم الهاتف.','text is missing':'اكتب نص الرسالة.','id is missing':'اختر طلبًا أولًا.','connectionId is missing':'اختر نموذجًا أولًا.','The phone number needs its country code and digits only':'اكتب الرقم مع رمز البلد وبالأرقام فقط.'};
+async function act(name,body,done){try{const r=await fetch('/do/'+name,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const a=await r.json();if(!r.ok)throw new Error(problems[a.error]||'لم يتم: '+a.error);note(done);setTimeout(load,1200)}catch(e){note(e.message==='Failed to fetch'?'لا يوجد اتصال ببيئة المراجعة.':e.message,true)}}
+function options(select,items,label,value,empty){const text=JSON.stringify(items.map(i=>[value(i),label(i)]));if(select.dataset.items===text)return;select.dataset.items=text;const old=select.value;select.replaceChildren(...(empty?[node('option',empty,{value:''})]:[]),...items.map(i=>node('option',label(i),{value:value(i)})));if([...select.options].some(o=>o.value===old))select.value=old;select.dispatchEvent(new Event('change'))}
+const list=(target,items,make,empty)=>{const text=JSON.stringify(items);if(target.dataset.items===text)return;target.dataset.items=text;target.replaceChildren(...(items.length?items.map(make):[node('li',empty)]))};
+const names={name:'الاسم',phone:'الهاتف مع رمز البلد',email:'البريد',contact_permission:'هل يوافق على التواصل؟',marketing_permission:'هل يوافق على العروض؟'};
+const places={SUPER_ADMIN:'admin',MANAGER:'manager',AGENT:'agent'},roles={SUPER_ADMIN:'المسؤول العام',MANAGER:'مدير فرع',AGENT:'موظف'},states={accepted:'قبلها واتساب',sent:'أُرسلت',delivered:'وصلت',read:'قُرئت',failed:'لم تصل',unknown:'انقطع الاتصال'},results={REJECT:'رفض نهائي',UNDELIVERED:'لم تصل',UNKNOWN:'نتيجة غير معروفة',RATE_LIMIT:'انتظار ثم محاولة'};
+function show(){
+ const base=new URL(${JSON.stringify(platform)});
+ list($('accounts'),data.accounts,a=>{const tr=node('tr');const url=base.protocol+'//'+places[a.role]+'.localhost:'+base.port+'/';const link=node('a',url,{href:url,target:'_blank',rel:'noopener',dir:'ltr'});const cells=[node('td',roles[a.role]),node('td',a.name+(a.note?' — '+a.note:'')),node('td',a.branch||'كل الفروع')];const mail=node('td');mail.append(node('code',a.email,{dir:'ltr'}));const pass=node('td');pass.append(node('code',a.password,{dir:'ltr'}));const at=node('td');at.append(link);tr.append(...cells,mail,pass,at);return tr},'لا توجد حسابات بعد.');
+ list($('cases'),Object.keys(roles).reverse().map(role=>[role,data.cases.filter(c=>c.role===role)]).filter(([,c])=>c.length),([role,items])=>{const box=node('div');box.append(node('h3',roles[role]));const ul=node('ul');items.forEach(c=>{const li=node('li');li.append(node('strong',c.title),node('small',(c.customer?c.customer+'. ':'')+c.look));ul.append(li)});box.append(ul);return box},'لا توجد حالات جاهزة.');
+ options($('customer'),data.customers,c=>c.name+' — '+c.branch,c=>c.phone,'عميل جديد أو رقم آخر');options($('line'),data.lines,l=>(l.branch||'مشترك')+' — '+l.name,l=>l.phoneId);options($('file'),data.files,f=>f,f=>f,'بدون مرفق');
+ options($('form'),data.forms,f=>f.branch+' — '+f.name+(f.campaign?' — '+f.campaign:''),f=>f.id);options($('transfer'),data.bank,b=>b.customer+' — '+b.amount+' '+b.currency+' — '+b.branch,b=>b.id);
+ list($('cards'),data.cards,c=>{const li=node('li',c.customer+' — '+(c.amount/100).toLocaleString('ar')+' '+c.currency.toUpperCase()+(c.live?'':' (تجريبي)'));li.append(node('small',c.name+' · '+when(c.at)));if(c.status==='open'){const row=node('div',null,{className:'row'});row.append(node('button','يدفع العميل',{onclick:()=>act('card',{id:c.id},'تم الدفع، ووصل الإشعار إلى المنصة.')}),node('button','تنتهي الصفحة',{className:'plain',onclick:()=>act('card',{id:c.id,result:'EXPIRED'},'انتهت الصفحة دون دفع.')}));li.append(row)}else li.append(node('small',c.paid?'مدفوعة':'منتهية'));return li},'لا توجد طلبات دفع بالبطاقة.');
+ list($('sent'),data.sent,m=>{const li=node('li');li.append(node('bdi','+'+m.to,{dir:'ltr'}),node('small',when(m.at)+' · '+(states[m.status]||m.status)),node('pre',m.text||m.kind));return li},'لم تخرج أي رسالة بعد.');
+ list($('mail'),data.mail,m=>{const li=node('li',m.subject);li.append(node('small',m.to+' · '+when(m.at)));const pre=node('pre');m.text.split(/(https?:\\/\\/\\S+)/).forEach(part=>pre.append(/^https?:/.test(part)?node('a',part,{href:part.startsWith(${JSON.stringify(platform)})?part:'#',target:'_blank',rel:'noopener',dir:'ltr'}):part));li.append(pre);return li},'لا يوجد بريد.');
+ $('queued').textContent=data.nextSends.length?'بانتظار الإرسال: '+data.nextSends.map(r=>results[r]).join('، '):'';
+}
+async function load(){try{const r=await fetch('/overview');if(!r.ok)throw 0;data=await r.json();show()}catch{note('لا يوجد اتصال ببيئة المراجعة.',true)}}
+$('customer').onchange=()=>{const c=data.customers.find(c=>c.phone===$('customer').value);$('phone').value=c?c.phone:'';if(c&&c.phoneId)$('line').value=c.phoneId};
+$('form').onchange=()=>{const f=data.forms.find(f=>f.id===$('form').value);$('fields').replaceChildren(...(f?f.fields.flatMap(k=>{const id='field-'+k,ask=/_permission$/.test(k),field=node(ask?'select':'input',null,{id});if(ask)field.append(node('option','بلا إجابة',{value:''}),node('option','يوافق (yes)',{value:'yes'}),node('option','يرفض (no)',{value:'no'}));else field.autocomplete='off';return[node('label',names[k]||k,{htmlFor:id}),field]}):[]))};
+$('transfer').onchange=()=>{const b=data.bank.find(b=>b.id===$('transfer').value);$('amount').value=b?b.amount:''};
+const who=()=>({phoneId:$('line').value,phone:$('phone').value.trim()});
+$('send').onclick=()=>act('message',{...who(),name:$('name').value.trim()||undefined,text:$('text').value,file:$('file').value||undefined},'وصلت الرسالة إلى المنصة.').then(()=>{$('text').value='';$('file').value=''});
+$('stop').onclick=()=>act('preference',{...who(),value:'stop'},'سُجل إيقاف العروض.');$('resume').onclick=()=>act('preference',{...who(),value:'resume'},'سُجل السماح بالعروض.');
+$('submit').onclick=()=>{const f=data.forms.find(f=>f.id===$('form').value);act('form',{connectionId:$('form').value,fields:Object.fromEntries((f?f.fields:[]).map(k=>[k,$('field-'+k).value.trim()]))},'وصل النموذج إلى المنصة.')};
+$('notice').onclick=()=>act('bank',{id:$('transfer').value,amount:$('amount').value.trim(),settledAt:$('settled').value?new Date($('settled').value).toISOString():undefined},'وصل إشعار البنك إلى المنصة.');
+$('queue').onclick=()=>act('next-send',{result:$('result').value},'ستُطبق على الرسالة التالية.');$('clear').onclick=()=>act('next-send',{},'أُلغيت النتائج المنتظرة.');
+load();setInterval(()=>{if(!document.hidden)load()},5000);
+</script></body></html>`;

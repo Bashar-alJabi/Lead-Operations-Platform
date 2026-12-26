@@ -2,7 +2,7 @@ import { stateText } from './state-text.js';
 import { codeText } from './error-text.js';
 import {BulkFollowupsWorkspace} from './BulkFollowupsWorkspace.js';
 import {BulkFieldsWorkspace} from './BulkFieldsWorkspace.js';
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React, { lazy, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError, createApi } from './api.js';
 import { useNotificationIndicator } from './useNotificationIndicator.js';
@@ -31,6 +31,7 @@ import {Dashboard,type DashboardDrillDown} from './Dashboard.js';
 import { Appearance, applyAppearance, type AppearanceMode } from './Appearance.js';
 import {Brand,WorkspaceShell,type WorkspacePage as Page} from './WorkspaceShell.js';
 import {DiscardDialog} from './DiscardDialog.js';
+import { PartLoading } from './PartLoading.js';
 import {Icon,WorkflowMotif} from './WorkspaceIcons.js';
 import { waitingText } from './waiting-time.js';
 import {SessionEnded} from './SessionEnded.js';
@@ -67,7 +68,7 @@ const GoogleSetup = lazy(() => import('./GoogleSetup.js').then(module => ({defau
 function LeadTool({label,loading,children,autoOpen=false}:{label:string;loading:string;children:React.ReactNode;autoOpen?:boolean}) {
   const [visited,setVisited]=useState(autoOpen);
   return <details className="panel" open={autoOpen||undefined} onToggle={event=>{if(event.currentTarget.open)setVisited(true);}}>
-    <summary>{label}</summary>{(visited||autoOpen)&&<Suspense fallback={<p role="status">{loading}</p>}>{children}</Suspense>}
+    <summary>{label}</summary>{(visited||autoOpen)&&<PartLoading fallback={<p role="status">{loading}</p>}>{children}</PartLoading>}
   </details>;
 }
 
@@ -673,7 +674,7 @@ function App() {
     </header>
     {error && <div role="alert" className="error">{error}</div>}
     {notice && <div role="status" className="panel">{notice}</div>}
-    <Suspense fallback={<p role="status">{t.loading}</p>}>
+    <PartLoading fallback={<p role="status">{t.loading}</p>}>
     {setupGrant?<AuthenticatorEnrollment api={api} locale={locale} setupGrant={setupGrant} onCompleted={()=>{setSetupGrant(undefined);setNotice(t.passwordSet);}}/>:<>
     <form onSubmit={(event) => { event.preventDefault(); void submitAuthentication(); }}>
       {!initialized && <>{field('token', t.token, 'password')}{field('organizationName', t.organization)}{field('name', t.name)}</>}
@@ -682,7 +683,7 @@ function App() {
       {authenticatorRequired&&authMode==='login'&&<AuthenticatorField locale={locale} value={authenticatorCode} onChange={setAuthenticatorCode} autoFocus/>}
       <button className="auth-submit" disabled={busy}>{busy ? t.loading : !initialized ? t.create : authMode === 'forgot' ? t.sendReset : authMode === 'login' ? t.enter : t.save}<Icon name="arrow" directional/></button>
     </form>{initialized && <button className="link" onClick={() => { setAuthMode(authMode === 'login' ? 'forgot' : 'login'); setAuthenticatorRequired(false);setAuthenticatorCode('');setError(''); setNotice(''); setForm({}); }}>{authMode === 'login' ? t.forgot : t.backToLogin}</button>}</>}
-    </Suspense></div></div></main>;
+    </PartLoading></div></div></main>;
 
   const isAdmin = user.role === 'SUPER_ADMIN';
   const canManage = user.role !== 'AGENT';
@@ -731,14 +732,14 @@ function App() {
       : undefined}
     onNotificationPreferences={()=>guardCreation(()=>{setAccountSection('notifications');setSelectedLead(null);setPage('profile');})}
     onAppearance={appearance=>saveShellPreference({appearance})}
-    assistant={close=><Suspense fallback={<p role="status">{t.loading}</p>}>
+    assistant={close=><PartLoading fallback={<p role="status">{t.loading}</p>}>
       <AIOperationsFacts key={currentDetailScope} locale={locale} api={api} branches={user.role==='SUPER_ADMIN'?branches:[]}
         onOpenLead={id=>guardCreation(()=>{close();openLead(id);setShowForm(false);setForm({});setLeadFieldValues({});})}/>
-    </Suspense>}
+    </PartLoading>}
     onSignOut={()=>void api('/api/auth/logout', { method: 'POST' }).catch(failure=>{if(!authenticationMissing(failure))throw failure;})
       .then(()=>{endSession();announceSession();}).catch(failure => setError(String(failure)))}>
     {discardAction&&<DiscardDialog locale={locale} onCancel={()=>setDiscardAction(null)} onDiscard={()=>{setDiscardAction(null);discardAction();}}/>}
-    <Suspense fallback={<div className="loading" role="status">{t.loading}</div>}>
+    <PartLoading place={`${page}:${selectedLead??''}`} fallback={<div className="loading" role="status">{t.loading}</div>}>
     {isAdmin&&branchCursor&&<button type="button" className="secondary" disabled={busy} onClick={async()=>{
       const sequence=refreshSequence.current;
       setBusy(true);
@@ -1013,7 +1014,7 @@ function App() {
       {page==='leads'&&canManage&&<LeadTool key={'lead-imports:'+currentDetailScope} loading={t.loading} label={{en:'Lead imports',fr:'Importer des prospects',ar:'استيراد العملاء المحتملين'}[locale]} autoOpen={Boolean(initialImportId)}>
         <ImportWorkspace locale={locale} api={api} branchScope={user.role==='SUPER_ADMIN'?null:user.branchId} initialId={initialImportId} onOpenLead={id=>openLead(id)} onContactReviews={()=>{setPage('contactReviews');setSelectedLead(null);}}/></LeadTool>}
     </>}
-    </Suspense>
+    </PartLoading>
   </WorkspaceShell></div></>;
 }
 

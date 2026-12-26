@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { codeText } from '../web/src/error-text.js';
 import { reasons, reasonText } from '../web/src/reason-text.js';
 
 const codes = (file: string, pattern: RegExp) => [...readFileSync(file, 'utf8').matchAll(pattern)].map((match) => match[1]!);
@@ -20,6 +21,13 @@ test('every reason the server can store for a message, a provider notice or a he
   ].filter((code) => !['SHARED_FALLBACK', 'BRANCH_DEFAULT', 'CAMPAIGN_OVERRIDE', 'PINNED'].includes(code))); // successful choices
   assert.ok(stored.size > 60, String(stored.size));
   assert.deepEqual([...stored].filter((code) => !reasons[code]).sort(), []);
+});
+test('every reason saved on a connection, a payment, an email or a job has a readable text', () => {
+  const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts')).map((name) => 'src/' + name);
+  const saved = new Set([...files, ...readdirSync('migrations').filter((name) => name.endsWith('.sql')).map((name) => 'migrations/' + name)]
+    .flatMap((file) => codes(file, /(?:last_error_code|last_error|error_code)\s*=\s*'([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)'/g)));
+  assert.ok(saved.size > 50, String(saved.size));
+  assert.deepEqual([...saved].filter((code) => codeText(code, 'ar').startsWith('سبب غير مصنّف')).sort(), []);
 });
 test('explanations are complete, translated and free of internal codes', () => {
   for (const [code, texts] of Object.entries(reasons)) {

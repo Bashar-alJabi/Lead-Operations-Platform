@@ -43,7 +43,11 @@
     "db:migrate": "npm run build && node dist/scripts/migrate.js",
     "db:map": "npm run build && node scripts/test-isolated.mjs --schema-map",
     "storage:report": "node dist/scripts/storage-report.js",
-    "db:local": "npm run build && node dist/scripts/local-postgres.js"
+    "db:local": "npm run build && node dist/scripts/local-postgres.js",
+    "review:start": "npm run build && npm run web:build && node dist/scripts/review/environment.js start",
+    "review:stop": "node dist/scripts/review/environment.js stop",
+    "review:status": "node dist/scripts/review/environment.js status",
+    "review:reset": "npm run build && npm run web:build && node dist/scripts/review/environment.js reset"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",

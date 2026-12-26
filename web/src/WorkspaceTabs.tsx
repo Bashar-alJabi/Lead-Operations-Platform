@@ -1,4 +1,5 @@
-import { Suspense, useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
+import { PartLoading } from './PartLoading.js';
 import { Icon, type IconName } from './WorkspaceIcons.js';
 
 export function WorkspaceTabs<Key extends string>({label,items,selected,onSelect,children}: {
@@ -35,7 +36,7 @@ export function WorkspaceTabs<Key extends string>({label,items,selected,onSelect
     </div>
     {items.map(item=><div role="tabpanel" className="workspace-tab-panel" key={item.id} tabIndex={0}
       id={instance+'-panel-'+item.id} aria-labelledby={instance+'-tab-'+item.id} hidden={selected!==item.id}>
-      {visited.current.has(item.id)&&<Suspense fallback={<p role="status">{item.label}…</p>}>{children(item.id)}</Suspense>}
+      {visited.current.has(item.id)&&<PartLoading fallback={<p role="status">{item.label}…</p>}>{children(item.id)}</PartLoading>}
     </div>)}
   </>;
 }

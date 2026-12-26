@@ -113,4 +113,5 @@ if(browser){
   writeFileSync(join(session,'summary.json'),JSON.stringify(results,null,1));
   console.log(`files ${results.length}, failed ${failed}, tests passed ${sum('pass')}, failed ${sum('fail')}, skipped ${sum('skipped')}, ${Math.round((Date.now()-started)/1000)}s, logs ${session}`);
 }
-process.exitCode=failed?1:0;
+// embedded-postgres ends this process with code 0 whatever happened. The last word is ours, or a failed run would look like a passed one.
+process.once('exit',()=>{process.exitCode=failed?1:0;});

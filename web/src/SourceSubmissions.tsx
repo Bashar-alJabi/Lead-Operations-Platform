@@ -8,14 +8,14 @@ type History={ version:number;state:string;reason:string;created_at:string;snaps
 type ContactReview={ version:number;fingerprint:string;contact:{ name:string;phone:string|null;email:string|null }|null;
   items:{ id:string;name:string;phone:string|null;email:string|null }[];nextAfter:string|null;adminRequired:boolean };
 const matchingLabels={
-  ar:{ review:'مراجعة مطابقة Contact',choose:'اختيار Contact المطابقة',reason:'سبب اعتماد المطابقة',resolve:'اعتماد المطابقة وإنشاء Lead',admin:'تتطلب هذه المطابقة مراجعة Super Admin بسبب نطاق جهات الاتصال.',refresh:'تحديث المطابقة',created:'Lead المنشأة' },
+  ar:{ review:'مراجعة مطابقة جهة الاتصال',choose:'اختيار جهة الاتصال المطابقة',reason:'سبب اعتماد المطابقة',resolve:'اعتماد المطابقة وإضافة العميل',admin:'يقرر المسؤول العام هذه المطابقة، لأن العميل معروف لدى فرع آخر.',refresh:'تحديث المطابقة',created:'العميل المضاف' },
   fr:{ review:'Revoir la correspondance Contact',choose:'Choisir le Contact correspondant',reason:'Motif de la correspondance',resolve:'Confirmer et créer le Lead',admin:'Cette correspondance nécessite un Super Admin en raison du périmètre des Contacts.',refresh:'Actualiser la correspondance',created:'Lead créé' },
   en:{ review:'Review Contact match',choose:'Matching Contact',reason:'Contact match reason',resolve:'Confirm match and create Lead',admin:'This match requires a Super Admin because of Contact scope.',refresh:'Refresh Contact match',created:'Created Lead' },
 } as const;
 const labels={
-  ar:{ title:'مراجعة بيانات المصدر',hint:'كل طلب وصل من المصدر يظهر هنا مع حالته وسبب توقفه. البيانات الأصلية محفوظة ولا تتغير.',empty:'لا توجد بيانات مصدر في هذا النطاق.',refresh:'تحديث بيانات المصدر',state:'حالة معالجة المصدر',all:'كل الحالات',history:'تاريخ معالجة المصدر',reason:'سبب إعادة معالجة المصدر',reprocess:'إعادة معالجة المصدر',more:'المزيد',fields:'حقول محولة',contact:'حقول Contact محولة' },
-  fr:{ title:'Revue des soumissions source',hint:'Chaque demande reçue de la source apparaît ici avec son état et le motif d’un arrêt. Les données originales sont conservées telles quelles.',empty:'Aucune soumission dans ce périmètre.',refresh:'Actualiser les soumissions',state:'État de traitement source',all:'Tous les états',history:'Historique du traitement source',reason:'Motif de retraitement source',reprocess:'Retraiter la soumission',more:'Plus',fields:'Champs convertis',contact:'Champs Contact convertis' },
-  en:{ title:'Source submission review',hint:'Every request received from the source appears here with its status and the reason it stopped. The original data is kept unchanged.',empty:'No source submissions in this scope.',refresh:'Refresh source submissions',state:'Source processing state',all:'All states',history:'Source processing history',reason:'Source reprocess reason',reprocess:'Reprocess source submission',more:'More',fields:'Mapped fields',contact:'Mapped Contact fields' },
+  ar:{ received:'طلب وصل في',technical:'التفاصيل التقنية',title:'مراجعة بيانات المصدر',hint:'كل طلب وصل من المصدر يظهر هنا مع حالته وسبب توقفه. البيانات الأصلية محفوظة ولا تتغير.',empty:'لا توجد بيانات مصدر في هذا النطاق.',refresh:'تحديث بيانات المصدر',state:'حالة معالجة المصدر',all:'كل الحالات',history:'تاريخ معالجة المصدر',reason:'سبب إعادة معالجة المصدر',reprocess:'إعادة معالجة المصدر',more:'المزيد',fields:'حقول محولة',contact:'حقول جهة الاتصال بعد التحويل' },
+  fr:{ received:'Demande reçue le',technical:'Détails techniques',title:'Revue des soumissions source',hint:'Chaque demande reçue de la source apparaît ici avec son état et le motif d’un arrêt. Les données originales sont conservées telles quelles.',empty:'Aucune soumission dans ce périmètre.',refresh:'Actualiser les soumissions',state:'État de traitement source',all:'Tous les états',history:'Historique du traitement source',reason:'Motif de retraitement source',reprocess:'Retraiter la soumission',more:'Plus',fields:'Champs convertis',contact:'Champs Contact convertis' },
+  en:{ received:'Request received on',technical:'Technical details',title:'Source submission review',hint:'Every request received from the source appears here with its status and the reason it stopped. The original data is kept unchanged.',empty:'No source submissions in this scope.',refresh:'Refresh source submissions',state:'Source processing state',all:'All states',history:'Source processing history',reason:'Source reprocess reason',reprocess:'Reprocess source submission',more:'More',fields:'Mapped fields',contact:'Mapped Contact fields' },
 } as const;
 const states:Record<string,readonly [string,string,string]>={
   PENDING:['قيد الفحص','Being checked','En cours de vérification'],NEEDS_ATTENTION:['تحتاج إجراء','Needs action','Action requise'],
@@ -23,8 +23,8 @@ const states:Record<string,readonly [string,string,string]>={
   PROCESSED:['أُنشئ العميل المحتمل','Lead created','Prospect créé'],
 };
 const submissionStateText=(state:string,locale:Locale)=>states[state]?.[locale==='ar' ? 0 : locale==='en' ? 1 : 2] ?? state;
-export function SourceSubmissions({ connectionId,campaignId,locale,api }: { connectionId?:string;campaignId?:string;locale:Locale;api:Api }) {
-  const t=labels[locale];const mt=matchingLabels[locale];const [items,setItems]=useState<Item[]>([]);const [cursor,setCursor]=useState<string|null>(null);const [state,setState]=useState('');
+export function SourceSubmissions({ connectionId,campaignId,locale,api,initialState='' }: { connectionId?:string;campaignId?:string;locale:Locale;api:Api;initialState?:string }) {
+  const t=labels[locale];const mt=matchingLabels[locale];const [items,setItems]=useState<Item[]>([]);const [cursor,setCursor]=useState<string|null>(null);const [state,setState]=useState(initialState);
   const [reviewId,setReviewId]=useState('');const [review,setReview]=useState<ContactReview|null>(null);const [choice,setChoice]=useState('');const [matchReason,setMatchReason]=useState('');
   const reviewSelection=useRef('');reviewSelection.current=reviewId;
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notes,setNotes]=useState<Record<string,string>>({});
@@ -58,10 +58,11 @@ export function SourceSubmissions({ connectionId,campaignId,locale,api }: { conn
     <label>{t.state}<select aria-label={t.state} value={state} onChange={(e)=>setState(e.target.value)}><option value="">{t.all}</option>
       {['PENDING','NEEDS_ATTENTION','VALIDATED','PROCESSED'].map((s)=><option key={s} value={s}>{submissionStateText(s,locale)}</option>)}</select></label>
     <button className="secondary" disabled={busy} onClick={()=>void run(()=>load())}>{t.refresh}</button>{!items.length && <p>{t.empty}</p>}
-    {items.map((item)=><section className="panel" key={item.submission_id} data-submission-id={item.submission_id} data-state={item.state} data-reason={item.error_code ?? undefined}><h5>Lead {item.external_event_id}</h5>
-      <p>{submissionStateText(item.state,locale)} · v{item.version} · {item.source_timestamp} · #{item.evaluations}</p><p>{item.submission_id}</p>
+    {items.map((item)=><section className="panel" key={item.submission_id} data-submission-id={item.submission_id} data-state={item.state} data-reason={item.error_code ?? undefined}><h5>{t.received} <time dateTime={item.source_timestamp}>{new Date(item.source_timestamp).toLocaleString(locale)}</time></h5>
+      <p>{submissionStateText(item.state,locale)}</p>
       {item.error_code && <p>{reasonText(item.error_code,locale)}</p>}<ul>{item.codes.filter((code)=>code!==item.error_code).map((code)=><li key={code}>{reasonText(code,locale)}</li>)}</ul>
-      <p>Mapping v{item.mapping_version ?? '—'} · Binding v{item.binding_version ?? '—'} · {t.fields}: {item.mapped_fields} · {t.contact}: {item.mapped_contact_fields}</p>
+      <details><summary>{t.technical}</summary><p>{item.external_event_id} · {item.submission_id} · v{item.version} · #{item.evaluations}</p>
+        <p>Mapping v{item.mapping_version ?? '—'} · Binding v{item.binding_version ?? '—'} · {t.fields}: {item.mapped_fields} · {t.contact}: {item.mapped_contact_fields}</p></details>
       {item.lead_id && <p>{mt.created}: {item.lead_id}</p>}
       {item.error_code==='CONTACT_AMBIGUOUS' && <button disabled={busy} onClick={()=>setReviewId(item.submission_id)}>{mt.review}</button>}
       <button className="secondary" disabled={busy} onClick={()=>setHistoryId(item.submission_id)}>{t.history}</button>

@@ -15,11 +15,11 @@ type Detail = Targets & { event: { id: string; eventKind: string; state: string;
   participantLast4: string | null; phoneRequired: boolean; messageType: string | null; body: string | null; attachment: Attachment | null; receivedAt: string;
   sourceReference:SourceReference|null;sourceReferenceInvalid:boolean } };
 const labels = {
-  ar: { title: 'مراجعة الرسائل الواردة', guide: 'الرسالة التي لا يمكن ربطها يقيناً تبقى محفوظة هنا. اختر Lead أو Conversation صراحة بعد التحقق من العميل والحملة؛ لا يرسل هذا الإجراء رداً تلقائياً.',
+  ar: { title: 'مراجعة الرسائل الواردة', guide: 'الرسالة التي لا يمكن ربطها يقيناً تبقى محفوظة هنا. تحقق من العميل والحملة، ثم اختر ملف العميل أو محادثته. لا يُرسل هذا الإجراء ردًا تلقائيًا.',
     none: 'لا رسائل تحتاج مراجعة', more: 'المزيد', detail: 'تفاصيل', close: 'إغلاق',
     target: 'الربط مع', choose: 'اختر الهدف', conversation: 'محادثة', lead: 'Lead',contact:'جهة الاتصال',campaign:'الحملة',branch:'الفرع',
     resolve: 'حسم الربط', ended: { CLOSED: 'عميل مغلق', ARCHIVED: 'عميل مؤرشف' }, reopen: 'إعادة الفتح والربط',
-    reopenHelp: 'هذا العميل منتهٍ. سيُعاد فتحه وتُربط الرسالة بمحادثته في خطوة واحدة، ولا يُرسل أي رد تلقائي.', settingHelp: 'لتُحسم عودة العملاء المغلقين تلقائيًا في المرات القادمة، يضبط المدير «سياسة Contact العائدة» في إعدادات الحملة، ضمن سلوك AI للحملة.', reason: 'سبب التجاهل', ignore: 'تجاهل مع حفظ الحدث', refresh: 'تحديث',
+    reopenHelp: 'هذا العميل منتهٍ. سيُعاد فتحه وتُربط الرسالة بمحادثته في خطوة واحدة، ولا يُرسل أي رد تلقائي.', settingHelp: 'لتُحسم عودة العملاء المغلقين تلقائيًا في المرات القادمة، يضبط المدير «سياسة العميل العائد» في إعدادات الحملة، ضمن سلوك المساعد في الحملة.', reason: 'سبب التجاهل', ignore: 'تجاهل مع حفظ الحدث', refresh: 'تحديث',
     unsupported: 'هذا النوع غير مدعوم للإلحاق التلقائي حالياً.', noPhone: 'بلا رقم', unreadable: 'إشعار غير مقروء',
     unreadableHelp: 'لا يمكن ربط هذا الإشعار بعميل. راجع WhatsApp إذا لزم، ثم أغلقه مع ذكر السبب.',
     phone: 'رقم العميل بالصيغة الدولية', phoneHelp: 'اطلب الرقم من العميل أو تحقق منه في WhatsApp. لا تخمّن: سيُستخدم هذا الربط لرسائله القادمة.',

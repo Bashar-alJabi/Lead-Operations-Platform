@@ -832,7 +832,7 @@ test('source Webhook and retrieval preserve signed replays, source submissions a
     await page.setViewportSize({ width:390,height:844 });await page.getByRole('combobox',{ name:'Language' }).selectOption('ar');
     await matching.evaluate((element)=>element.scrollIntoView({ block:'start' }));await page.screenshot({ path:'.local/e2e/source-match-review-ar.png' });
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-    await matching.getByRole('button',{ name:'اعتماد المطابقة وإنشاء Lead',exact:true }).click();await expect(submission).toHaveAttribute('data-state','PROCESSED');
+    await matching.getByRole('button',{ name:'اعتماد المطابقة وإضافة العميل',exact:true }).click();await expect(submission).toHaveAttribute('data-state','PROCESSED');
     await expect(submission.getByRole('button',{ name:'إعادة معالجة المصدر',exact:true })).toHaveCount(0);
     const submissionId=await submission.getAttribute('data-submission-id');
     const processed=(await (await page.request.get('/api/sources/submissions?connectionId='+connectionId)).json()).items.find((r:{ submission_id:string })=>r.submission_id===submissionId);

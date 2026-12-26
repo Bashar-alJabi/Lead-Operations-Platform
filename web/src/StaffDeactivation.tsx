@@ -9,7 +9,7 @@ type Preview = { scopeVersion: number; counts: { leads: number; followups: numbe
 type Outcome = { reassigned: number; review: number };
 
 const labels = {
-  ar: { title: 'تعطيل الوكيل', leads: 'العملاء المحتملون المفتوحة المسندة', followups: 'المتابعات المفتوحة', conversations: 'المحادثات التي يديرها',
+  ar: { title: 'تعطيل الوكيل', leads: 'العملاء المحتملون المفتوحون المسندون إليه', followups: 'المتابعات المفتوحة', conversations: 'المحادثات التي يديرها',
     plan: 'خطة العمل النشط', review: 'إحالة إلى مراجعة الإدارة', routing: 'إعادة توزيع وفق قواعد الحملة', target: 'النقل إلى وكيل مؤهل',
     agent: 'الوكيل البديل', choose: 'اختر وكيلًا', more: 'عرض مزيد من الوكلاء', reason: 'سبب التعطيل', submit: 'تأكيد التعطيل',
     cancel: 'إغلاق', note: 'ينهي التعطيل جلسات الوكيل. يُحال ما تعذّر إسناده إلى الإدارة، ويبقى التحكم البشري في المحادثة أو ينتظر موظفًا.',

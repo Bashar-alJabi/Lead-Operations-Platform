@@ -39,6 +39,24 @@ don't text me
 do not write to me
 don't write to me
 never contact me again
+stop calling me
+stop bothering me
+do not call me
+don't call me
+leave me alone
+I don't want messages
+I don't want any messages
+I don't want any more messages
+I don't want more messages
+I don't want your messages
+I don't want to receive messages
+I don't want to be contacted
+I do not want any messages
+I do not want to receive messages
+I do not want to be contacted
+I no longer want messages
+I no longer want to receive messages
+I no longer want to be contacted
 no more messages
 remove me from your list
 take me off your list
@@ -61,6 +79,16 @@ ne m'écrivez plus
 ne m'envoyez plus de messages
 ne m'envoyez plus rien
 plus de messages
+ne m'appelez plus
+laissez-moi tranquille
+je ne veux plus de messages
+je ne veux plus de vos messages
+je ne veux plus recevoir de messages
+je ne veux plus être contacté
+je ne veux plus être contactée
+je ne souhaite plus recevoir de messages
+je ne souhaite plus être contacté
+je ne souhaite plus être contactée
 retirez-moi de votre liste
 supprimez mon numéro
 توقف
@@ -79,6 +107,11 @@ supprimez mon numéro
 توقف عن الإرسال
 توقفوا عن الإرسال
 توقفوا عن إرسال الرسائل
+توقفوا عن إرسال رسائل
+توقفوا الرسائل
+أوقفوا إرسال الرسائل
+أوقفوا التواصل معي
+توقفوا عن الاتصال بي
 توقفوا عن التواصل معي
 إلغاء الاشتراك
 ألغ الاشتراك
@@ -97,11 +130,35 @@ supprimez mon numéro
 لا تتصلوا بي
 لا أريد رسائل
 لا أريد رسائلكم
+لا أريد الرسائل
+لا أريد أي رسائل
+لا أريد أي رسالة
+لا أريد رسائل منكم
+لا أريد أي رسائل منكم
+لا أريد أي رسالة منكم
+لا أريد المزيد من الرسائل
+لا أريد استقبال أي رسائل
+لا أريد استقبال رسائلكم
+لا أريد تلقي رسائل
+لا أريد تلقي أي رسائل
+لا أرغب في تلقي رسائل
+لا أرغب في تلقي أي رسائل
+لا أرغب في استقبال رسائل
+لا أرغب باستقبال رسائل
+لا أريد أن تراسلوني
+لا أريد أن ترسلوا لي
+لا أريد أن تتصلوا بي
+لا أريد أي تواصل
+لا أريد التواصل معكم
 لا أريد استقبال رسائل
 لا أريد أن تتواصلوا معي
 لا تبعتولي
 لا تبعتولي رسائل
 ما بدي رسائل
+ما بدي أي رسائل
+ما بدي رسائل منكم
+بطلوا تبعتولي
+بطلوا تبعتولي رسائل
 ما بدي تتواصلوا معي
 ما أبي رسائل
 ما أبغى رسائل
@@ -117,11 +174,17 @@ stop offers
 stop ads
 no more offers
 no promotions
+no marketing
+I don't want marketing messages
+I don't want promotions
+I don't want offers
 arrêter les promotions
 arrêtez les promotions
 arrêtez les publicités
 plus de publicité
 plus de promotions
+je ne veux plus de publicité
+je ne veux plus de promotions
 إيقاف العروض
 أوقف العروض
 أوقفوا العروض
@@ -130,18 +193,31 @@ plus de promotions
 لا أريد عروض
 لا أريد عروضا
 لا أريد إعلانات
+لا أريد رسائل تسويقية
+لا أريد رسائل إعلانية
+لا أريد رسائل ترويجية
+لا أريد أي عروض
+لا أريد أي إعلانات
 وقفوا الإعلانات`);
 const courtesy = new RegExp('(?<=^| )(?:' + phrases(`please
 pls
 thank you
 thanks
-now
 immediately
+anymore
+any more
+ever again
+forever
+permanently
+at all
+from now on
 s'il vous plaît
 s'il te plaît
 svp
 merci
-maintenant
+définitivement
+désormais
+à l'avenir
 من فضلك
 من فضلكم
 لو سمحت
@@ -151,8 +227,18 @@ maintenant
 الرجاء
 أرجوكم
 شكرا
-الآن
-فورا`).sort((a, b) => b.length - a.length).join('|') + ')(?= |$)', 'gu');
+فورا
+نهائيا
+بشكل نهائي
+للأبد
+إلى الأبد
+أبدا
+بعد الآن
+بعد اليوم
+من الآن فصاعدا`).sort((a, b) => b.length - a.length).join('|') + ')(?= |$)', 'gu');
+// "Stop now" is a request to stop. "Don't call me now" only says that the moment is wrong, so a person decides.
+const moment = new RegExp('(?<=^| )(?:' + phrases('now\nmaintenant\nالآن\nهلأ').join('|') + ')(?= |$)', 'gu');
+const forbids = /^(?:do not|dont|never|i |ne |je |لا |ما |مابي)/;
 // "Don't stop messaging me" and "why don't you contact me" ask for the opposite.
 const reversed = new Set(phrases(`not
 dont
@@ -181,20 +267,24 @@ si
 لو
 إن
 هل`));
+const polite = new Set(phrases('ممكن\nيمكن\nيمكنكم\nبإمكانكم'));
 const words = (text: string): string[] => text.split(' ').filter(Boolean);
 
 // Decides nothing from a single word inside ordinary talk: "the offer will stop on Friday" is not a request.
 export function readStopRequest(body: string): StopSignal | null {
   if (!body.trim() || body.length > 4000) return null;
   const text = plainText(body); const question = /[?؟]/.test(body);
-  const core = words(text.replace(courtesy, ' ')).filter((word, index, all) => word !== all[index - 1]).join(' ');
+  const asked = text.replace(courtesy, ' '), core = words(asked.replace(moment, ' ')).filter((word, index, all) => word !== all[index - 1]).join(' ');
+  const unsure = question || forbids.test(core) && core !== words(asked).filter((word, index, all) => word !== all[index - 1]).join(' ');
   for (const [scope, list] of [['MARKETING', stopMarketing], ['ALL', stopAll]] as const)
-    if (list.includes(core)) return { certainty: question ? 'POSSIBLE' : 'CLEAR', scope };
+    if (list.includes(core)) return { certainty: unsure ? 'POSSIBLE' : 'CLEAR', scope };
   const padded = ` ${text} `;
   for (const [scope, list] of [['MARKETING', stopMarketing], ['ALL', stopAll]] as const) for (const phrase of list) {
     if (!phrase.includes(' ')) continue;
     for (let at = padded.indexOf(` ${phrase} `); at >= 0; at = padded.indexOf(` ${phrase} `, at + 1)) {
-      if (!words(padded.slice(0, at)).slice(-2).some((word) => reversed.has(word))) return { certainty: 'POSSIBLE', scope };
+      const before = words(padded.slice(0, at)).slice(-2);
+      // "Could you stop the messages?" is a request, although it is asked as a question.
+      if (polite.has(before.at(-1) ?? '') || !before.some((word) => reversed.has(word))) return { certainty: 'POSSIBLE', scope };
     }
   }
   return null;

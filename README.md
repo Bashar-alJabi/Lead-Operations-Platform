@@ -2,6 +2,8 @@
 
 راجع [سجل قرارات المالك](docs/product-decisions.md) مع المواصفات قبل التنفيذ والقبول. تسري القرارات الأحدث ضمن موضوعها فقط. لا تستعد صلاحية أو سلوكًا قديمًا من نموذج أو تقرير تاريخي.
 
+لتجربة المنصة كاملة ببيانات مصطنعة، افتح `start-review.cmd`. لا يحتاج Docker ولا إعدادًا. [بيئة المراجعة](docs/review-environment.md) · [قوائم المراجعة لكل دور](docs/owner-review-checklists-ar.md)
+
 لتشغيل المنصة على Windows، افتح `start-preview.cmd` للمعاينة أو `start-development.cmd` للتطوير. استخدم `stop-preview.cmd` أو `stop-development.cmd` للإيقاف. [الإعداد والتشخيص والصيانة](docs/runbook.md#تشغيل-المنصة-محليًا-بضغطة-واحدة)
 
 ## 1. About the Project

@@ -7,7 +7,10 @@
 | البيئة | تشغيل | إيقاف | الواجهة |
 |---|---|---|---|
 | Preview المعزولة | [start-preview.cmd](../start-preview.cmd) | [stop-preview.cmd](../stop-preview.cmd) | [localhost:5174](http://localhost:5174) |
+| المراجعة الموجهة | [start-review.cmd](../start-review.cmd) | [stop-review.cmd](../stop-review.cmd) | [127.0.0.1:4201](http://127.0.0.1:4201) |
 | Development | [start-development.cmd](../start-development.cmd) | [stop-development.cmd](../stop-development.cmd) | [127.0.0.1:5173](http://127.0.0.1:5173) |
+
+**المراجعة.** منصة كاملة ببيانات مصطنعة ومزوّدين محاكين، ومعها كل العمّال، ولا تتصل بالإنترنت. لا تحتاج Docker ولا أسرارًا، وتُبنى كلها من المستودع. لا تلمس Preview أو Development. [دليلها الكامل](review-environment.md).
 
 **المعاينة.** سجّل الدخول بالحساب `preview.admin@example.test` وافتح `.local/preview/login.json` محليًا لقراءة كلمة المرور. يلزم إبقاء ملفات `.local/preview/` ووحدة `lop-visual-preview_preview_pgdata` الموجودة. تُقرأ إعدادات Docker من `docker.env` ورابط القاعدة ومفتاحها الأصلي من `config.json` دون طباعتها. إذا فقدت هذه الملفات أو الـvolume، استعد النسخة المعتمدة قبل التشغيل. يبقى عنوان الواجهة `http://localhost:5174` والـAPI على `3300`. يعيد المشغّل استخدام منفذ قاعدة Preview القائم أو يفحص المنفذ المُعدّ و`55432` ثم `55550–55581` على loopback. عند الحاجة، اضبط `$env:LOP_PREVIEW_DB_PORT='55551'` في PowerShell وشغّل `scripts\local-platform.cmd start preview --no-browser`. يتحقق المشغّل من المنفذ المطلوب ويترك إعدادات Windows كما هي. يحتفظ Docker ببيانات وحدة Preview عند تبديل المنفذ. يتطلب ملف تجاوز Compose إصدارًا يدعم `!override` ‏(2.24.4 فأحدث).
 
@@ -55,7 +58,7 @@ npm run test:e2e:isolated -- conversation.spec.ts
 
 يتحقق المشغّل من أن كل الترحيلات مثبتة في القالب قبل استخدامه. إذا ظهرت رسالة عن قالب ناقص فأعد التشغيل: يُبنى القالب من جديد.
 
-يحتاج اختباران في `lead-imports` إلى ClamAV على المنفذ 3310. دونه يفشلان، ولا يعني ذلك خللًا في الاستيراد.
+ينتهي المشغّل برمز خطأ عند فشل أي اختبار، فيمكن الاعتماد عليه في الفحص الآلي. يحل ماسح تجريبي محل ClamAV. لاختبار ماسح حقيقي اضبط `TEST_CLAMAV_PORT`.
 
 ## تعطيل وكيل وتحويل الأعمال النشطة
 
@@ -712,7 +715,7 @@ Version conflict تحتاج تحديث الطرق وفتح التفاصيل وم
 
 من **إعداد الدفع** أنشئ اتصال Stripe باسم واضح وTEST/LIVE المطابقة لمفتاحه؛ Super Admin تختار المؤسسة أوالفرع، وManager تعمل بفرعها. أنشئ الحساب/Sandbox والمفتاح من [Stripe API keys](https://docs.stripe.com/keys)، ثم أدخل restricted server key بصلاحية قراءة Balance لفحص Authentication الحالي. استخدم test key مخصصة في التطوير؛ لا حسابات شخصية أوProduction credential. لا تتطلب العملية تعديل source أوenv أوDB. المفتاح يحفظ مشفرًا ولا يعرض ثانية؛ في التعديل اترك الحقل فارغًا للاحتفاظ به أوأدخل replacement لتدويره.
 
-**اختبار Authentication** يحفظ attempt ونتيجة آمنة. VERIFIED مع WARNING/PAYMENT_FLOW_NOT_READY تعني نجاحAuthentication فقط؛ لا Payment Links أوtrusted webhook أوEnrollment في هذه checkpoint. لا تعتبر Customer claim أوsuccess page دفعًا. AUTH_EXPIRED تحتاج تصحيح صلاحية المفتاح ثم إعادة الاختبار؛ RATE_LIMITED/UNAVAILABLE تحتاج انتظار المزود ثم اختبارًا جديدًا. RESPONSE_INVALID/MODE_MISMATCH تحتاج إعداد البيئة الصحيحة. لا raw provider errors أوأرصدة في UI/history.
+**اختبار Authentication** يحفظ attempt ونتيجة آمنة. VERIFIED مع WARNING/PAYMENT_FLOW_NOT_READY تعني نجاحAuthentication فقط. يزول التنبيه من لوحة العمل ودليل التكاملات عندما يُتحقق من عنوان الإشعارات ويصل منه إشعار موقّع واحد، ويعود إذا فشل التحقق لاحقًا. لا تعتبر Customer claim أوsuccess page دفعًا. AUTH_EXPIRED تحتاج تصحيح صلاحية المفتاح ثم إعادة الاختبار؛ RATE_LIMITED/UNAVAILABLE تحتاج انتظار المزود ثم اختبارًا جديدًا. RESPONSE_INVALID/MODE_MISMATCH تحتاج إعداد البيئة الصحيحة. لا raw provider errors أوأرصدة في UI/history.
 
 Disable وReconnect تتطلبان السبب ونسخة الإعداد الحالية، وتحفظان التاريخ. Reconfigure/rotate/reconnect ترجع NOT_CONFIGURED حتى الاختبار التالي. SUPERSEDED تعني تغييرconfig/disable أوفحص أحدث أثناء الطلب؛ BLOCKED تعني تغيرجلسة/دور/نطاق أوتعطيلفرع. INTERRUPTED تعني انتهاء TTL بعد interruption، وتسترد باختبار جديد من UI؛ لا تعديل DB. عند version conflict حدّث القائمة وراجع الإعداد قبل المحاولة. الصور/logs/fixture credentials في.local لا ترفع إلىGit. Browser ar/en/fr وRTL390px محلية وfakes، وليستLive Stripe.
 
@@ -967,7 +970,7 @@ Super Admin فقط تدير Organization AI connection branch-use من تفاص�
 
 ## جمع Qualification على Lead
 
-من تفاصيل Lead افتح «تأهيل Lead»، وحدّث الإجابات لقراءة الحالة الحالية. احفظ كل إجابة من واجهتها؛ السؤال المرتبط بـField يستعمل type/options/validation وصلاحيات Field نفسها، ويحدث Field الحالية وسجلها. المصدر Human لهذه العملية؛ العميل لا يختار AI/Form. النتيجة تعرض ما ينقص والشروط المحققة من القواعد الحالية، ولا تُنقل المحادثة أوترسل رسالة عند الحفظ.
+من تفاصيل Lead افتح «تأهيل العميل المحتمل»، وحدّث الإجابات لقراءة الحالة الحالية. احفظ كل إجابة من واجهتها؛ السؤال المرتبط بـField يستعمل type/options/validation وصلاحيات Field نفسها، ويحدث Field الحالية وسجلها. المصدر Human لهذه العملية؛ العميل لا يختار AI/Form. النتيجة تعرض ما ينقص والشروط المحققة من القواعد الحالية، ولا تُنقل المحادثة أوترسل رسالة عند الحفظ.
 
 عند Version conflict حدّث البيانات وراجع draft قبل إعادة الحفظ؛ لا force overwrite أوتعديل DB. Retry لنفس الطلب محفوظة تمنع duplicate history/Field writes. بعد تعديل Field من واجهة أخرى استعمل تحديث الإجابات لمشاهدة المرجع الحالي؛ تاريخ الجمع يحتفظ بالإجابة الأصلية. تغيير تعريف السؤال يحجب تفسير إجابته القديمة، أما السؤال المطابق فيحتفظ بإجابته عند إعادة الترتيب أوdisable/reenable. التاريخ متاح readonly بعد تعطيل التأهيل؛ Branch معطلة تمنع الحفظ.
 
